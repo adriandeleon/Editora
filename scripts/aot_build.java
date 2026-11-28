@@ -150,6 +150,7 @@ public class aot_build {
         // payload). The postinst then installs them to /usr/share/metainfo and /usr/share/icons/hicolor.
         if (linux) {
             stageLinuxAppStream(imageRoot, publicVer);
+            stageLinuxLauncher(imageRoot);
         }
 
         if ("APP_IMAGE".equalsIgnoreCase(type.trim())) {
@@ -414,6 +415,27 @@ public class aot_build {
      * <p>Best-effort throughout. Missing metadata makes for a poorly-described package, which is a far
      * better outcome than a failed build — and it can never affect the application itself.
      */
+    /**
+     * Copies packaging/linux/editora-launcher.sh into the image as bin/editora: the command the menu entries, the
+     * `editora` command and the AppImage start, which sets MALLOC_ARENA_MAX before the JVM starts (jpackage's
+     * launcher cannot set an environment variable) and runs bin/Editora.
+     */
+    private static void stageLinuxLauncher(Path imageRoot) {
+        Path bin = imageRoot.resolve("bin");
+        Path src = Path.of(System.getProperty("user.dir"), "packaging", "linux", "editora-launcher.sh");
+        if (!Files.isDirectory(bin) || !Files.isRegularFile(src)) {
+            return;
+        }
+        try {
+            Path dst = bin.resolve("editora");
+            Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING);
+            Files.setPosixFilePermissions(dst, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+            System.out.println("[aot] staged Linux launcher -> " + dst);
+        } catch (IOException e) {
+            System.out.println("[aot] could not stage the Linux launcher: " + e.getMessage());
+        }
+    }
+
     private static void stageLinuxAppStream(Path imageRoot, String version) {
         Path lib = imageRoot.resolve("lib");
         if (!Files.isDirectory(lib)) {

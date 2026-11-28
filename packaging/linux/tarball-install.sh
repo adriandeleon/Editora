@@ -87,6 +87,9 @@ else
 fi
 DESKTOP="$DESKTOP_DIR/editora.desktop"
 LAUNCHER="$APPDIR/bin/$PROG"
+# The command the menu entry and the `editora` link start: bin/editora, which caps glibc's malloc arenas and runs
+# bin/Editora (editora-launcher.sh); an older payload without it starts bin/Editora as before.
+COMMAND="$APPDIR/bin/editora"
 ICON="$APPDIR/lib/$PROG.png"
 
 refresh_menu() {
@@ -130,7 +133,7 @@ desktop_string() { printf '%s' "$1" | sed -e 's/\\/\\\\/g'; }
 is_our_link() {
     [ -L "$1" ] || return 1
     case "$(readlink "$1" 2>/dev/null || true)" in
-        */bin/"$PROG") return 0 ;;
+        */bin/"$PROG" | */bin/editora) return 0 ;;
     esac
     return 1
 }
@@ -141,7 +144,8 @@ if [ "$ACTION" = "uninstall" ]; then
 has no bin/$PROG, so it does not look like an Editora install. Remove it by hand if you are sure."
     rm -rf "$DESTDIR$APPDIR"
     # Only remove the symlink if it points into our app dir (don't clobber an unrelated `editora`).
-    if [ -L "$DESTDIR$BINLINK" ] && [ "$(readlink "$DESTDIR$BINLINK")" = "$LAUNCHER" ]; then
+    if [ -L "$DESTDIR$BINLINK" ] && { [ "$(readlink "$DESTDIR$BINLINK")" = "$LAUNCHER" ] \
+        || [ "$(readlink "$DESTDIR$BINLINK")" = "$COMMAND" ]; }; then
         rm -f "$DESTDIR$BINLINK"
     fi
     rm -f "$DESTDIR$DESKTOP"
@@ -173,9 +177,12 @@ if [ "$MODE" = "system" ]; then
     chmod -R go-w "$DESTDIR$APPDIR"
 fi
 
+START="$LAUNCHER"
+[ -x "$DESTDIR$COMMAND" ] && START="$COMMAND"
+
 mkdir -p "$(dirname "$DESTDIR$BINLINK")"
 if [ ! -e "$DESTDIR$BINLINK" ] && [ ! -L "$DESTDIR$BINLINK" ] || is_our_link "$DESTDIR$BINLINK"; then
-    ln -sf "$LAUNCHER" "$DESTDIR$BINLINK"
+    ln -sf "$START" "$DESTDIR$BINLINK"
     LINKED=1
 else
     echo "editora-install: $DESTDIR$BINLINK already exists and is not an Editora link — leaving it alone." >&2
@@ -190,7 +197,7 @@ mkdir -p "$DESTDIR$DESKTOP_DIR"
     echo "GenericName=Text Editor"
     echo "Comment=A keyboard-driven, cross-platform programmer's text editor"
     # printf, not echo: dash's echo would swallow half of the backslashes the two helpers just wrote.
-    printf 'Exec=%s %%F\n' "$(desktop_exec_arg "$LAUNCHER")"
+    printf 'Exec=%s %%F\n' "$(desktop_exec_arg "$START")"
     [ -f "$DESTDIR$ICON" ] && printf 'Icon=%s\n' "$(desktop_string "$ICON")"
     echo "Categories=Development;Utility;TextEditor;IDE;"
     echo "Terminal=false"

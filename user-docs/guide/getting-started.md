@@ -53,7 +53,7 @@ date.
 # Debian / Ubuntu: adds an `editora` command and a menu entry
 sudo apt install ./Editora-<version>-linux-x64.deb
 
-# Fedora / RHEL / openSUSE: adds a menu entry; the launcher is /opt/editora/bin/Editora
+# Fedora / RHEL / openSUSE: adds a menu entry; the launcher is /opt/editora/bin/editora
 sudo dnf install ./Editora-<version>-linux-x64.rpm
 
 # AppImage: no install step
@@ -140,7 +140,7 @@ without opening a window:
 | Package | Command |
 | --- | --- |
 | `.deb`, apt, `.tar.gz` | `editora --version` |
-| `.rpm` | `/opt/editora/bin/Editora --version` |
+| `.rpm` | `/opt/editora/bin/editora --version` |
 | `.AppImage` | `./Editora-<version>-linux-x64.AppImage --version` |
 | macOS (`.dmg` or Homebrew) | `/Applications/Editora.app/Contents/MacOS/Editora --version` |
 | Windows `.msi` | `editora-cli --version` (in a new terminal, so the updated `PATH` applies) |

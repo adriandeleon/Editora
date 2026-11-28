@@ -28,11 +28,13 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
+import javafx.util.Duration;
 
 import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
@@ -559,9 +561,31 @@ final class SearchCoordinator {
             }
             ops.openToolWindow();
         }
-        SearchPanel p = panel();
+        focusQuery(panel(), FOCUS_TRIES);
+    }
+
+    /** How many times, {@link #FOCUS_RETRY} apart, the query field is asked for the cursor before giving up. */
+    private static final int FOCUS_TRIES = 10;
+
+    private static final Duration FOCUS_RETRY = Duration.millis(50);
+
+    /**
+     * Puts the cursor in the query field, and asks again a moment later while it is not there. On macOS a window just
+     * opened is laid out a pulse or two later, and the editor kept the focus over a request made before that: the
+     * shortcut left the cursor in the file. Stops once the panel has it, or after {@code tries}.
+     */
+    private static void focusQuery(SearchPanel p, int tries) {
         p.focusFirstItem();
-        Platform.runLater(p::focusFirstItem); // again once a window just opened is laid out
+        if (tries <= 0) {
+            return;
+        }
+        PauseTransition again = new PauseTransition(FOCUS_RETRY);
+        again.setOnFinished(e -> {
+            if (!p.isFocusWithin()) {
+                focusQuery(p, tries - 1);
+            }
+        });
+        again.play();
     }
 
     /** Whether the keyboard focus is in the Find in Files window. */

@@ -1183,5 +1183,6 @@ Go to File had indexed it. The Hacker News dry run's "1.17 GB for the editor" ca
   ranges not overlapping. Calling `mallopt(M_ARENA_MAX, 2)` from `main` (through FFM) does **nothing**:
   glibc fixes the limit the first time it makes an extra arena, which the JVM's own threads do before
   `main` runs (three pairs, 757–800 against 767–824 MB). So the cap only works as an environment variable
-  set before the process starts, which a jpackage launcher cannot do; only a `.desktop` `Exec=env …` or a
-  wrapper script can.
+  set before the process starts, which a jpackage launcher cannot do. So the Linux packages start through
+  `bin/editora` (`packaging/linux/editora-launcher.sh`, staged by `scripts/aot_build.java`), which sets it
+  unless the user has, and the AppImage's `AppRun` does the same.

@@ -49,7 +49,9 @@ case "$1" in
         # 1) PATH command. Created, or refreshed when it is already ours (a symlink into $app_dir);
         #    a /usr/bin/editora that is anything else — a real file, a link to another program — belongs
         #    to someone else and is left alone. (`ln -sf` here used to replace it unconditionally.)
-        launcher="$app_dir/bin/Editora"
+        # bin/editora caps glibc's malloc arenas, then runs jpackage's bin/Editora (editora-launcher.sh).
+        launcher="$app_dir/bin/editora"
+        [ -x "$root$launcher" ] || launcher="$app_dir/bin/Editora"
         link="$root/usr/bin/editora"
         if [ -x "$root$launcher" ]; then
             if [ -L "$link" ]; then
