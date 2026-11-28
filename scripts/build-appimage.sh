@@ -75,9 +75,12 @@ cp -a "$APPIMG_DIR" "$APPDIR/Editora"
 # AppRun: resolve the mount dir and exec the jpackage launcher. The launcher computes its own
 # runtime/app paths relative to itself, and jpackage's $APPDIR token (in the .cfg, for -XX:AOTCache)
 # is expanded by the launcher to lib/app — independent of AppImage's own APPDIR env var.
+# It caps glibc's malloc arenas first, as bin/editora does for the other Linux packages (editora-launcher.sh).
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/usr/bin/env bash
 HERE="$(dirname "$(readlink -f "$0")")"
+: "${MALLOC_ARENA_MAX:=2}"
+export MALLOC_ARENA_MAX
 exec "$HERE/Editora/bin/Editora" "$@"
 EOF
 chmod +x "$APPDIR/AppRun"
