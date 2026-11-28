@@ -27,6 +27,20 @@ public final class ElixirLaunch {
      */
     public static final Duration LAUNCH_WAIT = Duration.ofMinutes(10);
 
+    /**
+     * Whether the debug adapter whose standard error ends with {@code stderr} (as {@link AdapterStderr} keeps it, its
+     * Erlang binaries as text) died of ElixirLS's boot race. Its {@code ElixirLS.DebugAdapter.main} first sends the VM's
+     * output to its {@code Output} server, which starts only later: it walks {@code :erlang.processes()} setting each
+     * one's group leader, and a process that has exited by then (one of those {@code Mix.install} has just finished
+     * with: its build lock's acceptor, a compiler worker) makes {@code :erlang.group_leader/2} raise. The error's report
+     * goes to that server, not started yet, and the VM stops: "Runtime terminating during boot", the {@code Output}
+     * call in its reason. Nothing has run: the adapter is started again ({@code SessionEvents}). Seen on CI (ElixirLS
+     * 0.31.1, OTP 27.3) in about one start in ten, never on a faster machine. Pure.
+     */
+    public static boolean diedBooting(String stderr) {
+        return stderr.contains("Runtime terminating during boot") && stderr.contains("ElixirLS.DebugAdapter.Output");
+    }
+
     /** ElixirLS's configuration type. */
     public static final String TYPE = "mix_task";
 

@@ -1371,6 +1371,15 @@ first (`dialog.trust.item.mix`: Mix compiles the project and its dependencies). 
 launch is waited for `ElixirLaunch.LAUNCH_WAIT` (10 min; `DapManager.launchWait`, `DapClient.setLaunchWait`), not the
 30 s request wait: a fresh `mix phx.new` app's first launch passed 30 s on CI. No exception filters. ElixirLS does not pass ExUnit's report to the console.
 
+ElixirLS's boot race: `ElixirLS.DebugAdapter.main` first redirects `:user`/`:standard_error` to OutputDevice tasks that
+forward every write to its `Output` server, which starts only later (in `:debug_adapter`'s start), and the redirect sets
+the group leader of each process `:erlang.processes()` listed. One that has exited by then (`Mix.install` leaves its
+build lock's acceptor and compiler workers finishing) makes `:erlang.group_leader/2` raise; the error's report goes to
+the `Output` server that is not running, and the VM stops ("Runtime terminating during boot"). Unfixed upstream as of
+0.31.1. CI (OTP 27.3) lost about one start in ten to it; a crash dump (`ERL_CRASH_DUMP`) holds the reason in full.
+`SessionEvents.bootRaceRetried` starts such an adapter again once (`ElixirLaunch.diedBooting`, `DapManager.bootRetried`,
+`debug.console.bootRetry`), and `AdapterStderr` shows an Erlang term's binaries (byte lists, cut off or not) as text.
+
 **PowerShell.** The `powershell` profile is PowerShell Editor Services (Microsoft, MIT; probed with 4.7.0 on pwsh
 7.5.13): its `Start-EditorServices.ps1` ([`InstalledAdapter.POWERSHELL`](../../src/main/java/com/editora/dap/InstalledAdapter.java):
 the release zip's `PowerShellEditorServices/`, or VS Code's `ms-vscode.powershell-*/modules/`), run by `DapManager`

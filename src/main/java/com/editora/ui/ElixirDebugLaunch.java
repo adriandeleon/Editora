@@ -132,10 +132,11 @@ final class ElixirDebugLaunch {
 
     /**
      * Runs {@code start} once this window's Elixir language server has started (FX thread). Both boot from the one
-     * ElixirLS install, whose build lock the later one waits for, and ElixirLS's debug adapter, made to wait while it
-     * boots, dies before the program starts ("Waiting for lock on the build directory", ElixirLS 0.31.1 on Elixir
-     * 1.18): pressed right after a project's file opened, Debug failed. The server answers {@code initialize} once
-     * it has booted. Nothing waits when no server is starting, nor longer than {@link #SERVER_START_WAIT}.
+     * ElixirLS install, whose build lock the later one waits for ("Waiting for lock on the build directory", ElixirLS
+     * 0.31.1 on Elixir 1.18), and a debug adapter that waited came out of it into its boot race far more often ({@link
+     * com.editora.dap.ElixirLaunch#diedBooting}): pressed right after a project's file opened, Debug failed. The server
+     * answers {@code initialize} once it has booted. Nothing waits when no server is starting, nor longer than {@link
+     * #SERVER_START_WAIT}.
      */
     private void afterServerStarts(Runnable start) {
         whenStarted(

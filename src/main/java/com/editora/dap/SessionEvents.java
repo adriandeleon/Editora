@@ -96,6 +96,8 @@ final class SessionEvents {
             if (programRunning) {
                 dap.outputPump.flush();
                 dap.listener.onAdapterLost();
+            } else if (bootRaceRetried(epoch)) {
+                return; // started again: the new session says what becomes of it
             } else if (dap.state == DapManager.State.STARTING || unanswered != null) {
                 // The adapter died before the program ran: ending quietly showed "Starting…" then "Not debugging"
                 // and nothing else — say so, with what it wrote to stderr (`gdb -i dap` before GDB 14:
@@ -107,6 +109,30 @@ final class SessionEvents {
             }
             endSession(epoch);
         });
+    }
+
+    /**
+     * Ends starting session {@code epoch} and starts it again when its ElixirLS adapter died of its boot race ({@link
+     * ElixirLaunch#diedBooting}) and this was not already the start again; false, nothing done, otherwise (FX thread).
+     * The adapter died before it answered {@code initialize}: nothing of the program has run.
+     */
+    private boolean bootRaceRetried(long epoch) {
+        AdapterStderr stderr = dap.adapterStderr(epoch);
+        Runnable again = dap.restartAction;
+        if (!DebugLanguages.ELIXIR.id().equals(dap.sessionLanguage)
+                || dap.state != DapManager.State.STARTING
+                || dap.bootRetried
+                || again == null
+                || stderr == null
+                || !ElixirLaunch.diedBooting(stderr.text())) {
+            return false;
+        }
+        DapManager.LOG.info(
+                () -> "ElixirLS's debug adapter died while it booted; starting it again:\n" + stderr.text());
+        endSession(epoch);
+        dap.bootRetrying = true;
+        again.run();
+        return true;
     }
 
     /** What the user is told when the adapter of the starting session ended (FX thread). */
@@ -152,6 +178,11 @@ final class SessionEvents {
         }
         long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DROPPED_LAUNCH_STDERR_MILLIS);
         try {
+            if (DebugLanguages.ELIXIR.id().equals(dap.sessionLanguage)) {
+                // ElixirLS's launcher writes its lines first: what it died of is the last, read once the stream ends
+                stderr.awaitEnd(DROPPED_LAUNCH_STDERR_MILLIS);
+                return;
+            }
             while (stderr.text().isEmpty() && dap.isCurrent(epoch) && System.nanoTime() < end) {
                 Thread.sleep(20);
             }
