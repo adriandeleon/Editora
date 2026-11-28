@@ -16,14 +16,20 @@ exists depends on how you installed:
 
 | Package | Launcher |
 | --- | --- |
-| **Linux `.deb`** | `editora` on your `PATH` (a `/usr/bin/editora` link to `/opt/editora/bin/Editora`) |
+| **Linux `.deb`** | `editora` on your `PATH` (a `/usr/bin/editora` link to `/opt/editora/bin/editora`) |
 | **Linux `.tar.gz`** | `editora` on your `PATH` after `./install.sh` (`~/.local/bin/editora`, or `/usr/local/bin/editora` with `sudo`); or run `./Editora/bin/Editora` in place |
-| **Linux `.rpm`** | `/opt/editora/bin/Editora`; no `editora` command is added, so add your own symlink if you want one |
+| **Linux `.rpm`** | `/opt/editora/bin/editora`; no `editora` command is added, so add your own symlink if you want one |
 | **Linux `.AppImage`** | The `.AppImage` file itself; nothing is added to your `PATH` |
 | **macOS `.dmg`** | The installed application's own launcher; no `editora` command is added to your `PATH` |
 | **macOS Homebrew cask** | The same as the `.dmg`: the app goes to Applications, and no `editora` command is added to your `PATH` |
 | **Windows `.msi`** | `editora` on your `PATH`: the installer adds Editora's folder to it (and removes it on uninstall). For what prints in the terminal, use `editora-cli` (see below) |
 | **Fat jar** | `java -jar Editora-<version>-<platform>.jar` (needs JDK 25) |
+
+On Linux, `bin/editora` is a small script that starts the app (`bin/Editora`) with
+`MALLOC_ARENA_MAX=2`, which keeps the C library from setting aside memory per thread
+and lowers Editora's memory use; a value you set yourself is kept. The `.deb` and
+tarball menu entries, the `editora` command and the AppImage all start through it; the
+`.rpm`'s menu entry starts `bin/Editora` directly.
 
 Where there is no `editora` command, substitute the launcher in the examples.
 

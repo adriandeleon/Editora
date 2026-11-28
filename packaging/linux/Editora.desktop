@@ -3,14 +3,16 @@
 # bundled template.desktop; staged into the DEB wrap's resource dir by scripts/aot_build.java).
 # Adds what jpackage's generated entry lacks: Exec %F (pass opened files as argv), MimeType
 # (GNOME "Open With" / default-editor eligibility), StartupWMClass (bind the running window to this
-# entry), and real Categories. This comment ships in the installed file; details in
-# docs/reference/release-pipeline.md.
+# entry), and real Categories. Exec is bin/editora, not jpackage's bin/Editora: that script caps glibc's malloc
+# arenas before the JVM starts (packaging/linux/editora-launcher.sh); the .deb installs to /opt/editora (the .rpm
+# bundler ignores this template).
+# This comment ships in the installed file; details in docs/reference/release-pipeline.md.
 [Desktop Entry]
 Type=Application
 Name=APPLICATION_NAME
 GenericName=Text Editor
 Comment=A keyboard-driven, cross-platform programmer's text editor
-Exec=APPLICATION_LAUNCHER %F
+Exec=/opt/editora/bin/editora %F
 Icon=APPLICATION_ICON
 Terminal=false
 StartupNotify=true

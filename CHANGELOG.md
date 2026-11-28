@@ -142,6 +142,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Less memory on Linux.** The `.deb` and tarball menu entries, the `editora` command and the AppImage start Editora through
+  `bin/editora`, which sets `MALLOC_ARENA_MAX=2` unless you have: glibc then keeps two malloc arenas instead of one per
+  busy thread, and on a big project resident memory fell by about a seventh (median 761 to 656 MB after indexing).
 - **Trust Folder on a file's notice trusts at once.** The notice's button is the decision; **What does trusting
   allow?** beside it opens the full question (Cancel its default), and **Workspace: Trust This Folder** still asks.
 - **The Run toolbar names the last run.** With no configuration selected, the dropdown reads *HelloApp (last run)*

@@ -75,12 +75,16 @@ not code-signed. Every asset gets a Sigstore build provenance attestation before
 register the `.desktop`/icon system-wide (via `xdg-desktop-menu`). The **`.deb`** ships a custom **jpackage resource dir** (staged by
 **the DEB wrap of `scripts/aot_build.java`** into `target/dist/jpackage-deb-resources` = the
 `packaging/linux` files + `branding/editora.png` staged as `Editora.png` — DEB-only; the RPM bundler
-uses a `.spec` and ignores these overrides, so `.rpm` users run `/opt/editora/bin/Editora`) carrying
+uses a `.spec` and ignores these overrides, so the `.rpm`'s menu entry is jpackage's own and starts
+`/opt/editora/bin/Editora`; `/opt/editora/bin/editora`, the arena-capping launcher below, is in its payload too) carrying
 three overrides: **(a)** Debian maintainer scripts `postinst`/`postrm`, **(b)** the menu-entry
 template **`Editora.desktop`** (jpackage substitutes the `APPLICATION_*` placeholders in a
 resource-dir `<launcher>.desktop` exactly like its bundled `template.desktop`) — ours adds
 **`Exec=… %F`** (without it GNOME launches the app *without* the opened file; the path arrives as
-argv → `App.fileTargets`), **`MimeType=text/plain;`** (registers Editora as a text-file handler so
+argv → `App.fileTargets`) with `Exec=/opt/editora/bin/editora`, the script that sets `MALLOC_ARENA_MAX=2`
+before the JVM starts (`packaging/linux/editora-launcher.sh`, copied into every Linux app image as `bin/editora`
+by `aot_build.java`; see [performance.md](../performance.md#memory-on-a-big-project-measured)),
+**`MimeType=text/plain;`** (registers Editora as a text-file handler so
 GNOME Files offers it under "Open With" and it can be made the default editor via `xdg-mime default
 editora-Editora.desktop text/plain`; GIO follows shared-mime-info subclassing, so `text/plain`
 covers markdown/python/json/…), **`StartupWMClass=com.editora.App`** (the real `WM_CLASS`, verified
@@ -95,7 +99,8 @@ guarded) still matters, but only for the deliveries built directly from the app 
 `.tar.gz` / `.AppImage`). **Because the maintainer-script override *replaces* jpackage's generated
 scripts, it must reproduce their registration or the launcher is never installed into
 `/usr/share/applications` and the app shows the generic Java icon.** So `postinst` (`configure`):
-(1) symlinks `/usr/bin/editora` → the launcher at the **literal** `/opt/editora/bin/Editora` (jpackage
+(1) symlinks `/usr/bin/editora` → the launcher at the **literal** `/opt/editora/bin/editora` (falling back to
+`bin/Editora` for a payload without it; jpackage
 lowercases the package name; the earlier `/opt/*/bin/Editora` glob took the first match under any `/opt`
 directory), and only when `/usr/bin/editora` is absent or already a link into `/opt/editora` — a foreign
 file or link is left alone; (2) **copies the bundled `.desktop` into
