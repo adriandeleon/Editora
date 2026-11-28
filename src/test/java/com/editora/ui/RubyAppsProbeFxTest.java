@@ -358,11 +358,15 @@ class RubyAppsProbeFxTest {
         await("Ruby debugging available", 60, () -> call(() -> debug.debugEffectiveFor("ruby")));
         Path front = files[files.length - 1];
         FxTestSupport.runOnFx(() -> c.fileWorkflows.openPath(front));
+        // In front and loaded: a file's text arrives after its tab, and a caret moved to line 6 of the one-line
+        // placeholder failed with an IndexOutOfBoundsException on a slow CI runner.
         await(
-                "the file in front",
+                "the file in front, loaded",
                 30,
                 () -> call(() -> c.activeBuffer() != null
-                        && front.equals(c.activeBuffer().getPath())));
+                        && front.equals(c.activeBuffer().getPath())
+                        && !c.activeBuffer().isLoading()
+                        && c.activeBuffer().getContent().equals(Files.readString(front))));
         return new Window(fx, c, debug, dap, FxTestSupport.callOnFx(c::activeBuffer));
     }
 
