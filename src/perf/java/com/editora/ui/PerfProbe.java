@@ -396,6 +396,9 @@ public final class PerfProbe {
     }
 
     static void find(int mb) throws Exception {
+        // The window's startup work first: v0.29.0 frees ~3 MB a few seconds in, and while that overlapped the
+        // queries a 'return' result read as 0 MB held instead of 2.75 (issue #1860).
+        settle(5000);
         String unit = Files.readString(src.resolve("editor/EditorBuffer.java"));
         StringBuilder sb = new StringBuilder();
         while (sb.length() < mb * 1048576L) {

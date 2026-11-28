@@ -140,6 +140,17 @@ compile_probe "$NEW_DIR" new
 compile_probe "$BASE_DIR" base
 
 # --- run -------------------------------------------------------------------------------------------------
+# The initial heap of one probe run. -Xms64m, as the packaged app, except for find: its ' ' query builds a ~250 MB
+# result, and from 64 MB whether G1 grows the heap before or during that query put the same code at ~375 or ~560 ms
+# at random (spread 35-45 %; nightly issue #1860 flagged identical SearchMatcher code +23 %). A pre-sized heap times
+# the search alone: 311-338 ms on both sides, spread 8 %. Prints one flag (tested by PerfAbScriptTest).
+probe_heap() { # <mode>
+    case $1 in
+        find) echo "-Xms2g" ;;
+        *) echo "-Xms64m" ;;
+    esac
+}
+
 run_one() { # <dir> <label> <rep> <mode> [arg]
     local dir=$1 label=$2 rep=$3 mode=$4 arg=${5:-}
     local log="$OUT/runs/${mode}${arg:+-$arg}-$label-r$rep.log" work="$OUT/work/$label-$mode${arg:+-$arg}-r$rep"
@@ -147,7 +158,7 @@ run_one() { # <dir> <label> <rep> <mode> [arg]
     printf 'perf-ab: rep %s %-6s %-13s load %s ... ' "$rep" "$label" "$mode${arg:+ $arg}" "$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo ?)"
     local t0=$SECONDS status=0
     # shellcheck disable=SC2086 # PERF_JAVA_OPTS is a list of flags
-    "${PIN[@]}" timeout "$TIMEOUT" java -XX:ActiveProcessorCount="$CPUS" -Xmx2g -Xms64m -XX:+UseG1GC \
+    "${PIN[@]}" timeout "$TIMEOUT" java -XX:ActiveProcessorCount="$CPUS" -Xmx2g "$(probe_heap "$mode")" -XX:+UseG1GC \
         --enable-native-access=ALL-UNNAMED -Dglass.platform=Headless -Dprism.order=sw -Djava.awt.headless=true \
         -Dprobe.work="$work" -Dprobe.src="$NEW_DIR/src/main/java/com/editora" ${PERF_JAVA_OPTS:-} \
         -cp "$dir/target/perfprobe/classes:$(classpath "$dir")" com.editora.ui.PerfProbe "$mode" ${arg:+"$arg"} \

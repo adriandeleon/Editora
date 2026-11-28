@@ -1087,6 +1087,13 @@ catches what slipped past the first two layers within a day of the merge. A ▲ 
 locally (`PERF_MODES=<mode> scripts/perf-ab.sh v<previous> 5`) before it is chased. Run it on demand with
 `gh workflow run perf-nightly.yml [-f baseline=<ref>] [-f modes='typing:2000']`.
 
+The probe runs with the packaged app's heap (`-Xmx2g -Xms64m`, below), except `find`, which starts at `-Xms2g`. Its
+`' '` query builds a ~250 MB result, and from 64 MB the same code took ~375 or ~560 ms at random, depending on
+whether G1 grew the heap before or during the query: a spread of 35–45 % that flagged an unchanged `SearchMatcher`
++23 % (issue #1860, November 2026). With the heap pre-sized both sides run in 311–338 ms, spread 8 %. The find
+mode also waits 5 s for the window's startup work before its first query: v0.29.0 frees ~3 MB a few seconds in, and
+when that overlapped the queries a `'return'` result read as 0 MB held instead of 2.75.
+
 ## Release A/B review
 
 Every release is measured against the previous release tag before it is tagged ([release](release.md), step 3),
