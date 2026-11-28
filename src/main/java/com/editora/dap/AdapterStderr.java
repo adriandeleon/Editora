@@ -51,7 +51,8 @@ final class AdapterStderr {
         if (line == null || line.isBlank()) {
             return;
         }
-        String kept = line.length() > MAX_LINE_CHARS ? line.substring(0, MAX_LINE_CHARS) + "…" : line;
+        String text = line.contains("<<") ? erlangText(line) : line;
+        String kept = text.length() > MAX_LINE_CHARS ? text.substring(0, MAX_LINE_CHARS) + "…" : text;
         LOG.log(Level.FINE, "debug adapter: {0}", kept);
         synchronized (lines) {
             lines.addLast(kept);
@@ -59,6 +60,65 @@ final class AdapterStderr {
                 lines.removeFirst();
             }
         }
+    }
+
+    /** An Erlang binary written as its bytes: {@code <<104,105>>}. */
+    private static final java.util.regex.Pattern ERLANG_BYTES =
+            java.util.regex.Pattern.compile("<<(\\d{1,3}(?:,\\d{1,3})+)>>");
+
+    /**
+     * {@code line} with each Erlang binary written as its bytes ({@code <<42,42,32,…>>}) shown as its text
+     * ({@code <<"** ">>}) when that is UTF-8 text. An Erlang VM that dies while it boots (ElixirLS's debug adapter)
+     * writes its reason that way, five characters a letter: cut at {@link #MAX_LINE_CHARS}, the reason was lost
+     * after its first words. Pure.
+     */
+    static String erlangText(String line) {
+        java.util.regex.Matcher m = ERLANG_BYTES.matcher(line);
+        StringBuilder out = new StringBuilder(line.length());
+        while (m.find()) {
+            String text = utf8Text(m.group(1).split(","));
+            m.appendReplacement(
+                    out, java.util.regex.Matcher.quoteReplacement(text == null ? m.group() : "<<\"" + text + "\">>"));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    /** The bytes {@code values} as UTF-8 text, newlines and quotes escaped; null when they are not text. */
+    private static @Nullable String utf8Text(String[] values) {
+        byte[] bytes = new byte[values.length];
+        for (int i = 0; i < values.length; i++) {
+            int b = Integer.parseInt(values[i]);
+            if (b > 255) {
+                return null;
+            }
+            bytes[i] = (byte) b;
+        }
+        String text;
+        try {
+            text = StandardCharsets.UTF_8
+                    .newDecoder()
+                    .decode(java.nio.ByteBuffer.wrap(bytes))
+                    .toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return null;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            switch (c) {
+                case '\n' -> out.append("\\n");
+                case '\t' -> out.append("\\t");
+                case '"', '\\' -> out.append('\\').append(c);
+                default -> {
+                    if (Character.isISOControl(c)) {
+                        return null;
+                    }
+                    out.append(c);
+                }
+            }
+        }
+        return out.toString();
     }
 
     /** The kept lines, oldest first, joined by newlines ("" when the adapter said nothing). */
