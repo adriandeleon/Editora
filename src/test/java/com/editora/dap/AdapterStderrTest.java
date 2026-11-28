@@ -51,6 +51,19 @@ class AdapterStderrTest {
     }
 
     @Test
+    void aBinaryTheVmCutOffIsTextUpToTheCut() {
+        // CI's line ended inside the binary: the VM cuts the reason it dies of at about a thousand characters
+        String reason = "** (EXIT from #PID<0.95.0>) exited in: GenServer.call(ElixirLS.DebugAdapter.Output, é";
+        String line = "Runtime terminating during boot ({badarg,[{io,put_chars,[standard_error,[<<" + bytes(reason);
+        assertEquals(
+                "Runtime terminating during boot ({badarg,[{io,put_chars,[standard_error,[<<\"** (EXIT from"
+                        + " #PID<0.95.0>) exited in: GenServer.call(ElixirLS.DebugAdapter.Output, …",
+                AdapterStderr.erlangText(line.substring(0, line.length() - 2)), // "195,1": é cut, and its last value
+                "the last value may be cut, and the character it began is left out");
+        assertEquals("<<\"hi…", AdapterStderr.erlangText("<<104,105,"));
+    }
+
+    @Test
     void bytesThatAreNotTextStayBytes() {
         assertEquals("<<255,0>> and <<1,2>>", AdapterStderr.erlangText("<<255,0>> and <<1,2>>"));
         assertEquals("<<\"hi\">> <<300,1>>", AdapterStderr.erlangText("<<104,105>> <<300,1>>"));

@@ -24,6 +24,9 @@ final class AdapterStderr {
 
     private final ArrayDeque<String> lines = new ArrayDeque<>();
 
+    /** Counted down when the stream has ended: everything the adapter wrote is in {@link #lines}. */
+    private final java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
+
     /** Starts draining {@code process}'s standard error on a virtual thread. */
     static AdapterStderr drain(Process process) {
         return drain(process, line -> {});
@@ -42,6 +45,8 @@ final class AdapterStderr {
                 }
             } catch (IOException e) {
                 // the adapter is gone; what was read is kept
+            } finally {
+                tail.ended.countDown();
             }
         });
         return tail;
@@ -62,30 +67,43 @@ final class AdapterStderr {
         }
     }
 
-    /** An Erlang binary written as its bytes: {@code <<104,105>>}. */
+    /**
+     * An Erlang binary written as its bytes: {@code <<104,105>>}, or cut off at the end of the line ({@code <<104,10}):
+     * the VM cuts the reason it dies of at about a thousand characters.
+     */
     private static final java.util.regex.Pattern ERLANG_BYTES =
-            java.util.regex.Pattern.compile("<<(\\d{1,3}(?:,\\d{1,3})+)>>");
+            java.util.regex.Pattern.compile("<<(\\d{1,3}(?:,\\d{1,3})+)(>>|,?$)");
 
     /**
      * {@code line} with each Erlang binary written as its bytes ({@code <<42,42,32,…>>}) shown as its text
-     * ({@code <<"** ">>}) when that is UTF-8 text. An Erlang VM that dies while it boots (ElixirLS's debug adapter)
-     * writes its reason that way, five characters a letter: cut at {@link #MAX_LINE_CHARS}, the reason was lost
-     * after its first words. Pure.
+     * ({@code <<"** ">>}; {@code <<"** …} when the line ends inside it) when that is UTF-8 text. An Erlang VM that dies
+     * while it boots (ElixirLS's debug adapter) writes its reason that way, five characters a letter: cut at {@link
+     * #MAX_LINE_CHARS}, the reason was lost after its first words. Pure.
      */
     static String erlangText(String line) {
         java.util.regex.Matcher m = ERLANG_BYTES.matcher(line);
         StringBuilder out = new StringBuilder(line.length());
         while (m.find()) {
-            String text = utf8Text(m.group(1).split(","));
+            boolean cut = !">>".equals(m.group(2));
+            String[] values = m.group(1).split(",");
+            if (cut && m.group(2).isEmpty()) {
+                values = java.util.Arrays.copyOf(values, values.length - 1); // its last value may be cut too
+            }
+            String text = utf8Text(values, cut);
             m.appendReplacement(
-                    out, java.util.regex.Matcher.quoteReplacement(text == null ? m.group() : "<<\"" + text + "\">>"));
+                    out,
+                    java.util.regex.Matcher.quoteReplacement(
+                            text == null ? m.group() : "<<\"" + text + (cut ? "…" : "\">>")));
         }
         m.appendTail(out);
         return out.toString();
     }
 
-    /** The bytes {@code values} as UTF-8 text, newlines and quotes escaped; null when they are not text. */
-    private static @Nullable String utf8Text(String[] values) {
+    /**
+     * The bytes {@code values} as UTF-8 text, newlines and quotes escaped; null when they are not text. A character
+     * the end of {@code cut} bytes splits is left out.
+     */
+    private static @Nullable String utf8Text(String[] values, boolean cut) {
         byte[] bytes = new byte[values.length];
         for (int i = 0; i < values.length; i++) {
             int b = Integer.parseInt(values[i]);
@@ -94,13 +112,18 @@ final class AdapterStderr {
             }
             bytes[i] = (byte) b;
         }
-        String text;
-        try {
-            text = StandardCharsets.UTF_8
-                    .newDecoder()
-                    .decode(java.nio.ByteBuffer.wrap(bytes))
-                    .toString();
-        } catch (java.nio.charset.CharacterCodingException e) {
+        String text = null;
+        for (int drop = 0; text == null && drop <= (cut ? Math.min(3, bytes.length) : 0); drop++) {
+            try {
+                text = StandardCharsets.UTF_8
+                        .newDecoder()
+                        .decode(java.nio.ByteBuffer.wrap(bytes, 0, bytes.length - drop))
+                        .toString();
+            } catch (java.nio.charset.CharacterCodingException e) {
+                // a split character at the end of a cut binary: one byte fewer
+            }
+        }
+        if (text == null) {
             return null;
         }
         StringBuilder out = new StringBuilder(text.length());
@@ -119,6 +142,11 @@ final class AdapterStderr {
             }
         }
         return out.toString();
+    }
+
+    /** Waits up to {@code millis} for the stream to end; true when it has. */
+    boolean awaitEnd(long millis) throws InterruptedException {
+        return ended.await(millis, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
 
     /** The kept lines, oldest first, joined by newlines ("" when the adapter said nothing). */

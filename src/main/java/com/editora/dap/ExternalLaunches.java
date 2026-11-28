@@ -221,12 +221,17 @@ final class ExternalLaunches {
         dap.restartAction = () -> startExternal(file, language, launch, tail);
         dap.debugFile = file;
         long epoch = dap.beginSession();
+        dap.bootRetried = dap.bootRetrying;
+        dap.bootRetrying = false;
         // Delve's program for this session (a restart builds it again): kept from another window's clean-up
         dap.goDebugBinary = launch.get("output");
         GoLaunch.holdDebugBinary(dap.goDebugBinary);
         dap.postMortem = CoreDumps.isCore(launch);
         dap.remoteEntryPending = RemoteNativeAttach.isRemote(launch);
         dap.setState(DapManager.State.STARTING);
+        if (dap.bootRetried) { // after STARTING, which clears the console: the line is the new session's first
+            dap.sessionEvents.onOutput(epoch, tr("debug.console.bootRetry") + "\n", DapManager.COMMAND_CATEGORY);
+        }
         List<DapModels.FileBreakpoints> bps = dap.shared.breakpointsSupplier.get();
         List<String> filters = dap.filtersFor(language.id());
         String executable = dap.shared.externalLocated.get(language.id());

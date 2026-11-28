@@ -306,6 +306,12 @@ public final class DapManager {
     @Nullable
     Runnable restartAction;
 
+    /** The next {@link ExternalLaunches#startExternal} is the one start again of an adapter that died booting. */
+    boolean bootRetrying;
+
+    /** The current external session is that start again: it is not started a third time. */
+    boolean bootRetried;
+
     public DapManager(LspManager lsp) {
         this(lsp, new DapSettings());
     }
