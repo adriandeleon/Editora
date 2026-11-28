@@ -11,7 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -58,14 +58,16 @@ class LinuxLauncherTest {
         return out.lines().toList();
     }
 
+    // Linux only: the script ships only in the Linux packages. On the macOS runner the variable did not reach the
+    // stand-in, so a run there says nothing about the platform the script is for.
     @Test
-    @DisabledOnOs(OS.WINDOWS)
+    @EnabledOnOs(OS.LINUX)
     void itCapsTheArenasAndPassesEveryArgumentOn() throws Exception {
         assertEquals(List.of("arenas=2", "arg=a file.txt", "arg=--expert"), run(null, "a file.txt", "--expert"));
     }
 
     @Test
-    @DisabledOnOs(OS.WINDOWS)
+    @EnabledOnOs(OS.LINUX)
     void aValueOfTheUsersOwnWins() throws Exception {
         assertEquals(List.of("arenas=8"), run("8"));
     }
