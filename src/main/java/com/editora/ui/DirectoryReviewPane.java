@@ -3,7 +3,9 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
@@ -137,7 +139,7 @@ final class DirectoryReviewPane implements TabContent {
      * while that one was pinned nothing was evicted, and afterwards one entry went per insertion, so the
      * cache never came back down to its cap.
      */
-    static <K, V> List<V> trim(LinkedHashMap<K, V> cache, int max, java.util.function.Predicate<V> pinned) {
+    static <K, V> List<V> trim(LinkedHashMap<K, V> cache, int max, Predicate<V> pinned) {
         List<V> evicted = new ArrayList<>();
         var eldestFirst = cache.entrySet().iterator();
         while (cache.size() > max && eldestFirst.hasNext()) {
@@ -326,7 +328,7 @@ final class DirectoryReviewPane implements TabContent {
             if (bytes < 1024) {
                 return bytes + " B";
             }
-            return String.format(java.util.Locale.ROOT, "%.1f KB", bytes / 1024.0);
+            return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
         }
     }
 }

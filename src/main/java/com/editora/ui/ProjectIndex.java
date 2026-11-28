@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Ranked file and folder matching over a project's file list, listed once and kept current from the Project
- * watcher (the project index seam of the Map's refactor stage 2, review 3 D). The Project Map's search, Search
+ * watcher (the project index seam of the Map's refactor stage 2). The Project Map's search, Search
  * Everywhere's file results and the Project tree's filter all ask it, so the three find the same files and rank
  * them the same way ({@link ProjectMapSearch}); each keeps its own UI. {@link ProjectFileIndex} is the one
  * implementation, over {@link ProjectFileList}.

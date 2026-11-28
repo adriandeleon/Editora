@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -129,7 +130,7 @@ record SaveNotes(
     String appendTo(String saved) {
         List<String> notes = new ArrayList<>();
         if (normalisesMixed() && source != null) {
-            java.nio.file.Path kept = source.kept().get();
+            Path kept = source.kept().get();
             notes.add(tr("status.save.note.mixedLineEndings", lineEnding, PathDisplay.of(kept)));
         }
         String from = charsetFrom;

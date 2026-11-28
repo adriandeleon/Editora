@@ -2,14 +2,25 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 
+import javafx.beans.binding.Bindings;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Control;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
 
 import com.editora.config.Breakpoint;
+import com.editora.config.StopFilters;
+import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
@@ -62,21 +73,21 @@ final class BreakpointEditForm {
         CheckBox recording = new CheckBox(tr("dialog.debug.breakpointRecording"));
         recording.setSelected(bp.recording());
         // Wait for: another breakpoint this one waits for in each session (a triggered breakpoint).
-        javafx.scene.control.ComboBox<BreakpointsPicker.Entry> waitFor = waitForChoice(b, line, bp, triggered);
-        javafx.scene.control.ComboBox<String> group = groups.groupField(bp.group());
+        ComboBox<BreakpointsPicker.Entry> waitFor = waitForChoice(b, line, bp, triggered);
+        ComboBox<String> group = groups.groupField(bp.group());
         // Filters (IntelliJ's): where a hit counts — a thread, a caller, a marked object. Checked by Editora.
         TextField threadFilter = new TextField(bp.filters().thread());
         threadFilter.setPromptText(tr("dialog.debug.threadFilterPrompt"));
         TextField callerFilter = new TextField(bp.filters().caller());
         callerFilter.setPromptText(tr("dialog.debug.callerFilterPrompt"));
-        javafx.scene.control.ComboBox<String> instanceFilter = new javafx.scene.control.ComboBox<>();
+        ComboBox<String> instanceFilter = new ComboBox<>();
         instanceFilter.setEditable(true);
         instanceFilter.getItems().setAll(marks);
         instanceFilter.setValue(bp.filters().instance());
         instanceFilter.setPromptText(tr("dialog.debug.instanceFilterPrompt"));
         instanceFilter.setMaxWidth(Double.MAX_VALUE);
-        for (javafx.scene.control.Control c : List.of(threadFilter, callerFilter, instanceFilter)) {
-            javafx.scene.control.Tooltip hint = com.editora.editor.ControlNames.tooltip(tr("dialog.debug.filtersHint"));
+        for (Control c : List.of(threadFilter, callerFilter, instanceFilter)) {
+            Tooltip hint = ControlNames.tooltip(tr("dialog.debug.filtersHint"));
             hint.setWrapText(true);
             hint.setMaxWidth(UiZoom.px(360));
             c.setTooltip(hint);
@@ -84,7 +95,7 @@ final class BreakpointEditForm {
 
         GridPane grid = Dialogs.labelColumn(new GridPane());
         UiZoom.gaps(grid, 8, 8);
-        // The line the breakpoint is on: the card covers the editor, often that very line (review 2 C106).
+        // The line the breakpoint is on: the card covers the editor, often that very line.
         Label lineText = new Label(
                 BreakpointFormText.lineText(b.getArea().getParagraph(line).getText(), 64));
         lineText.getStyleClass().add("debug-breakpoint-line");
@@ -113,7 +124,7 @@ final class BreakpointEditForm {
         GridPane.setHgrow(callerFilter, Priority.ALWAYS);
         GridPane.setHgrow(instanceFilter, Priority.ALWAYS);
         // A link, not a button: as tall as the switches beside it, so the form keeps its height.
-        javafx.scene.control.Hyperlink filtersToggle = new javafx.scene.control.Hyperlink();
+        Hyperlink filtersToggle = new Hyperlink();
         filtersToggle.getStyleClass().add("debug-breakpoint-filters-toggle");
         filterGrid.setVisible(!bp.filters().none());
         filterGrid.managedProperty().bind(filterGrid.visibleProperty());
@@ -126,11 +137,8 @@ final class BreakpointEditForm {
             filtersText.run();
         });
         // In the switches' own cell: hidden, the filters add no row (and no row gap) to the form.
-        javafx.scene.layout.VBox switches = UiZoom.spacing(
-                new javafx.scene.layout.VBox(
-                        UiZoom.spacing(new javafx.scene.layout.HBox(enabled, temporary, recording, filtersToggle), 16),
-                        filterGrid),
-                8);
+        VBox switches = UiZoom.spacing(
+                new VBox(UiZoom.spacing(new HBox(enabled, temporary, recording, filtersToggle), 16), filterGrid), 8);
         grid.add(switches, 1, 6);
         grid.add(note(tr("dialog.debug.logMessageHint")), 1, 7);
         GridPane.setHgrow(condition, Priority.ALWAYS);
@@ -157,10 +165,7 @@ final class BreakpointEditForm {
                     String instance = instanceFilter.getEditor() == null
                             ? instanceFilter.getValue()
                             : instanceFilter.getEditor().getText();
-                    mgr.setFilters(
-                            line,
-                            new com.editora.config.StopFilters(
-                                    threadFilter.getText(), callerFilter.getText(), instance));
+                    mgr.setFilters(line, new StopFilters(threadFilter.getText(), callerFilter.getText(), instance));
                     BreakpointsPicker.Entry trigger = waitFor.getValue();
                     if (trigger != null && trigger.line() < 0) {
                         trigger = null; // "no other breakpoint"
@@ -184,7 +189,7 @@ final class BreakpointEditForm {
             EditorBuffer b,
             int line,
             DebugCompletion.Source logSource,
-            java.util.function.Consumer<String> status) {
+            Consumer<String> status) {
         var mgr = b.getBreakpointManager();
         Breakpoint existing = mgr.get(line);
         TextField message = new TextField(existing == null ? "" : existing.logMessage());
@@ -202,8 +207,7 @@ final class BreakpointEditForm {
         grid.add(note(tr("dialog.debug.logpointHint")), 1, 2);
         GridPane.setHgrow(message, Priority.ALWAYS);
         // Nothing to log is not a logpoint: OK waits for a message rather than leaving a breakpoint that stops.
-        var hasMessage = javafx.beans.binding.Bindings.createBooleanBinding(
-                () -> !message.getText().isBlank(), message.textProperty());
+        var hasMessage = Bindings.createBooleanBinding(() -> !message.getText().isBlank(), message.textProperty());
         OverlayInput.show(
                 overlayHost,
                 BreakpointFormText.logpointTitle(b.getPath(), line),
@@ -245,7 +249,7 @@ final class BreakpointEditForm {
      * The edit form's Wait for choice: no other breakpoint (a row with line -1), then each breakpoint the one on
      * {@code line} of {@code b} ({@code bp}) can wait for, with the one it waits for chosen.
      */
-    private static javafx.scene.control.ComboBox<BreakpointsPicker.Entry> waitForChoice(
+    private static ComboBox<BreakpointsPicker.Entry> waitForChoice(
             EditorBuffer b, int line, Breakpoint bp, TriggeredBreakpoints triggered) {
         Path file = b.getPath();
         List<BreakpointsPicker.Entry> all = triggered.entries();
@@ -257,10 +261,10 @@ final class BreakpointEditForm {
                         bp.id(),
                         all);
         BreakpointsPicker.Entry none = new BreakpointsPicker.Entry(Path.of(""), "", -1, bp, null);
-        javafx.scene.control.ComboBox<BreakpointsPicker.Entry> combo = new javafx.scene.control.ComboBox<>();
+        ComboBox<BreakpointsPicker.Entry> combo = new ComboBox<>();
         combo.getItems().add(none);
         combo.getItems().addAll(choices);
-        combo.setConverter(new javafx.util.StringConverter<>() {
+        combo.setConverter(new StringConverter<>() {
             @Override
             public String toString(BreakpointsPicker.@Nullable Entry e) {
                 return e == null || e.line() < 0 ? tr("dialog.debug.triggeredByNone") : BreakpointsPicker.label(e);

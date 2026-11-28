@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** What the import verdict reads from text (eleventh review CO2, CM3, CM4; twelfth review CM3, CL4). */
+/** What the import verdict reads from text. */
 class JavaImportCheckTest {
 
     private static LspDiagnostic warning(String message) {

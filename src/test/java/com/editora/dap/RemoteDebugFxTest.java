@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -11,6 +12,8 @@ import javafx.application.Platform;
 
 import com.editora.i18n.Messages;
 import com.editora.process.ExecTargets;
+import com.editora.run.PythonRunPlan;
+import com.editora.testkit.Await;
 import com.editora.vfs.EmbeddedSftpFixture;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -188,8 +191,7 @@ class RemoteDebugFxTest {
     }
 
     private List<DapModels.StackFrameInfo> awaitStop() throws Exception {
-        boolean ended = com.editora.testkit.Await.holdsWithin(
-                () -> !stops.isEmpty() || !errors.isEmpty(), java.time.Duration.ofSeconds(30));
+        boolean ended = Await.holdsWithin(() -> !stops.isEmpty() || !errors.isEmpty(), Duration.ofSeconds(30));
         assertTrue(errors.isEmpty(), errors.toString());
         assertTrue(
                 ended,
@@ -268,9 +270,8 @@ class RemoteDebugFxTest {
         Path root = sftp.remotePath("my app");
         var target = ExecTargets.forPath(file);
         onFx(() -> dap.setPythonPlan(
-                com.editora.run.PythonRunPlan.Request.file(
-                        file, root, target.toTargetPath(file), List.of(), "", "", ""),
-                com.editora.run.PythonRunPlan.Host.elsewhere(target::toTargetPath)));
+                PythonRunPlan.Request.file(file, root, target.toTargetPath(file), List.of(), "", "", ""),
+                PythonRunPlan.Host.elsewhere(target::toTargetPath)));
 
         debug(file, "python");
         awaitStop();
@@ -310,7 +311,7 @@ class RemoteDebugFxTest {
 
         debug(sftp.remotePath("my app/main.py"), "python");
 
-        com.editora.testkit.Await.holdsWithin(() -> !errors.isEmpty(), java.time.Duration.ofSeconds(30));
+        Await.holdsWithin(() -> !errors.isEmpty(), Duration.ofSeconds(30));
         assertTrue(errors.stream().anyMatch(e -> e.contains("debugpy is not installed")), errors.toString());
     }
 }

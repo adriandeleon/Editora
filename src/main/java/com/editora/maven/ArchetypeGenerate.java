@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Builds the {@code mvn archetype:generate} command line.
@@ -110,7 +111,7 @@ public final class ArchetypeGenerate {
     }
 
     /** The properties the wizard passes from the spec; a required-property row of the same name is ignored. */
-    private static final java.util.Set<String> RESERVED = java.util.Set.of(
+    private static final Set<String> RESERVED = Set.of(
             "groupId",
             "artifactId",
             "version",

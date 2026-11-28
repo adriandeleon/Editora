@@ -1,6 +1,7 @@
 package com.editora.github;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import com.editora.github.GitHubListQuery.State;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ class GitHubListQueryTest {
         List<String> args = q.prArgs();
         assertEquals("51", args.get(args.indexOf("--limit") + 1));
 
-        List<Integer> fetched = java.util.stream.IntStream.range(0, 51).boxed().toList();
+        List<Integer> fetched = IntStream.range(0, 51).boxed().toList();
         GitHubListQuery.Page<Integer> page = q.page(fetched);
         assertEquals(50, page.items().size());
         assertTrue(page.more(), "gh had a 51st row");

@@ -4,6 +4,7 @@ import com.editora.editor.EditorBuffer.MarkdownViewMode;
 import com.editora.editor.EditorBuffer.MarkwhenView;
 import com.editora.editor.markdown.DiagramImages;
 import com.editora.editor.markdown.MermaidImages;
+import com.editora.ghactions.GithubActions;
 import com.editora.maven.PomFiles;
 
 /**
@@ -205,7 +206,7 @@ final class BufferPreviewKinds {
         }
         int len = b.area.getLength();
         String head = b.area.getText(0, Math.min(len, 65536));
-        return com.editora.ghactions.GithubActions.looksLikeWorkflow(head);
+        return GithubActions.looksLikeWorkflow(head);
     }
     /** Whether the GitHub Actions workflow preview should be offered (feature on + a workflow + not huge). */
     boolean hasGithubActionsPreview() {

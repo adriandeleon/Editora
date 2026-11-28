@@ -2,15 +2,21 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 import com.editora.config.PinnedLine;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.debug.DebugExpressions;
 import com.editora.editor.debug.PinManager;
 import org.jspecify.annotations.Nullable;
 
@@ -32,7 +38,7 @@ final class PinnedValues {
     private final CoordinatorHost host;
     private final DebugCoordinator.Ops ops;
     /** The focused debug session's manager. */
-    private final java.util.function.Supplier<DapManager> dapManager;
+    private final Supplier<DapManager> dapManager;
 
     /** The frame the shown values were evaluated in, or -1 (nothing shown). */
     private int frameId = -1;
@@ -41,10 +47,9 @@ final class PinnedValues {
     private int generation;
 
     /** The buffers painting pinned values now. */
-    private final java.util.Set<EditorBuffer> painted =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> painted = Collections.newSetFromMap(new WeakHashMap<>());
 
-    PinnedValues(CoordinatorHost host, DebugCoordinator.Ops ops, java.util.function.Supplier<DapManager> dapManager) {
+    PinnedValues(CoordinatorHost host, DebugCoordinator.Ops ops, Supplier<DapManager> dapManager) {
         this.host = host;
         this.ops = ops;
         this.dapManager = dapManager;
@@ -90,7 +95,7 @@ final class PinnedValues {
         String selected = b.getFocusedArea().getSelectedText();
         String expression = selected != null && !selected.isBlank() && !selected.contains("\n")
                 ? selected.strip()
-                : com.editora.editor.debug.DebugExpressions.atCaret(b.getFocusedArea());
+                : DebugExpressions.atCaret(b.getFocusedArea());
         if (expression == null || expression.isBlank()) {
             host.promptText(tr("dialog.debug.pinTitle"), tr("dialog.debug.pinLabel", line + 1), "", text -> {
                 if (text != null && !text.isBlank()) {
@@ -233,9 +238,9 @@ final class PinnedValues {
     }
 
     /** Hears each buffer's pinned values as they are painted at a stop (Debug History keeps them). */
-    private java.util.function.BiConsumer<EditorBuffer, Map<Integer, String>> onPainted = (b, shown) -> {};
+    private BiConsumer<EditorBuffer, Map<Integer, String>> onPainted = (b, shown) -> {};
 
-    void setOnPainted(java.util.function.BiConsumer<EditorBuffer, Map<Integer, String>> listener) {
+    void setOnPainted(BiConsumer<EditorBuffer, Map<Integer, String>> listener) {
         this.onPainted = listener;
     }
 
@@ -243,7 +248,7 @@ final class PinnedValues {
      * Paints the pinned values an earlier stop showed ({@code recorded}, by file then line) in the open files, in
      * place of the live ones; a file it showed none in shows none. Nothing is evaluated.
      */
-    void showRecorded(Map<java.nio.file.Path, Map<Integer, String>> recorded) {
+    void showRecorded(Map<Path, Map<Integer, String>> recorded) {
         clear();
         host.forEachBuffer(b -> {
             Map<Integer, String> shown = b.getPath() == null ? null : recorded.get(b.getPath());

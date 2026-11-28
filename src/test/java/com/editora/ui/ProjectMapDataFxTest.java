@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -15,10 +16,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
+import javafx.animation.PauseTransition;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeItem;
@@ -132,16 +137,14 @@ class ProjectMapDataFxTest {
             showMap(panel, true);
             FxTestSupport.runOnFx(() -> {
                 FxTestSupport.<TextField>field(panel, "mapFilterField").setText("keep");
-                FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                        .stop();
+                FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
                 FxTestSupport.invoke(panel, "searchMap");
             });
             waitForFx(() -> contains(surface, keep) && contains(surface, other));
 
             Files.delete(other); // what the context menu's Delete does, before it refreshes the panel
             FxTestSupport.runOnFx(() -> {
-                FxTestSupport.call(
-                        panel, "markLocalChange", new Class<?>[] {java.util.Collection.class}, List.of(other));
+                FxTestSupport.call(panel, "markLocalChange", new Class<?>[] {Collection.class}, List.of(other));
                 long before = generation.get();
                 FxTestSupport.invoke(panel, "refreshAfterChange");
                 assertTrue(generation.get() > before, "the Map must be reloaded, not only searched again");
@@ -225,7 +228,7 @@ class ProjectMapDataFxTest {
                 public void addPersonalNote(Path file) {}
 
                 @Override
-                public java.util.Collection<Path> markedPaths() {
+                public Collection<Path> markedPaths() {
                     return List.of(marked, noted);
                 }
             });
@@ -289,7 +292,7 @@ class ProjectMapDataFxTest {
                 panel.setRoot(root);
 
                 assertFalse(panel.getChildren().contains(mapView), "the Map is never inside the panel");
-                assertFalse(FxTestSupport.<javafx.scene.control.CheckMenuItem>field(mapView, "keepZoomOnOpen")
+                assertFalse(FxTestSupport.<CheckMenuItem>field(mapView, "keepZoomOnOpen")
                         .isSelected());
                 assertFalse((boolean) FxTestSupport.field(surface, "keepZoomOnColumnOpen"));
                 assertTrue((boolean) FxTestSupport.field(surface, "focusNewColumn"));
@@ -304,16 +307,13 @@ class ProjectMapDataFxTest {
                 panel.openMapWindow(false);
                 assertEquals(WorkspaceState.PROJECT_VIEW_MAP, state.getProjectViewMode());
 
-                FxTestSupport.<javafx.scene.control.CheckMenuItem>field(mapView, "focusNewColumn")
-                        .setSelected(false);
+                FxTestSupport.<CheckMenuItem>field(mapView, "focusNewColumn").setSelected(false);
                 assertFalse(state.isProjectMapFocusNewColumn());
-                FxTestSupport.<javafx.scene.control.CheckMenuItem>field(mapView, "keepZoomOnOpen")
-                        .setSelected(true);
+                FxTestSupport.<CheckMenuItem>field(mapView, "keepZoomOnOpen").setSelected(true);
                 assertTrue(state.isProjectMapKeepZoom());
 
                 assertTrue(
-                        FxTestSupport.<javafx.scene.control.Button>field(panel, "mapButton")
-                                .isFocusTraversable(),
+                        FxTestSupport.<Button>field(panel, "mapButton").isFocusTraversable(),
                         "the Map button must be reachable with Tab");
             });
         } finally {
@@ -345,8 +345,7 @@ class ProjectMapDataFxTest {
                 assertTrue(FxTestSupport.<Set<Path>>field(surface, "expandedSnapshot")
                         .contains(big));
                 assertNull(
-                        FxTestSupport.<java.util.function.Function<ProjectMapModel.Entry, ?>>field(
-                                        surface, "contextMenuFactory")
+                        FxTestSupport.<Function<ProjectMapModel.Entry, ?>>field(surface, "contextMenuFactory")
                                 .apply(more),
                         "a more row is not a file and has no file menu");
                 // Keyboard: the row is selected, then activated.
@@ -460,8 +459,7 @@ class ProjectMapDataFxTest {
                 assertTrue((boolean) FxTestSupport.field(mapView, "loadInFlight"));
             });
             // The listing is "slow": after the notice delay the map says it is loading.
-            waitForFx(() -> FxTestSupport.<javafx.scene.control.Label>field(mapView, "loadingLabel")
-                    .isVisible());
+            waitForFx(() -> FxTestSupport.<Label>field(mapView, "loadingLabel").isVisible());
 
             release.countDown();
             waitForFx(() -> contains(surface, root.resolve("src")));
@@ -469,8 +467,7 @@ class ProjectMapDataFxTest {
             assertEquals(1, mapView.loadsStartedForTest.get(), "ten requests, one listing");
             FxTestSupport.runOnFx(() -> {
                 assertFalse((boolean) FxTestSupport.field(surface, "loadPending"));
-                assertFalse(FxTestSupport.<javafx.scene.control.Label>field(mapView, "loadingLabel")
-                        .isVisible());
+                assertFalse(FxTestSupport.<Label>field(mapView, "loadingLabel").isVisible());
             });
         } finally {
             release.countDown();

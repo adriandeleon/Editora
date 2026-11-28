@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import javafx.stage.Window;
+
 import com.editora.command.Command;
 import com.editora.test.TestFilter.Bucket;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +40,7 @@ final class DebugBuildTestButtonCommands {
      * field, in the Debug window, which opens so the new watch is seen.
      */
     private static void watchEvaluated(MainController mc) {
-        if (FocusCommands.runWhereFocused("debug.watchEvaluated", mc::setStatus, javafx.stage.Window.getWindows())) {
+        if (FocusCommands.runWhereFocused("debug.watchEvaluated", mc::setStatus, Window.getWindows())) {
             return;
         }
         DebugCoordinator debug = mc.debugCoordinator;

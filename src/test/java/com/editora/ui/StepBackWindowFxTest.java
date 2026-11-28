@@ -1,10 +1,13 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -12,9 +15,11 @@ import javafx.scene.control.ToggleButton;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.testkit.Await;
+import org.eclipse.lsp4j.debug.DisassembleArguments;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,7 +55,7 @@ class StepBackWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -129,8 +134,7 @@ class StepBackWindowFxTest {
     }
 
     /** Starts the Ruby script on the stand-in rdbg and stops it on line 2. */
-    private FakeDebugAdapter.Session stoppedInRuby(java.util.function.Consumer<FakeDebugAdapter.Session> before)
-            throws Exception {
+    private FakeDebugAdapter.Session stoppedInRuby(Consumer<FakeDebugAdapter.Session> before) throws Exception {
         FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.openPath(script));
         await(
                 "main.rb in front",
@@ -220,25 +224,24 @@ class StepBackWindowFxTest {
     }
 
     /** The Disassembly view's rows once it shows {@code rows} of them. */
-    private java.util.List<com.editora.dap.DapModels.Instruction> shownInstructions(int rows) throws Exception {
+    private List<DapModels.Instruction> shownInstructions(int rows) throws Exception {
         DebugDisassemblyView view = call(() -> debug.panel().disassemblyView());
         await("the instructions", () -> call(() -> view.list().getItems().size()) == rows);
-        return call(() -> java.util.List.copyOf(view.list().getItems()));
+        return call(() -> List.copyOf(view.list().getItems()));
     }
 
     @Test
     void gdbsDisassemblyIsAskedFromBytesBeforeThePointerTryingAgainOutOfStep() throws Exception {
         adapter.outOfStepListings = 1; // the first listing decodes out of step; a byte further back each time
         FakeDebugAdapter.Session session = stoppedInGdbDisassembly();
-        java.util.List<com.editora.dap.DapModels.Instruction> shown =
-                shownInstructions(DisassemblyMemoryViews.DISASSEMBLY_COUNT);
+        List<DapModels.Instruction> shown = shownInstructions(DisassemblyMemoryViews.DISASSEMBLY_COUNT);
         assertEquals(
                 DisassemblyMemoryViews.DISASSEMBLY_BEFORE,
                 DebugDisassemblyView.indexOf(shown, FakeDebugAdapter.LOW_LEVEL_IP),
                 "the pointer after the instructions before it");
-        java.util.List<org.eclipse.lsp4j.debug.DisassembleArguments> asked = session.disassembles;
+        List<DisassembleArguments> asked = session.disassembles;
         assertEquals(5, asked.size(), "out of step, then 161, 162 and 163 bytes back (4-byte instructions), then 164");
-        for (org.eclipse.lsp4j.debug.DisassembleArguments a : asked) {
+        for (DisassembleArguments a : asked) {
             assertEquals(0, a.getInstructionOffset(), "never GDB's negative instruction offset");
         }
         assertEquals(
@@ -251,7 +254,7 @@ class StepBackWindowFxTest {
     void gdbsDisassemblyNeverInStepStartsAtThePointer() throws Exception {
         adapter.outOfStepListings = Integer.MAX_VALUE;
         FakeDebugAdapter.Session session = stoppedInGdbDisassembly();
-        java.util.List<com.editora.dap.DapModels.Instruction> shown =
+        List<DapModels.Instruction> shown =
                 shownInstructions(DisassemblyMemoryViews.DISASSEMBLY_COUNT - DisassemblyMemoryViews.DISASSEMBLY_BEFORE);
         assertEquals(0, DebugDisassemblyView.indexOf(shown, FakeDebugAdapter.LOW_LEVEL_IP), "from the pointer on");
         assertEquals(DapManager.GDB_SYNC_TRIES + 1, session.disassembles.size());

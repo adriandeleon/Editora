@@ -1,5 +1,8 @@
 package com.editora.editops;
 
+import java.util.Arrays;
+import java.util.Locale;
+
 import com.editora.text.HtmlElements;
 import com.editora.text.HtmlRegions;
 import org.jspecify.annotations.Nullable;
@@ -71,8 +74,7 @@ public final class IndentWindow {
         if (embedded != null && !beforeEndTag(doc, caret, line)) {
             language = embedded.language(); // the brace rules inside an HTML page's <script> or <style> (C10)
         } else {
-            embedded =
-                    null; // `<style>|</style>`: the end tag goes on a line of its own, as markup (HTML review 2 C105)
+            embedded = null; // `<style>|</style>`: the end tag goes on a line of its own, as markup
         }
         // Shell, Python, Lisp and brace languages read the stretch above the caret (blocks, quotes, wrapped
         // statements, open forms, case labels, open argument lists); the rest only the line.
@@ -113,7 +115,7 @@ public final class IndentWindow {
 
     /**
      * As above in a {@code language} buffer: in an HTML page's {@code <script>} or {@code <style>} the opener is
-     * looked for in the element's content only (HTML review C10).
+     * looked for in the element's content only.
      */
     public static String closerAlignIndent(
             Indenter.Style style,
@@ -136,7 +138,7 @@ public final class IndentWindow {
 
     /**
      * The indentation style at {@code caret} of a {@code language} buffer: {@link Indenter#styleFor} of the language,
-     * or the brace style inside an HTML page's {@code <script>} or {@code <style>} (HTML review C10), so a {@code }}
+     * or the brace style inside an HTML page's {@code <script>} or {@code <style>}, so a {@code }}
      * typed there steps back to its opener. Only a bracket closer {@code typed} is looked into: this runs on every
      * character typed.
      */
@@ -204,7 +206,7 @@ public final class IndentWindow {
         int b = Math.max(selStart, selEnd);
         int firstLine = doc.lineOf(a);
         // A selection is rewritten line by line with no look at what is above it, except in a shell script, where
-        // a here-doc opened above leaves its lines alone (Bash review C2); a bare caret in leading whitespace is
+        // a here-doc opened above leaves its lines alone; a bare caret in leading whitespace is
         // re-indented from the lines above.
         boolean above = a == b || Indenter.styleFor(language) == Indenter.Style.SHELL;
         int start = above ? backScanStart(doc, firstLine) : doc.lineStart(firstLine);
@@ -212,7 +214,7 @@ public final class IndentWindow {
         if (a == b && !shift) {
             HtmlTabRule rule = htmlTabRule(doc, a, language);
             if (rule != null && rule.language() != null) {
-                language = rule.language(); // the brace rules in a page's <script> or <style> (HTML review 2 C106)
+                language = rule.language(); // the brace rules in a page's <script> or <style>
                 start = Math.max(start, rule.start());
             }
             plain = rule != null && rule.language() == null;
@@ -318,7 +320,7 @@ public final class IndentWindow {
             while (nameEnd < text.length() && Character.isLetterOrDigit(text.charAt(nameEnd))) {
                 nameEnd++;
             }
-            String name = text.substring(nameStart, nameEnd).toLowerCase(java.util.Locale.ROOT);
+            String name = text.substring(nameStart, nameEnd).toLowerCase(Locale.ROOT);
             if (name.isEmpty() || !HtmlElements.isVerbatim(name) || name.equals("script") || name.equals("style")) {
                 continue;
             }
@@ -386,7 +388,7 @@ public final class IndentWindow {
 
             @Override
             public int lineOf(int offset) {
-                int at = java.util.Arrays.binarySearch(starts, offset);
+                int at = Arrays.binarySearch(starts, offset);
                 return at >= 0 ? at : -at - 2;
             }
 

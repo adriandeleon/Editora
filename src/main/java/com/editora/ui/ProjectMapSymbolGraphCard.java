@@ -10,6 +10,7 @@ import java.util.Map;
 
 import javafx.geometry.Pos;
 import javafx.scene.Group;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
@@ -28,13 +29,14 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.CubicCurve;
 
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The Project Map's Symbol Graph card (Map code browser round 2): a declaration in the middle with what calls it on
+ * The Project Map's Symbol Graph card: a declaration in the middle with what calls it on
  * the left, what it calls on the right, the types it extends or implements above and those that extend or implement it
  * below — each side one level of the language server's call or type hierarchy, as the hierarchy tree asks it ({@link
  * MapHierarchyTree.Asker}). Enter or a double-click on a declaration moves the graph onto it, so the reader walks the
@@ -322,7 +324,7 @@ final class ProjectMapSymbolGraphCard extends MapFloatingCard {
             });
             MenuItem graphHere =
                     MapButtonCommands.row(new MenuItem(tr("project.map.graph.walk")), "projectMap.graphFromHere");
-            com.editora.editor.RowReasons.because(
+            RowReasons.because(
                     graphHere,
                     self ? "row.unavailable.graphCentre" : !walkable ? "row.unavailable.noSymbolHere" : null);
             graphHere.setOnAction(event -> walk(group, side, via));
@@ -456,7 +458,7 @@ final class ProjectMapSymbolGraphCard extends MapFloatingCard {
             return Math.max(UiZoom.px(110), (width - 2 * UiZoom.px(PAD) - 2 * UiZoom.px(GAP)) / 3);
         }
 
-        private boolean shows(javafx.scene.Node node) {
+        private boolean shows(Node node) {
             return getChildren().contains(node);
         }
 

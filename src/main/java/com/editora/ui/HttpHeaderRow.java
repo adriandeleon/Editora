@@ -7,6 +7,7 @@ import javafx.geometry.VPos;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Region;
 
+import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -36,7 +37,7 @@ final class HttpHeaderRow extends Region {
         this.history = history;
         getStyleClass().add("http-header");
         getChildren().addAll(run, status, meta, history);
-        com.editora.editor.UiZoom.follow(this, this::requestLayout); // the gaps and History's widths are zoomed
+        UiZoom.follow(this, this::requestLayout); // the gaps and History's widths are zoomed
     }
 
     /** While a request runs the status is a long "Running …" label that may be cut in the middle. */
@@ -60,7 +61,7 @@ final class HttpHeaderRow extends Region {
         double statusPref = status.prefWidth(-1);
         double metaPref = meta.getText() == null || meta.getText().isEmpty() ? 0 : meta.prefWidth(-1);
         // The layout's constants are written at 100%: fit in those units, then back to the zoomed ones.
-        double zoom = com.editora.editor.UiZoom.factor();
+        double zoom = UiZoom.factor();
         HttpPanelLayout.HeaderFit at100 = HttpPanelLayout.header(
                 room / zoom,
                 run.prefWidth(-1) / zoom,
@@ -72,7 +73,7 @@ final class HttpHeaderRow extends Region {
 
     /** The gap between the row's parts, at the UI zoom. */
     private static double gap() {
-        return com.editora.editor.UiZoom.px(HttpPanelLayout.GAP);
+        return UiZoom.px(HttpPanelLayout.GAP);
     }
 
     private double rowHeight() {
@@ -85,7 +86,7 @@ final class HttpHeaderRow extends Region {
         double w = run.prefWidth(-1)
                 + status.prefWidth(-1)
                 + meta.prefWidth(-1)
-                + com.editora.editor.UiZoom.px(HttpPanelLayout.HISTORY_WIDTH);
+                + UiZoom.px(HttpPanelLayout.HISTORY_WIDTH);
         return in.getLeft() + w + 3 * gap() + in.getRight();
     }
 

@@ -1,21 +1,93 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
 import java.lang.ref.WeakReference;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalInt;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
 
+import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.event.EventHandler;
+import javafx.scene.Node;
+import javafx.scene.image.Image;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.image.PixelReader;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Abbreviation;
 import com.editora.config.ConfigManager;
+import com.editora.editops.Abbrev;
+import com.editora.editops.AlignRegexp;
+import com.editora.editops.BraceMatcher;
+import com.editora.editops.CaretEditTracker;
+import com.editora.editops.Commenter;
+import com.editora.editops.EmacsEdits;
+import com.editora.editops.Filler;
+import com.editora.editops.Indenter;
+import com.editora.editops.JavaStringPaste;
 import com.editora.editops.KillRing;
+import com.editora.editops.LineEndings;
+import com.editora.editops.LineOps;
+import com.editora.editops.LineTransforms;
+import com.editora.editops.NumberAtCaret;
+import com.editora.editops.PythonDefun;
 import com.editora.editops.Rectangle;
+import com.editora.editops.SexpNav;
+import com.editora.editops.SmartSelectStack;
+import com.editora.editops.StringCase;
+import com.editora.editops.TabConvert;
 import com.editora.editops.TextNav;
+import com.editora.editops.Transposer;
+import com.editora.editops.WordChars;
+import com.editora.editor.CaretLook;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.PendingTagJoin;
 import com.editora.editor.fold.FoldManager;
+import com.editora.editor.fold.NarrowLines;
+import com.editora.editor.markdown.PreviewImageLoader;
+import com.editora.editor.search.QueryReplace;
+import com.editora.lsp.JdtlsPaste;
+import com.editora.markdown.MarkdownImagePaste;
+import com.editora.pdf.CodeHtml;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.search.LineMatch;
+import com.editora.search.MultiFileSearch;
+import com.editora.search.SearchQuery;
+import com.editora.text.FoldRegions;
+import com.editora.text.SearchMatcher;
+import com.editora.text.SearchMatches;
+import com.editora.typst.TypstMarkup;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
+import org.reactfx.Subscription;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -62,7 +134,7 @@ final class EditingCoordinator {
         @Nullable
         CodeArea activeArea();
 
-        void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept);
+        void promptText(String title, String label, String initial, Consumer<String> onAccept);
 
         SelectionPolicy selPolicy();
     }
@@ -81,7 +153,7 @@ final class EditingCoordinator {
      * instead made {@code C-SPC}, type, {@code C-n} select text the next key then replaced, and carried the
      * mark into whichever tab was selected next.
      */
-    private final java.util.Map<EditorBuffer, Long> activeMarks = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Long> activeMarks = new WeakHashMap<>();
 
     /** Whether the active buffer's mark is active (set there, and the buffer not modified since). */
     boolean markActive() {
@@ -130,17 +202,17 @@ final class EditingCoordinator {
         }
         CodeArea view = buffer.getFocusedArea();
         var selection = view.getSelection();
-        var bias = org.fxmisc.richtext.model.TwoDimensional.Bias.Forward;
+        var bias = TwoDimensional.Bias.Forward;
         int firstLine = view.offsetToPosition(selection.getStart(), bias).getMajor();
         int lastLine = view.offsetToPosition(selection.getEnd(), bias).getMajor();
-        var tracker = new com.editora.editops.CaretEditTracker(
+        var tracker = new CaretEditTracker(
                 view.getAbsolutePosition(firstLine, 0),
                 view.getAbsolutePosition(lastLine, view.getParagraphLength(lastLine)),
                 selection.getStart(),
                 selection.getEnd(),
                 view.getLength());
         // The document's own change stream: an edit made through either split view arrives here.
-        org.reactfx.Subscription changes = view.multiPlainChanges().subscribe(list -> {
+        Subscription changes = view.multiPlainChanges().subscribe(list -> {
             for (var c : list) {
                 tracker.change(
                         c.getPosition(),
@@ -165,7 +237,7 @@ final class EditingCoordinator {
     private org.reactfx.@Nullable Subscription runChanges;
 
     /** Expand/shrink-selection history (the pure stack); see {@link #expandSelection}/{@link #shrinkSelection}. */
-    final com.editora.editops.SmartSelectStack smartSelect = new com.editora.editops.SmartSelectStack();
+    final SmartSelectStack smartSelect = new SmartSelectStack();
 
     /**
      * The Emacs kill ring. Per window rather than app-global: every kill is also written to the system
@@ -219,7 +291,7 @@ final class EditingCoordinator {
 
     void onUndo() {
         if (!undoIsOff() && !previewOnly()) {
-            // A file the last refactoring changed: undo it in every file at once, if the user wants (Java review B1).
+            // A file the last refactoring changed: undo it in every file at once, if the user wants.
             if (host.lspCoordinator().offerRefactoringUndo(host.activeBuffer())) {
                 return;
             }
@@ -414,7 +486,7 @@ final class EditingCoordinator {
                 || (host.config().getSettings().isCopyWithSyntaxHighlighting() && sel.length() <= COPY_HTML_CHAR_CAP);
         if (wantHtml && b.hasHighlighting()) {
             // Read the already-applied spans (FX-thread-safe); never re-tokenize on the FX thread.
-            cc.putHtml(com.editora.pdf.CodeHtml.toHtml(sel, area.getStyleSpans(start, end), b.getTabSize()));
+            cc.putHtml(CodeHtml.toHtml(sel, area.getStyleSpans(start, end), b.getTabSize()));
         }
         Clipboard.getSystemClipboard().setContent(cc);
         return true;
@@ -445,7 +517,7 @@ final class EditingCoordinator {
         cc.putString(plainText);
         if (b.hasHighlighting()) {
             // Read the already-applied spans (FX-thread-safe); never re-tokenize on the FX thread.
-            cc.putHtml(com.editora.pdf.CodeHtml.toHtml(htmlText, area.getStyleSpans(start, end), b.getTabSize()));
+            cc.putHtml(CodeHtml.toHtml(htmlText, area.getStyleSpans(start, end), b.getTabSize()));
         }
         Clipboard.getSystemClipboard().setContent(cc);
         adoptClipboardAsKill();
@@ -521,9 +593,7 @@ final class EditingCoordinator {
 
     /** The image-reference snippet for {@code b}: Typst {@code #image("rel")} or Markdown {@code ![alt](rel)}. */
     static String markupImageSnippet(EditorBuffer b, String rel, String alt) {
-        return b.isTypst()
-                ? com.editora.typst.TypstMarkup.image(rel)
-                : com.editora.markdown.MarkdownImagePaste.snippet(rel, alt);
+        return b.isTypst() ? TypstMarkup.image(rel) : MarkdownImagePaste.snippet(rel, alt);
     }
 
     /** The Typst "Insert Image" menu action: pick an image file, copy it into the doc's {@code assets/}
@@ -533,14 +603,14 @@ final class EditingCoordinator {
             host.setStatus(tr("status.markdown.imageNeedsSave"));
             return;
         }
-        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        FileChooser chooser = new FileChooser();
         chooser.setTitle(tr(b.isTypst() ? "command.typst.insertImage" : "command.markdown.insertImage"));
         chooser.getExtensionFilters()
-                .add(new javafx.stage.FileChooser.ExtensionFilter(
+                .add(new FileChooser.ExtensionFilter(
                         "Images", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.svg", "*.bmp"));
-        java.io.File f = chooser.showOpenDialog(host.stage());
+        File f = chooser.showOpenDialog(host.stage());
         if (f != null) {
-            insertDroppedImages(b, java.util.List.of(f));
+            insertDroppedImages(b, List.of(f));
         }
     }
 
@@ -548,7 +618,7 @@ final class EditingCoordinator {
         if ((!b.isMarkdown() && !b.isTypst()) || !b.isEditable()) {
             return false;
         }
-        javafx.scene.input.Clipboard clipboard = javafx.scene.input.Clipboard.getSystemClipboard();
+        Clipboard clipboard = Clipboard.getSystemClipboard();
         // A spreadsheet or a word processor puts a picture of the copied cells beside their text: the text
         // is what was copied. Only a clipboard that holds nothing but an image is pasted as one.
         String text = clipboard.hasString() ? clipboard.getString() : null;
@@ -559,8 +629,7 @@ final class EditingCoordinator {
             host.setStatus(tr("status.markdown.imageNeedsSave"));
             return true; // claim it: a raw image can't be pasted as text anyway
         }
-        javafx.scene.image.Image img =
-                javafx.scene.input.Clipboard.getSystemClipboard().getImage();
+        Image img = Clipboard.getSystemClipboard().getImage();
         if (img == null) {
             return false;
         }
@@ -573,7 +642,7 @@ final class EditingCoordinator {
      * "prompt for alt text" setting is on (Markdown only — Typst's {@code #image} has none), else
      * {@code fallback} (null: the inserter picks its own, the file's name).
      */
-    private void withAltText(EditorBuffer b, @Nullable String fallback, java.util.function.Consumer<String> insert) {
+    private void withAltText(EditorBuffer b, @Nullable String fallback, Consumer<String> insert) {
         if (b.isMarkdown() && host.config().getSettings().isMarkdownImageAltPrompt()) {
             host.promptText(
                     tr("image.alt.title"),
@@ -590,9 +659,9 @@ final class EditingCoordinator {
      * copied here; the PNG is encoded and the file written off the FX thread (PERF-01, Pauta 6.2.0), and the link
      * goes where the caret was.
      */
-    private void savePastedImage(EditorBuffer b, javafx.scene.image.Image img, String alt) {
-        java.nio.file.Path file = b.getPath(); // the caller checked: the buffer is saved
-        java.nio.file.Path baseDir = file == null ? null : file.toAbsolutePath().getParent();
+    private void savePastedImage(EditorBuffer b, Image img, String alt) {
+        Path file = b.getPath(); // the caller checked: the buffer is saved
+        Path baseDir = file == null ? null : file.toAbsolutePath().getParent();
         if (file == null || baseDir == null) {
             host.setStatus(tr("status.markdown.imageNeedsSave"));
             return;
@@ -601,38 +670,36 @@ final class EditingCoordinator {
         int h = (int) Math.round(img.getHeight());
         int[] argb = new int[Math.max(0, w) * Math.max(0, h)];
         try {
-            img.getPixelReader().getPixels(0, 0, w, h, javafx.scene.image.PixelFormat.getIntArgbInstance(), argb, 0, w);
+            img.getPixelReader().getPixels(0, 0, w, h, PixelFormat.getIntArgbInstance(), argb, 0, w);
         } catch (RuntimeException ex) {
             host.setStatus(tr("status.markdown.imageFailed", String.valueOf(ex.getMessage())));
             return;
         }
         String assetsSetting = host.config().getSettings().getMarkdownAssetsFolder();
-        String base = com.editora.markdown.MarkdownImagePaste.baseName(
+        String base = MarkdownImagePaste.baseName(
                 host.config().getSettings().getMarkdownImageNamePattern(),
                 file.getFileName().toString(),
-                java.time.LocalDateTime.now());
+                LocalDateTime.now());
         CodeArea view = b.getFocusedArea();
         int at = view.getCaretPosition();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "markdown-image-write",
                 () -> {
-                    java.nio.file.Path assets =
-                            com.editora.markdown.MarkdownImagePaste.assetsDir(baseDir, assetsSetting);
-                    java.nio.file.Files.createDirectories(assets);
-                    String name = com.editora.markdown.MarkdownImagePaste.uniqueFileName(
-                            n -> java.nio.file.Files.exists(assets.resolve(n)), base, "png");
-                    java.nio.file.Path target = assets.resolve(name);
+                    Path assets = MarkdownImagePaste.assetsDir(baseDir, assetsSetting);
+                    Files.createDirectories(assets);
+                    String name = MarkdownImagePaste.uniqueFileName(n -> Files.exists(assets.resolve(n)), base, "png");
+                    Path target = assets.resolve(name);
                     writePng(argb, w, h, target);
                     return target;
                 },
                 saved -> {
-                    java.nio.file.Path target = saved.value();
+                    Path target = saved.value();
                     if (target == null) {
                         host.setStatus(tr("status.markdown.imageFailed", saved.why()));
                         return;
                     }
                     b.markdown().sessionImages().add(target); // ours: unused after a save, it may be trashed
-                    String rel = com.editora.markdown.MarkdownImagePaste.relativePath(baseDir, target);
+                    String rel = MarkdownImagePaste.relativePath(baseDir, target);
                     String name = String.valueOf(target.getFileName());
                     if (insertAtDrop(view, at, markupImageSnippet(b, rel, alt == null ? stripExtension(name) : alt))) {
                         host.setStatus(tr("status.markdown.imagePasted", rel));
@@ -641,7 +708,7 @@ final class EditingCoordinator {
     }
 
     /** Copies dropped image files into the Markdown file's {@code assets/} dir and inserts a link for each. */
-    void insertDroppedImages(EditorBuffer b, java.util.List<java.io.File> files) {
+    void insertDroppedImages(EditorBuffer b, List<File> files) {
         if (b.getPath() == null || !host.isLocalBuffer(b)) {
             host.setStatus(tr("status.markdown.imageNeedsSave"));
             return;
@@ -657,9 +724,9 @@ final class EditingCoordinator {
      * {@code alt}: the alt text for every image; null gives each its file's name. The images are copied off the
      * FX thread (PERF-01, Pauta 6.2.0); the links go where the caret was.
      */
-    private void insertDroppedImages(EditorBuffer b, java.util.List<java.io.File> files, @Nullable String alt) {
-        java.nio.file.Path file = b.getPath(); // the caller checked: the buffer is saved
-        java.nio.file.Path baseDir = file == null ? null : file.toAbsolutePath().getParent();
+    private void insertDroppedImages(EditorBuffer b, List<File> files, @Nullable String alt) {
+        Path file = b.getPath(); // the caller checked: the buffer is saved
+        Path baseDir = file == null ? null : file.toAbsolutePath().getParent();
         if (baseDir == null) {
             host.setStatus(tr("status.markdown.imageNeedsSave"));
             return;
@@ -667,43 +734,42 @@ final class EditingCoordinator {
         String assetsSetting = host.config().getSettings().getMarkdownAssetsFolder();
         CodeArea view = b.getFocusedArea();
         int at = view.getCaretPosition();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "markdown-image-write",
                 () -> {
-                    java.nio.file.Path assets =
-                            com.editora.markdown.MarkdownImagePaste.assetsDir(baseDir, assetsSetting);
-                    java.nio.file.Files.createDirectories(assets);
-                    java.util.List<java.nio.file.Path[]> placed = new java.util.ArrayList<>(); // {target, copied?}
-                    for (java.io.File f : files) {
+                    Path assets = MarkdownImagePaste.assetsDir(baseDir, assetsSetting);
+                    Files.createDirectories(assets);
+                    List<Path[]> placed = new ArrayList<>(); // {target, copied?}
+                    for (File f : files) {
                         String ext = extensionOf(f.getName());
                         String base = stripExtension(f.getName());
-                        java.nio.file.Path source = f.toPath().toAbsolutePath().normalize();
-                        java.nio.file.Path target = source;
+                        Path source = f.toPath().toAbsolutePath().normalize();
+                        Path target = source;
                         boolean copied = false;
                         if (!source.startsWith(baseDir.normalize())) { // beside the document: link it, no copy
-                            String name = com.editora.markdown.MarkdownImagePaste.uniqueFileName(
-                                    n -> java.nio.file.Files.exists(assets.resolve(n)), base, ext);
+                            String name =
+                                    MarkdownImagePaste.uniqueFileName(n -> Files.exists(assets.resolve(n)), base, ext);
                             target = assets.resolve(name);
-                            java.nio.file.Files.copy(source, target);
+                            Files.copy(source, target);
                             copied = true;
                         }
-                        placed.add(new java.nio.file.Path[] {target, copied ? target : null});
+                        placed.add(new Path[] {target, copied ? target : null});
                     }
                     return placed;
                 },
                 done -> {
-                    java.util.List<java.nio.file.Path[]> placed = done.value();
+                    List<Path[]> placed = done.value();
                     if (placed == null) {
                         host.setStatus(tr("status.markdown.imageFailed", done.why()));
                         return;
                     }
                     StringBuilder out = new StringBuilder();
                     for (int i = 0; i < placed.size(); i++) {
-                        java.nio.file.Path target = placed.get(i)[0];
+                        Path target = placed.get(i)[0];
                         if (placed.get(i)[1] != null) {
                             b.markdown().sessionImages().add(target);
                         }
-                        String rel = com.editora.markdown.MarkdownImagePaste.relativePath(baseDir, target);
+                        String rel = MarkdownImagePaste.relativePath(baseDir, target);
                         if (out.length() > 0) {
                             out.append('\n');
                         }
@@ -724,15 +790,15 @@ final class EditingCoordinator {
      * into {@code assets/} and inserts {@code ![](assets/…)}. If everything fails but a URL exists, it
      * falls back to referencing the remote URL directly (the preview loads http(s) images).
      */
-    void insertWebImage(EditorBuffer b, javafx.scene.image.Image image, String url) {
-        java.nio.file.Path file = b.getPath();
-        java.nio.file.Path baseDir = file == null ? null : file.toAbsolutePath().getParent();
+    void insertWebImage(EditorBuffer b, Image image, String url) {
+        Path file = b.getPath();
+        Path baseDir = file == null ? null : file.toAbsolutePath().getParent();
         if (baseDir == null || !host.isLocalBuffer(b)) {
             host.setStatus(tr("status.markdown.imageNeedsSave"));
             return;
         }
         // Encode a raw dragged image now, on the FX thread (PixelReader), before going off-thread.
-        byte[] inlinePng = image != null ? com.editora.editor.markdown.PreviewImageLoader.imageToPng(image) : null;
+        byte[] inlinePng = image != null ? PreviewImageLoader.imageToPng(image) : null;
         // The drop moved the caret to where the image goes; the download may end after the caret left.
         CodeArea view = b.getFocusedArea();
         int at = view.getCaretPosition();
@@ -740,7 +806,7 @@ final class EditingCoordinator {
         Thread.ofPlatform().daemon().name("md-web-image").start(() -> {
             WebImage found = resolveWebImage(url, inlinePng, u -> {
                 try {
-                    return com.editora.editor.markdown.PreviewImageLoader.fetchBytes(u);
+                    return PreviewImageLoader.fetchBytes(u);
                 } catch (Exception e) {
                     return null; // fall back to the encoded image / a remote reference
                 }
@@ -750,30 +816,27 @@ final class EditingCoordinator {
             String ext = found.ext(); // set whenever bytes are
             try {
                 if (bytes != null && ext != null) {
-                    java.nio.file.Path assets = com.editora.markdown.MarkdownImagePaste.assetsDir(
+                    Path assets = MarkdownImagePaste.assetsDir(
                             baseDir, host.config().getSettings().getMarkdownAssetsFolder());
-                    java.nio.file.Files.createDirectories(assets);
-                    String name = com.editora.markdown.MarkdownImagePaste.uniqueFileName(
-                            n -> java.nio.file.Files.exists(assets.resolve(n)), webImageBaseName(url), ext);
-                    java.nio.file.Path target = assets.resolve(name);
-                    java.nio.file.Files.write(target, bytes);
-                    javafx.application.Platform.runLater(
-                            () -> b.markdown().sessionImages().add(target));
+                    Files.createDirectories(assets);
+                    String name = MarkdownImagePaste.uniqueFileName(
+                            n -> Files.exists(assets.resolve(n)), webImageBaseName(url), ext);
+                    Path target = assets.resolve(name);
+                    Files.write(target, bytes);
+                    Platform.runLater(() -> b.markdown().sessionImages().add(target));
                     snippet = markupImageSnippet(
-                            b,
-                            com.editora.markdown.MarkdownImagePaste.relativePath(baseDir, target),
-                            stripExtension(name));
+                            b, MarkdownImagePaste.relativePath(baseDir, target), stripExtension(name));
                 } else if (found.remote()) {
                     snippet = markupImageSnippet(b, url, "");
                 } else {
                     snippet = found.link();
                 }
             } catch (Exception ex) {
-                javafx.application.Platform.runLater(
+                Platform.runLater(
                         () -> host.setStatus(tr("status.markdown.imageFailed", String.valueOf(ex.getMessage()))));
                 return;
             }
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 if (snippet == null) {
                     host.setStatus(tr("status.markdown.imageFailed", ""));
                 } else if (insertAtDrop(view, at, snippet)) {
@@ -801,13 +864,12 @@ final class EditingCoordinator {
      * {@code assets/} under an image's name — and their type decides the extension when the address has none.
      */
     static WebImage resolveWebImage(
-            String url, byte @Nullable [] inlinePng, java.util.function.Function<String, byte @Nullable []> fetch) {
+            String url, byte @Nullable [] inlinePng, Function<String, byte @Nullable []> fetch) {
         boolean hasUrl = url != null && !url.isBlank();
         byte[] fetched = hasUrl ? fetch.apply(url) : null;
-        String type = fetched == null ? null : com.editora.markdown.MarkdownImagePaste.sniffImageType(fetched);
+        String type = fetched == null ? null : MarkdownImagePaste.sniffImageType(fetched);
         if (type != null) {
-            return new WebImage(
-                    fetched, com.editora.markdown.MarkdownImagePaste.extensionForUrl(url, type), false, null);
+            return new WebImage(fetched, MarkdownImagePaste.extensionForUrl(url, type), false, null);
         }
         if (inlinePng != null) {
             return new WebImage(inlinePng, "png", false, null);
@@ -818,7 +880,7 @@ final class EditingCoordinator {
         boolean unreachable = fetched == null || fetched.length == 0;
         return unreachable
                 ? new WebImage(null, null, true, null)
-                : new WebImage(null, null, false, com.editora.markdown.MarkdownImagePaste.linkFromDrag(url, null));
+                : new WebImage(null, null, false, MarkdownImagePaste.linkFromDrag(url, null));
     }
 
     /** Inserts {@code text} at {@code offset} of {@code view} unless its buffer has been closed meanwhile. */
@@ -856,7 +918,7 @@ final class EditingCoordinator {
 
     static String extensionOf(String name) {
         int dot = name.lastIndexOf('.');
-        return dot > 0 && dot < name.length() - 1 ? name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT) : "png";
+        return dot > 0 && dot < name.length() - 1 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "png";
     }
 
     static String stripExtension(String name) {
@@ -865,29 +927,27 @@ final class EditingCoordinator {
     }
 
     /** Encodes {@code argb} ({@code w} by {@code h}) as a PNG at {@code target}. Off the FX thread. */
-    static void writePng(int[] argb, int w, int h, java.nio.file.Path target) throws java.io.IOException {
-        com.editora.perf.BlockingSites.enter("EditingCoordinator.writePng");
-        java.awt.image.BufferedImage bi =
-                new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+    static void writePng(int[] argb, int w, int h, Path target) throws IOException {
+        BlockingSites.enter("EditingCoordinator.writePng");
+        BufferedImage bi = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         bi.setRGB(0, 0, w, h, argb, 0, w);
-        if (!javax.imageio.ImageIO.write(bi, "png", target.toFile())) {
-            throw new java.io.IOException("no PNG writer");
+        if (!ImageIO.write(bi, "png", target.toFile())) {
+            throw new IOException("no PNG writer");
         }
     }
 
     /** Writes a JavaFX {@code Image} to a PNG via headless Java2D (no {@code javafx.swing} dependency). */
-    static void writeFxImageToPng(javafx.scene.image.Image img, java.nio.file.Path target) throws java.io.IOException {
+    static void writeFxImageToPng(Image img, Path target) throws IOException {
         int w = (int) Math.round(img.getWidth());
         int h = (int) Math.round(img.getHeight());
-        java.awt.image.BufferedImage bi =
-                new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-        javafx.scene.image.PixelReader reader = img.getPixelReader();
+        BufferedImage bi = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        PixelReader reader = img.getPixelReader();
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 bi.setRGB(x, y, reader.getArgb(x, y));
             }
         }
-        javax.imageio.ImageIO.write(bi, "png", target.toFile());
+        ImageIO.write(bi, "png", target.toFile());
     }
 
     void onFind() {
@@ -942,7 +1002,7 @@ final class EditingCoordinator {
         if (buffer == null || area == null) {
             return;
         }
-        java.util.OptionalInt target = buffer.popMark(area.getCaretPosition());
+        OptionalInt target = buffer.popMark(area.getCaretPosition());
         if (target.isEmpty()) {
             host.setStatus(tr("status.markRing.empty"));
             return;
@@ -972,7 +1032,7 @@ final class EditingCoordinator {
         }
     }
 
-    void withArea(java.util.function.Consumer<CodeArea> action) {
+    void withArea(Consumer<CodeArea> action) {
         if (!activeEditable()) {
             return;
         }
@@ -1058,7 +1118,7 @@ final class EditingCoordinator {
         int end = a.getSelection().getEnd();
         String language = buffer.getLanguage();
         boolean supports = buffer.supportsComments();
-        java.util.function.Consumer<@Nullable String> said = why -> {
+        Consumer<@Nullable String> said = why -> {
             if (why != null) {
                 host.setStatus(tr(why));
             }
@@ -1076,23 +1136,22 @@ final class EditingCoordinator {
         if (!supports) {
             return "status.noCommentSyntax";
         }
-        if (com.editora.editops.Commenter.onlyShebang(
-                text, start, end, com.editora.editops.Commenter.styleFor(language))) {
+        if (Commenter.onlyShebang(text, start, end, Commenter.styleFor(language))) {
             return "status.commentShebang";
         }
-        if (com.editora.editops.Commenter.intoHereDoc(text, start, end, language)) {
+        if (Commenter.intoHereDoc(text, start, end, language)) {
             return "status.commentHereDoc";
         }
-        if (com.editora.editops.Commenter.onPhpOpener(text, start, end, language)) {
+        if (Commenter.onPhpOpener(text, start, end, language)) {
             return "status.commentPhpOpener";
         }
-        return com.editora.editops.Commenter.mixesLanguages(text, start, end, language)
+        return Commenter.mixesLanguages(text, start, end, language)
                 ? "status.commentMixedLanguages"
                 : "status.commentCannotNest";
     }
 
     /** Applies an Emacs transpose (chars/words/lines) to the active editable buffer at the caret. */
-    void transpose(java.util.function.BiFunction<String, Integer, com.editora.editops.Transposer.Edit> op) {
+    void transpose(BiFunction<String, Integer, Transposer.Edit> op) {
         if (!activeEditable()) {
             return;
         }
@@ -1101,8 +1160,7 @@ final class EditingCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
-        com.editora.editops.Transposer.Edit edit =
-                settled(area, () -> op.apply(linesAsUnits(buffer, area), area.getCaretPosition()));
+        Transposer.Edit edit = settled(area, () -> op.apply(linesAsUnits(buffer, area), area.getCaretPosition()));
         if (edit == null) {
             return;
         }
@@ -1113,17 +1171,17 @@ final class EditingCoordinator {
 
     /**
      * The edit {@code compute} makes at the caret, computed again once a pending close-tag join is put back as the
-     * user's own text (XML/pom review 4, C32): computed on the joined closer, it would edit the closer's name, which
+     * user's own text: computed on the joined closer, it would edit the closer's name, which
      * auto-rename carries to the start tag.
      */
-    private static <E> @Nullable E settled(CodeArea area, java.util.function.Supplier<@Nullable E> compute) {
+    private static <E> @Nullable E settled(CodeArea area, Supplier<@Nullable E> compute) {
         E edit = compute.get();
-        return edit != null && com.editora.editor.PendingTagJoin.settle(area) ? compute.get() : edit;
+        return edit != null && PendingTagJoin.settle(area) ? compute.get() : edit;
     }
 
     /**
      * Replaces {@code [from, to)} with {@code text} and puts the caret at {@code caret} as the edit sees it, carried
-     * across what moved it meanwhile (XML/pom review 4, C31): auto-rename mirrors a tag-name edit onto the paired tag
+     * across what moved it meanwhile: auto-rename mirrors a tag-name edit onto the paired tag
      * at once and shifts the caret when that tag is above, so a caret placed at the offset computed before the edit
      * landed in the next element's name (or past the end of the document).
      */
@@ -1142,24 +1200,22 @@ final class EditingCoordinator {
     }
 
     /** Applies a pure {@link com.editora.editops.LineOps} edit to the active area (duplicate / move line). */
-    void lineOp(java.util.function.BiFunction<String, Integer, com.editora.editops.LineOps.Edit> op) {
+    void lineOp(BiFunction<String, Integer, LineOps.Edit> op) {
         lineOp(op, null);
     }
 
     /** Move line up/down: the move, then — in an ordered Markdown list — the list numbered in sequence again. */
-    void moveLines(
-            java.util.function.BiFunction<String, Integer, com.editora.editops.LineOps.Edit> op, LineBlockOp blockOp) {
+    void moveLines(BiFunction<String, Integer, LineOps.Edit> op, LineBlockOp blockOp) {
         lineOp(op, blockOp);
     }
 
     private static int paragraphOf(CodeArea area, int offset) {
-        return area.offsetToPosition(offset, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                .getMajor();
+        return area.offsetToPosition(offset, TwoDimensional.Bias.Forward).getMajor();
     }
 
     /** A block form of a {@link com.editora.editops.LineOps} command: {@code (text, selStart, selEnd)}. */
     interface LineBlockOp {
-        com.editora.editops.LineOps.@Nullable BlockEdit apply(String text, int selStart, int selEnd);
+        LineOps.@Nullable BlockEdit apply(String text, int selStart, int selEnd);
     }
 
     /**
@@ -1167,9 +1223,7 @@ final class EditingCoordinator {
      * (which stays selected) when there is one — a selection used to collapse and only the caret's line
      * moved.
      */
-    void lineOp(
-            java.util.function.BiFunction<String, Integer, com.editora.editops.LineOps.Edit> op,
-            @Nullable LineBlockOp blockOp) {
+    void lineOp(BiFunction<String, Integer, LineOps.Edit> op, @Nullable LineBlockOp blockOp) {
         renumberingList(() -> applyLineOp(op, blockOp));
     }
 
@@ -1192,9 +1246,7 @@ final class EditingCoordinator {
         }
     }
 
-    private void applyLineOp(
-            java.util.function.BiFunction<String, Integer, com.editora.editops.LineOps.Edit> op,
-            @Nullable LineBlockOp blockOp) {
+    private void applyLineOp(BiFunction<String, Integer, LineOps.Edit> op, @Nullable LineBlockOp blockOp) {
         if (!activeEditable()) {
             return;
         }
@@ -1209,7 +1261,7 @@ final class EditingCoordinator {
             // Folds next to either end of the block move (or are moved over) as units.
             String text = area.getText();
             String units = buffer.getFoldManager().linesAsUnits(text, paragraphOf(area, start), paragraphOf(area, end));
-            com.editora.editops.LineOps.BlockEdit edit = blockOp.apply(units, start, end);
+            LineOps.BlockEdit edit = blockOp.apply(units, start, end);
             if (edit == null) {
                 return;
             }
@@ -1222,7 +1274,7 @@ final class EditingCoordinator {
             area.requestFocus();
             return;
         }
-        com.editora.editops.LineOps.Edit edit = op.apply(linesAsUnits(buffer, area), area.getCaretPosition());
+        LineOps.Edit edit = op.apply(linesAsUnits(buffer, area), area.getCaretPosition());
         if (edit == null) {
             return;
         }
@@ -1239,7 +1291,7 @@ final class EditingCoordinator {
      * case-word commands, join-line, the whitespace commands, open-line, kill-whole-line, …) to the
      * active editable buffer. Mirrors {@link #transpose} / {@link #lineOp}.
      */
-    void emacsEdit(java.util.function.BiFunction<String, Integer, com.editora.editops.EmacsEdits.Edit> op) {
+    void emacsEdit(BiFunction<String, Integer, EmacsEdits.Edit> op) {
         if (!activeEditable()) {
             return;
         }
@@ -1248,8 +1300,7 @@ final class EditingCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
-        com.editora.editops.EmacsEdits.Edit edit =
-                settled(area, () -> op.apply(area.getText(), area.getCaretPosition()));
+        EmacsEdits.Edit edit = settled(area, () -> op.apply(area.getText(), area.getCaretPosition()));
         if (edit == null) {
             return;
         }
@@ -1279,9 +1330,8 @@ final class EditingCoordinator {
         }
         killRing.kill(text, dir, merge);
         setClipboardString(killRing.current()); // the whole accumulated entry, as Emacs does
-        // a yank into Java asks jdtls with this file's imports, as a cut's paste does (twelfth review AL4)
-        com.editora.lsp.JdtlsPaste.copied(
-                java.util.Objects.requireNonNullElse(killRing.current(), text), buffer.getPath());
+        // a yank into Java asks jdtls with this file's imports, as a cut's paste does
+        JdtlsPaste.copied(Objects.requireNonNullElse(killRing.current(), text), buffer.getPath());
         lastKillBuffer = new WeakReference<>(buffer);
         lastKillDocVersion = buffer.docVersion();
         lastKillCaret = area.getCaretPosition();
@@ -1295,7 +1345,7 @@ final class EditingCoordinator {
         if (cb.hasString()) {
             pushSave(cb.getString());
             EditorBuffer b = host.activeBuffer(); // a paste into Java asks jdtls with this file's imports (A11)
-            com.editora.lsp.JdtlsPaste.copied(cb.getString(), b == null ? null : b.getPath());
+            JdtlsPaste.copied(cb.getString(), b == null ? null : b.getPath());
         }
     }
 
@@ -1327,7 +1377,7 @@ final class EditingCoordinator {
         lastYankStart = start;
         lastYankEnd = end;
         unwatchYank();
-        // a paste's imports landing above the yank move it, and M-y still replaces it (thirteenth review AK4); the
+        // a paste's imports landing above the yank move it, and M-y still replaces it; the
         // watch is kept by the area itself, so a closed tab's buffer is not held here
         CodeArea watched = buffer.getArea();
         yankWatched = new WeakReference<>(watched);
@@ -1352,7 +1402,7 @@ final class EditingCoordinator {
 
     private void unwatchYank() {
         CodeArea area = yankWatched.get();
-        if (area != null && area.getProperties().remove(YANK_WATCH) instanceof org.reactfx.Subscription s) {
+        if (area != null && area.getProperties().remove(YANK_WATCH) instanceof Subscription s) {
             s.unsubscribe();
         }
         yankWatched = new WeakReference<>(null);
@@ -1378,9 +1428,7 @@ final class EditingCoordinator {
      * {@code C-S-DEL}. The plain {@code emacsEdit} still backs {@code delete-horizontal-space} and
      * friends, which Emacs likewise keeps off the ring.
      */
-    void emacsKill(
-            java.util.function.BiFunction<String, Integer, com.editora.editops.EmacsEdits.Edit> op,
-            KillRing.Direction dir) {
+    void emacsKill(BiFunction<String, Integer, EmacsEdits.Edit> op, KillRing.Direction dir) {
         if (!activeEditable()) {
             return;
         }
@@ -1389,8 +1437,7 @@ final class EditingCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
-        com.editora.editops.EmacsEdits.Edit edit =
-                settled(area, () -> op.apply(linesAsUnits(buffer, area), area.getCaretPosition()));
+        EmacsEdits.Edit edit = settled(area, () -> op.apply(linesAsUnits(buffer, area), area.getCaretPosition()));
         if (edit == null) {
             return;
         }
@@ -1428,23 +1475,22 @@ final class EditingCoordinator {
         return true;
     }
 
-    /** {@code text} pasted at {@code at} of a Java file: escaped inside a string literal (thirteenth review AK2). */
+    /** {@code text} pasted at {@code at} of a Java file: escaped inside a string literal. */
     private static String forJavaLiteral(EditorBuffer buffer, CodeArea area, int at, String text) {
         return buffer.getPath() != null && buffer.getPath().toString().endsWith(".java")
-                ? com.editora.editops.JavaStringPaste.forPaste(area.getText(), at, text)
+                ? JavaStringPaste.forPaste(area.getText(), at, text)
                 : text;
     }
 
     /** Remembers whether the selection about to be copied is inside one Java string literal: escaped already (AK2). */
     private static void noteLiteralCopy(@Nullable EditorBuffer b, CodeArea area) {
         var sel = area.getSelection();
-        com.editora.editops.JavaStringPaste.copied(
+        JavaStringPaste.copied(
                 area.getSelectedText(),
                 b != null
                         && b.getPath() != null
                         && b.getPath().toString().endsWith(".java")
-                        && com.editora.editops.JavaStringPaste.withinLiteral(
-                                area.getText(), sel.getStart(), sel.getEnd()));
+                        && JavaStringPaste.withinLiteral(area.getText(), sel.getStart(), sel.getEnd()));
     }
 
     /**
@@ -1560,22 +1606,21 @@ final class EditingCoordinator {
                 return;
             }
             if (regex) {
-                String err = com.editora.text.SearchMatcher.regexError(query);
+                String err = SearchMatcher.regexError(query);
                 if (err != null) {
                     host.setStatus(tr("find.badRegex", err));
                     return;
                 }
             }
             host.promptText(title, tr("dialog.queryReplace.replaceLabel", query), "", replacement -> {
-                var spec =
-                        new com.editora.editor.search.QueryReplace.Spec(query, replacement, false, regex, false, false);
+                var spec = new QueryReplace.Spec(query, replacement, false, regex, false, false);
                 beginQueryReplace(buffer, spec);
             });
         });
     }
 
     /** Starts an interactive query-replace over {@code buffer} with a resolved spec (past the prompts). */
-    void beginQueryReplace(EditorBuffer buffer, com.editora.editor.search.QueryReplace.Spec spec) {
+    void beginQueryReplace(EditorBuffer buffer, QueryReplace.Spec spec) {
         if (queryReplaceSession != null) {
             queryReplaceSession.finish();
         }
@@ -1601,21 +1646,21 @@ final class EditingCoordinator {
     private final class QueryReplaceSession {
         private final EditorBuffer buffer;
         private final CodeArea area;
-        private final javafx.scene.Node keyHost;
-        private final com.editora.editor.search.QueryReplace.Spec spec;
-        private final javafx.event.EventHandler<javafx.scene.input.KeyEvent> pressed = this::onPressed;
-        private final javafx.event.EventHandler<javafx.scene.input.KeyEvent> typed = this::onTyped;
-        private final javafx.beans.value.ChangeListener<Boolean> focusLost = (obs, was, isFocused) -> {
+        private final Node keyHost;
+        private final QueryReplace.Spec spec;
+        private final EventHandler<KeyEvent> pressed = this::onPressed;
+        private final EventHandler<KeyEvent> typed = this::onTyped;
+        private final ChangeListener<Boolean> focusLost = (obs, was, isFocused) -> {
             if (!isFocused) {
                 finish();
             }
         };
         private int from;
-        private com.editora.editor.search.QueryReplace.@Nullable Match current;
+        private QueryReplace.@Nullable Match current;
         private int replaced;
         private boolean active;
 
-        QueryReplaceSession(EditorBuffer buffer, com.editora.editor.search.QueryReplace.Spec spec) {
+        QueryReplaceSession(EditorBuffer buffer, QueryReplace.Spec spec) {
             this.buffer = buffer;
             this.area = buffer.getFocusedArea();
             this.keyHost = keyHost(area);
@@ -1632,8 +1677,8 @@ final class EditingCoordinator {
             active = true;
             queryReplaceSession = this;
             area.getProperties().put("editora.ownsKeys", Boolean.TRUE);
-            keyHost.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, pressed);
-            keyHost.addEventFilter(javafx.scene.input.KeyEvent.KEY_TYPED, typed);
+            keyHost.addEventFilter(KeyEvent.KEY_PRESSED, pressed);
+            keyHost.addEventFilter(KeyEvent.KEY_TYPED, typed);
             area.focusedProperty().addListener(focusLost);
             showNext(true);
         }
@@ -1642,7 +1687,7 @@ final class EditingCoordinator {
         private boolean searching;
 
         /** What a search of a piece of the document found: a match, none, or that it read past the piece. */
-        private record Found(java.util.@Nullable Optional<com.editora.editor.search.QueryReplace.Match> match) {}
+        private record Found(java.util.@Nullable Optional<QueryReplace.Match> match) {}
 
         /**
          * Finds the next match from {@link #from}, then highlights it and prompts — or, when none remain, ends the
@@ -1651,21 +1696,20 @@ final class EditingCoordinator {
          * time the search reads past it; a match found in text that changed meanwhile is looked for again.
          */
         private void showNext(boolean first) {
-            showNext(first, com.editora.editor.search.QueryReplace.FIRST_PIECE);
+            showNext(first, QueryReplace.FIRST_PIECE);
         }
 
         private void showNext(boolean first, int size) {
             int at = from;
-            var piece = com.editora.editor.search.QueryReplace.piece(
-                    com.editora.editor.search.QueryReplace.Source.of(area::getLength, area::getText), at, size);
+            var piece = QueryReplace.piece(QueryReplace.Source.of(area::getLength, area::getText), at, size);
             long version = buffer.docVersion();
             searching = true;
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     QUERY_REPLACE_SITE,
                     () -> {
                         try {
-                            return new Found(com.editora.editor.search.QueryReplace.nextIn(piece, at, spec));
-                        } catch (com.editora.editor.search.QueryReplace.NeedMore more) {
+                            return new Found(QueryReplace.nextIn(piece, at, spec));
+                        } catch (QueryReplace.NeedMore more) {
                             return new Found(null);
                         }
                     },
@@ -1698,7 +1742,7 @@ final class EditingCoordinator {
                             return;
                         }
                         current = m.get();
-                        buffer.setSearchMatches(com.editora.text.SearchMatches.of(current.start(), current.end()), 0);
+                        buffer.setSearchMatches(SearchMatches.of(current.start(), current.end()), 0);
                         area.moveTo(current.start());
                         area.requestFollowCaret();
                         host.setStatus(tr("status.queryReplace.prompt", replaced));
@@ -1713,7 +1757,7 @@ final class EditingCoordinator {
             }
             area.replaceText(match.start(), match.end(), match.replacement());
             replaced++;
-            from = com.editora.editor.search.QueryReplace.afterReplace(match);
+            from = QueryReplace.afterReplace(match);
         }
 
         private void replaceCurrentAndAdvance() {
@@ -1726,7 +1770,7 @@ final class EditingCoordinator {
             if (match == null) {
                 return;
             }
-            from = com.editora.editor.search.QueryReplace.afterSkip(match);
+            from = QueryReplace.afterSkip(match);
             showNext(false);
         }
 
@@ -1736,10 +1780,10 @@ final class EditingCoordinator {
             long version = buffer.docVersion();
             int at = from;
             searching = true;
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     QUERY_REPLACE_SITE,
                     () -> {
-                        var plan = com.editora.editor.search.QueryReplace.planRemaining(text, at, spec);
+                        var plan = QueryReplace.planRemaining(text, at, spec);
                         if (plan.isEmpty()) {
                             return null;
                         }
@@ -1770,19 +1814,17 @@ final class EditingCoordinator {
                     });
         }
 
-        private void onPressed(javafx.scene.input.KeyEvent e) {
+        private void onPressed(KeyEvent e) {
             if (!active) {
                 return;
             }
             e.consume();
-            javafx.scene.input.KeyCode c = e.getCode();
-            if (c == javafx.scene.input.KeyCode.BACK_SPACE || c == javafx.scene.input.KeyCode.DELETE) {
+            KeyCode c = e.getCode();
+            if (c == KeyCode.BACK_SPACE || c == KeyCode.DELETE) {
                 if (!searching) {
                     skip();
                 }
-            } else if (c == javafx.scene.input.KeyCode.ENTER
-                    || c == javafx.scene.input.KeyCode.ESCAPE
-                    || (c == javafx.scene.input.KeyCode.G && e.isControlDown())) {
+            } else if (c == KeyCode.ENTER || c == KeyCode.ESCAPE || (c == KeyCode.G && e.isControlDown())) {
                 finish();
             }
             // Every other pressed key is swallowed; the character commands — q included, whose KEY_TYPED
@@ -1790,7 +1832,7 @@ final class EditingCoordinator {
             // as KEY_TYPED.
         }
 
-        private void onTyped(javafx.scene.input.KeyEvent e) {
+        private void onTyped(KeyEvent e) {
             if (!active) {
                 return;
             }
@@ -1823,8 +1865,8 @@ final class EditingCoordinator {
                 return;
             }
             active = false;
-            keyHost.removeEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, pressed);
-            keyHost.removeEventFilter(javafx.scene.input.KeyEvent.KEY_TYPED, typed);
+            keyHost.removeEventFilter(KeyEvent.KEY_PRESSED, pressed);
+            keyHost.removeEventFilter(KeyEvent.KEY_TYPED, typed);
             area.focusedProperty().removeListener(focusLost);
             area.getProperties().remove("editora.ownsKeys");
             buffer.clearSearchMatches();
@@ -1873,7 +1915,7 @@ final class EditingCoordinator {
         boolean python = buffer.isPython();
         // Its bounds are looked for off the FX thread, and narrowed to when they land if the text is unchanged
         // (PERF-01, Pauta 6.2.0); text typed meanwhile has them looked for again.
-        com.editora.perf.OffFx.then(DEFUN_SITE, () -> defunBounds(text, pos, python), answer -> {
+        OffFx.then(DEFUN_SITE, () -> defunBounds(text, pos, python), answer -> {
             if (buffer.isDisposed()) {
                 return;
             }
@@ -1898,15 +1940,13 @@ final class EditingCoordinator {
     /** Off the FX thread: the definition around {@code pos} in the whole text, or an empty array when there is none. */
     static int[] defunBounds(String text, int pos, boolean python) {
         int at = Math.max(0, Math.min(pos, text.length()));
-        if (python) { // the innermost def/class with its decorators, not a column-0 line (review 2 A102)
-            int[] defun = com.editora.editops.PythonDefun.bounds(text, at);
+        if (python) { // the innermost def/class with its decorators, not a column-0 line
+            int[] defun = PythonDefun.bounds(text, at);
             return defun == null ? new int[0] : defun;
         }
-        int start = com.editora.editops.SexpNav.beginningOfDefun(text, at);
-        int end = com.editora.editops.SexpNav.endOfDefun(text, at);
-        return start >= end || !com.editora.editops.SexpNav.isDefunStart(text, start)
-                ? new int[0]
-                : new int[] {start, end};
+        int start = SexpNav.beginningOfDefun(text, at);
+        int end = SexpNav.endOfDefun(text, at);
+        return start >= end || !SexpNav.isDefunStart(text, start) ? new int[0] : new int[] {start, end};
     }
 
     /** Narrow to the innermost foldable region around the caret — the fold machinery already knows it. */
@@ -1924,9 +1964,8 @@ final class EditingCoordinator {
      * block), else to the innermost foldable region of the whole document holding the line; false when there is
      * none. The whole document's regions: while narrowed the fold manager only knows the region's own.
      */
-    boolean narrowToFoldRegionAt(EditorBuffer buffer, int line, com.editora.text.FoldRegions.@Nullable Region block) {
-        com.editora.text.FoldRegions.Region best =
-                block != null && block.startLine() <= line && line <= block.endLine() ? block : null;
+    boolean narrowToFoldRegionAt(EditorBuffer buffer, int line, FoldRegions.@Nullable Region block) {
+        FoldRegions.Region best = block != null && block.startLine() <= line && line <= block.endLine() ? block : null;
         if (best == null) {
             for (var r : documentFoldRegions(buffer)) {
                 if (r.startLine() <= line
@@ -1941,19 +1980,18 @@ final class EditingCoordinator {
             return false;
         }
         String text = buffer.getContent();
-        int start = com.editora.editor.fold.NarrowLines.offsetOfLine(text, best.startLine());
-        int lastLineStart = com.editora.editor.fold.NarrowLines.offsetOfLine(text, best.endLine());
+        int start = NarrowLines.offsetOfLine(text, best.startLine());
+        int lastLineStart = NarrowLines.offsetOfLine(text, best.endLine());
         int lineEnd = text.indexOf('\n', lastLineStart);
         return applyNarrowDocument(buffer, start, lineEnd < 0 ? text.length() : lineEnd);
     }
 
     /** The whole document's fold regions: the manager's while the buffer is whole, detected afresh while narrowed. */
-    static java.util.List<com.editora.text.FoldRegions.Region> documentFoldRegions(EditorBuffer buffer) {
+    static List<FoldRegions.Region> documentFoldRegions(EditorBuffer buffer) {
         if (!buffer.isNarrowed()) {
             return buffer.getFoldManager().regions();
         }
-        return com.editora.editor.fold.FoldManager.detectRegions(
-                buffer.getContent(), buffer.getLanguage(), null, java.util.List.of(), true);
+        return FoldManager.detectRegions(buffer.getContent(), buffer.getLanguage(), null, List.of(), true);
     }
 
     /**
@@ -1964,8 +2002,7 @@ final class EditingCoordinator {
     StructurePanel.NarrowActions structureNarrowActions() {
         return new StructurePanel.NarrowActions() {
             @Override
-            public boolean narrowToFoldRegion(
-                    EditorBuffer buffer, int line, com.editora.text.FoldRegions.@Nullable Region block) {
+            public boolean narrowToFoldRegion(EditorBuffer buffer, int line, FoldRegions.@Nullable Region block) {
                 return narrowToFoldRegionAt(buffer, line, block);
             }
 
@@ -2026,7 +2063,7 @@ final class EditingCoordinator {
         // one to lose — deferred, so it is not overwritten by the status of the narrowing command or of the
         // programmatic writer (Replace in Files, a lint fix, an agent edit) that had to widen the buffer first.
         boolean narrowed = buffer.isNarrowed();
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             if (buffer.takeHistoryDropped()) {
                 host.setStatus(
                         tr(narrowed ? "status.narrow.narrowedHistoryCleared" : "status.narrow.widenedHistoryCleared"));
@@ -2039,7 +2076,7 @@ final class EditingCoordinator {
      * separate from the kill ring — in Emacs {@code C-x r y} yanks this and {@code C-y} the ring, and
      * mixing them would make each corrupt the other's shape.
      */
-    java.util.List<String> killedRectangle = java.util.List.of();
+    List<String> killedRectangle = List.of();
 
     /**
      * Resolves the current selection to a rectangle and hands it to {@code op}, applying the resulting
@@ -2047,7 +2084,7 @@ final class EditingCoordinator {
      * the multi-caret box selection is a different mechanism whose carets we cannot enumerate, so rather
      * than silently acting on the primary caret's line alone we say so.
      */
-    void rectangleEdit(java.util.function.BiFunction<String, Rectangle.Bounds, Rectangle.Edit> op) {
+    void rectangleEdit(BiFunction<String, Rectangle.Bounds, Rectangle.Edit> op) {
         withRectangle((buffer, area, bounds) -> {
             Rectangle.Edit edit = op.apply(area.getText(), bounds);
             if (edit == null) {
@@ -2180,9 +2217,9 @@ final class EditingCoordinator {
             return;
         }
         var sel = area.getSelection();
-        com.editora.editops.EmacsEdits.Edit edit = upper
-                ? com.editora.editops.EmacsEdits.upcaseRegion(area.getText(), sel.getStart(), sel.getEnd())
-                : com.editora.editops.EmacsEdits.downcaseRegion(area.getText(), sel.getStart(), sel.getEnd());
+        EmacsEdits.Edit edit = upper
+                ? EmacsEdits.upcaseRegion(area.getText(), sel.getStart(), sel.getEnd())
+                : EmacsEdits.downcaseRegion(area.getText(), sel.getStart(), sel.getEnd());
         if (edit == null) {
             return; // no selection / already the target case
         }
@@ -2195,19 +2232,19 @@ final class EditingCoordinator {
     void defunMove(boolean end) {
         EditorBuffer b = host.activeBuffer();
         if (b != null && b.isPython()) {
-            sexpMove(end ? com.editora.editops.PythonDefun::end : com.editora.editops.PythonDefun::beginning);
+            sexpMove(end ? PythonDefun::end : PythonDefun::beginning);
         } else {
-            sexpMove(end ? com.editora.editops.SexpNav::endOfDefun : com.editora.editops.SexpNav::beginningOfDefun);
+            sexpMove(end ? SexpNav::endOfDefun : SexpNav::beginningOfDefun);
         }
     }
 
-    void sexpMove(java.util.function.BiFunction<String, Integer, Integer> nav) {
+    void sexpMove(BiFunction<String, Integer, Integer> nav) {
         CodeArea area = host.activeArea();
         if (area == null) {
             return;
         }
         // Searched off the FX thread, the caret moved when it lands if nothing moved meanwhile (PERF-01, Pauta 6.2.0).
-        com.editora.editor.CaretLook.then(MOTION_SITE, area, at -> nav.apply(at.text(), at.caret()), target -> {
+        CaretLook.then(MOTION_SITE, area, at -> nav.apply(at.text(), at.caret()), target -> {
             area.moveTo(target, host.selPolicy());
             area.requestFollowCaret();
         });
@@ -2227,12 +2264,11 @@ final class EditingCoordinator {
         if (area == null) {
             return;
         }
-        com.editora.editor.CaretLook.then(
+        CaretLook.then(
                 MOTION_SITE,
                 area,
                 at -> {
-                    int target = com.editora.editops.BraceMatcher.jumpTarget(
-                            at.text(), at.caret(), com.editora.editops.BraceMatcher.DEFAULT_MAX_SCAN);
+                    int target = BraceMatcher.jumpTarget(at.text(), at.caret(), BraceMatcher.DEFAULT_MAX_SCAN);
                     return target < 0 ? null : target;
                 },
                 target -> {
@@ -2248,11 +2284,10 @@ final class EditingCoordinator {
         if (area == null) {
             return;
         }
-        com.editora.editor.CaretLook.then(
+        CaretLook.then(
                 MOTION_SITE,
                 area,
-                at -> com.editora.editops.BraceMatcher.selectSpan(
-                        at.text(), at.caret(), com.editora.editops.BraceMatcher.DEFAULT_MAX_SCAN),
+                at -> BraceMatcher.selectSpan(at.text(), at.caret(), BraceMatcher.DEFAULT_MAX_SCAN),
                 span -> {
                     area.selectRange(span[0], span[1]);
                     activateMark();
@@ -2266,11 +2301,11 @@ final class EditingCoordinator {
         if (area == null) {
             return;
         }
-        com.editora.editor.CaretLook.then(
+        CaretLook.then(
                 MOTION_SITE,
                 area,
                 at -> {
-                    int end = com.editora.editops.SexpNav.forwardBalanced(at.text(), at.caret());
+                    int end = SexpNav.forwardBalanced(at.text(), at.caret());
                     return end <= at.caret() ? null : new int[] {at.caret(), end};
                 },
                 span -> {
@@ -2286,11 +2321,11 @@ final class EditingCoordinator {
         if (area == null) {
             return;
         }
-        com.editora.editor.CaretLook.then(
+        CaretLook.then(
                 MOTION_SITE,
                 area,
                 at -> {
-                    int[] bounds = com.editora.editops.SexpNav.paragraphBounds(at.text(), at.caret());
+                    int[] bounds = SexpNav.paragraphBounds(at.text(), at.caret());
                     return bounds[0] >= bounds[1] ? null : bounds;
                 },
                 bounds -> {
@@ -2323,20 +2358,16 @@ final class EditingCoordinator {
         // The cached chain still belongs to the previous ladder's origin until that request answers (same
         // buffer, no edit since, so it looks valid): using it on this press selected the smallest old range
         // that happened to contain the new caret — typically the whole class body.
-        java.util.List<int[]> chain =
+        List<int[]> chain =
                 buffer == null || newLadder ? null : host.lspCoordinator().selectionChain(buffer);
         // The next range is looked for off the FX thread, and applied when it lands if the text and the selection
         // are unchanged (PERF-01, Pauta 6.2.0); null: already the whole document.
-        com.editora.editor.CaretLook.then(
-                MOTION_SITE,
-                area,
-                at -> com.editora.editops.SmartSelectStack.next(at.text(), start, end, chain),
-                next -> {
-                    smartSelect.record(start, end, next);
-                    area.selectRange(next[0], next[1]);
-                    area.requestFollowCaret();
-                    activateMark();
-                });
+        CaretLook.then(MOTION_SITE, area, at -> SmartSelectStack.next(at.text(), start, end, chain), next -> {
+            smartSelect.record(start, end, next);
+            area.selectRange(next[0], next[1]);
+            area.requestFollowCaret();
+            activateMark();
+        });
     }
 
     /** Semantic shrink-selection (VS Code {@code Shift+Alt+Left}): pop back to the previous expand range. */
@@ -2375,10 +2406,8 @@ final class EditingCoordinator {
                 buffer,
                 area,
                 at -> {
-                    int end = com.editora.editops.SexpNav.forwardBalanced(at.text(), at.caret());
-                    return end > at.caret()
-                            ? new com.editora.editops.EmacsEdits.Edit(at.caret(), end, "", at.caret())
-                            : null;
+                    int end = SexpNav.forwardBalanced(at.text(), at.caret());
+                    return end > at.caret() ? new EmacsEdits.Edit(at.caret(), end, "", at.caret()) : null;
                 },
                 () -> {});
     }
@@ -2389,16 +2418,13 @@ final class EditingCoordinator {
      * settled first, and the span looked for again on the text it leaves.
      */
     private void killLater(
-            EditorBuffer buffer,
-            CodeArea area,
-            com.editora.editor.CaretLook.Search<com.editora.editops.EmacsEdits.Edit> search,
-            Runnable none) {
+            EditorBuffer buffer, CodeArea area, CaretLook.Search<EmacsEdits.Edit> search, Runnable none) {
         // A press while one look is out for this area does nothing (CaretLook refuses it).
-        com.editora.editor.CaretLook.then(
+        CaretLook.then(
                 MOTION_SITE,
                 area,
                 at -> {
-                    com.editora.editops.EmacsEdits.Edit edit = search.find(at);
+                    EmacsEdits.Edit edit = search.find(at);
                     return edit == null ? NO_EDIT : edit;
                 },
                 edit -> {
@@ -2406,7 +2432,7 @@ final class EditingCoordinator {
                         none.run();
                         return;
                     }
-                    if (com.editora.editor.PendingTagJoin.settle(area)) {
+                    if (PendingTagJoin.settle(area)) {
                         killLater(buffer, area, search, none); // the join changed the text: look again
                         return;
                     }
@@ -2420,8 +2446,7 @@ final class EditingCoordinator {
     }
 
     /** {@link #killLater}'s "nothing to kill" answer (CaretLook drops a null one). */
-    private static final com.editora.editops.EmacsEdits.Edit NO_EDIT =
-            new com.editora.editops.EmacsEdits.Edit(0, 0, "", 0);
+    private static final EmacsEdits.Edit NO_EDIT = new EmacsEdits.Edit(0, 0, "", 0);
 
     /**
      * Emacs {@code zap-to-char} (`M-z`): read one more character, then delete from the caret up to and
@@ -2443,7 +2468,7 @@ final class EditingCoordinator {
     }
 
     /** The node a modal key session (query-replace, zap-to-char) listens on; see {@link ReadCharSession}. */
-    private static javafx.scene.Node keyHost(CodeArea area) {
+    private static Node keyHost(CodeArea area) {
         return ReadCharSession.keyHost(area);
     }
 
@@ -2453,7 +2478,7 @@ final class EditingCoordinator {
         killLater(
                 buffer,
                 area,
-                at -> com.editora.editops.EmacsEdits.zapToChar(at.text(), at.caret(), ch),
+                at -> EmacsEdits.zapToChar(at.text(), at.caret(), ch),
                 () -> host.setStatus(tr("status.zapNotFound", String.valueOf(ch))));
     }
 
@@ -2484,12 +2509,12 @@ final class EditingCoordinator {
 
     /** Emacs {@code fill-paragraph} (`M-q`): re-wrap the paragraph at the caret to the fill column. */
     void fillParagraph() {
-        applyFill((text, b) -> com.editora.editops.Filler.fillParagraph(
+        applyFill((text, b) -> Filler.fillParagraph(
                 text,
                 b.getFocusedArea().getCaretPosition(),
                 fillColumn(),
                 lineCommentFor(b),
-                com.editora.editops.Filler.Mode.forLanguage(b.getLanguage()),
+                Filler.Mode.forLanguage(b.getLanguage()),
                 b.getTabSize()));
     }
 
@@ -2499,19 +2524,19 @@ final class EditingCoordinator {
             CodeArea a = b.getFocusedArea();
             int start = a.getSelection().getLength() > 0 ? a.getSelection().getStart() : a.getCaretPosition();
             int end = a.getSelection().getLength() > 0 ? a.getSelection().getEnd() : a.getCaretPosition();
-            return com.editora.editops.Filler.fillRegion(
+            return Filler.fillRegion(
                     text,
                     start,
                     end,
                     fillColumn(),
                     lineCommentFor(b),
-                    com.editora.editops.Filler.Mode.forLanguage(b.getLanguage()),
+                    Filler.Mode.forLanguage(b.getLanguage()),
                     b.getTabSize());
         });
     }
 
     /** Shared applier for the fill commands (guarded by {@link #activeEditable()}). */
-    void applyFill(java.util.function.BiFunction<String, EditorBuffer, com.editora.editops.Filler.Edit> op) {
+    void applyFill(BiFunction<String, EditorBuffer, Filler.Edit> op) {
         if (!activeEditable()) {
             return;
         }
@@ -2520,7 +2545,7 @@ final class EditingCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
-        com.editora.editops.Filler.Edit edit = op.apply(area.getText(), buffer);
+        Filler.Edit edit = op.apply(area.getText(), buffer);
         if (edit == null) {
             return; // nothing to fill / already filled
         }
@@ -2535,13 +2560,12 @@ final class EditingCoordinator {
 
     /** The buffer language's line-comment token (e.g. {@code "//"}), or {@code null} — for the fill prefix. */
     static @Nullable String lineCommentFor(EditorBuffer buffer) {
-        String line =
-                com.editora.editops.Commenter.styleFor(buffer.getLanguage()).line();
+        String line = Commenter.styleFor(buffer.getLanguage()).line();
         return line == null || line.isBlank() ? null : line;
     }
 
     /** The string-manipulation command ids, in the order the {@code edit.stringOps} picker lists them. */
-    static final java.util.List<String> STRING_OP_IDS = java.util.List.of(
+    static final List<String> STRING_OP_IDS = List.of(
             "edit.case.cycle",
             "edit.case.camel",
             "edit.case.pascal",
@@ -2581,7 +2605,7 @@ final class EditingCoordinator {
      * result is re-selected so repeated invocations (the {@code edit.case.cycle} gesture) keep
      * acting on the same token. One undoable {@code replaceText}, guarded by {@link #activeEditable()}.
      */
-    void caseOp(java.util.function.UnaryOperator<String> op) {
+    void caseOp(UnaryOperator<String> op) {
         if (!activeEditable()) {
             return;
         }
@@ -2597,10 +2621,8 @@ final class EditingCoordinator {
             from = sel.getStart();
             to = sel.getEnd();
         } else {
-            int[] token = com.editora.editops.StringCase.tokenAt(
-                    area.getText(),
-                    area.getCaretPosition(),
-                    !com.editora.editops.StringCase.dashIsOperator(buffer.getLanguage()));
+            int[] token = StringCase.tokenAt(
+                    area.getText(), area.getCaretPosition(), !StringCase.dashIsOperator(buffer.getLanguage()));
             if (token == null) {
                 host.setStatus(tr("status.stringops.noTarget"));
                 return;
@@ -2610,7 +2632,7 @@ final class EditingCoordinator {
         }
         String before = area.getText().substring(from, to);
         // A decode (URL, Base64, JSON unescape) can produce '\r'; the document stores it as '\n'.
-        String after = com.editora.editops.LineEndings.toLf(op.apply(before));
+        String after = LineEndings.toLf(op.apply(before));
         if (after.equals(before)) {
             host.setStatus(tr("status.stringops.noChange"));
             return;
@@ -2638,17 +2660,17 @@ final class EditingCoordinator {
             if (pattern.isEmpty()) {
                 return;
             }
-            String err = com.editora.text.SearchMatcher.regexError(pattern);
+            String err = SearchMatcher.regexError(pattern);
             if (err != null) {
                 host.setStatus(tr("find.badRegex", err));
                 return;
             }
-            java.util.List<com.editora.search.LineMatch> matches = occurMatches(area.getText(), pattern);
+            List<LineMatch> matches = occurMatches(area.getText(), pattern);
             if (matches.isEmpty()) {
                 host.setStatus(tr("status.occur.none"));
                 return;
             }
-            QuickOpen<com.editora.search.LineMatch> picker = new QuickOpen<>(
+            QuickOpen<LineMatch> picker = new QuickOpen<>(
                     tr("dialog.occur.pickerTitle", matches.size()),
                     tr("dialog.occur.pickerPrompt"),
                     () -> matches,
@@ -2662,21 +2684,20 @@ final class EditingCoordinator {
     }
 
     /** The lines of {@code text} matching {@code pattern} (regex, case-insensitive) — the occur match list. */
-    java.util.List<com.editora.search.LineMatch> occurMatches(String text, String pattern) {
-        return com.editora.search.MultiFileSearch.matchesInText(
-                text, new com.editora.search.SearchQuery(pattern, false, true, false));
+    List<LineMatch> occurMatches(String text, String pattern) {
+        return MultiFileSearch.matchesInText(text, new SearchQuery(pattern, false, true, false));
     }
 
     /** Emacs {@code untabify}: expand tabs to spaces over the selection (else the whole buffer). */
     void untabifyRegion() {
         int tw = tabWidthForActive();
-        lineTransform(before -> com.editora.editops.TabConvert.untabify(before, tw));
+        lineTransform(before -> TabConvert.untabify(before, tw));
     }
 
     /** Emacs {@code tabify}: convert runs of spaces back to tabs over the selection (else the buffer). */
     void tabifyRegion() {
         int tw = tabWidthForActive();
-        lineTransform(before -> com.editora.editops.TabConvert.tabify(before, tw));
+        lineTransform(before -> TabConvert.tabify(before, tw));
     }
 
     /** The active buffer's effective tab width, else the global setting. */
@@ -2700,12 +2721,12 @@ final class EditingCoordinator {
         if (regex == null || regex.isEmpty()) {
             return;
         }
-        String err = com.editora.text.SearchMatcher.regexError(regex);
+        String err = SearchMatcher.regexError(regex);
         if (err != null) {
             host.setStatus(tr("find.badRegex", err));
             return;
         }
-        lineTransform(before -> com.editora.editops.AlignRegexp.align(before, regex));
+        lineTransform(before -> AlignRegexp.align(before, regex));
     }
 
     /**
@@ -2725,10 +2746,10 @@ final class EditingCoordinator {
         long version = buffer.docVersion();
         int tabSize = buffer.getTabSize();
         // Rewritten off the FX thread, the span that differs too, and applied only to the same text (PERF-01).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 CONVERT_INDENTATION_SITE,
                 () -> {
-                    String after = com.editora.editops.Indenter.convertIndentation(text, toSpaces, tabSize);
+                    String after = Indenter.convertIndentation(text, toSpaces, tabSize);
                     return after.equals(text) ? null : EditorBuffer.PreparedEdit.between(version, text, after);
                 },
                 answer -> {
@@ -2765,7 +2786,7 @@ final class EditingCoordinator {
      * undoable edit; a caret with nothing selected is left as it is. Text a decode cannot read changes
      * nothing anywhere.
      */
-    void selectionCodec(java.util.function.UnaryOperator<String> codec) {
+    void selectionCodec(UnaryOperator<String> codec) {
         if (!activeEditable()) {
             return;
         }
@@ -2773,16 +2794,16 @@ final class EditingCoordinator {
         if (buffer == null) {
             return;
         }
-        java.util.concurrent.atomic.AtomicBoolean selected = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean selected = new AtomicBoolean();
         try {
             buffer.atEachCaret((text, s, e) -> {
                 if (s == e) {
-                    return new com.editora.editops.Indenter.TabEdit(s, s, "", s, e);
+                    return new Indenter.TabEdit(s, s, "", s, e);
                 }
                 selected.set(true);
                 // A decode can produce '\r'; the document stores it as '\n'.
-                String after = com.editora.editops.LineEndings.toLf(codec.apply(text.substring(s, e)));
-                return new com.editora.editops.Indenter.TabEdit(s, e, after, s, s + after.length());
+                String after = LineEndings.toLf(codec.apply(text.substring(s, e)));
+                return new Indenter.TabEdit(s, e, after, s, s + after.length());
             });
         } catch (IllegalArgumentException unreadable) {
             host.setStatus(tr("status.stringops.cannotDecode"));
@@ -2806,11 +2827,11 @@ final class EditingCoordinator {
         if (buffer == null) {
             return;
         }
-        java.util.concurrent.atomic.AtomicBoolean found = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean found = new AtomicBoolean();
         buffer.atEachCaret((text, s, e) -> {
-            com.editora.editops.Indenter.TabEdit edit = com.editora.editops.NumberAtCaret.change(text, s, e, delta);
+            Indenter.TabEdit edit = NumberAtCaret.change(text, s, e, delta);
             if (edit == null) {
-                return new com.editora.editops.Indenter.TabEdit(s, s, "", s, e);
+                return new Indenter.TabEdit(s, s, "", s, e);
             }
             found.set(true);
             return edit;
@@ -2835,19 +2856,18 @@ final class EditingCoordinator {
             if (pattern.isEmpty()) {
                 return;
             }
-            String err = com.editora.text.SearchMatcher.regexError(pattern);
+            String err = SearchMatcher.regexError(pattern);
             if (err != null) {
                 host.setStatus(tr("find.badRegex", err));
                 return;
             }
-            java.util.regex.Pattern compiled = java.util.regex.Pattern.compile(pattern);
-            lineTransform(text -> keep
-                    ? com.editora.editops.LineTransforms.keepMatching(text, compiled)
-                    : com.editora.editops.LineTransforms.removeMatching(text, compiled));
+            Pattern compiled = Pattern.compile(pattern);
+            lineTransform(text ->
+                    keep ? LineTransforms.keepMatching(text, compiled) : LineTransforms.removeMatching(text, compiled));
         });
     }
 
-    void lineTransform(java.util.function.UnaryOperator<String> op) {
+    void lineTransform(UnaryOperator<String> op) {
         if (!activeEditable()) {
             return;
         }
@@ -2861,7 +2881,7 @@ final class EditingCoordinator {
         int from;
         int to;
         if (sel.getLength() > 0) {
-            int[] bounds = com.editora.editops.LineTransforms.lineBounds(text, sel.getStart(), sel.getEnd());
+            int[] bounds = LineTransforms.lineBounds(text, sel.getStart(), sel.getEnd());
             from = bounds[0];
             to = bounds[1];
         } else {
@@ -2870,7 +2890,7 @@ final class EditingCoordinator {
         }
         String before = text.substring(from, to);
         // A decode (URL, Base64, JSON unescape) can produce '\r'; the document stores it as '\n'.
-        String after = com.editora.editops.LineEndings.toLf(op.apply(before));
+        String after = LineEndings.toLf(op.apply(before));
         if (after.equals(before)) {
             host.setStatus(tr("status.stringops.noChange"));
             return;
@@ -2899,7 +2919,7 @@ final class EditingCoordinator {
         QuickOpen<String> picker = new QuickOpen<>(
                 tr("command.edit.stringOps"),
                 tr("palette.stringops.prompt"),
-                () -> new java.util.ArrayList<>(STRING_OP_IDS),
+                () -> new ArrayList<>(STRING_OP_IDS),
                 id -> tr("command." + id),
                 id -> tr("command." + id + ".desc"),
                 id -> host.registry().run(id));
@@ -2929,7 +2949,7 @@ final class EditingCoordinator {
         String seed = "";
         if (area != null) {
             int caret = area.getCaretPosition();
-            seed = area.getText(com.editora.editops.Abbrev.wordStart(area.getText(), caret), caret);
+            seed = area.getText(Abbrev.wordStart(area.getText(), caret), caret);
         }
         host.promptText(tr("dialog.defineAbbrev.title"), tr("dialog.defineAbbrev.abbrevLabel"), seed, abbrev -> {
             if (abbrev.isBlank()) {
@@ -2945,10 +2965,9 @@ final class EditingCoordinator {
 
     /** Adds or replaces an abbreviation (case-insensitive on the key), persists, and re-applies to buffers. */
     void addAbbreviation(String abbrev, String expansion) {
-        java.util.List<com.editora.config.Abbreviation> list =
-                new java.util.ArrayList<>(host.config().getAbbreviations());
+        List<Abbreviation> list = new ArrayList<>(host.config().getAbbreviations());
         list.removeIf(a -> a.getAbbreviation().equalsIgnoreCase(abbrev));
-        list.add(new com.editora.config.Abbreviation(abbrev, expansion));
+        list.add(new Abbreviation(abbrev, expansion));
         host.config().setAbbreviations(list);
         host.config().saveAbbreviations();
         host.editorSettings().applyViewSettingsToAllBuffers(host.config().getSettings());
@@ -3011,7 +3030,7 @@ final class EditingCoordinator {
      * the nav.* commands branch here to reach the fork's fan-out (#635). Each {@code op} returns false when
      * no extra carets exist, so the caller falls through to its normal single-caret motion.
      */
-    boolean multiCaretMove(java.util.function.Predicate<EditorBuffer> op) {
+    boolean multiCaretMove(Predicate<EditorBuffer> op) {
         EditorBuffer buffer = host.activeBuffer();
         if (buffer == null || !op.test(buffer)) {
             return false;
@@ -3024,7 +3043,7 @@ final class EditingCoordinator {
     }
 
     /** Run a navigation action and scroll the viewport to follow the caret. */
-    void moveAndFollow(java.util.function.Consumer<CodeArea> motion) {
+    void moveAndFollow(Consumer<CodeArea> motion) {
         CodeArea area = host.activeArea();
         if (area == null) {
             return;
@@ -3080,10 +3099,10 @@ final class EditingCoordinator {
     /** Position of the next word boundary at or after {@code from}: skip non-word chars, then word chars. */
     static int nextWordBoundary(String text, int from) {
         int i = from;
-        while (i < text.length() && !com.editora.editops.WordChars.isLetterDigitOrMark(text.charAt(i))) {
+        while (i < text.length() && !WordChars.isLetterDigitOrMark(text.charAt(i))) {
             i++;
         }
-        while (i < text.length() && com.editora.editops.WordChars.isLetterDigitOrMark(text.charAt(i))) {
+        while (i < text.length() && WordChars.isLetterDigitOrMark(text.charAt(i))) {
             i++;
         }
         return i;
@@ -3092,10 +3111,10 @@ final class EditingCoordinator {
     /** Position of the previous word boundary at or before {@code from}. */
     static int prevWordBoundary(String text, int from) {
         int i = from;
-        while (i > 0 && !com.editora.editops.WordChars.isLetterDigitOrMark(text.charAt(i - 1))) {
+        while (i > 0 && !WordChars.isLetterDigitOrMark(text.charAt(i - 1))) {
             i--;
         }
-        while (i > 0 && com.editora.editops.WordChars.isLetterDigitOrMark(text.charAt(i - 1))) {
+        while (i > 0 && WordChars.isLetterDigitOrMark(text.charAt(i - 1))) {
             i--;
         }
         return i;
@@ -3105,14 +3124,14 @@ final class EditingCoordinator {
      * Emacs {@code kill-line} (`C-k`) as a pure span: from the caret to the end of the line, or — when the
      * caret is already there — the line break itself, so repeated presses eat successive lines.
      */
-    static com.editora.editops.EmacsEdits.@Nullable Edit killLineEdit(String text, int caret) {
+    static EmacsEdits.@Nullable Edit killLineEdit(String text, int caret) {
         int eol = caret;
         while (eol < text.length() && text.charAt(eol) != '\n') {
             eol++;
         }
         if (caret < eol) {
-            return new com.editora.editops.EmacsEdits.Edit(caret, eol, "", caret);
+            return new EmacsEdits.Edit(caret, eol, "", caret);
         }
-        return eol < text.length() ? new com.editora.editops.EmacsEdits.Edit(caret, caret + 1, "", caret) : null;
+        return eol < text.length() ? new EmacsEdits.Edit(caret, caret + 1, "", caret) : null;
     }
 }

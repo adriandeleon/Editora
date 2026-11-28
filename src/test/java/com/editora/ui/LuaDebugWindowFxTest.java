@@ -1,7 +1,9 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -12,6 +14,7 @@ import com.editora.dap.FakeDebugAdapter;
 import com.editora.dap.LaunchJson;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.eclipse.lsp4j.debug.Source;
 import org.eclipse.lsp4j.debug.StackFrame;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -43,7 +46,7 @@ class LuaDebugWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -96,7 +99,7 @@ class LuaDebugWindowFxTest {
     }
 
     private static void await(String what, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(20));
+        Await.until(condition, what, Duration.ofSeconds(20));
     }
 
     private EditorBuffer open(Path file) throws Exception {
@@ -119,7 +122,7 @@ class LuaDebugWindowFxTest {
         f.setId(0);
         f.setName("main chunk");
         f.setLine(line + 1);
-        org.eclipse.lsp4j.debug.Source source = new org.eclipse.lsp4j.debug.Source();
+        Source source = new Source();
         source.setPath(file.toString());
         f.setSource(source);
         return f;

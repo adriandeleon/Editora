@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -293,7 +294,7 @@ public final class EditorThemes {
     /** All selectable editor-theme names: the built-ins, plus user AtlantaFX themes (adaptive palette) and
      *  user editor-override themes from the config folder. */
     public static List<String> names() {
-        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> out = new LinkedHashSet<>();
         out.add(SystemTheme.SYSTEM); // follow the system's light or dark (ICON-16)
         out.addAll(NAMES);
         out.addAll(UserThemes.controlThemes().keySet()); // an AtlantaFX user theme → its adaptive editor theme

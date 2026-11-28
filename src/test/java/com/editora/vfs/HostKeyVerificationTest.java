@@ -2,6 +2,7 @@ package com.editora.vfs;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.sshd.client.SshClient;
@@ -51,10 +52,10 @@ class HostKeyVerificationTest {
 
     private static void connect(SshClient client, int port) throws Exception {
         try (ClientSession s = client.connect("tester", "127.0.0.1", port)
-                .verify(java.time.Duration.ofSeconds(10))
+                .verify(Duration.ofSeconds(10))
                 .getSession()) {
             s.addPasswordIdentity("pw");
-            s.auth().verify(java.time.Duration.ofSeconds(10));
+            s.auth().verify(Duration.ofSeconds(10));
         }
     }
 

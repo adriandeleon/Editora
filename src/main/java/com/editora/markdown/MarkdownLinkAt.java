@@ -1,5 +1,8 @@
 package com.editora.markdown;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 import org.jspecify.annotations.Nullable;
@@ -225,8 +228,8 @@ public final class MarkdownLinkAt {
     public record Definition(String label, String destination, int line) {}
 
     /** Every {@code [label]: destination} of {@code text}, in order (not footnotes, not inside code). */
-    public static java.util.List<Definition> definitions(String text) {
-        java.util.List<Definition> out = new java.util.ArrayList<>();
+    public static List<Definition> definitions(String text) {
+        List<Definition> out = new ArrayList<>();
         if (text == null) {
             return out;
         }
@@ -429,7 +432,7 @@ public final class MarkdownLinkAt {
                 i += run;
                 continue;
             }
-            java.util.Arrays.fill(code, i - from, close + run - from, true);
+            Arrays.fill(code, i - from, close + run - from, true);
             i = close + run;
         }
         return code;

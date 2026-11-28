@@ -9,6 +9,9 @@ import javafx.application.Platform;
 
 import com.editora.Os;
 import com.editora.i18n.Messages;
+import com.sun.glass.ui.Application;
+import com.sun.glass.ui.Menu;
+import com.sun.glass.ui.MenuItem;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -119,32 +122,31 @@ public final class MacAppMenu {
 
         static String install(String aboutTitle, Runnable about, String settingsTitle, Runnable settings)
                 throws ReflectiveOperationException {
-            com.sun.glass.ui.Application glass = com.sun.glass.ui.Application.GetApplication();
+            Application glass = Application.GetApplication();
             if (glass == null) {
                 return "none (no glass application)";
             }
             Object found = glass.getClass().getMethod("getAppleMenu").invoke(glass);
-            if (!(found instanceof com.sun.glass.ui.Menu menu)) {
+            if (!(found instanceof Menu menu)) {
                 return "none (no application menu)";
             }
             menu.insert(glass.createMenuItem(aboutTitle, callback(about)), 0);
-            menu.insert(com.sun.glass.ui.MenuItem.Separator, 1);
-            com.sun.glass.ui.MenuItem item =
-                    glass.createMenuItem(settingsTitle, callback(settings)); // no key equivalent
+            menu.insert(MenuItem.Separator, 1);
+            MenuItem item = glass.createMenuItem(settingsTitle, callback(settings)); // no key equivalent
             menu.insert(item, 2);
-            menu.insert(com.sun.glass.ui.MenuItem.Separator, 3);
+            menu.insert(MenuItem.Separator, 3);
             settingsItem = item;
             return "about, settings";
         }
 
         static void retitle(Object item, String title) {
-            if (item instanceof com.sun.glass.ui.MenuItem menuItem) {
+            if (item instanceof MenuItem menuItem) {
                 menuItem.setTitle(title);
             }
         }
 
-        private static com.sun.glass.ui.MenuItem.Callback callback(Runnable action) {
-            return new com.sun.glass.ui.MenuItem.Callback() {
+        private static MenuItem.Callback callback(Runnable action) {
+            return new MenuItem.Callback() {
                 @Override
                 public void action() {
                     action.run();

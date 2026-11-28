@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -7,6 +8,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
@@ -19,9 +21,11 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import javafx.application.Platform;
+import javafx.scene.paint.Color;
 
 import com.editora.git.GitRecentChanges;
 import com.editora.git.GitService;
+import com.editora.search.DependencyDirs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -101,7 +105,7 @@ final class ProjectMapActivity {
     private @Nullable ProjectMapOwners rules;
 
     private Function<Path, ProjectMapOwners> ownerSource = ProjectMapOwners::load;
-    /** Which of a root's folders the Overview may list as most changed (Map review 4, B2 and B4); worker only. */
+    /** Which of a root's folders the Overview may list as most changed; worker only. */
     private Function<Path, BiPredicate<String, List<String>>> mostChangedFilter = ProjectMapActivity::activityListable;
 
     private final Map<Path, ProjectMapOwners.Owners> owners = new HashMap<>();
@@ -276,7 +280,7 @@ final class ProjectMapActivity {
 
     /**
      * Why "Show recent changes" shows no heat for {@code changes} — no history, a failed read, a shallow clone, a quiet
-     * window — or that its window was cut short; null when it shows the whole window (Map review 4, B11).
+     * window — or that its window was cut short; null when it shows the whole window.
      */
     static @Nullable String explain(GitRecentChanges.Result changes) {
         if (changes.head().isEmpty()) {
@@ -401,7 +405,7 @@ final class ProjectMapActivity {
         return (rel, files) -> {
             Path folder = base.resolve(rel);
             try {
-                if (!java.nio.file.Files.isDirectory(folder) || ignored.classify(folder, true) != null) {
+                if (!Files.isDirectory(folder) || ignored.classify(folder, true) != null) {
                     return false;
                 }
                 for (String file : files) {
@@ -553,7 +557,7 @@ final class ProjectMapActivity {
     /**
      * Files in {@code directories} were written or came and went (the Project watcher, a save in Editora): when an
      * owner file there now reads differently, the owner rules are read again and every row's owners worked out anew,
-     * replacing the old ones in one go (Map review 4, B9). The check runs on the worker.
+     * replacing the old ones in one go. The check runs on the worker.
      */
     void ownerFilesMayHaveChanged(Collection<Path> directories) {
         Path base = root;
@@ -664,16 +668,11 @@ final class ProjectMapActivity {
      * theme needs it so that the row's {@code text} keeps 4.5:1 and its {@code muted} ink 3:1 (or what they had on the
      * plain row, when that was less). Pure.
      */
-    static javafx.scene.paint.Color tinted(
-            javafx.scene.paint.Color row,
-            javafx.scene.paint.Color heat,
-            int level,
-            javafx.scene.paint.Color text,
-            javafx.scene.paint.Color muted) {
+    static Color tinted(Color row, Color heat, int level, Color text, Color muted) {
         double textFloor = Math.min(4.5, ProjectMapView.contrastRatio(text, row));
         double mutedFloor = Math.min(3.0, ProjectMapView.contrastRatio(muted, row));
         for (double amount = HEAT_TINT[Math.max(0, Math.min(LEVELS, level))]; amount > 0.005; amount *= 0.8) {
-            javafx.scene.paint.Color fill = row.interpolate(heat, amount);
+            Color fill = row.interpolate(heat, amount);
             if (ProjectMapView.contrastRatio(text, fill) >= textFloor
                     && ProjectMapView.contrastRatio(muted, fill) >= mutedFloor) {
                 return fill;
@@ -689,10 +688,9 @@ final class ProjectMapActivity {
      * The heat meter's ink on a row filled with {@code ground}: the heat, moved toward the row's {@code text} ink only
      * as far as it takes to stand {@link #METER_CONTRAST} off the fill (a pale theme amber on a light row). Pure.
      */
-    static javafx.scene.paint.Color meterInk(
-            javafx.scene.paint.Color heat, javafx.scene.paint.Color ground, javafx.scene.paint.Color text) {
+    static Color meterInk(Color heat, Color ground, Color text) {
         for (int step = 0; step <= 10; step++) {
-            javafx.scene.paint.Color ink = heat.interpolate(text, step / 10.0);
+            Color ink = heat.interpolate(text, step / 10.0);
             if (ProjectMapView.contrastRatio(ink, ground) >= METER_CONTRAST) {
                 return ink;
             }
@@ -710,7 +708,7 @@ final class ProjectMapActivity {
     static List<String> ownerLines(ProjectMapOwners.Owners owners) {
         List<String> lines = new ArrayList<>(2);
         if (owners.approvers().isEmpty()) {
-            // Reviewers are not owners: an OWNERS file naming only reviewers says so (Map review 4, B3).
+            // Reviewers are not owners: an OWNERS file naming only reviewers says so.
             lines.add(tr("project.map.activity.reviewersFrom", names(owners.reviewers()), owners.reviewersSource()));
             return lines;
         }
@@ -755,8 +753,8 @@ final class ProjectMapActivity {
     /** Whether {@code rel} is in a vendored ({@code vendor/}, {@code third_party/}) or dependency folder. */
     private static boolean vendored(String rel) {
         for (String part : rel.split("/")) {
-            if (com.editora.search.DependencyDirs.NAMES.contains(part)
-                    || ProjectMapIgnored.VENDOR_NAMES.contains(part.toLowerCase(java.util.Locale.ROOT))) {
+            if (DependencyDirs.NAMES.contains(part)
+                    || ProjectMapIgnored.VENDOR_NAMES.contains(part.toLowerCase(Locale.ROOT))) {
                 return true;
             }
         }

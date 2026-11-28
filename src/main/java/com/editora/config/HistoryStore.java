@@ -7,8 +7,10 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -109,7 +111,7 @@ public class HistoryStore {
 
     /** The history map for one project key, creating an empty bucket if absent. */
     public Map<String, List<HistoryRevision>> bucket(String projectKey) {
-        return java.util.Objects.requireNonNull( // the mapping never answers null
+        return Objects.requireNonNull( // the mapping never answers null
                 byProject.computeIfAbsent(projectKey == null ? "" : projectKey, k -> new LinkedHashMap<>()));
     }
 
@@ -183,7 +185,7 @@ public class HistoryStore {
             Map<String, List<HistoryRevision>> into = bucket(project);
             files.forEach((file, rows) -> {
                 List<HistoryRevision> present = into.getOrDefault(file, List.of());
-                java.util.LinkedHashSet<HistoryRevision> all = new java.util.LinkedHashSet<>(present);
+                LinkedHashSet<HistoryRevision> all = new LinkedHashSet<>(present);
                 if (!all.addAll(rows)) {
                     return;
                 }
@@ -235,7 +237,7 @@ public class HistoryStore {
 
         @Override
         public V put(String key, V value) {
-            V stored = adopt(key, java.util.Objects.requireNonNull(value, "value"));
+            V stored = adopt(key, Objects.requireNonNull(value, "value"));
             V old = map.put(key, stored);
             if (old != stored) {
                 entered(stored);
@@ -334,7 +336,7 @@ public class HistoryStore {
 
                                 @Override
                                 public V setValue(V value) {
-                                    V stored = adopt(entry.getKey(), java.util.Objects.requireNonNull(value, "value"));
+                                    V stored = adopt(entry.getKey(), Objects.requireNonNull(value, "value"));
                                     V old = entry.setValue(stored);
                                     if (old != stored) {
                                         entered(stored);
@@ -418,7 +420,7 @@ public class HistoryStore {
             try {
                 return List.copyOf(value); // itself, when it already is an immutable copy
             } catch (NullPointerException nullRow) {
-                return value.stream().filter(java.util.Objects::nonNull).toList();
+                return value.stream().filter(Objects::nonNull).toList();
             }
         }
 

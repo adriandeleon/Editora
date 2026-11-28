@@ -2,6 +2,7 @@ package com.editora.config;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -65,14 +66,14 @@ class ProjectManagerTest {
 
         // Simulate a saved per-project session file for A.
         Path stateA = pm.stateFile(a);
-        java.nio.file.Files.createDirectories(stateA.getParent());
-        java.nio.file.Files.writeString(stateA, "{}");
+        Files.createDirectories(stateA.getParent());
+        Files.writeString(stateA, "{}");
 
         assertTrue(pm.delete(a.id()));
         assertEquals(1, pm.list().size());
         assertEquals("B", pm.list().get(0).name());
         assertNull(pm.active()); // deleting the active project clears it
-        assertTrue(java.nio.file.Files.notExists(stateA)); // its session file is removed
+        assertTrue(Files.notExists(stateA)); // its session file is removed
 
         // Survives a reload.
         pm.save();
@@ -109,7 +110,7 @@ class ProjectManagerTest {
         pm.markOpen("");
         pm.markOpen("old-1");
         // Reconcile to a brand-new live set: the stale "old-1" is dropped, nulls become "", dups collapse.
-        pm.setOpenWindows(java.util.Arrays.asList("", "a-1", "a-1", null));
+        pm.setOpenWindows(Arrays.asList("", "a-1", "a-1", null));
         assertEquals(List.of("", "a-1"), pm.openProjectIds());
         pm.save();
 

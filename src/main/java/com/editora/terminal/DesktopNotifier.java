@@ -9,7 +9,10 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
+import com.editora.Os;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -72,9 +75,8 @@ public final class DesktopNotifier {
      * @param os the operating system to post on
      * @param find a program's absolute path, or null when it is not installed
      */
-    static @Nullable Command command(
-            com.editora.Os.Kind os, String title, String body, Function<String, @Nullable Path> find) {
-        if (os == com.editora.Os.Kind.MAC) {
+    static @Nullable Command command(Os.Kind os, String title, String body, Function<String, @Nullable Path> find) {
+        if (os == Os.Kind.MAC) {
             return new Command(
                     List.of(
                             "/usr/bin/osascript",
@@ -88,7 +90,7 @@ public final class DesktopNotifier {
                             body),
                     Map.of());
         }
-        if (os == com.editora.Os.Kind.WINDOWS) {
+        if (os == Os.Kind.WINDOWS) {
             String encoded = Base64.getEncoder().encodeToString(WINDOWS_SCRIPT.getBytes(StandardCharsets.UTF_16LE));
             return new Command(
                     List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded),
@@ -146,8 +148,7 @@ public final class DesktopNotifier {
         return out.append('\'').toString();
     }
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(DesktopNotifier.class.getName());
+    private static final Logger LOG = Logger.getLogger(DesktopNotifier.class.getName());
 
     /**
      * Posts a notification, later and off the FX thread. A failure never reaches the caller (the notification
@@ -156,8 +157,7 @@ public final class DesktopNotifier {
      */
     public static void post(String title, String body) {
         WORKER.execute(() -> {
-            Command command =
-                    command(com.editora.Os.current(), title.isBlank() ? APP : title, body, PrimarySelection::find);
+            Command command = command(Os.current(), title.isBlank() ? APP : title, body, PrimarySelection::find);
             if (command == null) {
                 LOG.warning("Desktop notification not shown: no notify-send or gdbus on the PATH");
                 return;
@@ -173,7 +173,7 @@ public final class DesktopNotifier {
             } catch (RuntimeException e) {
                 // No daemon, no tool, a sandbox that refuses the bus.
                 LOG.log(
-                        java.util.logging.Level.WARNING,
+                        Level.WARNING,
                         "Desktop notification not shown: " + command.argv().get(0),
                         e);
             }

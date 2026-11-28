@@ -2,6 +2,7 @@ package com.editora.editor.highlight;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.markdown.MarkdownSourceStyles;
 import com.editora.text.SemanticToken;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.eclipse.tm4e.core.grammar.IStateStack;
@@ -99,7 +101,7 @@ public final class HighlightPass {
     /**
      * A whole-document pass over a long file (the first pass after opening it) hands {@code r.preview()} the
      * styles of its first {@code r.previewLines()} lines — the screen — before it tokenizes the rest: a 50,000
-     * line file used to sit uncoloured for seconds, until the last line was done (review 2 E105). The prefix
+     * line file used to sit uncoloured for seconds, until the last line was done. The prefix
      * is tokenized on its own from the same start state, so its token styles are the full pass's (bracket colours and
      * the semantic overlay come with the full pass).
      */
@@ -351,7 +353,7 @@ public final class HighlightPass {
     /** The start of the line that opens the paragraph holding {@code offset} (a bounded look back). */
     static int paragraphStart(String text, int offset) {
         int start = text.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
-        for (int k = 0; k < com.editora.markdown.MarkdownSourceStyles.MAX_PARAGRAPH_LINES && start > 0; k++) {
+        for (int k = 0; k < MarkdownSourceStyles.MAX_PARAGRAPH_LINES && start > 0; k++) {
             int prev = text.lastIndexOf('\n', start - 2) + 1;
             if (text.substring(prev, start - 1).isBlank()) {
                 break;
@@ -364,7 +366,7 @@ public final class HighlightPass {
     /** The end of the last line of the paragraph holding {@code offset} (a bounded look ahead). */
     static int paragraphEnd(String text, int offset) {
         int end = text.indexOf('\n', offset);
-        for (int k = 0; k < com.editora.markdown.MarkdownSourceStyles.MAX_PARAGRAPH_LINES && end >= 0; k++) {
+        for (int k = 0; k < MarkdownSourceStyles.MAX_PARAGRAPH_LINES && end >= 0; k++) {
             int next = text.indexOf('\n', end + 1);
             String line = text.substring(end + 1, next < 0 ? text.length() : next);
             if (line.isBlank()) {
@@ -378,11 +380,10 @@ public final class HighlightPass {
     /** {@link com.editora.markdown.MarkdownSourceStyles} for the restyled lines, as sparse spans; null for none. */
     private static @Nullable StyleSpans<Collection<String>> markdownSpans(
             String text, int firstLine, int lastLine, int fromOffset, int length) {
-        List<com.editora.markdown.MarkdownSourceStyles.Range> ranges =
-                com.editora.markdown.MarkdownSourceStyles.ranges(text, firstLine, lastLine);
+        List<MarkdownSourceStyles.Range> ranges = MarkdownSourceStyles.ranges(text, firstLine, lastLine);
         StyleSpansBuilder<Collection<String>> b = new StyleSpansBuilder<>();
         int cursor = 0;
-        for (com.editora.markdown.MarkdownSourceStyles.Range range : ranges) {
+        for (MarkdownSourceStyles.Range range : ranges) {
             int off = range.start() - fromOffset;
             int len = Math.min(range.end() - range.start(), length - off);
             if (off < cursor || len <= 0) {
@@ -513,7 +514,7 @@ public final class HighlightPass {
 
         void add(int value) {
             if (size == values.length) {
-                values = java.util.Arrays.copyOf(values, size * 2);
+                values = Arrays.copyOf(values, size * 2);
             }
             values[size++] = value;
         }

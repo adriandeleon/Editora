@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.application.Platform;
 
+import com.editora.perf.BlockingSites;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
@@ -99,7 +100,7 @@ class LazyChangeEventsFxTest {
     void theChangesAreWorkedOutOnceWhateverReadsThem() {
         AtomicInteger diffs = new AtomicInteger();
         Thread self = Thread.currentThread();
-        com.editora.perf.BlockingSites.listenForTest((site, thread) -> {
+        BlockingSites.listenForTest((site, thread) -> {
             if (LazyChangeEvents.SITE.equals(site) && thread == self) {
                 diffs.incrementAndGet();
             }
@@ -111,7 +112,7 @@ class LazyChangeEventsFxTest {
             assertEquals(1, events.size());
             assertEquals(1, diffs.get(), "one diff for every read");
         } finally {
-            com.editora.perf.BlockingSites.listenForTest(null);
+            BlockingSites.listenForTest(null);
         }
     }
 }

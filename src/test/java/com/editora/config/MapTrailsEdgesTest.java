@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -49,7 +50,7 @@ class MapTrailsEdgesTest {
     @Test
     void aTrailOfNoStopsOrNullStopsReadsAsEmptyAndTooManyStopsAreCut() throws Exception {
         assertEquals(List.of(), new MapTrails.Trail(1, "x", null).stops());
-        List<MapTrails.Stop> many = java.util.stream.IntStream.range(0, MapTrails.MAX_STOPS + 3)
+        List<MapTrails.Stop> many = IntStream.range(0, MapTrails.MAX_STOPS + 3)
                 .mapToObj(i -> new MapTrails.Stop("f" + i, "", i, i, "", ""))
                 .toList();
         assertEquals(

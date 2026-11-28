@@ -4,23 +4,31 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 
+import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.http.HttpExchange;
+import com.editora.http.HttpResponseFormat;
+import com.editora.testkit.Await;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -65,7 +73,7 @@ class HttpClientRunFlowFxTest {
     @BeforeEach
     void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -122,8 +130,7 @@ class HttpClientRunFlowFxTest {
     }
 
     private void awaitHits(int n) throws InterruptedException {
-        boolean held = com.editora.testkit.Await.holdsWithin(
-                () -> hits.size() >= n, java.time.Duration.ofSeconds(WAIT_SECONDS));
+        boolean held = Await.holdsWithin(() -> hits.size() >= n, Duration.ofSeconds(WAIT_SECONDS));
         assertTrue(held, "the server got " + hits);
     }
 
@@ -230,7 +237,7 @@ class HttpClientRunFlowFxTest {
         host.awaitStatus(s -> s.equals(tr("status.http.someNotSent", 1, 2)));
         assertEquals(2, ops.askedReads.size());
         FxTestSupport.awaitFxCondition(
-                () -> coordinator.idleForTest(b), "the run to end", java.time.Duration.ofSeconds(WAIT_SECONDS));
+                () -> coordinator.idleForTest(b), "the run to end", Duration.ofSeconds(WAIT_SECONDS));
         // The run is over: whatever it sent was answered, and the server records a request before answering it.
         assertEquals(List.of("json null"), hits, "only the request without a secret was sent");
 
@@ -328,8 +335,8 @@ class HttpClientRunFlowFxTest {
         assertEquals(
                 List.of("only", "dev", tr("httpenv.none")),
                 FxTestSupport.callOnFx(() -> coordinator.environmentMenuForTest().getItems().stream()
-                        .filter(i -> i instanceof javafx.scene.control.RadioMenuItem)
-                        .map(javafx.scene.control.MenuItem::getText)
+                        .filter(i -> i instanceof RadioMenuItem)
+                        .map(MenuItem::getText)
                         .toList()),
                 "the menu offers them, and No environment");
     }
@@ -493,7 +500,7 @@ class HttpClientRunFlowFxTest {
         assertEquals(2, ops.opened.size());
 
         // Clear asks first, naming how many responses go (they leave the saved history too): Cancel keeps them.
-        javafx.scene.control.MenuItem clear = panel(b).controlsForTest().clearItem();
+        MenuItem clear = panel(b).controlsForTest().clearItem();
         int kept = FxTestSupport.callOnFx(() -> panel(b).history().size());
         assertTrue(kept > 1, "several responses kept");
         try (ConfirmAnswers questions = ConfirmAnswers.cancelling()) {
@@ -681,7 +688,7 @@ class HttpClientRunFlowFxTest {
             return awaitStatus(s -> true);
         }
 
-        String awaitStatus(java.util.function.Predicate<String> wanted) throws InterruptedException {
+        String awaitStatus(Predicate<String> wanted) throws InterruptedException {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
             while (true) {
                 String status = statuses.poll(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
@@ -698,10 +705,10 @@ class HttpClientRunFlowFxTest {
         volatile String saved = "";
         volatile int gatings;
         volatile Path projectRoot;
-        final com.editora.config.HttpResponseHistory store;
+        final HttpResponseHistory store;
 
         Ops(Path configDir) {
-            store = new com.editora.config.HttpResponseHistory(configDir);
+            store = new HttpResponseHistory(configDir);
         }
 
         @Override
@@ -720,7 +727,7 @@ class HttpClientRunFlowFxTest {
         }
 
         @Override
-        public com.editora.config.HttpResponseHistory historyStore() {
+        public HttpResponseHistory historyStore() {
             return store;
         }
 
@@ -743,7 +750,7 @@ class HttpClientRunFlowFxTest {
 
     /** The selected response as the full text report Save writes ("" when nothing is selected). */
     private static String responseText(HttpClientPanel p) {
-        com.editora.http.HttpExchange ex = p.getSelectedExchange();
-        return ex == null ? "" : com.editora.http.HttpResponseFormat.render(ex.result());
+        HttpExchange ex = p.getSelectedExchange();
+        return ex == null ? "" : HttpResponseFormat.render(ex.result());
     }
 }

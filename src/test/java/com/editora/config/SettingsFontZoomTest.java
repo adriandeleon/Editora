@@ -1,6 +1,7 @@
 package com.editora.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,7 +18,7 @@ class SettingsFontZoomTest {
         String json = mapper.writeValueAsString(s);
         Settings back = mapper.readValue(json, Settings.class);
 
-        org.junit.jupiter.api.Assertions.assertTrue(json.contains("fontZoom"), "fontZoom should be written");
+        Assertions.assertTrue(json.contains("fontZoom"), "fontZoom should be written");
         assertEquals(1.2, back.getFontZoom(), 1e-9);
     }
 }

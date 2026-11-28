@@ -10,6 +10,7 @@ import com.editora.doctor.DoctorService;
 import com.editora.doctor.DoctorStatus;
 import com.editora.plugin.PluginDescriptor;
 import com.editora.plugin.PluginManager;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -43,7 +44,7 @@ class DoctorCoordinatorTest {
 
     @Test
     void theSummaryCountsWhatRunsAndEachTroubledPluginGetsARow(@TempDir Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(PluginManager.disabledForSession());
+        Assumptions.assumeFalse(PluginManager.disabledForSession());
         plugin(dir, "good", "{ \"id\": \"good\", \"name\": \"Good\" }");
         plugin(dir, "broken", "{ not json");
         plugin(dir, "slow", "{ \"id\": \"slow\", \"name\": \"Slow\" }");

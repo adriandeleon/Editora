@@ -1,13 +1,16 @@
 package com.editora.terminal;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.editora.process.ProcessRegistry;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -101,11 +104,11 @@ class LocalPtyConnectorPtyTest {
                         return;
                     }
                 }
-            } catch (java.io.IOException ended) {
+            } catch (IOException ended) {
                 // closed
             }
         });
-        reader.join(java.time.Duration.ofSeconds(20));
+        reader.join(Duration.ofSeconds(20));
         String text;
         synchronized (seen) {
             text = seen.toString(StandardCharsets.UTF_8);
@@ -116,8 +119,8 @@ class LocalPtyConnectorPtyTest {
 
     @Test
     void aProgramWhoseFolderIsGoneIsNotStartedInTheHomeFolder() {
-        java.io.IOException e = org.junit.jupiter.api.Assertions.assertThrows(
-                java.io.IOException.class,
+        IOException e = Assertions.assertThrows(
+                IOException.class,
                 () -> LocalShell.startProgram(List.of("/bin/true"), "/nonexistent/build-dir", 80, 24, null));
         assertTrue(e.getMessage().contains("/nonexistent/build-dir"), e.getMessage());
     }

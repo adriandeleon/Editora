@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import com.editora.config.Settings;
+import com.editora.dap.DapManager;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
@@ -102,7 +103,7 @@ final class WindowGates {
     /** Jump to Line is greyed while paused in a debugger that cannot do it (java-debug has no goto). */
     boolean jumpPossible(String commandId) {
         return !"debug.jumpToLine".equals(commandId)
-                || mc.focusedDap().state() != com.editora.dap.DapManager.State.SUSPENDED
+                || mc.focusedDap().state() != DapManager.State.SUSPENDED
                 || mc.focusedDap().supportsJumpToLine();
     }
 
@@ -119,7 +120,7 @@ final class WindowGates {
                 b != null && b.isTypst(),
                 b != null && b.hasPreview(),
                 debugActive,
-                mc.focusedDap().state() == com.editora.dap.DapManager.State.SUSPENDED,
+                mc.focusedDap().state() == DapManager.State.SUSPENDED,
                 mc.debugCoordinator == null || mc.debugCoordinator.restartAvailable(),
                 mc.git.operationInProgress(),
                 b != null && b.hasExportablePreview() && !b.previewShowsError(),

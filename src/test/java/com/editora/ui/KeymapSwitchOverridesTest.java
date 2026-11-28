@@ -40,7 +40,7 @@ class KeymapSwitchOverridesTest {
 
     /** The chords that run {@code command} in {@code keymap} on a Mac or on Windows and Linux, whatever runs the test. */
     private static List<String> pressed(Settings settings, String keymap, boolean mac, String command) {
-        Map<String, String> live = new java.util.LinkedHashMap<>(KeymapManager.defaults(keymap, mac));
+        Map<String, String> live = new LinkedHashMap<>(KeymapManager.defaults(keymap, mac));
         UserKeyBindings.derive(
                         UserKeys.store(settings, keymap),
                         KeymapManager.defaults(keymap, mac),

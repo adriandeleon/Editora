@@ -1,6 +1,7 @@
 package com.editora.todo;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
@@ -58,8 +59,7 @@ class TodoPatternsTest {
         assertEquals("@note\\b", TodoPatterns.regexFor("@note"));
         assertEquals("\\?\\?\\?", TodoPatterns.regexFor("???"));
         assertEquals("", TodoPatterns.regexFor("  "));
-        assertTrue(java.util.regex.Pattern.compile(TodoPatterns.regexFor("C++"))
-                .matcher("a C++ b")
-                .find());
+        assertTrue(
+                Pattern.compile(TodoPatterns.regexFor("C++")).matcher("a C++ b").find());
     }
 }

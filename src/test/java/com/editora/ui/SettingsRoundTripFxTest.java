@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -8,8 +9,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Callable;
 
+import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Spinner;
@@ -57,7 +61,7 @@ class SettingsRoundTripFxTest {
                 Class<?> t = f.getType();
                 if ((t == CheckBox.class || t == Spinner.class || t == ComboBox.class)
                         && !NOT_ROUND_TRIPPED.contains(f.getName())
-                        && !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                        && !Modifier.isStatic(f.getModifiers())) {
                     f.setAccessible(true);
                     Object c = f.get(owner);
                     if (c != null) {
@@ -95,7 +99,7 @@ class SettingsRoundTripFxTest {
     }
 
     private static boolean disabled(Object control) {
-        return control instanceof javafx.scene.Node n && n.isDisabled();
+        return control instanceof Node n && n.isDisabled();
     }
 
     /** Lets the JDK combos' look off the FX thread land: a JDK's version is known only then (PERF-01). */
@@ -141,7 +145,7 @@ class SettingsRoundTripFxTest {
                 try {
                     controls(window).forEach((name, c) -> {
                         Object was = expected.get(name);
-                        if (!java.util.Objects.equals(was, valueOf(c))) {
+                        if (!Objects.equals(was, valueOf(c))) {
                             lost.add(name + ": set " + was + ", read back " + valueOf(c));
                         }
                     });
@@ -155,7 +159,7 @@ class SettingsRoundTripFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

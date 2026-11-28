@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Which shell-language buffers are zsh: ShellCheck never checks them (Bash review D2, C14). */
+/** Which shell-language buffers are zsh: ShellCheck never checks them. */
 class ShellDialectTest {
 
     @Test

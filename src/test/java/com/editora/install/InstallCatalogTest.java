@@ -1,18 +1,27 @@
 package com.editora.install;
 
+import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.Os;
+import com.editora.dap.DapServerRegistry;
 import com.editora.install.InstallCatalog.ArchiveSpec;
 import com.editora.install.InstallCatalog.Kind;
 import com.editora.install.InstallCatalog.Lang;
 import com.editora.install.InstallCatalog.Platform;
 import com.editora.install.InstallCatalog.Prereq;
 import com.editora.install.InstallCatalog.Step;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.run.ProgramArgs;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -72,8 +81,8 @@ class InstallCatalogTest {
     }
 
     /**
-     * TypeScript 7 ships no {@code tsserver} (Node review B1) and TypeScript 6 leaves out an installed {@code
-     * @types/node} (JS review B101): the server and its TypeScript are pinned to exact releases and go into Editora's
+     * TypeScript 7 ships no {@code tsserver} and TypeScript 6 leaves out an installed {@code
+     * @types/node}: the server and its TypeScript are pinned to exact releases and go into Editora's
      * own folder, never {@code npm -g}, which replaced the user's global {@code tsc} (B104). Astro's TypeScript is
      * that one too.
      */
@@ -191,11 +200,11 @@ class InstallCatalogTest {
         assertEquals(
                 List.of("typescript-language-server", "js-debug"),
                 steps.stream().map(Step::id).toList());
-        assertEquals(Kind.NPM_PREFIX, steps.get(0).kind()); // into Editora's own folder, not npm -g (JS review B104)
+        assertEquals(Kind.NPM_PREFIX, steps.get(0).kind()); // into Editora's own folder, not npm -g
         Step jsDebug = steps.get(1);
         assertEquals(Kind.TARBALL, jsDebug.kind());
         assertEquals(InstallCatalog.JS_DEBUG_RELEASES_API, jsDebug.apiUrl());
-        // pinned to the tested release, not "latest" (review D16)
+        // pinned to the tested release, not "latest"
         assertTrue(jsDebug.apiUrl().endsWith("/releases/tags/v1.117.0"), jsDebug.apiUrl());
         assertEquals("dapDebugServer.js", jsDebug.verifyEntry());
         assertNull(jsDebug.directUrl());
@@ -216,7 +225,7 @@ class InstallCatalogTest {
 
     @Test
     void npmServersAreInstallableViaTheirPackages() {
-        // json/html/css all ship in one npm package, pinned into Editora's own prefix (HTML review A2/A12).
+        // json/html/css all ship in one npm package, pinned into Editora's own prefix.
         for (String id : new String[] {"json", "html", "css"}) {
             List<Step> steps = InstallCatalog.serverInstall(id).orElseThrow();
             assertEquals(1, steps.size());
@@ -226,7 +235,7 @@ class InstallCatalogTest {
                     steps.get(0).npmPackages());
             assertTrue(steps.get(0).prereqs().contains(Prereq.NPM));
         }
-        // the Bash server is pinned (Bash review A6), under its bare package name as the step id
+        // the Bash server is pinned, under its bare package name as the step id
         Step bash = InstallCatalog.serverInstall("bash").orElseThrow().get(0);
         assertEquals(List.of("bash-language-server@" + InstallCatalog.BASH_LS_VERSION), bash.npmPackages());
         assertEquals("bash-language-server", bash.id());
@@ -238,14 +247,12 @@ class InstallCatalogTest {
 
     @Test
     void platformKeyBucketsOsAndArch() {
-        assertEquals(Platform.MAC_ARM, InstallCatalog.platformKey(com.editora.Os.parse("Mac OS X"), "aarch64"));
-        assertEquals(Platform.MAC_X64, InstallCatalog.platformKey(com.editora.Os.parse("Mac OS X"), "x86_64"));
-        assertEquals(Platform.LINUX_X64, InstallCatalog.platformKey(com.editora.Os.parse("Linux"), "amd64"));
-        assertEquals(Platform.LINUX_ARM, InstallCatalog.platformKey(com.editora.Os.parse("Linux"), "aarch64"));
-        assertEquals(Platform.WIN_X64, InstallCatalog.platformKey(com.editora.Os.parse("Windows 11"), "amd64"));
-        assertEquals(
-                Platform.WIN_X64,
-                InstallCatalog.platformKey(com.editora.Os.parse("Windows 11"), "aarch64")); // win-arm → x64
+        assertEquals(Platform.MAC_ARM, InstallCatalog.platformKey(Os.parse("Mac OS X"), "aarch64"));
+        assertEquals(Platform.MAC_X64, InstallCatalog.platformKey(Os.parse("Mac OS X"), "x86_64"));
+        assertEquals(Platform.LINUX_X64, InstallCatalog.platformKey(Os.parse("Linux"), "amd64"));
+        assertEquals(Platform.LINUX_ARM, InstallCatalog.platformKey(Os.parse("Linux"), "aarch64"));
+        assertEquals(Platform.WIN_X64, InstallCatalog.platformKey(Os.parse("Windows 11"), "amd64"));
+        assertEquals(Platform.WIN_X64, InstallCatalog.platformKey(Os.parse("Windows 11"), "aarch64")); // win-arm → x64
     }
 
     /**
@@ -262,7 +269,7 @@ class InstallCatalogTest {
         var tool = InstallCatalog.pinnedTool(InstallCatalog.LEMMINX_STEP).orElseThrow();
         assertEquals(InstallCatalog.LEMMINX_VERSION, tool.version());
         assertEquals("lemminx", tool.binaryName());
-        java.util.Set<String> hashes = new java.util.HashSet<>();
+        Set<String> hashes = new HashSet<>();
         for (Platform p : Platform.values()) {
             var asset = tool.assetFor(p);
             assertNotNull(asset, "no lemminx for " + p);
@@ -315,7 +322,7 @@ class InstallCatalogTest {
         Step step = InstallCatalog.serverInstall("kotlin").orElseThrow().get(0);
         assertEquals(Kind.PINNED_SERVER, step.kind());
         assertEquals(InstallCatalog.KOTLIN_LSP_STEP, step.id());
-        assertEquals(java.util.Set.of(InstallCatalog.Prereq.TAR), step.prereqs());
+        assertEquals(Set.of(InstallCatalog.Prereq.TAR), step.prereqs());
         assertEquals("plugins/lsp/kotlin", step.destSubpath());
         InstallCatalog.PinnedServer server =
                 InstallCatalog.pinnedServer(step.id()).orElseThrow();
@@ -355,7 +362,7 @@ class InstallCatalogTest {
     @Test
     void tarExtractArgvAutoDetectsCompression() {
         assertEquals(
-                java.util.List.of("tar", "-xf", str("/tmp/x.tar.xz"), "-C", str("/tmp/out")),
+                List.of("tar", "-xf", str("/tmp/x.tar.xz"), "-C", str("/tmp/out")),
                 InstallCatalog.tarExtractArgvAuto(Path.of("/tmp/x.tar.xz"), Path.of("/tmp/out")));
     }
 
@@ -414,7 +421,7 @@ class InstallCatalogTest {
         Step s = InstallCatalog.serverInstall("maven-pom").orElseThrow().get(0);
         assertEquals(Kind.JVM_LSP_ZIP, s.kind());
         assertEquals(InstallCatalog.LEMMINX_MAVEN_STEP, s.id());
-        assertEquals(java.util.Set.of(Prereq.JAVA), s.prereqs());
+        assertEquals(Set.of(Prereq.JAVA), s.prereqs());
         assertEquals(InstallCatalog.LEMMINX_MAVEN_ZIP_URL, s.directUrl());
         assertEquals("plugins/lsp/maven", s.destSubpath());
         // The bundle is served from Eclipse's own repo (not Maven Central / GitHub) and is a self-contained zip.
@@ -427,7 +434,7 @@ class InstallCatalogTest {
         assertTrue(InstallCatalog.installableServerIds().contains("clojure"));
         Step s = InstallCatalog.serverInstall("clojure").orElseThrow().get(0);
         assertEquals(Kind.PINNED_TOOL, s.kind());
-        assertEquals(java.util.Set.of(), s.prereqs(), "a zip, unpacked in-process: nothing to have installed");
+        assertEquals(Set.of(), s.prereqs(), "a zip, unpacked in-process: nothing to have installed");
         assertEquals("plugins/lsp/clojure", s.destSubpath());
         InstallCatalog.PinnedTool tool = InstallCatalog.pinnedTool(s.id()).orElseThrow();
         assertEquals(InstallCatalog.CLOJURE_LSP_VERSION, tool.version());
@@ -453,7 +460,7 @@ class InstallCatalogTest {
         assertTrue(InstallCatalog.installableServerIds().contains("groovy"));
         Step s = InstallCatalog.serverInstall("groovy").orElseThrow().get(0);
         assertEquals(Kind.JVM_LSP_JAR, s.kind());
-        assertEquals(java.util.Set.of(Prereq.JAVA), s.prereqs());
+        assertEquals(Set.of(Prereq.JAVA), s.prereqs());
         assertEquals("plugins/lsp/groovy", s.destSubpath());
         InstallCatalog.JvmLspJar jar = InstallCatalog.jvmLspJar(s.id()).orElseThrow();
         assertEquals(jar.url(), s.directUrl());
@@ -467,7 +474,7 @@ class InstallCatalogTest {
         assertTrue(InstallCatalog.installableServerIds().contains("scala"));
         Step s = InstallCatalog.serverInstall("scala").orElseThrow().get(0);
         assertEquals(Kind.COURSIER_LSP, s.kind());
-        assertEquals(java.util.Set.of(Prereq.JAVA), s.prereqs());
+        assertEquals(Set.of(Prereq.JAVA), s.prereqs());
         assertEquals("plugins/lsp/scala", s.destSubpath());
         InstallCatalog.CoursierLsp metals = InstallCatalog.coursierLsp(s.id()).orElseThrow();
         assertEquals("org.scalameta:metals_2.13:" + InstallCatalog.METALS_VERSION, metals.artifact());
@@ -489,7 +496,7 @@ class InstallCatalogTest {
 
     @Test
     void metalsRunsWithItsJvmOptionsOverItsLibFolder() {
-        java.nio.file.Path lib = java.nio.file.Path.of("/home/a user/.editora/plugins/lsp/scala/lib");
+        Path lib = Path.of("/home/a user/.editora/plugins/lsp/scala/lib");
         String command = InstallCatalog.coursierLspCommand(lib, InstallCatalog.METALS);
         for (List<String> argv : tokenizedEverywhere(command)) {
             assertEquals(
@@ -500,7 +507,7 @@ class InstallCatalogTest {
                             "-XX:+UseG1GC",
                             "-XX:+UseStringDeduplication",
                             "-cp",
-                            lib + java.io.File.separator + "*",
+                            lib + File.separator + "*",
                             "scala.meta.metals.Main"),
                     argv);
         }
@@ -508,7 +515,7 @@ class InstallCatalogTest {
 
     @Test
     void aServerJarRunsWithJavaJarAndSurvivesASpaceInItsPath() {
-        java.nio.file.Path jar = java.nio.file.Path.of("/home/a user/.editora/plugins/lsp/groovy/gls.jar");
+        Path jar = Path.of("/home/a user/.editora/plugins/lsp/groovy/gls.jar");
         String command = InstallCatalog.jvmJarCommand(jar);
         assertTrue(command.startsWith("java -jar "));
         for (List<String> argv : tokenizedEverywhere(command)) {
@@ -521,9 +528,9 @@ class InstallCatalogTest {
     /** Every tokenizer that reads a stored server/tool command back into argv. */
     private static List<List<String>> tokenizedEverywhere(String command) {
         return List.of(
-                com.editora.lsp.LspServerRegistry.tokenize(command),
-                com.editora.dap.DapServerRegistry.tokenize(command),
-                com.editora.run.ProgramArgs.tokenize(command));
+                LspServerRegistry.tokenize(command),
+                DapServerRegistry.tokenize(command),
+                ProgramArgs.tokenize(command));
     }
 
     /**
@@ -549,7 +556,7 @@ class InstallCatalogTest {
         int space = raw.indexOf(' ');
         assertEquals(
                 List.of(raw.substring(0, space), raw.substring(space + 1), "lsp"),
-                com.editora.lsp.LspServerRegistry.tokenize(unix + " lsp"));
+                LspServerRegistry.tokenize(unix + " lsp"));
     }
 
     @Test
@@ -582,12 +589,12 @@ class InstallCatalogTest {
     void jvmClasspathCommandQuotesTheWildcardDir() {
         Path dir = Path.of("/home/u/.editora/plugins/lsp/maven");
         String cmd = InstallCatalog.jvmClasspathCommand(dir, InstallCatalog.LEMMINX_MAIN_CLASS);
-        String sep = java.io.File.separator;
+        String sep = File.separator;
         assertEquals("java -cp \"" + dir + sep + "*\" org.eclipse.lemminx.XMLServerLauncher", cmd);
         // Re-tokenizing (as LspServerRegistry does) keeps the quoted classpath as one argv element.
         assertEquals(
                 List.of("java", "-cp", dir + sep + "*", "org.eclipse.lemminx.XMLServerLauncher"),
-                com.editora.lsp.LspServerRegistry.tokenize(cmd));
+                LspServerRegistry.tokenize(cmd));
     }
 
     /** {@code path} as the platform renders it — what an argv built from a {@link Path} carries. */
@@ -642,31 +649,29 @@ class InstallCatalogTest {
             var tool = InstallCatalog.pinnedTool(id).orElseThrow();
             for (InstallCatalog.Platform platform : InstallCatalog.Platform.values()) {
                 var asset = tool.assetFor(platform);
-                org.junit.jupiter.api.Assertions.assertNotNull(asset, id + " has a build for " + platform);
-                org.junit.jupiter.api.Assertions.assertTrue(
-                        InstallCatalog.isTrustedDownloadUrl(asset.url()), asset.url());
-                org.junit.jupiter.api.Assertions.assertTrue(
+                Assertions.assertNotNull(asset, id + " has a build for " + platform);
+                Assertions.assertTrue(InstallCatalog.isTrustedDownloadUrl(asset.url()), asset.url());
+                Assertions.assertTrue(
                         asset.url().contains("v" + tool.version()), asset.url() + " is the pinned version");
-                org.junit.jupiter.api.Assertions.assertTrue(
-                        asset.sha256().matches("[0-9a-f]{64}"), id + "/" + platform + " has a SHA-256");
+                Assertions.assertTrue(asset.sha256().matches("[0-9a-f]{64}"), id + "/" + platform + " has a SHA-256");
             }
             var steps = InstallCatalog.toolInstall(id).orElseThrow();
-            org.junit.jupiter.api.Assertions.assertEquals(
+            Assertions.assertEquals(
                     InstallCatalog.Kind.PINNED_TOOL, steps.get(0).kind());
         }
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.nio.file.Path.of("/cfg/plugins/tools/shfmt/shfmt"),
-                java.nio.file.Path.of("/cfg/plugins/tools/shfmt")
+        Assertions.assertEquals(
+                Path.of("/cfg/plugins/tools/shfmt/shfmt"),
+                Path.of("/cfg/plugins/tools/shfmt")
                         .resolve(InstallCatalog.toolFileName("shfmt", InstallCatalog.Platform.LINUX_X64)));
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 "shellcheck.exe", InstallCatalog.toolFileName("shellcheck", InstallCatalog.Platform.WIN_X64));
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
                 InstallCatalog.sha256Hex(new byte[0]));
     }
 
     /**
-     * The three jars the lemminx-maven bundle leaves out (Maven review C1): pinned by version and SHA-256, on
+     * The three jars the lemminx-maven bundle leaves out: pinned by version and SHA-256, on
      * Maven Central (a trusted download host), named like the jars they are, and only for that step.
      */
     @Test
@@ -736,19 +741,19 @@ class InstallCatalogTest {
 
     @Test
     void aJsDebugDownloadIsRefusedUnlessItsChecksumIsThePinnedOne() {
-        byte[] data = "tarball".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] data = "tarball".getBytes(StandardCharsets.UTF_8);
         String good = InstallCatalog.sha256Hex(data);
-        org.junit.jupiter.api.Assertions.assertNull(InstallCatalog.checksumProblem("js-debug", data, good));
-        org.junit.jupiter.api.Assertions.assertNull(InstallCatalog.checksumProblem("js-debug", data, null));
+        Assertions.assertNull(InstallCatalog.checksumProblem("js-debug", data, good));
+        Assertions.assertNull(InstallCatalog.checksumProblem("js-debug", data, null));
         String bad = InstallCatalog.checksumProblem("js-debug", data, "00");
-        org.junit.jupiter.api.Assertions.assertTrue(bad != null && bad.contains(good), String.valueOf(bad));
-        // Any step with a pinned checksum is held to it: jdtls's was downloaded unchecked (HN dry run, 2026-11-27).
-        org.junit.jupiter.api.Assertions.assertNotNull(InstallCatalog.checksumProblem("jdtls", data, "00"));
+        Assertions.assertTrue(bad != null && bad.contains(good), String.valueOf(bad));
+        // Any step with a pinned checksum is held to it: jdtls's was downloaded unchecked.
+        Assertions.assertNotNull(InstallCatalog.checksumProblem("jdtls", data, "00"));
         assertEquals(64, InstallCatalog.JDTLS_SHA256.length(), "the jdtls tarball has a pinned SHA-256");
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): the "latest" release archives (clangd, lua-ls, terraform-ls, tinymist,
+     * Regression: the "latest" release archives (clangd, lua-ls, terraform-ls, tinymist,
      * Typst) and java-debug's VSIX were installed unchecked. Each publisher lists the SHA-256: GitHub on the asset,
      * Open VSX in a file beside the download, HashiCorp in a SHA256SUMS file.
      */
@@ -796,7 +801,7 @@ class InstallCatalogTest {
         List<Step> dlv = InstallCatalog.debuggerInstall("dlv").orElseThrow();
         assertEquals(1, dlv.size());
         assertEquals(Kind.TOOL_COMMAND, dlv.getFirst().kind());
-        assertEquals(java.util.Set.of(Prereq.GO), dlv.getFirst().prereqs());
+        assertEquals(Set.of(Prereq.GO), dlv.getFirst().prereqs());
         assertEquals(
                 List.of("go", "install", "github.com/go-delve/delve/cmd/dlv@latest"),
                 dlv.getFirst().npmPackages());
@@ -830,13 +835,13 @@ class InstallCatalogTest {
                 .getFirst();
         assertEquals(Kind.PINNED_SERVER, step.kind());
         assertEquals(InstallCatalog.NETCOREDBG_DIR, step.destSubpath());
-        assertEquals(java.util.Set.of(Prereq.TAR), step.prereqs());
+        assertEquals(Set.of(Prereq.TAR), step.prereqs());
         var recipe = InstallCatalog.pinnedServer(InstallCatalog.NETCOREDBG_STEP).orElseThrow();
         assertEquals("netcoredbg", recipe.launcher());
         for (Platform p : Platform.values()) {
             var asset = recipe.assetFor(p);
             if (p == Platform.MAC_X64) {
-                org.junit.jupiter.api.Assertions.assertNull(asset, "Samsung builds no Intel macOS netcoredbg");
+                Assertions.assertNull(asset, "Samsung builds no Intel macOS netcoredbg");
                 continue;
             }
             assertNotNull(asset, p.toString());
@@ -852,7 +857,7 @@ class InstallCatalogTest {
                 .orElseThrow()
                 .getFirst();
         assertEquals(Kind.TOOL_COMMAND, rdbg.kind());
-        assertEquals(java.util.Set.of(Prereq.RUBY), rdbg.prereqs());
+        assertEquals(Set.of(Prereq.RUBY), rdbg.prereqs());
         assertEquals(List.of("gem", "install", "--user-install", "debug"), rdbg.npmPackages());
         Step php = InstallCatalog.debuggerInstall(InstallCatalog.PHP_DEBUG_STEP)
                 .orElseThrow()

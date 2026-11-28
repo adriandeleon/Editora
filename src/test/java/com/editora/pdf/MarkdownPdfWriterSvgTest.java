@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 
+import com.editora.editor.markdown.PreviewImageLoader;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -24,7 +25,7 @@ class MarkdownPdfWriterSvgTest {
 
     @Test
     void svgRasterizesToPng() {
-        byte[] png = com.editora.editor.markdown.PreviewImageLoader.svgToPng(SVG.getBytes(StandardCharsets.UTF_8));
+        byte[] png = PreviewImageLoader.svgToPng(SVG.getBytes(StandardCharsets.UTF_8));
         assertNotNull(png, "SVG should rasterize to PNG");
         assertTrue(png.length > 8 && (png[1] & 0xFF) == 'P' && (png[2] & 0xFF) == 'N', "PNG signature");
     }

@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Installing ShellCheck and shfmt (shell review C2): the asset for this platform is downloaded from its pinned
+ * Installing ShellCheck and shfmt: the asset for this platform is downloaded from its pinned
  * URL, refused unless its SHA-256 matches the hash in the catalog, and the program ends up at
  * {@link InstallCatalog#installedToolPath}. The real URLs are answered by a loopback server with small fake
  * archives; nothing is fetched from the network.

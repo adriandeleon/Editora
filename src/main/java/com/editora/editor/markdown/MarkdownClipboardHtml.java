@@ -1,7 +1,14 @@
 package com.editora.editor.markdown;
 
+import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
 import java.util.Map;
 
+import com.editora.markdown.MarkdownExportTree;
 import org.commonmark.node.BlockQuote;
 import org.commonmark.node.BulletList;
 import org.commonmark.node.Code;
@@ -105,10 +112,10 @@ public final class MarkdownClipboardHtml {
                 .sanitizeUrls(true)
                 .nodeRendererFactory(ctx -> new MarkdownHtmlExport.MathImagesRenderer(ctx.getWriter()))
                 .build();
-        org.commonmark.node.Node doc = MarkdownRenderer.parseForRender(markdown, mathEnabled);
+        Node doc = MarkdownRenderer.parseForRender(markdown, mathEnabled);
         // A wiki link travels as a link to the file it resolves to, as in the HTML export; a raw note name
         // means nothing where the fragment is pasted.
-        com.editora.markdown.MarkdownExportTree.wikiLinksToLinks(doc, MarkdownHtmlExport.wikiPaths(baseDir));
+        MarkdownExportTree.wikiLinksToLinks(doc, MarkdownHtmlExport.wikiPaths(baseDir));
         return renderer.render(doc);
     }
 
@@ -125,17 +132,16 @@ public final class MarkdownClipboardHtml {
         try {
             String path = src.strip();
             int cut = path.indexOf('#') >= 0 ? path.indexOf('#') : path.indexOf('?');
-            java.nio.file.Path file = baseDir.resolve(java.net.URLDecoder.decode(
-                            (cut < 0 ? path : path.substring(0, cut)).replace("+", "%2B"),
-                            java.nio.charset.StandardCharsets.UTF_8))
+            Path file = baseDir.resolve(URLDecoder.decode(
+                            (cut < 0 ? path : path.substring(0, cut)).replace("+", "%2B"), StandardCharsets.UTF_8))
                     .normalize();
-            if (!java.nio.file.Files.isRegularFile(file)) {
+            if (!Files.isRegularFile(file)) {
                 return null;
             }
-            if (java.nio.file.Files.size(file) > MAX_INLINE_IMAGE_BYTES) {
+            if (Files.size(file) > MAX_INLINE_IMAGE_BYTES) {
                 return file.toUri().toString();
             }
-            byte[] bytes = java.nio.file.Files.readAllBytes(file);
+            byte[] bytes = Files.readAllBytes(file);
             if (PreviewImageLoader.looksLikeSvg(bytes)) {
                 byte[] png = PreviewImageLoader.svgToPng(bytes);
                 if (png == null) {
@@ -143,9 +149,8 @@ public final class MarkdownClipboardHtml {
                 }
                 bytes = png;
             }
-            return "data:" + mediaType(bytes) + ";base64,"
-                    + java.util.Base64.getEncoder().encodeToString(bytes);
-        } catch (java.io.IOException | RuntimeException e) {
+            return "data:" + mediaType(bytes) + ";base64," + Base64.getEncoder().encodeToString(bytes);
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }

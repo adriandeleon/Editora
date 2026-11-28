@@ -1,12 +1,28 @@
 package com.editora.editor.debug;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.NavigableMap;
 import java.util.NavigableSet;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
+import java.util.function.LongSupplier;
 
 import com.editora.config.Breakpoint;
+import com.editora.config.MemberBreakpoint;
+import com.editora.config.StopFilters;
 import com.editora.editor.BookmarkManager;
 import com.editora.editor.LineMarkTracker;
 import com.editora.editor.LineMarks;
@@ -33,7 +49,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
     private NavigableMap<Integer, Breakpoint> byLine = new TreeMap<>();
 
     private Runnable onChanged = () -> {};
-    private java.util.function.Consumer<java.util.Collection<Integer>> onLinesRepaint = c -> {};
+    private Consumer<Collection<Integer>> onLinesRepaint = c -> {};
     private boolean restoring;
     /** The change being reported came from a text edit moving / re-texting marks, not from the user's own action. */
     private boolean editDriven;
@@ -80,7 +96,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
     }
 
     /** Notified when an <em>edit</em> moves breakpoints, with the lines (old ∪ new) to repaint. */
-    public void setOnLinesRepaint(java.util.function.Consumer<java.util.Collection<Integer>> cb) {
+    public void setOnLinesRepaint(Consumer<Collection<Integer>> cb) {
         this.onLinesRepaint = cb == null ? c -> {} : cb;
     }
 
@@ -107,8 +123,8 @@ public final class BreakpointManager implements LineMarks.Carrier {
      * breakpoint simply looks like itself. An enabled breakpoint with no entry is {@link LiveState#PENDING}.
      */
     public void setLive(java.util.@Nullable Map<Integer, Live> byDocumentLine) {
-        java.util.Map<Integer, Live> next = byDocumentLine == null ? null : java.util.Map.copyOf(byDocumentLine);
-        if (!java.util.Objects.equals(live, next)) {
+        Map<Integer, Live> next = byDocumentLine == null ? null : Map.copyOf(byDocumentLine);
+        if (!Objects.equals(live, next)) {
             live = next;
             onLinesRepaint.accept(new ArrayList<>(byLine.keySet()));
         }
@@ -127,13 +143,13 @@ public final class BreakpointManager implements LineMarks.Carrier {
     private static final Live UNANSWERED = new Live(LiveState.PENDING, "");
 
     /** A breakpoint id → where that breakpoint is ("Main.java:12"), or null when there is none; see {@link #waitsFor}. */
-    private java.util.function.Function<String, @Nullable String> triggerLabels = id -> null;
+    private Function<String, @Nullable String> triggerLabels = id -> null;
 
     /**
      * Where the breakpoints a triggered breakpoint waits for are found, by id ({@link Breakpoint#triggeredBy}): the
      * glyph and its hover say what it waits for, and one whose trigger is gone waits for none.
      */
-    public void setTriggerLabels(java.util.function.Function<String, @Nullable String> labels) {
+    public void setTriggerLabels(Function<String, @Nullable String> labels) {
         triggerLabels = labels == null ? id -> null : labels;
     }
 
@@ -164,7 +180,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
      */
     public void setMuted(String hoverText) {
         String next = hoverText == null || hoverText.isBlank() ? null : hoverText;
-        if (!java.util.Objects.equals(mutedText, next)) {
+        if (!Objects.equals(mutedText, next)) {
             mutedText = next;
             List<Integer> lines = new ArrayList<>(byLine.keySet());
             lines.addAll(memberMarks.keySet());
@@ -229,7 +245,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
      * The method breakpoints or field watchpoints whose member is declared on a line: {@code members} (a method
      * breakpoint holds every overload, so several lines can carry the same one) and the glyph's hover text.
      */
-    public record MemberMark(List<com.editora.config.MemberBreakpoint> members, String tooltip) {
+    public record MemberMark(List<MemberBreakpoint> members, String tooltip) {
         public MemberMark {
             members = List.copyOf(members);
             tooltip = tooltip == null ? "" : tooltip;
@@ -237,26 +253,26 @@ public final class BreakpointManager implements LineMarks.Carrier {
 
         /** Whether it marks a field watchpoint (else a method breakpoint). */
         public boolean field() {
-            return !members.isEmpty() && members.getFirst().kind() == com.editora.config.MemberBreakpoint.Kind.FIELD;
+            return !members.isEmpty() && members.getFirst().kind() == MemberBreakpoint.Kind.FIELD;
         }
 
         /** Whether any of them is on. */
         public boolean enabled() {
-            return members.stream().anyMatch(com.editora.config.MemberBreakpoint::enabled);
+            return members.stream().anyMatch(MemberBreakpoint::enabled);
         }
     }
 
-    private java.util.Map<Integer, MemberMark> memberMarks = java.util.Map.of();
+    private Map<Integer, MemberMark> memberMarks = Map.of();
 
     /** Sets the member marks, by (view) line, and repaints the lines that gained, lost or changed one. */
-    public void setMemberMarks(java.util.Map<Integer, MemberMark> byLine) {
-        java.util.Map<Integer, MemberMark> next = byLine == null ? java.util.Map.of() : java.util.Map.copyOf(byLine);
+    public void setMemberMarks(Map<Integer, MemberMark> byLine) {
+        Map<Integer, MemberMark> next = byLine == null ? Map.of() : Map.copyOf(byLine);
         if (next.equals(memberMarks)) {
             return;
         }
-        java.util.Set<Integer> lines = new java.util.TreeSet<>(memberMarks.keySet());
+        Set<Integer> lines = new TreeSet<>(memberMarks.keySet());
         lines.addAll(next.keySet());
-        lines.removeIf(l -> java.util.Objects.equals(memberMarks.get(l), next.get(l)));
+        lines.removeIf(l -> Objects.equals(memberMarks.get(l), next.get(l)));
         memberMarks = next;
         onLinesRepaint.accept(lines);
     }
@@ -267,7 +283,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
     }
 
     /** Every member mark, by (view) line. */
-    public java.util.Map<Integer, MemberMark> memberMarks() {
+    public Map<Integer, MemberMark> memberMarks() {
         return memberMarks;
     }
 
@@ -419,9 +435,9 @@ public final class BreakpointManager implements LineMarks.Carrier {
     }
 
     /** Sets where the hits of the breakpoint on {@code line} count: its thread, caller and instance filters. */
-    public void setFilters(int line, com.editora.config.StopFilters filters) {
+    public void setFilters(int line, StopFilters filters) {
         Breakpoint bp = byLine.get(line);
-        com.editora.config.StopFilters value = com.editora.config.StopFilters.of(filters);
+        StopFilters value = StopFilters.of(filters);
         if (bp != null && !bp.filters().equals(value)) {
             byLine.put(line, bp.withFilters(value));
             fireChanged();
@@ -497,7 +513,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
      * Makes the breakpoint on {@code line} stop inside the lambdas numbered {@code lambdas} on its line (from 1),
      * as well as on the line or ({@code only}) instead of it. No lambda: it stops on the line alone.
      */
-    public void setLambdas(int line, java.util.List<Integer> lambdas, boolean only) {
+    public void setLambdas(int line, List<Integer> lambdas, boolean only) {
         Breakpoint bp = byLine.get(line);
         if (bp == null) {
             return;
@@ -625,10 +641,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
      * be line-ordered).
      */
     public static NavigableMap<Integer, Breakpoint> reanchor(
-            List<Breakpoint> saved,
-            int paragraphCount,
-            java.util.function.IntFunction<String> lineTextAt,
-            int maxScan) {
+            List<Breakpoint> saved, int paragraphCount, IntFunction<String> lineTextAt, int maxScan) {
         NavigableMap<Integer, Breakpoint> out = new TreeMap<>();
         if (saved == null || paragraphCount <= 0) {
             return out;
@@ -640,7 +653,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
                 ordered.add(bp);
             }
         }
-        ordered.sort(java.util.Comparator.comparingInt(Breakpoint::line));
+        ordered.sort(Comparator.comparingInt(Breakpoint::line));
         for (Breakpoint bp : ordered) {
             int stored = Math.min(bp.line(), maxLine);
             int resolved = resolveLine(stored, bp.lineText(), maxLine, lineTextAt, maxScan, out::containsKey);
@@ -653,12 +666,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
     }
 
     private static int resolveLine(
-            int stored,
-            String wanted,
-            int maxLine,
-            java.util.function.IntFunction<String> lineTextAt,
-            int maxScan,
-            java.util.function.IntPredicate taken) {
+            int stored, String wanted, int maxLine, IntFunction<String> lineTextAt, int maxScan, IntPredicate taken) {
         boolean haveText = wanted != null && !wanted.isEmpty();
         if (haveText) {
             if (!taken.test(stored) && textAt(lineTextAt, stored).equals(wanted)) {
@@ -684,7 +692,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
     }
 
     /** The nearest line to {@code stored} that no earlier breakpoint claimed (downward first), else -1. */
-    private static int nearestFree(int stored, int maxLine, java.util.function.IntPredicate taken) {
+    private static int nearestFree(int stored, int maxLine, IntPredicate taken) {
         for (int r = 1; r <= maxLine + 1; r++) {
             int down = stored + r;
             int up = stored - r;
@@ -703,7 +711,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
         return -1;
     }
 
-    private static String textAt(java.util.function.IntFunction<String> lineTextAt, int line) {
+    private static String textAt(IntFunction<String> lineTextAt, int line) {
         return LineMarks.snapshotText(lineTextAt.apply(line));
     }
 
@@ -742,7 +750,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
             // Both the vacated and the new lines need their gutter markers repainted: the document edit
             // already rebuilds those graphics, but with the pre-shift set, so the moved marker would
             // otherwise vanish until the next manual refresh.
-            java.util.Set<Integer> affected = new java.util.HashSet<>(byLine.keySet());
+            Set<Integer> affected = new HashSet<>(byLine.keySet());
             affected.addAll(result.marks().keySet());
             byLine = result.marks();
             fireChanged();
@@ -782,7 +790,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
     public void narrow(int start, int end, Runnable swap) {
         int firstLine = area.offsetToPosition(start, Bias.Forward).getMajor();
         int lastLine = area.offsetToPosition(end, Bias.Forward).getMajor();
-        java.util.Set<Integer> affected = new java.util.HashSet<>(byLine.keySet());
+        Set<Integer> affected = new HashSet<>(byLine.keySet());
         NavigableMap<Integer, Breakpoint> inside = new TreeMap<>();
         LineMarks.Held<Breakpoint> outside = LineMarks.hold(byLine.values(), KIND, firstLine, lastLine, inside);
         runSwap(swap);
@@ -796,7 +804,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
     @Override
     public void widen(Runnable swap) {
         int regionLines = area.getParagraphs().size();
-        java.util.Set<Integer> affected = new java.util.HashSet<>(byLine.keySet());
+        Set<Integer> affected = new HashSet<>(byLine.keySet());
         runSwap(swap);
         if (held == null) {
             return;
@@ -827,16 +835,16 @@ public final class BreakpointManager implements LineMarks.Carrier {
      * is the very next edit after the cut ({@link Dropped#pasteable}); later, only an undo or a redo does, so an
      * unrelated paste of the same text long afterwards does not resurrect an old breakpoint.
      */
-    private final java.util.ArrayDeque<Dropped> dropped = new java.util.ArrayDeque<>();
+    private final ArrayDeque<Dropped> dropped = new ArrayDeque<>();
 
     /**
      * How long a plain paste (not an undo or a redo) of a dropped breakpoint's line brings it back: a cut, some
      * typing, then the paste moves it; the same text pasted much later is not that line.
      */
-    static final long PASTE_REVIVES_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(2);
+    static final long PASTE_REVIVES_NANOS = TimeUnit.MINUTES.toNanos(2);
 
     /** The clock the paste window is read on. TEST SEAM. */
-    private static java.util.function.LongSupplier clock = System::nanoTime;
+    private static LongSupplier clock = System::nanoTime;
 
     /** TEST SEAM — replaces the clock; {@code null} restores {@link System#nanoTime}. */
     public static void clockForTest(java.util.function.@Nullable LongSupplier testClock) {

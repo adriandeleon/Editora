@@ -9,13 +9,20 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
+import com.editora.dap.ScriptLaunch;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,7 +47,7 @@ class PhpWebProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static final String INDEX = """
@@ -64,15 +71,11 @@ class PhpWebProbeFxTest {
             awaitStop(w, 2);
             FxTestSupport.runOnFx(() -> w.b.toggleBreakpoint(2));
             FxTestSupport.runOnFx(w.dap::resume);
-            assertEquals(
-                    "hello probe",
-                    reply.get(60, java.util.concurrent.TimeUnit.SECONDS).strip());
+            assertEquals("hello probe", reply.get(60, TimeUnit.SECONDS).strip());
             // A second request: served by the same server, a thread of the same session.
             assertEquals(
                     "hello again",
-                    get(url + "/?who=again")
-                            .get(60, java.util.concurrent.TimeUnit.SECONDS)
-                            .strip());
+                    get(url + "/?who=again").get(60, TimeUnit.SECONDS).strip());
         } finally {
             w.close();
         }
@@ -113,9 +116,7 @@ class PhpWebProbeFxTest {
             awaitStop(w, 8);
             FxTestSupport.runOnFx(() -> w.b.toggleBreakpoint(8));
             FxTestSupport.runOnFx(w.dap::resume);
-            assertEquals(
-                    "hi shop",
-                    reply.get(60, java.util.concurrent.TimeUnit.SECONDS).strip());
+            assertEquals("hi shop", reply.get(60, TimeUnit.SECONDS).strip());
         } finally {
             w.close();
         }
@@ -161,8 +162,7 @@ class PhpWebProbeFxTest {
             awaitStop(w, 8);
             FxTestSupport.runOnFx(w.dap::resume);
             await("PHPUnit's end", 120, () -> !call(w.dap::isActive));
-            String console = call(
-                    () -> ((org.fxmisc.richtext.CodeArea) FxTestSupport.field(w.debug.panel(), "console")).getText());
+            String console = call(() -> ((CodeArea) FxTestSupport.field(w.debug.panel(), "console")).getText());
             assertTrue(
                     console.contains("OK (1 test, 1 assertion)"),
                     "testAdds ran alone, never stopping in the other: " + console);
@@ -174,7 +174,7 @@ class PhpWebProbeFxTest {
     @Test
     void listenForXdebugStopsInAScriptStartedOutside(@TempDir Path dir) throws Exception {
         String configured = PhpDebugProbeFxTest.assumePhpXdebugAndAdapter();
-        assumeTrue(PhpDebugLaunch.portFree(com.editora.dap.ScriptLaunch.XDEBUG_PORT), "needs Xdebug's port free");
+        assumeTrue(PhpDebugLaunch.portFree(ScriptLaunch.XDEBUG_PORT), "needs Xdebug's port free");
         Path script = Files.writeString(
                 Files.createDirectories(dir.resolve("cli")).toRealPath().resolve("job.php"), """
                         <?php
@@ -248,8 +248,7 @@ class PhpWebProbeFxTest {
     }
 
     private static String runOutput(Window w) {
-        return call(() ->
-                ((org.fxmisc.richtext.CodeArea) FxTestSupport.field(w.c.runCoordinator.panel(), "output")).getText());
+        return call(() -> ((CodeArea) FxTestSupport.field(w.c.runCoordinator.panel(), "output")).getText());
     }
 
     private record Window(
@@ -262,7 +261,7 @@ class PhpWebProbeFxTest {
 
     private static Window open(Path dir, String configured, Path file) throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         seed.getSettings().setPhpDebugPath(configured);
@@ -286,9 +285,8 @@ class PhpWebProbeFxTest {
     private static String awaitServing(Window w) throws InterruptedException {
         String[] url = new String[1];
         await("the server's address", 60, () -> {
-            String console = call(
-                    () -> ((org.fxmisc.richtext.CodeArea) FxTestSupport.field(w.debug.panel(), "console")).getText());
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\((http://127\\.0\\.0\\.1:\\d+)\\) started")
+            String console = call(() -> ((CodeArea) FxTestSupport.field(w.debug.panel(), "console")).getText());
+            Matcher m = Pattern.compile("\\((http://127\\.0\\.0\\.1:\\d+)\\) started")
                     .matcher(console);
             if (m.find()) {
                 url[0] = m.group(1);
@@ -342,8 +340,7 @@ class PhpWebProbeFxTest {
                     ? "no frames"
                     : w.debug.panel().callStack().get(0).name() + " at "
                             + (w.debug.panel().callStack().get(0).line() + 1));
-            String console = call(
-                    () -> ((org.fxmisc.richtext.CodeArea) FxTestSupport.field(w.debug.panel(), "console")).getText());
+            String console = call(() -> ((CodeArea) FxTestSupport.field(w.debug.panel(), "console")).getText());
             throw new AssertionError(
                     e.getMessage() + " (" + call(w.dap::state) + ", " + top + ")\nconsole:\n" + console, e);
         }

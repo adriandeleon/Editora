@@ -45,7 +45,7 @@ final class LaunchedLines {
     /**
      * A file's launched text: a handle on the document's version taken in O(1) at launch, its String built and its
      * lines split off the FX thread, the first time a mapping needs them. A tab never edited during the session is
-     * never copied; one that is shares the unchanged parts with the live document (perf review 2026-11-23, D7).
+     * never copied; one that is shares the unchanged parts with the live document.
      */
     private static final class Launched {
         final DocumentText text;
@@ -70,7 +70,7 @@ final class LaunchedLines {
 
     /**
      * How long the text must stay unchanged before a mapping is worked out for an edit: holding Enter above a
-     * breakpoint diffs the file once typing pauses, not once per newline (perf review 2026-11-23, D8). Asks that
+     * breakpoint diffs the file once typing pauses, not once per newline. Asks that
      * are not typing (a stop, a toggle) do not wait.
      */
     static final Duration EDIT_PAUSE = Duration.millis(150);
@@ -334,7 +334,7 @@ final class LaunchedLines {
                     c++;
                 }
                 // A line edited in place (a typo fixed, a comment added), re-indented or wrapped in a block is still
-                // the launched line: its code is in the running program (review 2, B104; review 3, B203).
+                // the launched line: its code is in the running program.
                 int[] pairs = pairByContent(
                         delta.getSource().getLines(), delta.getTarget().getLines());
                 for (int k = 0; k < pairs.length; k++) {
@@ -379,7 +379,7 @@ final class LaunchedLines {
 
         /**
          * Pure: which line of {@code after} each line of {@code before} became, inside one changed region (-1:
-         * gone). Lines are paired by content, in order (review 3, B203): the same text once trimmed (re-indented,
+         * gone). Lines are paired by content, in order: the same text once trimmed (re-indented,
          * wrapped in a block), else a similar line (a typo fixed, a value changed) — the pairing with the most
          * likeness wins. A region where nothing is alike — a line rewritten — pairs from the top, as before: the
          * running program still has that line's code.

@@ -14,6 +14,7 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 
+import com.editora.config.Project;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A git failure that arrives after its window has closed sets the status and opens no dialog: an orphan modal
  * alert outlived its window and was taken for the next dialog by every later test in the JVM (CI, PR 1401). It is
  * said in another open window instead — its status line and message log, as an unread error naming the window it came
- * from — or, with none open, in the Debug Log (HTML review 3, A204).
+ * from — or, with none open, in the Debug Log.
  */
 @Tag("fx")
 class GitErrorClosedWindowFxTest {
@@ -73,7 +74,7 @@ class GitErrorClosedWindowFxTest {
             FxTestSupport.runOnFx(() -> {
                 w.fx.shared.getSettings().setProjectSupport(true);
                 w.fx.controller.setWindowContext(
-                        w.fx.windowManager, new com.editora.config.Project("project", "project", repo.toString()));
+                        w.fx.windowManager, new Project("project", "project", repo.toString()));
             });
             Path bare = dir.resolve("remote.git");
             git(dir, "init", "-q", "--bare", bare.toString());

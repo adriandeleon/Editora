@@ -1,20 +1,25 @@
 package com.editora.editor.logviewer;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
 import javafx.geometry.Bounds;
+import javafx.geometry.VPos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 
 import com.editora.editor.AfterLayoutPaint;
 import com.editora.editor.CanvasGuards;
 import com.editora.editor.OverlayPalette;
 import com.editora.editor.SecondaryPane;
 import com.editora.editor.TabSurface;
+import com.editora.editor.UiZoom;
 import com.editora.logviewer.LogLevel;
 import com.editora.logviewer.LogMatcher;
 import com.editora.logviewer.LogPatterns;
@@ -80,7 +85,7 @@ public final class LogHighlightOverlay extends Region implements SecondaryPane.F
         int n = names.size();
         sourceColors = new Color[n];
         sourceWidths = new double[n];
-        javafx.scene.text.Text probe = new javafx.scene.text.Text();
+        Text probe = new Text();
         probe.setFont(chipFont());
         for (int i = 0; i < n; i++) {
             sourceColors[i] = sourceColor(i);
@@ -95,8 +100,8 @@ public final class LogHighlightOverlay extends Region implements SecondaryPane.F
         return Color.hsb((205 + i * 137.508) % 360, 0.62, 0.78);
     }
 
-    private static javafx.scene.text.Font chipFont() {
-        return javafx.scene.text.Font.font(com.editora.editor.UiZoom.px(10));
+    private static Font chipFont() {
+        return Font.font(UiZoom.px(10));
     }
 
     /** Resolved from the editor background on a theme change, never per paint. */
@@ -136,7 +141,7 @@ public final class LogHighlightOverlay extends Region implements SecondaryPane.F
     private @Nullable LogLevel inherited;
 
     private static <K, V> Map<K, V> lru(int max) {
-        return new java.util.LinkedHashMap<>(256, 0.75f, true) {
+        return new LinkedHashMap<>(256, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
                 return size() > max;
@@ -399,7 +404,7 @@ public final class LogHighlightOverlay extends Region implements SecondaryPane.F
         Color color = sourceColors[source];
         g.setFill(color);
         g.fillRect(edge - SOURCE_STRIP_WIDTH, b.getMinY(), SOURCE_STRIP_WIDTH, b.getHeight());
-        double rowHeight = Math.min(b.getHeight(), com.editora.editor.UiZoom.px(16));
+        double rowHeight = Math.min(b.getHeight(), UiZoom.px(16));
         double chipW = sourceWidths[source] + 2 * CHIP_PAD;
         double x = edge - SOURCE_STRIP_WIDTH - chipW - CHIP_PAD;
         if (x < edge / 2) {
@@ -409,7 +414,7 @@ public final class LogHighlightOverlay extends Region implements SecondaryPane.F
         g.fillRoundRect(x, b.getMinY() + 1, chipW, rowHeight - 2, 6, 6);
         g.setFill(color);
         g.setFont(chipFont());
-        g.setTextBaseline(javafx.geometry.VPos.CENTER);
+        g.setTextBaseline(VPos.CENTER);
         g.fillText(sources.names().get(source), x + CHIP_PAD, b.getMinY() + rowHeight / 2);
     }
 

@@ -3,6 +3,7 @@ package com.editora.run;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
@@ -99,7 +100,7 @@ class NodeRunPlanTest {
     void aTestFileRunsNodeTestWithTheTapReporterAndNoProgramArguments() {
         NodeRunPlan plan = NodeRunPlan.plan(request("a.test.js", null, null, true));
         assertEquals(
-                java.util.stream.Stream.of(
+                Stream.of(
                                 List.of("/nvm/v24/bin/node", "--enable-source-maps", "--test"),
                                 NodeRunPlan.TEST_REPORTERS,
                                 List.of("/p/a.test.js"))
@@ -186,7 +187,7 @@ class NodeRunPlanTest {
                 List.of(),
                 false,
                 false,
-                java.util.Map.of(),
+                Map.of(),
                 null,
                 List.of("--import", "tsx")));
         assertEquals(List.of("/n/node", "--enable-source-maps", "--import", "tsx", "/p/src/index.ts", "a"), p.argv());

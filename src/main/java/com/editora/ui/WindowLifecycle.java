@@ -5,6 +5,7 @@ import java.util.List;
 import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
+import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 
 /**
@@ -33,7 +34,7 @@ final class WindowLifecycle {
             return;
         }
         // The filesystem may have shifted while we were away — drop cached canonical paths (#680).
-        com.editora.config.PathKeys.invalidateCanonicalCache();
+        PathKeys.invalidateCanonicalCache();
         mc.fileWorkflows.checkExternalChanges();
         mc.git.refresh(); // another tool may have changed the repo while we were away
         mc.refreshBuildTools(); // a marker file (or the active file's project) may have changed while away

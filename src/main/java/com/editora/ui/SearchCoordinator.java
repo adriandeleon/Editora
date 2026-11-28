@@ -4,10 +4,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -21,19 +26,28 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import javafx.application.Platform;
+import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 
+import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.perf.AfterFirstPaint;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.editora.search.Globs;
 import com.editora.search.MultiFileSearch;
 import com.editora.search.Ripgrep;
 import com.editora.search.SearchQuery;
 import com.editora.search.SearchService;
+import com.editora.text.EncryptedNames;
+import com.editora.text.SearchMatcher;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -89,7 +103,7 @@ final class SearchCoordinator {
         void recordSearch(String query);
 
         /** The current persistent search-history entries (most-recent-first), for the query dropdown. */
-        javafx.collections.ObservableList<String> searchHistory();
+        ObservableList<String> searchHistory();
 
         /** Updates the Settings → Search found/not-found status row after an rg probe. */
         void syncRipgrepStatus(boolean found);
@@ -193,8 +207,8 @@ final class SearchCoordinator {
     private final SearchService service = new SearchService();
     private final ExecutorService replaceExecutor;
     private final ReplaceConfirmation replaceConfirmation;
-    private final java.util.concurrent.atomic.AtomicBoolean shutdown = new java.util.concurrent.atomic.AtomicBoolean();
-    private final java.util.Set<ReplaceJob> queuedReplaces = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean shutdown = new AtomicBoolean();
+    private final Set<ReplaceJob> queuedReplaces = ConcurrentHashMap.newKeySet();
     /** The Find in Files panel, built on its first use (the tool window's first open, or a search). */
     private @Nullable SearchPanel panel;
 
@@ -206,7 +220,7 @@ final class SearchCoordinator {
      * changes arrive through one explicit step, {@link #refreshHistory()}, which replaces the copy as a whole
      * and only when it differs.
      */
-    private final ObservableList<String> historyView = javafx.collections.FXCollections.observableArrayList();
+    private final ObservableList<String> historyView = FXCollections.observableArrayList();
 
     private @Nullable SearchInFilesPopup popup; // lazily built on first use of the popup command
 
@@ -236,8 +250,8 @@ final class SearchCoordinator {
             CoordinatorHost host, Ops ops, ExecutorService replaceExecutor, ReplaceConfirmation replaceConfirmation) {
         this.host = host;
         this.ops = ops;
-        this.replaceExecutor = java.util.Objects.requireNonNull(replaceExecutor, "replaceExecutor");
-        this.replaceConfirmation = java.util.Objects.requireNonNull(replaceConfirmation, "replaceConfirmation");
+        this.replaceExecutor = Objects.requireNonNull(replaceExecutor, "replaceExecutor");
+        this.replaceConfirmation = Objects.requireNonNull(replaceConfirmation, "replaceConfirmation");
         this.panelActions = new SearchPanel.Actions() {
             @Override
             public void search(SearchQuery query, String includeGlobs, String excludeGlobs) {
@@ -283,7 +297,7 @@ final class SearchCoordinator {
      * records a query, and when another window does (see {@code WindowManager}). A no-op when nothing changed.
      */
     void refreshHistory() {
-        java.util.List<String> shared = ops.searchHistory();
+        List<String> shared = ops.searchHistory();
         if (!historyView.equals(shared)) {
             historyView.setAll(shared);
         }
@@ -310,7 +324,7 @@ final class SearchCoordinator {
     }
 
     /**
-     * A folder's Find in Folder… (the Project tree's and the Project Map's row menu, Project Map review 3 E10): the
+     * A folder's Find in Folder… (the Project tree's and the Project Map's row menu): the
      * popup, with its search-root field set to {@code folder}.
      */
     void findInFolder(Path folder) {
@@ -385,7 +399,7 @@ final class SearchCoordinator {
         // Scope to THIS window's project root, else the active file's folder ("Current Folder").
         Path root = searchScopeRoot();
         refreshScope(); // keep the toolbar's "searching in" label in step with what we search
-        String badRegex = query.regex() ? com.editora.text.SearchMatcher.regexError(query.text()) : null;
+        String badRegex = query.regex() ? SearchMatcher.regexError(query.text()) : null;
         if (badRegex != null) {
             // Neither backend can run it (ripgrep's hits are re-matched in Java), and "No results" for a
             // pattern that never ran sends the user looking for a typo in the wrong place.
@@ -521,14 +535,14 @@ final class SearchCoordinator {
 
     /** Home-collapses an absolute folder path for a scope label (e.g. {@code ~/proj}). */
     private static String homeCollapsed(String full) {
-        return com.editora.config.PathDisplay.collapseHome(full);
+        return PathDisplay.collapseHome(full);
     }
 
     /**
      * {@code search.inFiles} (the toolbar icon, {@code C-S-f}): puts the cursor in Find in Files' query field, opening
      * the tool window when it is closed; pressed again from inside the window, closes it. It used to close an open
      * window from anywhere, and opening it left the cursor in the editor, so a query typed after Ctrl+Shift+F went into
-     * the file (HN dry run, 2026-11-27). Toolbar buttons take no focus, so a click on the icon right after a search
+     * the file. Toolbar buttons take no focus, so a click on the icon right after a search
      * still closes the window.
      */
     void openToggle() {
@@ -547,7 +561,7 @@ final class SearchCoordinator {
         }
         SearchPanel p = panel();
         p.focusFirstItem();
-        javafx.application.Platform.runLater(p::focusFirstItem); // again once a window just opened is laid out
+        Platform.runLater(p::focusFirstItem); // again once a window just opened is laid out
     }
 
     /** Whether the keyboard focus is in the Find in Files window. */
@@ -593,9 +607,9 @@ final class SearchCoordinator {
             return CompletableFuture.completedFuture(new ReplaceResult(0, 0, List.of(), false));
         }
         CompletableFuture<ReplaceResult> completion = new CompletableFuture<>();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 REPLACEMENT_CHECK_SITE,
-                () -> java.util.Optional.ofNullable(MultiFileSearch.replacementError(query, replacement)),
+                () -> Optional.ofNullable(MultiFileSearch.replacementError(query, replacement)),
                 checked -> {
                     String badReplacement = checked.ok() && checked.value() != null
                             ? checked.value().orElse(null)
@@ -627,9 +641,9 @@ final class SearchCoordinator {
     /** Sorts the files into open buffers (snapshotted here, on the FX thread) and closed files, then queues the job. */
     private void startReplace(
             SearchQuery query, String replacement, List<Path> files, CompletableFuture<ReplaceResult> completion) {
-        List<Path> failedFiles = new java.util.ArrayList<>();
-        List<OpenSnapshot> open = new java.util.ArrayList<>();
-        List<Path> closed = new java.util.ArrayList<>();
+        List<Path> failedFiles = new ArrayList<>();
+        List<OpenSnapshot> open = new ArrayList<>();
+        List<Path> closed = new ArrayList<>();
         for (Path file : files) {
             try {
                 EditorBuffer buffer = ops.bufferForPath(file);
@@ -707,7 +721,7 @@ final class SearchCoordinator {
             }
             int openTotal = 0;
             int openChanged = 0;
-            List<Path> failed = new java.util.ArrayList<>(openFailed);
+            List<Path> failed = new ArrayList<>(openFailed);
             for (OpenSnapshot snapshot : open) {
                 ClosedReplace result = shutdown.get()
                         ? new ClosedReplace(0, false, true)
@@ -725,7 +739,7 @@ final class SearchCoordinator {
 
         /** Every file of the job, as failed: what a job that never ran reports. */
         private List<Path> allFailed() {
-            List<Path> failed = new java.util.ArrayList<>(openFailed);
+            List<Path> failed = new ArrayList<>(openFailed);
             open.forEach(snapshot -> failed.add(snapshot.file()));
             failed.addAll(closed);
             return failed;
@@ -748,7 +762,7 @@ final class SearchCoordinator {
         OpenSnapshot current = snapshot;
         try {
             for (int tries = OPEN_REPLACE_TRIES; tries > 0 && current != null; tries--) {
-                com.editora.perf.BlockingSites.enter(OPEN_REPLACE_SITE);
+                BlockingSites.enter(OPEN_REPLACE_SITE);
                 MultiFileSearch.ReplaceResult worked =
                         MultiFileSearch.replaceAll(current.text(), query, replacement, MultiFileSearch.UNICODE_CLASSES);
                 OpenSnapshot asked = current;
@@ -833,7 +847,7 @@ final class SearchCoordinator {
             CompletableFuture<ReplaceResult> completion) {
         int diskTotal = 0;
         int diskChanged = 0;
-        List<Path> diskFailed = new java.util.ArrayList<>();
+        List<Path> diskFailed = new ArrayList<>();
         for (Path file : closed) {
             if (shutdown.get()) {
                 diskFailed.add(file);
@@ -850,7 +864,7 @@ final class SearchCoordinator {
         }
         int finalTotal = openTotal + diskTotal;
         int finalChanged = openChanged + diskChanged;
-        List<Path> finalFailed = new java.util.ArrayList<>(openFailed);
+        List<Path> finalFailed = new ArrayList<>(openFailed);
         finalFailed.addAll(diskFailed);
         completeReplace(completion, finalTotal, finalChanged, finalFailed);
     }
@@ -961,10 +975,7 @@ final class SearchCoordinator {
         if (failedFiles.isEmpty()) {
             host.setStatus(tr("search.replaced", total, changedFiles));
         } else {
-            String paths = failedFiles.stream()
-                    .limit(8)
-                    .map(Path::toString)
-                    .collect(java.util.stream.Collectors.joining(", "));
+            String paths = failedFiles.stream().limit(8).map(Path::toString).collect(Collectors.joining(", "));
             if (failedFiles.size() > 8) {
                 paths += ", …";
             }
@@ -1012,7 +1023,7 @@ final class SearchCoordinator {
 
     static ClosedReplace replaceClosedFile(
             Path file, SearchQuery query, String replacement, Consumer<String> beforeWrite, BooleanSupplier commit) {
-        if (com.editora.text.EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
+        if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
             // Its text on disk is ciphertext (or a key's armor): a rewrite would corrupt it, never edit it.
             return new ClosedReplace(0, false, true);
         }
@@ -1029,7 +1040,7 @@ final class SearchCoordinator {
                 return new ClosedReplace(0, false, true);
             }
             beforeWrite.accept(original);
-            if (!com.editora.io.AtomicFileWrite.replaceIfUnchanged(
+            if (!AtomicFileWrite.replaceIfUnchanged(
                     file,
                     original.getBytes(StandardCharsets.UTF_8),
                     result.text().getBytes(StandardCharsets.UTF_8),
@@ -1063,7 +1074,7 @@ final class SearchCoordinator {
             return; // init and a settings apply before the first paint: one probe answers both
         }
         ripgrepProbeInFlight = cmd;
-        com.editora.perf.AfterFirstPaint.run(() -> {
+        AfterFirstPaint.run(() -> {
             Thread t = new Thread(
                     () -> {
                         boolean ok = Ripgrep.detect(cmd);

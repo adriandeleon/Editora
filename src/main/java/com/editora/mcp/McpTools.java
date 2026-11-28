@@ -1,6 +1,17 @@
 package com.editora.mcp;
 
+import java.net.URI;
+import java.nio.file.FileSystemNotFoundException;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Supplier;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -23,7 +34,7 @@ final class McpTools {
      * Each tool's published {@code inputSchema.properties}, by tool name: {@link #callTool} checks the
      * arguments it is given against the very schema {@code tools/list} advertises, so the two cannot drift.
      */
-    private final java.util.Map<String, JsonNode> argumentSchemas = new java.util.HashMap<>();
+    private final Map<String, JsonNode> argumentSchemas = new HashMap<>();
 
     McpTools(McpBridge bridge, ObjectMapper m) {
         this.bridge = bridge;
@@ -64,7 +75,7 @@ final class McpTools {
     }
 
     /** Each open file's change stamp, by path (see {@link McpBridge#bufferStamps}). */
-    java.util.Map<String, Long> bufferStamps() {
+    Map<String, Long> bufferStamps() {
         return bridge.bufferStamps();
     }
 
@@ -164,7 +175,7 @@ final class McpTools {
 
     /** A digest of what {@code uri} reads now, cheap for an open file (its change stamp, not its text). */
     @Nullable
-    String resourceStamp(String uri, java.util.Map<String, Long> bufferStamps) {
+    String resourceStamp(String uri, Map<String, Long> bufferStamps) {
         if (uri.equals(DIAGNOSTICS_URI)) {
             return pretty(allDiagnostics());
         }
@@ -176,7 +187,7 @@ final class McpTools {
         }
         // By URI, as resourceUris names them: turning the URI back into a path can spell it otherwise than the
         // window does (on Windows a "/tmp/a" key comes back as "C:\\tmp\\a"), and the file would never update.
-        for (java.util.Map.Entry<String, Long> e : bufferStamps.entrySet()) {
+        for (Map.Entry<String, Long> e : bufferStamps.entrySet()) {
             if (fileUri(e.getKey()).equals(uri)) {
                 return Long.toString(e.getValue());
             }
@@ -185,8 +196,8 @@ final class McpTools {
     }
 
     /** The open files' URIs, as {@code resources/list} lists them (for telling when the list changed). */
-    java.util.Set<String> resourceUris(java.util.Map<String, Long> bufferStamps) {
-        java.util.Set<String> uris = new java.util.TreeSet<>();
+    Set<String> resourceUris(Map<String, Long> bufferStamps) {
+        Set<String> uris = new TreeSet<>();
         bufferStamps.keySet().forEach(p -> uris.add(fileUri(p)));
         uris.add(DIAGNOSTICS_URI);
         uris.add(REVIEWS_URI);
@@ -195,18 +206,18 @@ final class McpTools {
     }
 
     static String fileUri(String path) {
-        return java.nio.file.Path.of(path).toUri().toString();
+        return Path.of(path).toUri().toString();
     }
 
     /** The absolute path a {@code file:} URI names, or null for any other URI. */
     static @Nullable String filePath(String uri) {
         try {
-            java.net.URI u = java.net.URI.create(uri);
+            URI u = URI.create(uri);
             if (!"file".equalsIgnoreCase(u.getScheme())) {
                 return null;
             }
-            return java.nio.file.Path.of(u).toString();
-        } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException e) {
+            return Path.of(u).toString();
+        } catch (IllegalArgumentException | FileSystemNotFoundException e) {
             return null;
         }
     }
@@ -389,7 +400,7 @@ final class McpTools {
     static final String REVIEWS_URI = "editora://reviews";
 
     /** A review tool's result, or a tool error with the reason the bridge gave (no repository, a refused file). */
-    private ObjectNode reviewTool(java.util.function.Supplier<ObjectNode> call) {
+    private ObjectNode reviewTool(Supplier<ObjectNode> call) {
         try {
             return call.get();
         } catch (IllegalStateException e) {
@@ -456,7 +467,7 @@ final class McpTools {
                 if (c.suggestion() != null) {
                     co.put("suggestion", c.suggestion());
                 }
-                co.put("created", java.time.Instant.ofEpochMilli(c.createdAt()).toString());
+                co.put("created", Instant.ofEpochMilli(c.createdAt()).toString());
             }
         }
         return arr;
@@ -646,7 +657,7 @@ final class McpTools {
         if (refusal != null) {
             return errorResult(refusal);
         }
-        String denied = bridge.commandDenial(id, agentName(params)); // the user is asked first (HN dry run)
+        String denied = bridge.commandDenial(id, agentName(params)); // the user is asked first
         if (denied != null) {
             return errorResult(denied);
         }
@@ -876,7 +887,7 @@ final class McpTools {
         for (McpBridge.HistoryEntry e : bridge.localHistory(path)) {
             ObjectNode o = m.createObjectNode()
                     .put("index", e.index())
-                    .put("time", java.time.Instant.ofEpochMilli(e.epochMillis()).toString())
+                    .put("time", Instant.ofEpochMilli(e.epochMillis()).toString())
                     .put("reason", e.reason());
             if (!e.label().isBlank()) {
                 o.put("label", e.label());
@@ -996,7 +1007,7 @@ final class McpTools {
         }
         boolean rooted;
         try {
-            rooted = java.nio.file.Path.of(path).getRoot() != null;
+            rooted = Path.of(path).getRoot() != null;
         } catch (RuntimeException e) {
             rooted = false;
         }
@@ -1005,7 +1016,7 @@ final class McpTools {
     }
 
     private static String accepted(JsonNode schema) {
-        java.util.List<String> names = new java.util.ArrayList<>();
+        List<String> names = new ArrayList<>();
         schema.fieldNames().forEachRemaining(names::add);
         return names.isEmpty() ? "no arguments" : String.join(", ", names);
     }
@@ -1023,7 +1034,7 @@ final class McpTools {
     }
 
     private static String squash(String name) {
-        return name.replace("_", "").replace("-", "").toLowerCase(java.util.Locale.ROOT);
+        return name.replace("_", "").replace("-", "").toLowerCase(Locale.ROOT);
     }
 
     // --- result + schema helpers ------------------------------------------------------------------

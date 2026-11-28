@@ -3,11 +3,21 @@ package com.editora.ui;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.ScrollBar;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 
+import com.editora.command.KeyDispatcher;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.lsp.CodeAction;
+import com.editora.editor.lsp.CodeActionPopup;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -119,7 +129,7 @@ class CodeActionPopupFxTest {
         assertNull(
                 FxTestSupport.callOnFx(() -> {
                     CodeArea area = FxTestSupport.field(b, "area");
-                    return area.getProperties().get(com.editora.command.KeyDispatcher.OWNED_CHORDS);
+                    return area.getProperties().get(KeyDispatcher.OWNED_CHORDS);
                 }),
                 "the editor chords were handed back to the dispatcher");
 
@@ -168,13 +178,13 @@ class CodeActionPopupFxTest {
 
         FxTestSupport.runOnFx(() -> {
             CodeArea area = b.getFocusedArea();
-            area.fireEvent(new javafx.scene.input.MouseEvent(
-                    javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+            area.fireEvent(new MouseEvent(
+                    MouseEvent.MOUSE_PRESSED,
                     5,
                     5,
                     5,
                     5,
-                    javafx.scene.input.MouseButton.PRIMARY,
+                    MouseButton.PRIMARY,
                     1,
                     false,
                     false,
@@ -210,12 +220,12 @@ class CodeActionPopupFxTest {
     @Test
     void onlyAClickOnARowAccepts() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            var cell = new javafx.scene.control.ListCell<String>();
-            var inside = new javafx.scene.control.Label("row");
+            var cell = new ListCell<String>();
+            var inside = new Label("row");
             cell.setGraphic(inside);
-            assertFalse(com.editora.editor.lsp.CodeActionPopup.onRow(new javafx.scene.control.ScrollBar()));
-            assertFalse(com.editora.editor.lsp.CodeActionPopup.onRow(cell), "an empty filler row is not an action");
-            assertFalse(com.editora.editor.lsp.CodeActionPopup.onRow(null));
+            assertFalse(CodeActionPopup.onRow(new ScrollBar()));
+            assertFalse(CodeActionPopup.onRow(cell), "an empty filler row is not an action");
+            assertFalse(CodeActionPopup.onRow(null));
         });
     }
 
@@ -242,17 +252,17 @@ class CodeActionPopupFxTest {
         close(b);
     }
 
-    /** Typing while the list is open narrows it and leaves the text alone (Java review E6). */
+    /** Typing while the list is open narrows it and leaves the text alone. */
     @Test
     void typingFiltersTheListAndBackspaceWidensIt() throws Exception {
         EditorBuffer b = openBuffer();
         String before = FxTestSupport.callOnFx(b::getContent);
         AtomicReference<CodeAction> accepted = new AtomicReference<>();
         FxTestSupport.runOnFx(() -> b.showCodeActions(ACTIONS, accepted::set));
-        javafx.scene.control.ListView<?> list = FxTestSupport.callOnFx(() -> {
+        ListView<?> list = FxTestSupport.callOnFx(() -> {
             Object completion = FxTestSupport.field(b, "completionActions");
-            com.editora.editor.lsp.CodeActionPopup popup = FxTestSupport.field(completion, "codeActionPopup");
-            return FxTestSupport.<javafx.scene.control.ListView<?>>field(popup, "list");
+            CodeActionPopup popup = FxTestSupport.field(completion, "codeActionPopup");
+            return FxTestSupport.<ListView<?>>field(popup, "list");
         });
 
         FxTestSupport.runOnFx(() -> {
@@ -306,10 +316,10 @@ class CodeActionPopupFxTest {
         FxTestSupport.runOnFx(() -> {
             b.hideCodeActions();
             b.markClean();
-            javafx.scene.control.TabPane pane = FxTestSupport.field(fx.controller, "tabPane");
-            javafx.scene.control.Tab sel = pane.getSelectionModel().getSelectedItem();
+            TabPane pane = FxTestSupport.field(fx.controller, "tabPane");
+            Tab sel = pane.getSelectionModel().getSelectedItem();
             if (sel != null) {
-                FxTestSupport.call(fx.controller, "closeTab", new Class[] {javafx.scene.control.Tab.class}, sel);
+                FxTestSupport.call(fx.controller, "closeTab", new Class[] {Tab.class}, sel);
             }
         });
     }

@@ -4,11 +4,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -162,7 +165,7 @@ public final class ClaudeIdeServer implements AutoCloseable {
      * Writes the lock file. It carries the token, so it is private from the moment it exists: created with owner-only
      * permissions, then written. It used to be written at the umask's permissions and only then restricted, which left
      * the token readable by other users for a moment in a folder (Claude Code's {@code ~/.claude/ide}) that need not
-     * be private (HN dry run, 2026-11-27). The folder, when this creates it, is the owner's only.
+     * be private. The folder, when this creates it, is the owner's only.
      */
     private synchronized void writeLockFile(Path ideDir) throws IOException {
         createPrivateDirectories(ideDir);
@@ -178,23 +181,16 @@ public final class ClaudeIdeServer implements AutoCloseable {
         Path tmp = ideDir.resolve(lockFile.getFileName() + ".tmp");
         Files.deleteIfExists(tmp); // one left by a crash keeps the permissions it had: start afresh
         try {
-            Files.createFile(
-                    tmp,
-                    java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
-                            java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")));
+            Files.createFile(tmp, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
         } catch (UnsupportedOperationException e) {
             Files.createFile(tmp); // Windows: the user's profile folder is private already
         }
-        java.util.function.Consumer<Path> seam = lockFileCreatedForTest;
+        Consumer<Path> seam = lockFileCreatedForTest;
         if (seam != null) {
             seam.accept(tmp);
         }
         Files.writeString(tmp, m.writeValueAsString(lock)); // truncates and writes; the permissions stay
-        Files.move(
-                tmp,
-                lockFile,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        Files.move(tmp, lockFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
     /** Creates {@code dir} and any missing parents owner-only (POSIX); an existing folder is left as it is. */
@@ -204,9 +200,7 @@ public final class ClaudeIdeServer implements AutoCloseable {
         }
         try {
             Files.createDirectories(
-                    dir,
-                    java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
-                            java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")));
+                    dir, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
         } catch (UnsupportedOperationException e) {
             Files.createDirectories(dir);
         }

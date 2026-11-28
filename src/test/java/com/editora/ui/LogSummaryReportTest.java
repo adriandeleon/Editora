@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.time.ZoneOffset;
 
+import com.editora.i18n.Messages;
 import com.editora.logviewer.LogSummary;
 import com.editora.logviewer.LogTimes;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,7 @@ class LogSummaryReportTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en"); // the report's words, as the assertions spell them
+        Messages.init("en"); // the report's words, as the assertions spell them
     }
 
     @Test

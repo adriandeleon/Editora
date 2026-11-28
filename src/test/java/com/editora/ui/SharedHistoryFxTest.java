@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import javafx.event.ActionEvent;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.MenuButton;
 
@@ -92,7 +93,7 @@ class SharedHistoryFxTest {
             // Window B has an older query selected in its dropdown: not the top entry.
             ComboBox<String> comboB = queryCombo(b);
             comboB.getSelectionModel().select("first");
-            comboB.addEventHandler(javafx.event.ActionEvent.ACTION, e -> actionsInB[0]++);
+            comboB.addEventHandler(ActionEvent.ACTION, e -> actionsInB[0]++);
             // Window A runs more searches: new entries above B's selection, and one moved across it.
             shared.add("fourth");
             shared.add("second");

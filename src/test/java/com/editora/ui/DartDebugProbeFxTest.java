@@ -2,16 +2,21 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
+import com.editora.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -37,7 +42,7 @@ class DartDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** 0-based line 3 is {@code total += i;}. */
@@ -150,7 +155,7 @@ class DartDebugProbeFxTest {
     /** A Flutter app debugged on the Linux desktop to its breakpoint, then Stop, or the window closed. */
     private static void flutterApp(Path dir, boolean closeWindow) throws Exception {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
-        assumeTrue(com.editora.Os.isLinux(), "Flutter's Linux desktop");
+        assumeTrue(Os.isLinux(), "Flutter's Linux desktop");
         assumeTrue(
                 System.getenv("DISPLAY") != null || System.getenv("WAYLAND_DISPLAY") != null,
                 "the app opens a window: needs a display");
@@ -176,7 +181,7 @@ class DartDebugProbeFxTest {
                 "name: probe_app\nenvironment:\n  sdk: ^3.0.0\ndependencies:\n  flutter:\n    sdk: flutter\n");
         Files.deleteIfExists(app.resolve("analysis_options.yaml"));
         try (var walk = Files.walk(app.resolve("test"))) { // its widget test names the template's app
-            for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
                 Files.delete(p);
             }
         }
@@ -251,8 +256,7 @@ class DartDebugProbeFxTest {
 
         String evaluate(String expression) throws Exception {
             int frame = call(() -> debug.panel().selectedFrameId());
-            java.util.concurrent.atomic.AtomicReference<DapModels.EvalResult> r =
-                    new java.util.concurrent.atomic.AtomicReference<>();
+            AtomicReference<DapModels.EvalResult> r = new AtomicReference<>();
             FxTestSupport.runOnFx(() -> dap.evaluateFull(expression, frame, "watch", r::set));
             await(expression, 60, () -> r.get() != null);
             return r.get().result();
@@ -290,6 +294,6 @@ class DartDebugProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 }

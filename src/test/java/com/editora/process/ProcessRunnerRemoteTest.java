@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
@@ -137,7 +138,7 @@ class ProcessRunnerRemoteTest {
             ProcessRunner.run(remote, Duration.ofSeconds(5), List.of("git", "apply"), Map.of(), "patch\n");
 
             // the stdin writer is its own thread: it closes the stream once it has written it all
-            assertTrue(child.stdinClosed.await(5, java.util.concurrent.TimeUnit.SECONDS), "stdin was closed");
+            assertTrue(child.stdinClosed.await(5, TimeUnit.SECONDS), "stdin was closed");
             assertEquals("patch\n", child.stdin.toString());
         });
     }

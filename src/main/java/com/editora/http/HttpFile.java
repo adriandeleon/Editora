@@ -1,8 +1,10 @@
 package com.editora.http;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -169,7 +171,7 @@ public final class HttpFile {
          * escaped ({@link HttpVars#escape}): it is inserted as is, never resolved, so a script cannot make the request
          * read a secret.
          */
-        public Parsed withScriptVariables(java.util.Map<String, String> pairs) {
+        public Parsed withScriptVariables(Map<String, String> pairs) {
             if (pairs == null || pairs.isEmpty()) {
                 return this;
             }
@@ -197,7 +199,7 @@ public final class HttpFile {
          * This request with the session's global headers ({@code client.global.headers}) that it does not set itself,
          * added after its own; each value escaped, so it is sent as is.
          */
-        public Parsed withGlobalHeaders(java.util.Map<String, String> globalHeaders) {
+        public Parsed withGlobalHeaders(Map<String, String> globalHeaders) {
             if (globalHeaders == null || globalHeaders.isEmpty()) {
                 return this;
             }
@@ -552,7 +554,7 @@ public final class HttpFile {
         while (last >= first && lines[last].isBlank()) {
             last--;
         }
-        return first > last ? "" : String.join("\n", java.util.Arrays.copyOfRange(lines, first, last + 1));
+        return first > last ? "" : String.join("\n", Arrays.copyOfRange(lines, first, last + 1));
     }
 
     /**

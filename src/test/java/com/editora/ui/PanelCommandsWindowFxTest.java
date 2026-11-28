@@ -6,9 +6,14 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 import javafx.scene.input.Clipboard;
 
+import com.editora.AppInfo;
 import com.editora.command.CommandRegistry;
+import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -116,7 +121,7 @@ class PanelCommandsWindowFxTest {
                 Duration.ofSeconds(5));
         FxTestSupport.runOnFx(() -> {
             assertEquals(tr("status.debug.noLambdaBreakpointHere", 1), run("debug.toggleStopOnLine"));
-            com.editora.editor.EditorBuffer b = fx.controller.activeBuffer();
+            EditorBuffer b = fx.controller.activeBuffer();
             b.getFocusedArea().moveTo(1, b.getArea().getParagraph(1).getText().indexOf("->"));
             run("debug.toggleLambdaBreakpoint"); // a breakpoint that stops in the lambda only
             var bp = b.getBreakpointManager().get(1);
@@ -142,10 +147,9 @@ class PanelCommandsWindowFxTest {
         window(dir);
         FxTestSupport.runOnFx(() -> {
             List<String> fired = new ArrayList<>();
-            javafx.scene.control.MenuItem high = new javafx.scene.control.MenuItem("High");
+            MenuItem high = new MenuItem("High");
             high.setOnAction(e -> fired.add("high"));
-            PanelCommands.pick(
-                    fx.controller, "todo.setSelectedPriority", List.of(high, new javafx.scene.control.MenuItem("Low")));
+            PanelCommands.pick(fx.controller, "todo.setSelectedPriority", List.of(high, new MenuItem("Low")));
             assertTrue(fx.controller.overlayHost.isShowing(), "the rows' words, to choose from");
             fx.controller.overlayHost.hide();
             assertEquals(List.of(), fired, "nothing chosen, nothing fired");
@@ -158,8 +162,8 @@ class PanelCommandsWindowFxTest {
         Path root = fx.useProject();
         Files.writeString(root.resolve("pom.xml"), "<project><modelVersion>4.0.0</modelVersion></project>\n");
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.TreeView<Path> tree = FxTestSupport.field(fx.controller.projectPanel(), "tree");
-            tree.setRoot(new javafx.scene.control.TreeItem<>(root));
+            TreeView<Path> tree = FxTestSupport.field(fx.controller.projectPanel(), "tree");
+            tree.setRoot(new TreeItem<>(root));
             tree.getSelectionModel().clearSelection();
             assertTrue(FocusCommands.findBelow(tree, "maven.updateVersions") == null, "no row selected");
             tree.getSelectionModel().select(tree.getRoot());
@@ -221,7 +225,7 @@ class PanelCommandsWindowFxTest {
                 run("view.toggleToolbar");
             }
             assertEquals(tr("about.copied"), run("help.copyAboutDetails"));
-            assertTrue(Clipboard.getSystemClipboard().getString().contains(com.editora.AppInfo.VERSION));
+            assertTrue(Clipboard.getSystemClipboard().getString().contains(AppInfo.VERSION));
         });
     }
 }

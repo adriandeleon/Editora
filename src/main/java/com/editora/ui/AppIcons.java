@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import javafx.scene.image.Image;
 
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -49,7 +50,7 @@ final class AppIcons {
     }
 
     private static Optional<Image> read(int size) {
-        com.editora.perf.BlockingSites.enter("AppIcons.read");
+        BlockingSites.enter("AppIcons.read");
         try (InputStream in = AppIcons.class.getResourceAsStream("/com/editora/icons/icon-" + size + ".png")) {
             return in == null ? Optional.empty() : Optional.of(new Image(in));
         } catch (IOException e) {

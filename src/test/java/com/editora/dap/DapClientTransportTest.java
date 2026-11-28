@@ -1,15 +1,22 @@
 package com.editora.dap;
 
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.debug.StackFrame;
 import org.junit.jupiter.api.Test;
 
@@ -53,7 +60,7 @@ class DapClientTransportTest {
             Thread acceptor = new Thread(() -> {
                 try {
                     accepted.add(deaf.accept()); // accepted, and never read from
-                } catch (java.io.IOException ignored) {
+                } catch (IOException ignored) {
                     // the test closed the listener
                 }
             });
@@ -248,12 +255,11 @@ class DapClientTransportTest {
      */
     @Test
     void disposingASessionLogsNoStreamClosedTrace() throws Exception {
-        java.util.logging.Logger lsp4j =
-                java.util.logging.Logger.getLogger("org.eclipse.lsp4j.jsonrpc.json.StreamMessageProducer");
-        List<java.util.logging.LogRecord> records = new java.util.concurrent.CopyOnWriteArrayList<>();
-        java.util.logging.Handler handler = new java.util.logging.Handler() {
+        Logger lsp4j = Logger.getLogger("org.eclipse.lsp4j.jsonrpc.json.StreamMessageProducer");
+        List<LogRecord> records = new CopyOnWriteArrayList<>();
+        Handler handler = new Handler() {
             @Override
-            public void publish(java.util.logging.LogRecord record) {
+            public void publish(LogRecord record) {
                 records.add(record);
             }
 
@@ -275,15 +281,12 @@ class DapClientTransportTest {
 
             // The reader has ended once no client session thread is still reading.
             assertTrue(
-                    com.editora.testkit.Await.holdsWithin(
-                            () -> !clientReaderAlive() || !records.isEmpty(), Duration.ofSeconds(10)),
+                    Await.holdsWithin(() -> !clientReaderAlive() || !records.isEmpty(), Duration.ofSeconds(10)),
                     "the client's DAP reader never ended");
             assertTrue(
                     records.isEmpty(),
                     () -> "lsp4j logged the stream close: "
-                            + records.stream()
-                                    .map(java.util.logging.LogRecord::getMessage)
-                                    .toList());
+                            + records.stream().map(LogRecord::getMessage).toList());
         } finally {
             lsp4j.removeHandler(handler);
         }
@@ -316,8 +319,7 @@ class DapClientTransportTest {
                     List.of(FakeDebugAdapter.Session.breakpoint(1, true, args.getBreakpoints()[0].getLine(), null));
             DapClient client = new DapClient(NO_HOST);
             client.setBreakpoints(List.of(new DapModels.FileBreakpoints(
-                    java.nio.file.Path.of("/work/App.java").toAbsolutePath(),
-                    List.of(new DapModels.LineBreakpoint(4, null, null)))));
+                    Path.of("/work/App.java").toAbsolutePath(), List.of(new DapModels.LineBreakpoint(4, null, null)))));
             client.setExceptionFilters(List.of("uncaught"));
             client.connect(adapter.port(), "java").get(10, TimeUnit.SECONDS);
             FakeDebugAdapter.Session session = adapter.awaitSession();

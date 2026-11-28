@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.Callable;
 
 import javafx.scene.control.Label;
 
@@ -16,7 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Surround With is titled for what it does, takes whole lines, and Esc gives the caret back (third review ET2). */
+/** Surround With is titled for what it does, takes whole lines, and Esc gives the caret back. */
 @Tag("fx")
 class SurroundWithFxTest {
 
@@ -72,7 +73,7 @@ class SurroundWithFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

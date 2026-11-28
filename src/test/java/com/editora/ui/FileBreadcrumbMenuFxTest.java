@@ -1,9 +1,11 @@
 package com.editora.ui;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import javafx.scene.Scene;
 import javafx.scene.control.ButtonBase;
@@ -167,8 +169,7 @@ class FileBreadcrumbMenuFxTest {
     @Test
     void aRemoteCrumbOffersATerminalButNoReveal(@TempDir Path dir) throws Exception {
         // A file system other than this machine's stands in for SFTP: a terminal opens on the host, Reveal cannot.
-        try (var zip = java.nio.file.FileSystems.newFileSystem(
-                        dir.resolve("remote.zip"), java.util.Map.of("create", "true"));
+        try (var zip = FileSystems.newFileSystem(dir.resolve("remote.zip"), Map.of("create", "true"));
                 Rig r = new Rig(zip.getPath("/"))) {
             FxTestSupport.runOnFx(() -> {
                 r.bar.setOnReveal((path, isDir) -> r.calls.add("reveal " + path.getFileName()));

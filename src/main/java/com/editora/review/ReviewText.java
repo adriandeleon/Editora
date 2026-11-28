@@ -1,9 +1,12 @@
 package com.editora.review;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 import com.editora.config.ReviewComment;
 import com.editora.config.ReviewThread;
+import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -88,7 +91,7 @@ public final class ReviewText {
                 ? ""
                 : oneLine(
                         root.body().isEmpty() && root.suggestion() != null
-                                ? com.editora.i18n.Messages.tr("review.suggestedChange")
+                                ? Messages.tr("review.suggestedChange")
                                 : root.body());
         String head = thread.severity() != null
                 ? "◆ " + thread.severity().name()
@@ -102,7 +105,7 @@ public final class ReviewText {
     /** The threads' labels for one line, most important first: a line with several threads lists them all. */
     public static List<String> labels(List<ReviewThread> threads) {
         return threads.stream()
-                .sorted(java.util.Comparator.comparingInt(ReviewText::rank))
+                .sorted(Comparator.comparingInt(ReviewText::rank))
                 .map(ReviewText::label)
                 .toList();
     }
@@ -142,7 +145,7 @@ public final class ReviewText {
                 .append(startLine == endLine ? ", line " + startLine : ", lines " + startLine + "-" + endLine)
                 .append(".\n");
         if (t.severity() != null) {
-            p.append("\nSeverity: ").append(t.severity().name().toLowerCase(java.util.Locale.ROOT));
+            p.append("\nSeverity: ").append(t.severity().name().toLowerCase(Locale.ROOT));
             if (t.category() != null && !t.category().isBlank()) {
                 p.append(" (").append(t.category()).append(')');
             }

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -171,7 +172,7 @@ class DialogsFxTest {
             quit.setHeaderText("Quit Editora?");
             quit.setContentText(null);
             Dialogs.collapseEmptyBody(quit);
-            javafx.scene.Node body = quit.getDialogPane().getContent();
+            Node body = quit.getDialogPane().getContent();
             assertTrue(body != null && body.prefHeight(-1) == 0, "the header-only question still has a body row");
 
             // A question with words of its own keeps them.

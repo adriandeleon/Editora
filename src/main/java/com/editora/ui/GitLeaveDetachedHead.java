@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.Objects;
 
+import com.editora.git.GitFormat;
 import com.editora.git.GitService;
 
 import static com.editora.i18n.Messages.tr;
@@ -65,7 +66,7 @@ final class GitLeaveDetachedHead {
     /** A full commit hash shortened as the log shows it; a branch, tag or typed revision as it is. Pure. */
     static String shown(String target) {
         return target != null && target.length() >= 40 && target.chars().allMatch(c -> Character.digit(c, 16) >= 0)
-                ? com.editora.git.GitFormat.shortHash(target)
+                ? GitFormat.shortHash(target)
                 : String.valueOf(target);
     }
 }

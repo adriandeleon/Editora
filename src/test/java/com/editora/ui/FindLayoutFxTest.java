@@ -19,7 +19,9 @@ import javafx.stage.Stage;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import com.editora.search.SearchQuery;
+import com.editora.text.SearchMatcher;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -83,7 +85,7 @@ class FindLayoutFxTest {
             EditorBuffer buffer = new EditorBuffer();
             buffer.setContent("alpha beta");
             FindReplaceBar bar = new FindReplaceBar(() -> buffer, s -> {});
-            bar.searchOn(Runnable::run, Runnable::run, com.editora.text.SearchMatcher.DEFAULT_PAGE); // in place
+            bar.searchOn(Runnable::run, Runnable::run, SearchMatcher.DEFAULT_PAGE); // in place
             VBox root = new VBox(bar, buffer.getNode());
             Stage stage = new Stage();
             stage.setScene(sceneFor(root, 1440, 400));
@@ -181,8 +183,7 @@ class FindLayoutFxTest {
                 assertTrue(include.getWidth() > 240);
                 // The Replace All button keeps its caption; the field keeps a usable width.
                 Button replaceAll = all(panel, Button.class, new ArrayList<>()).stream()
-                        .filter(b -> com.editora.i18n.Messages.tr("search.replaceAll")
-                                .equals(b.getText()))
+                        .filter(b -> Messages.tr("search.replaceAll").equals(b.getText()))
                         .findFirst()
                         .orElseThrow();
                 assertTrue(replaceAll.getWidth() + 0.5 >= replaceAll.prefWidth(-1));

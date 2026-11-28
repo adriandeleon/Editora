@@ -11,6 +11,9 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.Os;
+import com.editora.process.ProcessRunner;
+import com.editora.run.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -96,7 +99,7 @@ public final class MaidLocator {
             }
             return new Inputs(
                     homePath,
-                    com.editora.Os.isWindows(),
+                    Os.isWindows(),
                     System::getenv,
                     nodeSetting,
                     MaidLocator::onAugmentedPath,
@@ -203,7 +206,7 @@ public final class MaidLocator {
     private static List<Path> nodeExecutables(Inputs in) {
         LinkedHashSet<Path> nodes = new LinkedHashSet<>();
         if (!in.nodeSetting().isEmpty()) {
-            List<String> tokens = com.editora.run.ProgramArgs.tokenize(in.nodeSetting());
+            List<String> tokens = ProgramArgs.tokenize(in.nodeSetting());
             String first = tokens.isEmpty() ? in.nodeSetting() : tokens.get(0);
             Optional<String> exe = first.indexOf('/') >= 0 || first.indexOf('\\') >= 0
                     ? Optional.of(first)
@@ -325,7 +328,7 @@ public final class MaidLocator {
     }
 
     private static Optional<String> onAugmentedPath(String name) {
-        List<String> resolved = com.editora.process.ProcessRunner.resolveExecutable(List.of(name));
+        List<String> resolved = ProcessRunner.resolveExecutable(List.of(name));
         String exe = resolved.isEmpty() ? name : resolved.get(0);
         return exe.equals(name) ? Optional.empty() : Optional.of(exe);
     }

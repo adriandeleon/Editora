@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 
 import com.editora.config.Settings;
 import com.editora.dap.DebugLanguages;
@@ -37,7 +38,7 @@ final class PowerShellDebugLaunch {
             d.host.setStatus(tr("status.debug.powershellNotScript", path.getFileName()));
             return;
         }
-        Path dir = java.util.Objects.requireNonNullElse(path.toAbsolutePath().getParent(), path);
+        Path dir = Objects.requireNonNullElse(path.toAbsolutePath().getParent(), path);
         d.startExternalSession(
                 path,
                 DebugLanguages.POWERSHELL,

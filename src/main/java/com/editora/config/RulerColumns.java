@@ -1,10 +1,16 @@
 package com.editora.config;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
+import com.editora.editorconfig.EditorConfigProperties;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,7 +25,7 @@ public final class RulerColumns {
     public static final int MAX_COLUMN = 1000;
 
     /** What {@code .editorconfig}'s {@code max_line_length = off} resolves to (see EditorConfigProperties). */
-    private static final int OFF = com.editora.editorconfig.EditorConfigProperties.OFF;
+    private static final int OFF = EditorConfigProperties.OFF;
 
     private RulerColumns() {}
 
@@ -126,7 +132,7 @@ public final class RulerColumns {
      * when an entry has no language or a column is not a number from 1 to {@link #MAX_COLUMN}.
      */
     public static @Nullable Map<String, List<Integer>> parseByLanguage(String text) {
-        Map<String, List<Integer>> out = new java.util.LinkedHashMap<>();
+        Map<String, List<Integer>> out = new LinkedHashMap<>();
         if (text == null || text.isBlank()) {
             return out;
         }
@@ -140,7 +146,7 @@ public final class RulerColumns {
             if (language.isEmpty() || columns == null) {
                 return null;
             }
-            out.put(language.toLowerCase(java.util.Locale.ROOT), columns);
+            out.put(language.toLowerCase(Locale.ROOT), columns);
         }
         return out;
     }
@@ -165,13 +171,13 @@ public final class RulerColumns {
      * Why {@code text} cannot be read as the per-language form, or null when it can. A language name must be one
      * of {@code known} (compared without case) — a name no buffer ever has would be kept and never apply.
      */
-    public static @Nullable Problem byLanguageProblem(String text, java.util.Collection<String> known) {
+    public static @Nullable Problem byLanguageProblem(String text, Collection<String> known) {
         if (text == null || text.isBlank()) {
             return null;
         }
-        java.util.Set<String> names = new java.util.HashSet<>();
+        Set<String> names = new HashSet<>();
         for (String k : known) {
-            names.add(k.toLowerCase(java.util.Locale.ROOT));
+            names.add(k.toLowerCase(Locale.ROOT));
         }
         for (String entry : text.split("[;\\n]")) {
             if (entry.isBlank()) {
@@ -182,7 +188,7 @@ public final class RulerColumns {
             if (language.isEmpty()) {
                 return new Problem(Problem.Kind.NO_LANGUAGE, entry.trim());
             }
-            if (!names.contains(language.toLowerCase(java.util.Locale.ROOT))) {
+            if (!names.contains(language.toLowerCase(Locale.ROOT))) {
                 return new Problem(Problem.Kind.UNKNOWN_LANGUAGE, language);
             }
             Problem columns = problem(entry.substring(colon + 1));

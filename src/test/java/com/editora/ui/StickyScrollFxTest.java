@@ -1,8 +1,21 @@
 package com.editora.ui;
 
+import java.lang.reflect.Method;
 import java.util.List;
 
+import javafx.geometry.Bounds;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.layout.AnchorPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.stage.Stage;
+
 import com.editora.editor.EditorBuffer;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -39,11 +52,11 @@ class StickyScrollFxTest {
                 b.setStickyScrollEnabled(true);
                 b.getFoldManager().recompute();
                 call(b, "stickyLinesFor", int.class, 0);
-                javafx.scene.layout.StackPane host = new javafx.scene.layout.StackPane(b.getNode());
-                new javafx.scene.Scene(host, 1100, 700);
+                StackPane host = new StackPane(b.getNode());
+                new Scene(host, 1100, 700);
                 host.applyCss();
                 host.layout();
-                javafx.scene.layout.Region root = FxTestSupport.field(b, "root");
+                Region root = FxTestSupport.field(b, "root");
                 double initialMin = root.minWidth(-1);
                 double initialPref = root.prefWidth(-1);
                 call(b, "stickyLinesFor", int.class, 6);
@@ -68,8 +81,8 @@ class StickyScrollFxTest {
                 for (double width : new double[] {1100, 600, 1400}) {
                     host.resize(width, 700);
                     host.layout();
-                    javafx.scene.layout.Region mm = FxTestSupport.field(b, "minimap");
-                    javafx.scene.layout.Region bar = (javafx.scene.layout.Region) call(b, "stickyScrollNode");
+                    Region mm = FxTestSupport.field(b, "minimap");
+                    Region bar = (Region) call(b, "stickyScrollNode");
                     var viewport = host.localToScene(host.getLayoutBounds());
                     var overview = mm.localToScene(mm.getLayoutBounds());
                     assertEquals(width, root.getWidth(), 0.01, "the editor must fit its allocated viewport");
@@ -78,7 +91,7 @@ class StickyScrollFxTest {
                             overview.getMinX() >= viewport.getMinX() && overview.getMaxX() <= viewport.getMaxX() + 0.01,
                             "the minimap must stay inside the visible viewport");
                     assertTrue(bar.isVisible() && bar.getHeight() > 0);
-                    for (javafx.scene.Node row : bar.getChildrenUnmodifiable()) {
+                    for (Node row : bar.getChildrenUnmodifiable()) {
                         var rowBounds = row.localToScene(row.getLayoutBounds());
                         assertTrue(
                                 rowBounds.getMaxX() <= overview.getMinX(),
@@ -134,7 +147,7 @@ class StickyScrollFxTest {
     /** Calls a package-private EditorBuffer member — this test lives in com.editora.ui. */
     private static Object call(Object target, String method, Object... argsAndTypes) {
         try {
-            java.lang.reflect.Method m = argsAndTypes.length == 0
+            Method m = argsAndTypes.length == 0
                     ? EditorBuffer.class.getDeclaredMethod(method)
                     : EditorBuffer.class.getDeclaredMethod(method, (Class<?>) argsAndTypes[0]);
             m.setAccessible(true);
@@ -148,7 +161,7 @@ class StickyScrollFxTest {
     private static List<Integer> pinnedFor(EditorBuffer b, int firstVisible) throws Exception {
         FxTestSupport.runOnFx(() -> {
             try {
-                java.lang.reflect.Method m = EditorBuffer.class.getDeclaredMethod("stickyLinesFor", int.class);
+                Method m = EditorBuffer.class.getDeclaredMethod("stickyLinesFor", int.class);
                 m.setAccessible(true);
                 m.invoke(b, firstVisible);
             } catch (ReflectiveOperationException e) {
@@ -191,9 +204,9 @@ class StickyScrollFxTest {
     @Test
     void theBarIsLaidOutWithRealBoundsWhenSomethingIsPinned() throws Exception {
         EditorBuffer b = buffer();
-        javafx.scene.Node bar = FxTestSupport.callOnFx(() -> {
-            javafx.scene.layout.StackPane host = new javafx.scene.layout.StackPane(b.getNode());
-            javafx.scene.Scene scene = new javafx.scene.Scene(host, 900, 600);
+        Node bar = FxTestSupport.callOnFx(() -> {
+            StackPane host = new StackPane(b.getNode());
+            Scene scene = new Scene(host, 900, 600);
             scene.getStylesheets()
                     .add(EditorBuffer.class
                             .getResource("/com/editora/styles/app.css")
@@ -203,7 +216,7 @@ class StickyScrollFxTest {
             call(b, "stickyLinesFor", int.class, 100);
             host.applyCss();
             host.layout();
-            return (javafx.scene.Node) call(b, "stickyScrollNode");
+            return (Node) call(b, "stickyScrollNode");
         });
         assertTrue(bar.getScene() != null, "the bar was never added to the scene graph");
         assertTrue(bar.isVisible(), "the bar is in the graph but hidden");
@@ -211,7 +224,7 @@ class StickyScrollFxTest {
         // unmanaged box still reports a non-zero box while the parent has never sized it — verified by
         // re-introducing the bug: the bounds assertion passed, this one fails. Width and height are what
         // AnchorPane actually sets, so they are what "is it laid out" means here.
-        javafx.scene.layout.Region region = (javafx.scene.layout.Region) bar;
+        Region region = (Region) bar;
         double width = FxTestSupport.callOnFx(region::getWidth);
         double height = FxTestSupport.callOnFx(region::getHeight);
         assertTrue(width > 0, "the parent never sized the bar — it is anchored but not laid out");
@@ -223,8 +236,8 @@ class StickyScrollFxTest {
         EditorBuffer markdown = buffer();
         EditorBuffer html = buffer();
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.Button viewMode = new javafx.scene.control.Button("Editor / Split / Preview");
-            javafx.scene.control.Button openInBrowser = new javafx.scene.control.Button("Open in Browser");
+            Button viewMode = new Button("Editor / Split / Preview");
+            Button openInBrowser = new Button("Open in Browser");
             markdown.setViewModeControl(viewMode);
             html.setHtmlPreviewControl(openInBrowser);
 
@@ -235,10 +248,10 @@ class StickyScrollFxTest {
         });
     }
 
-    private static void assertCornerControlAboveSticky(EditorBuffer b, javafx.scene.Node control, String message) {
+    private static void assertCornerControlAboveSticky(EditorBuffer b, Node control, String message) {
         call(b, "stickyLinesFor", int.class, 100);
-        javafx.scene.layout.AnchorPane root = FxTestSupport.field(b, "root");
-        javafx.scene.Node bar = (javafx.scene.Node) call(b, "stickyScrollNode");
+        AnchorPane root = FxTestSupport.field(b, "root");
+        Node bar = (Node) call(b, "stickyScrollNode");
         int barIndex = root.getChildren().indexOf(bar);
         assertTrue(barIndex >= 0, "the sticky bar must be attached for this z-order check");
         assertTrue(root.getChildren().indexOf(control.getParent()) > barIndex, message);
@@ -248,8 +261,8 @@ class StickyScrollFxTest {
     void theExpertExitSharesARowWithTheFileControlInsteadOfCoveringIt() throws Exception {
         EditorBuffer html = buffer();
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.Button openInBrowser = new javafx.scene.control.Button("Open in Browser");
-            javafx.scene.control.Button exitExpert = new javafx.scene.control.Button("E");
+            Button openInBrowser = new Button("Open in Browser");
+            Button exitExpert = new Button("E");
             // Both orders: Expert entered on an HTML tab, and an HTML control arriving while in Expert.
             html.setExpertExitControl(exitExpert);
             html.setHtmlPreviewControl(openInBrowser);
@@ -262,9 +275,9 @@ class StickyScrollFxTest {
         });
     }
 
-    private static void assertSideBySide(javafx.scene.Node fileControl, javafx.scene.Node exitExpert) {
-        javafx.scene.Parent row = fileControl.getParent();
-        assertTrue(row instanceof javafx.scene.layout.HBox, "corner controls must be laid out in a row");
+    private static void assertSideBySide(Node fileControl, Node exitExpert) {
+        Parent row = fileControl.getParent();
+        assertTrue(row instanceof HBox, "corner controls must be laid out in a row");
         assertTrue(exitExpert.getParent() == row, "both controls must share that row");
         row.applyCss();
         row.layout();
@@ -294,15 +307,15 @@ class StickyScrollFxTest {
             x.getFoldManager().recompute();
             return x;
         });
-        javafx.scene.layout.Region bar = FxTestSupport.callOnFx(() -> {
-            javafx.scene.layout.StackPane host = new javafx.scene.layout.StackPane(b.getNode());
-            new javafx.scene.Scene(host, 600, 400);
+        Region bar = FxTestSupport.callOnFx(() -> {
+            StackPane host = new StackPane(b.getNode());
+            new Scene(host, 600, 400);
             host.applyCss();
             host.layout();
             call(b, "stickyLinesFor", int.class, 100);
             host.applyCss();
             host.layout();
-            return (javafx.scene.layout.Region) call(b, "stickyScrollNode");
+            return (Region) call(b, "stickyScrollNode");
         });
 
         double height = FxTestSupport.callOnFx(bar::getHeight);
@@ -318,14 +331,14 @@ class StickyScrollFxTest {
     void rowsKeepAFullLineHeightWhenTheTopLineIsPartlyScrolledOff() throws Exception {
         EditorBuffer b = buffer();
         double[] heights = FxTestSupport.callOnFx(() -> {
-            javafx.scene.layout.StackPane host = new javafx.scene.layout.StackPane(b.getNode());
-            javafx.stage.Stage stage = new javafx.stage.Stage();
-            stage.setScene(new javafx.scene.Scene(host, 900, 600));
+            StackPane host = new StackPane(b.getNode());
+            Stage stage = new Stage();
+            stage.setScene(new Scene(host, 900, 600));
             stage.show();
             try {
                 host.applyCss();
                 host.layout();
-                org.fxmisc.richtext.CodeArea area = b.getArea();
+                CodeArea area = b.getArea();
                 area.showParagraphAtTop(100);
                 host.layout();
                 double line = area.getParagraphBoundsOnScreen(110).orElseThrow().getHeight();
@@ -334,13 +347,11 @@ class StickyScrollFxTest {
                 call(b, "stickyLinesFor", int.class, area.firstVisibleParToAllParIndex());
                 host.applyCss();
                 host.layout();
-                javafx.scene.layout.Region bar = (javafx.scene.layout.Region) call(b, "stickyScrollNode");
+                Region bar = (Region) call(b, "stickyScrollNode");
                 double[] out = new double[bar.getChildrenUnmodifiable().size() + 1];
                 out[0] = line;
                 for (int i = 1; i < out.length; i++) {
-                    out[i] = ((javafx.scene.layout.Region)
-                                    bar.getChildrenUnmodifiable().get(i - 1))
-                            .getHeight();
+                    out[i] = ((Region) bar.getChildrenUnmodifiable().get(i - 1)).getHeight();
                 }
                 return out;
             } finally {
@@ -373,13 +384,13 @@ class StickyScrollFxTest {
         // the code they name.
         EditorBuffer b = buffer();
         Object[] host = FxTestSupport.callOnFx(() -> {
-            javafx.scene.layout.StackPane pane = new javafx.scene.layout.StackPane(b.getNode());
-            javafx.scene.Scene scene = new javafx.scene.Scene(pane, 900, 600);
+            StackPane pane = new StackPane(b.getNode());
+            Scene scene = new Scene(pane, 900, 600);
             scene.getStylesheets()
                     .add(EditorBuffer.class
                             .getResource("/com/editora/styles/app.css")
                             .toExternalForm());
-            javafx.stage.Stage stage = new javafx.stage.Stage();
+            Stage stage = new Stage();
             stage.setScene(scene);
             stage.show();
             pane.applyCss();
@@ -388,7 +399,7 @@ class StickyScrollFxTest {
             pane.layout();
             return new Object[] {pane, stage};
         });
-        javafx.scene.layout.StackPane pane = (javafx.scene.layout.StackPane) host[0];
+        StackPane pane = (StackPane) host[0];
         FxTestSupport.runOnFx(() -> {
             call(b, "stickyLinesFor", int.class, 100);
             pane.applyCss();
@@ -398,24 +409,22 @@ class StickyScrollFxTest {
         double[] xs = FxTestSupport.callOnFx(() -> {
             pane.applyCss();
             pane.layout();
-            javafx.scene.layout.Region bar = (javafx.scene.layout.Region) call(b, "stickyScrollNode");
-            javafx.scene.layout.HBox row =
-                    (javafx.scene.layout.HBox) bar.getChildrenUnmodifiable().get(0);
-            javafx.scene.Node first = row.getChildren().get(0);
+            Region bar = (Region) call(b, "stickyScrollNode");
+            HBox row = (HBox) bar.getChildrenUnmodifiable().get(0);
+            Node first = row.getChildren().get(0);
             double rowText = first.localToScene(first.getBoundsInLocal()).getMinX();
             int par = b.getArea().firstVisibleParToAllParIndex() + 3;
             int at = b.getArea().getAbsolutePosition(par, 0);
-            javafx.geometry.Bounds ch =
-                    b.getArea().getCharacterBoundsOnScreen(at, at + 1).orElseThrow();
+            Bounds ch = b.getArea().getCharacterBoundsOnScreen(at, at + 1).orElseThrow();
             double code = pane.getScene().getRoot().screenToLocal(ch).getMinX();
             return new double[] {rowText, code};
         });
-        FxTestSupport.runOnFx(((javafx.stage.Stage) host[1])::hide);
+        FxTestSupport.runOnFx(((Stage) host[1])::hide);
         assertTrue(xs[1] > 20, "the code starts past a gutter: " + xs[1]);
         assertTrue(Math.abs(xs[0] - xs[1]) < 2, "pinned row text at " + xs[0] + ", code text at " + xs[1]);
     }
     /**
-     * E12 (perf review 2026-11-23): the row height and the inset are measured when the text column moves, not on
+     * E12: the row height and the inset are measured when the text column moves, not on
      * every scroll step. The inset's measure is a character-bounds query, which dirties the scene and costs a
      * frame of its own.
      */
@@ -423,13 +432,13 @@ class StickyScrollFxTest {
     void aScrollStepMeasuresNothingAndAGutterChangeMeasuresAgain() throws Exception {
         EditorBuffer b = buffer();
         Object[] host = FxTestSupport.callOnFx(() -> {
-            javafx.scene.layout.StackPane pane = new javafx.scene.layout.StackPane(b.getNode());
-            javafx.scene.Scene scene = new javafx.scene.Scene(pane, 900, 600);
+            StackPane pane = new StackPane(b.getNode());
+            Scene scene = new Scene(pane, 900, 600);
             scene.getStylesheets()
                     .add(EditorBuffer.class
                             .getResource("/com/editora/styles/app.css")
                             .toExternalForm());
-            javafx.stage.Stage stage = new javafx.stage.Stage();
+            Stage stage = new Stage();
             stage.setScene(scene);
             stage.show();
             pane.applyCss();
@@ -441,13 +450,12 @@ class StickyScrollFxTest {
             pane.layout();
             return new Object[] {pane, stage};
         });
-        javafx.scene.layout.StackPane pane = (javafx.scene.layout.StackPane) host[0];
+        StackPane pane = (StackPane) host[0];
         Object bar = FxTestSupport.callOnFx(() -> FxTestSupport.field(b, "stickyScroll"));
         try {
             int before = FxTestSupport.callOnFx(() -> FxTestSupport.<Integer>field(bar, "measures"));
-            double inset = FxTestSupport.callOnFx(() -> ((javafx.scene.layout.Region) call(b, "stickyScrollNode"))
-                    .getPadding()
-                    .getLeft());
+            double inset = FxTestSupport.callOnFx(
+                    () -> ((Region) call(b, "stickyScrollNode")).getPadding().getLeft());
             assertTrue(inset > 20, "precondition: the rows start past the gutter: " + inset);
             FxTestSupport.runOnFx(() -> {
                 for (int top = 101; top < 140; top++) {
@@ -471,12 +479,11 @@ class StickyScrollFxTest {
             assertTrue(
                     FxTestSupport.callOnFx(() -> FxTestSupport.<Integer>field(bar, "measures")) > before,
                     "the gutter changed width: measured again");
-            double narrower = FxTestSupport.callOnFx(() -> ((javafx.scene.layout.Region) call(b, "stickyScrollNode"))
-                    .getPadding()
-                    .getLeft());
+            double narrower = FxTestSupport.callOnFx(
+                    () -> ((Region) call(b, "stickyScrollNode")).getPadding().getLeft());
             assertTrue(narrower < inset - 2, "the rows follow the text left: " + inset + " then " + narrower);
         } finally {
-            FxTestSupport.runOnFx(((javafx.stage.Stage) host[1])::hide);
+            FxTestSupport.runOnFx(((Stage) host[1])::hide);
         }
     }
 }

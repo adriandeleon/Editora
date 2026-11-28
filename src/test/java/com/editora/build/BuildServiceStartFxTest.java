@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 
 import javafx.application.Platform;
 
+import com.editora.Os;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -77,7 +78,7 @@ class BuildServiceStartFxTest {
     }
 
     private static List<String> echo(String text) {
-        return com.editora.Os.isWindows() ? List.of("cmd", "/c", "echo " + text) : List.of("sh", "-c", "echo " + text);
+        return Os.isWindows() ? List.of("cmd", "/c", "echo " + text) : List.of("sh", "-c", "echo " + text);
     }
 
     @Test

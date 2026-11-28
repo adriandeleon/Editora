@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 
 import com.editora.editor.markdown.MarkdownHtmlExport;
 import com.editora.editor.markdown.MarkdownRenderer;
+import com.editora.markdown.MarkdownToc;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
@@ -19,6 +20,8 @@ import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageDestination;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.commonmark.node.Heading;
 import org.commonmark.node.Node;
 import org.junit.jupiter.api.Test;
@@ -174,7 +177,7 @@ class PdfNavigationTest {
         assertEquals(4, htmlIds.size(), "the HTML export gives every heading an id");
         assertEquals(htmlIds, pdfIds, "a #fragment link resolves the same way in both exports");
         // …and the links the "insert table of contents" command writes point at them.
-        assertEquals(pdfIds.get(0), com.editora.markdown.MarkdownToc.slug("Hello, World!"));
+        assertEquals(pdfIds.get(0), MarkdownToc.slug("Hello, World!"));
     }
 
     @Test
@@ -353,10 +356,10 @@ class PdfNavigationTest {
     private static float footerBaseline(Path pdf) throws Exception {
         float[] lowest = {Float.MAX_VALUE};
         try (PDDocument doc = Loader.loadPDF(pdf.toFile())) {
-            org.apache.pdfbox.text.PDFTextStripper stripper = new org.apache.pdfbox.text.PDFTextStripper() {
+            PDFTextStripper stripper = new PDFTextStripper() {
                 @Override
-                protected void writeString(String text, List<org.apache.pdfbox.text.TextPosition> positions) {
-                    for (org.apache.pdfbox.text.TextPosition p : positions) {
+                protected void writeString(String text, List<TextPosition> positions) {
+                    for (TextPosition p : positions) {
                         lowest[0] = Math.min(lowest[0], p.getPageHeight() - p.getYDirAdj());
                     }
                 }

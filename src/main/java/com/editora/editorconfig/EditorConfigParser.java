@@ -1,5 +1,7 @@
 package com.editora.editorconfig;
 
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,8 +35,8 @@ public final class EditorConfigParser {
     public static Parsed parse(byte[] bytes) {
         try {
             return parse(EditorConfigCharset.decodeStrict(bytes, EditorConfigCharset.UTF_8));
-        } catch (java.nio.charset.CharacterCodingException notUtf8) {
-            return parse(new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1));
+        } catch (CharacterCodingException notUtf8) {
+            return parse(new String(bytes, StandardCharsets.ISO_8859_1));
         }
     }
 

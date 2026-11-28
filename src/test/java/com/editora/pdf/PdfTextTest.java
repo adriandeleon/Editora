@@ -1,5 +1,6 @@
 package com.editora.pdf;
 
+import java.awt.Color;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -95,13 +96,12 @@ class PdfTextTest {
     @Test
     void wrapKeepsStylesAcrossTheBreak() {
         var line = List.of(
-                new PdfText.Run("int ", java.awt.Color.RED, true, false),
+                new PdfText.Run("int ", Color.RED, true, false),
                 new PdfText.Run("value = other;", PdfTheme.DEFAULT_FG, false, false));
         List<List<PdfText.Run>> wrapped = PdfText.wrap(line, 12);
         assertEquals(2, wrapped.size());
         assertEquals(
-                new PdfText.Run("int ", java.awt.Color.RED, true, false),
-                wrapped.get(0).get(0));
+                new PdfText.Run("int ", Color.RED, true, false), wrapped.get(0).get(0));
         assertEquals("value = ", wrapped.get(0).get(1).text());
         assertEquals("other;", wrapped.get(1).get(0).text());
     }

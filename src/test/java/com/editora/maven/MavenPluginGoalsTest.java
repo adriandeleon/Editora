@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -134,8 +135,8 @@ class MavenPluginGoalsTest {
 
     @Test
     void environmentVariablesAndSystemPropertiesAreExpandedAsMavenDoes() {
-        java.util.Map<String, String> env = java.util.Map.of("EVREPO", "/ci/repo");
-        java.util.Map<String, String> props = java.util.Map.of("maven.repo.root", "/data");
+        Map<String, String> env = Map.of("EVREPO", "/ci/repo");
+        Map<String, String> props = Map.of("maven.repo.root", "/data");
         assertEquals(
                 "/ci/repo/m2",
                 MavenPluginGoals.localRepositoryFromSettings(
@@ -318,16 +319,7 @@ class MavenPluginGoalsTest {
         PomModel.Plugin enforcer =
                 new PomModel.Plugin("org.apache.maven.plugins", "maven-enforcer-plugin", "3.5.0", List.of());
         PomModel model = new PomModel(
-                "g",
-                "a",
-                "1",
-                "jar",
-                List.of(javafx),
-                List.of(),
-                null,
-                java.util.Map.of(),
-                List.of(javafx, enforcer),
-                List.of());
+                "g", "a", "1", "jar", List.of(javafx), List.of(), null, Map.of(), List.of(javafx, enforcer), List.of());
         List<MavenPluginGoals.Descriptor> managed = MavenPluginGoals.readManaged(model, repo);
         assertEquals(
                 List.of("enforcer"),

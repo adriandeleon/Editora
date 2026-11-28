@@ -8,6 +8,8 @@ import java.util.List;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 
+import com.editora.editor.TabContent;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -56,8 +58,8 @@ class NoSessionStartupFxTest {
 
     /** The file names the saved session lists as open, in order. */
     private static List<String> savedOpenFiles(Path dir) throws Exception {
-        var root = new com.fasterxml.jackson.databind.ObjectMapper()
-                .readTree(dir.resolve("workspace-state.json").toFile());
+        var root =
+                new ObjectMapper().readTree(dir.resolve("workspace-state.json").toFile());
         List<String> names = new ArrayList<>();
         for (var f : root.path("openFiles")) {
             names.add(Path.of(f.path("path").asText()).getFileName().toString());
@@ -80,7 +82,7 @@ class NoSessionStartupFxTest {
                     TabPane tabPane = FxTestSupport.field(controller, "tabPane");
                     for (Tab t : tabPane.getTabs()) {
                         Object content = t.getUserData();
-                        titles.add(content instanceof com.editora.editor.TabContent tc ? tc.title() : t.getText());
+                        titles.add(content instanceof TabContent tc ? tc.title() : t.getText());
                     }
                 });
 

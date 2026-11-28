@@ -1,6 +1,7 @@
 package com.editora.terminal;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Map;
 
 import javafx.scene.input.KeyCode;
@@ -281,7 +282,7 @@ public final class KeyEncoding {
     static byte @Nullable [] controlByte(KeyCode code) {
         if (code.isLetterKey()) {
             // Ctrl+A..Ctrl+Z -> 0x01..0x1a
-            char letter = code.getChar().toUpperCase(java.util.Locale.ROOT).charAt(0);
+            char letter = code.getChar().toUpperCase(Locale.ROOT).charAt(0);
             return new byte[] {(byte) (letter - 'A' + 1)};
         }
         return switch (code) {

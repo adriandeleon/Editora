@@ -2,6 +2,7 @@ package com.editora.editor.spell;
 
 import java.util.BitSet;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -73,7 +74,7 @@ class SpellCheckOverlayTest {
         };
         for (String text : documents) {
             String[] lines = text.split("\n", -1);
-            org.junit.jupiter.api.Assertions.assertEquals(
+            Assertions.assertEquals(
                     text.isEmpty() ? new BitSet() : fences(text),
                     SpellCheckOverlay.fencedCodeLines(lines.length, i -> lines[i]),
                     text);

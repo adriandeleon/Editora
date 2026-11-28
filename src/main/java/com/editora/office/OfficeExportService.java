@@ -1,9 +1,12 @@
 package com.editora.office;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
@@ -50,14 +53,12 @@ public final class OfficeExportService {
     }
 
     /** Exports parsed CSV/TSV {@code rows} to an Excel {@code .xlsx} (POI); {@code hasHeader} bolds row 0. */
-    public void exportXlsx(
-            java.util.List<java.util.List<String>> rows, boolean hasHeader, Path out, Consumer<Result> onResult) {
+    public void exportXlsx(List<List<String>> rows, boolean hasHeader, Path out, Consumer<Result> onResult) {
         run(() -> XlsxWriter.write(rows, hasHeader, out), onResult);
     }
 
     /** Exports parsed CSV/TSV {@code rows} to an OpenDocument Spreadsheet {@code .ods} (hand-rolled ZIP). */
-    public void exportOds(
-            java.util.List<java.util.List<String>> rows, boolean hasHeader, Path out, Consumer<Result> onResult) {
+    public void exportOds(List<List<String>> rows, boolean hasHeader, Path out, Consumer<Result> onResult) {
         run(() -> OdsWriter.write(rows, hasHeader, out), onResult);
     }
 
@@ -74,8 +75,7 @@ public final class OfficeExportService {
             } catch (Throwable e) {
                 // Throwable, not Exception: a jlink/resource Error would otherwise be swallowed by the
                 // Future, hanging the "Exporting…" status forever (see PdfExportService).
-                java.util.logging.Logger.getLogger(OfficeExportService.class.getName())
-                        .log(java.util.logging.Level.SEVERE, "Office export failed", e);
+                Logger.getLogger(OfficeExportService.class.getName()).log(Level.SEVERE, "Office export failed", e);
                 result = new Result(false, e.getMessage() == null ? e.toString() : e.getMessage());
             }
             Result r = result;

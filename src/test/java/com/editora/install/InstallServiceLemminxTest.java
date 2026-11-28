@@ -14,6 +14,8 @@ import com.editora.install.InstallCatalog.PinnedTool;
 import com.editora.install.InstallCatalog.Platform;
 import com.editora.io.LoopbackDownloads;
 import com.editora.io.TestArchives;
+import com.editora.lsp.LemminxMavenGuard;
+import com.editora.run.ProgramArgs;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Installing lemminx, the XML server (XML review A2, A3, A4, A9, A14): the pinned vscode-xml zip for this
+ * Installing lemminx, the XML server: the pinned vscode-xml zip for this
  * platform is answered by a loopback server in the shape of the real release (the program named per platform,
  * with a sibling beside it), refused unless both the zip's and the program's SHA-256 match, unpacked under the
  * plain name {@code lemminx}, asked to answer a request before it is swapped in, and recorded with a receipt. A
@@ -193,13 +195,12 @@ class InstallServiceLemminxTest {
 
         assertTrue(result.ok(), result.message());
         assertEquals(XmlServerInstall.javaLemminxCommand(maven), result.installedCommand());
-        // lemminx's own jars only: lemminx-maven on the classpath served untrusted poms as trusted (review 3, A21)
-        assertFalse(com.editora.lsp.LemminxMavenGuard.loadsLemminxMaven(
-                com.editora.run.ProgramArgs.commandLine(result.installedCommand()), true));
+        // lemminx's own jars only: lemminx-maven on the classpath served untrusted poms as trusted
+        assertFalse(LemminxMavenGuard.loadsLemminxMaven(ProgramArgs.commandLine(result.installedCommand()), true));
         assertFalse(result.installedCommand().contains("maven-core"), result.installedCommand());
         assertEquals("version `GLIBC_2.34' not found", result.message(), "the reason, for the status line");
         assertNull(XmlServerInstall.ownCopy(config), "nothing of the native server is left");
-        // Only the note that XML runs on the Java lemminx: a blank command keeps it (XML/pom review 2, A8).
+        // Only the note that XML runs on the Java lemminx: a blank command keeps it.
         try (var left = Files.list(config.resolve("plugins/lsp/xml"))) {
             assertEquals(
                     List.of(XmlServerInstall.JAVA_FALLBACK),

@@ -8,18 +8,21 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.Os;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Editora's own copy of the TypeScript / JavaScript server: typescript-language-server and the TypeScript whose
  * {@code tsserver} it runs, both pinned ({@link InstallCatalog#TYPESCRIPT_LS_VERSION}, {@link
  * InstallCatalog#TYPESCRIPT_VERSION}) and installed with {@code npm install --prefix} into {@link #DEST} under the
- * config dir — never {@code npm install -g}, which replaced the user's own global {@code tsc} (JS review B104).
+ * config dir — never {@code npm install -g}, which replaced the user's own global {@code tsc}.
  *
  * <p>Why TypeScript 5.9 and not a newer one: TypeScript 7 has no {@code tsserver} at all, and TypeScript 6 changed
  * the default of {@code types} to {@code []}, so an installed {@code @types/node} no longer counts unless a tsconfig
  * lists it: every Node.js project written for TypeScript 5 showed "Cannot find name 'process'", and plain JavaScript
- * hovered every Node.js API as {@code any} (JS review B101). typescript-language-server cannot pass {@code types} for
+ * hovered every Node.js API as {@code any}. typescript-language-server cannot pass {@code types} for
  * the inferred projects of loose files, so the TypeScript itself has to be one that includes them.
  *
  * <p>A server the user installed (on PATH, or a command of their own) is still used; Editora's TypeScript is then
@@ -62,7 +65,7 @@ public final class TypeScriptServerInstall {
 
     /** The {@code tsserver.js} of the TypeScript in Editora's prefix, or null when it is not installed. */
     public static @Nullable Path ownTsserver(@Nullable Path configDir) {
-        com.editora.perf.BlockingSites.enter("TypeScriptServerInstall.ownTsserver");
+        BlockingSites.enter("TypeScriptServerInstall.ownTsserver");
         if (configDir == null) {
             return null;
         }
@@ -96,7 +99,7 @@ public final class TypeScriptServerInstall {
     /** {@link #effectiveCommand(String, Path)} with the own launcher already looked up (null: none). Pure. */
     static String commandWith(@Nullable String configured, @Nullable Path ownLauncher) {
         String raw = configured == null ? "" : configured;
-        String normalized = String.join(" ", com.editora.lsp.LspServerRegistry.tokenize(raw));
+        String normalized = String.join(" ", LspServerRegistry.tokenize(raw));
         if (!raw.isBlank() && !normalized.equals(DEFAULT_COMMAND)) {
             return raw;
         }
@@ -156,6 +159,6 @@ public final class TypeScriptServerInstall {
     }
 
     private static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 }

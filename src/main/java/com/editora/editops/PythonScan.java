@@ -1,5 +1,6 @@
 package com.editora.editops;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -109,7 +110,7 @@ public final class PythonScan {
      */
     public static int innermostOpenBracket(CharSequence text, int from) {
         int n = Math.min(text.length(), MAX_CHARS);
-        java.util.ArrayDeque<Integer> stack = new java.util.ArrayDeque<>();
+        ArrayDeque<Integer> stack = new ArrayDeque<>();
         Lexer lexer = new Lexer(text, stack);
         int pos = Math.max(0, from);
         while (pos <= n) {
@@ -270,7 +271,7 @@ public final class PythonScan {
      * The first line (0-based) whose indentation Python rejects with a {@code TabError} — tabs and spaces mixed so
      * that the line's depth depends on the tab width — or -1. Python's own rule: every statement's indent is
      * measured twice, with tabs to the next multiple of 8 and with a tab as one column, and the two measures
-     * must agree on deeper / same / shallower against the enclosing block (review 2 A108). Free for a file
+     * must agree on deeper / same / shallower against the enclosing block. Free for a file
      * without a tab.
      */
     public static int inconsistentTabLine(CharSequence text) {
@@ -278,7 +279,7 @@ public final class PythonScan {
             return -1;
         }
         List<Line> lines = scan(text);
-        java.util.ArrayDeque<int[]> stack = new java.util.ArrayDeque<>();
+        ArrayDeque<int[]> stack = new ArrayDeque<>();
         stack.push(new int[] {0, 0});
         for (int i = 0; i < lines.size(); i++) {
             Line l = lines.get(i);

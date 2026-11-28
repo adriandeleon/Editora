@@ -11,8 +11,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import javafx.collections.FXCollections;
+import javafx.scene.control.ButtonBar;
 
 import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
@@ -59,8 +61,7 @@ class SearchCoordinatorReplaceInFilesFxTest {
     @Test
     void theReplaceAllQuestionIsAnsweredWithNoDialog(@TempDir Path dir) throws Exception {
         try (AsyncTestScope async = new AsyncTestScope();
-                DialogAnswers answers =
-                        DialogAnswers.pressing(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE)) {
+                DialogAnswers answers = DialogAnswers.pressing(ButtonBar.ButtonData.CANCEL_CLOSE)) {
             Path one = Files.writeString(dir.resolve("one.txt"), "old one");
             Path two = Files.writeString(dir.resolve("two.txt"), "old two");
             RecordingHost host = new RecordingHost();
@@ -77,13 +78,8 @@ class SearchCoordinatorReplaceInFilesFxTest {
             assertEquals(words.message(), asked.content());
             assertEquals(
                     List.of(
-                            new Dialogs.Answer(
-                                    words.answer(0), javafx.scene.control.ButtonBar.ButtonData.OK_DONE, false, true),
-                            new Dialogs.Answer(
-                                    words.cancel(),
-                                    javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE,
-                                    true,
-                                    false)),
+                            new Dialogs.Answer(words.answer(0), ButtonBar.ButtonData.OK_DONE, false, true),
+                            new Dialogs.Answer(words.cancel(), ButtonBar.ButtonData.CANCEL_CLOSE, true, false)),
                     asked.answers(),
                     "Replace All is red and never the default; Cancel is");
 
@@ -251,7 +247,7 @@ class SearchCoordinatorReplaceInFilesFxTest {
             Path file = Files.writeString(dir.resolve("opened-during-history.txt"), "old text");
             Map<String, EditorBuffer> openBuffers = new HashMap<>();
             CountDownLatch historyRequested = new CountDownLatch(1);
-            AtomicReference<java.util.function.Consumer<Boolean>> historyCompletion = new AtomicReference<>();
+            AtomicReference<Consumer<Boolean>> historyCompletion = new AtomicReference<>();
             RecordingHost host = new RecordingHost();
             SearchCoordinator coordinator = coordinator(
                     host,

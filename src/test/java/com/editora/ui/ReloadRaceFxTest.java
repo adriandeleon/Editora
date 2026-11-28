@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -7,6 +9,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 
 import com.editora.editor.EditorBuffer;
@@ -130,14 +133,14 @@ class ReloadRaceFxTest {
     private static long lastModified(Path file) {
         try {
             return Files.getLastModifiedTime(file).toMillis();
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
     private static String echo(FxWindowFixture fx) {
         StatusBar status = FxTestSupport.field(fx.controller, "statusBar");
-        return FxTestSupport.<javafx.scene.control.Label>field(status, "echo").getText();
+        return FxTestSupport.<Label>field(status, "echo").getText();
     }
 
     private static Tab tabOf(FxWindowFixture fx, EditorBuffer buffer) {

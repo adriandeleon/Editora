@@ -4,11 +4,14 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -16,8 +19,10 @@ import java.util.function.Predicate;
 
 import javafx.animation.Animation;
 import javafx.animation.Timeline;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
@@ -25,6 +30,7 @@ import javafx.stage.Stage;
 import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -75,7 +81,7 @@ class HttpResponseViewFixesFxTest {
     @BeforeEach
     void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -149,8 +155,8 @@ class HttpResponseViewFixesFxTest {
         return b;
     }
 
-    private static void await(java.util.concurrent.Callable<Boolean> check) throws Exception {
-        FxTestSupport.awaitFxCondition(check, "the condition", java.time.Duration.ofSeconds(WAIT_SECONDS));
+    private static void await(Callable<Boolean> check) throws Exception {
+        FxTestSupport.awaitFxCondition(check, "the condition", Duration.ofSeconds(WAIT_SECONDS));
     }
 
     private String finished() throws InterruptedException {
@@ -161,13 +167,13 @@ class HttpResponseViewFixesFxTest {
     private String awaitSaved(Ops ops, Path file, Predicate<String> check) throws Exception {
         String[] last = {""};
         // the history is saved by its own writer thread: the file is all there is to look at
-        boolean held = com.editora.testkit.Await.holdsWithin(
+        boolean held = Await.holdsWithin(
                 FxTestSupport.unchecked(() -> {
                     Path saved = ops.store.fileFor(file);
                     last[0] = Files.exists(saved) ? Files.readString(saved) : "";
                     return check.test(last[0]);
                 }),
-                java.time.Duration.ofSeconds(WAIT_SECONDS));
+                Duration.ofSeconds(WAIT_SECONDS));
         assertTrue(held, "timed out waiting for the saved history: " + last[0]);
         return last[0];
     }
@@ -353,7 +359,7 @@ class HttpResponseViewFixesFxTest {
         });
         FxTestSupport.drainFx();
         HttpClientPanel p = c.panelForTest(b);
-        javafx.scene.Node body = p.controlsForTest().bodyArea();
+        Node body = p.controlsForTest().bodyArea();
         await(() -> body.getScene() != null); // the panel's own SplitPane adds the body on its first layout
         FxTestSupport.runOnFx(() -> {
             body.requestFocus();
@@ -382,7 +388,7 @@ class HttpResponseViewFixesFxTest {
             st.show();
         });
         FxTestSupport.drainFx();
-        javafx.scene.control.ComboBox<?> history = p.controlsForTest().historyPicker();
+        ComboBox<?> history = p.controlsForTest().historyPicker();
         double w = FxTestSupport.callOnFx(history::getWidth);
         // The picker has no "History:" label any more: on a row of its own it may take the panel's inner width.
         assertTrue(w <= 280 - 12, "the History picker narrowed to the panel: " + w);

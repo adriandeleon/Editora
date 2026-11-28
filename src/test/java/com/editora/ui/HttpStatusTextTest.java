@@ -1,11 +1,13 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.Locale;
 
 import com.editora.http.HttpExchange;
 import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import com.editora.http.HttpTests;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 
 import static com.editora.i18n.Messages.tr;
@@ -18,7 +20,7 @@ class HttpStatusTextTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en"); // the "Not sent:" prefix is read from the catalog
+        Messages.init("en"); // the "Not sent:" prefix is read from the catalog
     }
 
     private static HttpExchange ex(HttpResult r) {
@@ -80,16 +82,16 @@ class HttpStatusTextTest {
     /** The locale every date and number in the window uses, which start-up sets once: not the bare language. */
     @Test
     void numbersFollowTheLocaleTheWindowFormatsWith() {
-        java.util.Locale before = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT);
+        Locale before = Locale.getDefault(Locale.Category.FORMAT);
         try {
-            java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, java.util.Locale.GERMANY);
+            Locale.setDefault(Locale.Category.FORMAT, Locale.GERMANY);
             assertEquals("1,4", HttpStatusText.seconds(1.44));
             assertEquals("4,9 KB", HttpStatusText.size(5000));
-            java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, java.util.Locale.UK);
+            Locale.setDefault(Locale.Category.FORMAT, Locale.UK);
             assertEquals("1.4", HttpStatusText.seconds(1.44));
             assertEquals("598 B", HttpStatusText.size(598));
         } finally {
-            java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, before);
+            Locale.setDefault(Locale.Category.FORMAT, before);
         }
     }
 

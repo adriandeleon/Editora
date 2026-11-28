@@ -3,7 +3,11 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.build.GradleApplication;
+import com.editora.build.SpringBoot;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.OffFx;
+import com.editora.run.MainMethodScanner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,7 +34,7 @@ final class MainClassSuggestions {
         }
         String text = b.getContent();
         long mine = ++asked;
-        com.editora.perf.OffFx.then("MainClassSuggestions.suggest", () -> new Known(file, of(file, text)), a -> {
+        OffFx.then("MainClassSuggestions.suggest", () -> new Known(file, of(file, text)), a -> {
             Known landed = a.value();
             if (landed != null && mine == asked) {
                 known = landed;
@@ -48,12 +52,11 @@ final class MainClassSuggestions {
 
     /** Off the FX thread: the Gradle application's main class, else the first {@code main} of {@code text}. */
     static @Nullable String of(Path file, String text) {
-        String declared = com.editora.build.GradleApplication.mainClass(
-                com.editora.build.SpringBoot.readGradleBuildFile(JavaProjectRoot.find(file)));
+        String declared = GradleApplication.mainClass(SpringBoot.readGradleBuildFile(JavaProjectRoot.find(file)));
         if (declared != null) {
             return declared;
         }
-        List<com.editora.run.MainMethodScanner.MainMethod> mains = com.editora.run.MainMethodScanner.scan(text);
+        List<MainMethodScanner.MainMethod> mains = MainMethodScanner.scan(text);
         return mains.isEmpty() ? null : mains.get(0).fqn();
     }
 }

@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
 
 import javafx.beans.binding.Bindings;
@@ -65,7 +66,7 @@ final class MavenUpgradeList {
             }
             list.getItems()
                     .add(new Heading(
-                            tr("dialog.mavenVersions.group." + kind.name().toLowerCase(java.util.Locale.ROOT))));
+                            tr("dialog.mavenVersions.group." + kind.name().toLowerCase(Locale.ROOT))));
             for (PomUpgrades.Row row : group) {
                 Upgrade u = new Upgrade(row);
                 upgrades.add(u);

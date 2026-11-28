@@ -3,12 +3,17 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.markdown.WikiLinkTargets;
 import com.editora.markdown.MarkdownAnchors;
+import com.editora.markdown.MarkdownToc;
+import com.editora.perf.BlockingSites;
 import com.editora.text.LanguageRegistry;
 import org.jspecify.annotations.Nullable;
 
@@ -118,7 +123,7 @@ final class HeadingLinks {
         follow(
                 buffer,
                 same ? null : file,
-                com.editora.markdown.MarkdownToc.slug(wiki.heading()),
+                MarkdownToc.slug(wiki.heading()),
                 workflows::openThen,
                 openBuffer,
                 jump,
@@ -134,7 +139,7 @@ final class HeadingLinks {
             String address,
             EditorBuffer clicked,
             Consumer<Path> openFile,
-            java.util.function.BiConsumer<Path, Runnable> openThen,
+            BiConsumer<Path, Runnable> openThen,
             Function<Path, @Nullable EditorBuffer> openBuffer,
             Jump jump,
             Consumer<String> status) {
@@ -159,7 +164,7 @@ final class HeadingLinks {
             EditorBuffer clicked,
             @Nullable Path file,
             String fragment,
-            java.util.function.BiConsumer<Path, Runnable> openThen,
+            BiConsumer<Path, Runnable> openThen,
             Function<Path, @Nullable EditorBuffer> openBuffer,
             Jump jump,
             Consumer<String> status) {
@@ -192,7 +197,7 @@ final class HeadingLinks {
             String fragment,
             int @Nullable [] place,
             int line,
-            java.util.function.BiConsumer<Path, Runnable> openThen,
+            BiConsumer<Path, Runnable> openThen,
             Function<Path, @Nullable EditorBuffer> openBuffer,
             Jump jump,
             Consumer<String> status) {
@@ -235,19 +240,19 @@ final class HeadingLinks {
     }
 
     /** {@code #L<line>[,<column>]}, optionally followed by a range end ({@code -L28,30}), 1-based. */
-    private static final java.util.regex.Pattern LINE_FRAGMENT =
-            java.util.regex.Pattern.compile("L(\\d{1,9})(?:[,:C](\\d{1,9}))?(?:-L?\\d{1,9}(?:[,:C]\\d{1,9})?)?");
+    private static final Pattern LINE_FRAGMENT =
+            Pattern.compile("L(\\d{1,9})(?:[,:C](\\d{1,9}))?(?:-L?\\d{1,9}(?:[,:C]\\d{1,9})?)?");
 
     /**
      * The 0-based {@code {line, column}} a {@code L<line>[,<column>]} fragment names (lemminx-maven's "managed in
      * …#L28,22-L28,22", GitHub's {@code #L28}), or null for any other fragment. The hover link opened the parent
-     * pom at its top (review 2, E7). Pure.
+     * pom at its top. Pure.
      */
     static int @Nullable [] linePlace(@Nullable String fragment) {
         if (fragment == null) {
             return null;
         }
-        java.util.regex.Matcher m = LINE_FRAGMENT.matcher(fragment.strip());
+        Matcher m = LINE_FRAGMENT.matcher(fragment.strip());
         if (!m.matches()) {
             return null;
         }
@@ -262,7 +267,7 @@ final class HeadingLinks {
 
     /** The line {@code fragment} names in the closed Markdown {@code file}, read from disk (never on FX). */
     private static int lineOnDisk(Path file, String fragment) {
-        com.editora.perf.BlockingSites.enter("HeadingLinks.lineIn");
+        BlockingSites.enter("HeadingLinks.lineIn");
         if (!"markdown".equals(LanguageRegistry.forFileName(file.toString()))) {
             return -1;
         }

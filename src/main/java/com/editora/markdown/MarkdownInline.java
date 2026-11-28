@@ -1,5 +1,6 @@
 package com.editora.markdown;
 
+import java.util.ArrayDeque;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
@@ -62,7 +63,7 @@ public final class MarkdownInline {
     /** Link text may hold brackets only in pairs: a stray {@code [} or {@code ]} is backslash-escaped. */
     static String escapeUnbalancedBrackets(String s) {
         boolean[] escape = new boolean[s.length()];
-        java.util.ArrayDeque<Integer> open = new java.util.ArrayDeque<>();
+        ArrayDeque<Integer> open = new ArrayDeque<>();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (c == '\\') {

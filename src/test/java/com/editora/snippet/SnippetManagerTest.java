@@ -1,10 +1,17 @@
 package com.editora.snippet;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import com.editora.config.ConfigManager;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -124,11 +131,10 @@ class SnippetManagerTest {
     @Test
     void saveUserSnippetsRoundTripsAndIsLive(@TempDir Path dir) throws Exception {
         SnippetManager m = manager(dir);
-        m.saveUserSnippets(
-                "java", java.util.List.of(new Snippet("Logger", "logx", "log.info(\"$1\");$0", "log call", "java")));
+        m.saveUserSnippets("java", List.of(new Snippet("Logger", "logx", "log.info(\"$1\");$0", "log call", "java")));
 
         // Round-trips through the user file (file order, single prefix).
-        java.util.List<Snippet> user = m.userSnippets("java");
+        List<Snippet> user = m.userSnippets("java");
         assertEquals(1, user.size());
         assertEquals("Logger", user.get(0).name());
         assertEquals("logx", user.get(0).prefix());
@@ -143,7 +149,7 @@ class SnippetManagerTest {
     @Test
     void userSnippetOverridesBundledOnPrefixClash(@TempDir Path dir) throws Exception {
         SnippetManager m = manager(dir);
-        m.saveUserSnippets("java", java.util.List.of(new Snippet("MyMain", "main", "// mine", "", "java")));
+        m.saveUserSnippets("java", List.of(new Snippet("MyMain", "main", "// mine", "", "java")));
         Snippet s = m.byPrefix("java", "main");
         assertNotNull(s);
         assertEquals("// mine", s.body()); // user wins over the bundled "main"
@@ -153,8 +159,7 @@ class SnippetManagerTest {
     void blankNamedSnippetsAreNotWritten(@TempDir Path dir) throws Exception {
         SnippetManager m = manager(dir);
         m.saveUserSnippets(
-                "go",
-                java.util.List.of(new Snippet("keep", "k", "body", "", "go"), new Snippet("  ", "x", "y", "", "go")));
+                "go", List.of(new Snippet("keep", "k", "body", "", "go"), new Snippet("  ", "x", "y", "", "go")));
         assertEquals(1, m.userSnippets("go").size());
     }
 
@@ -162,9 +167,9 @@ class SnippetManagerTest {
     void userSnippetLanguagesListsSavedFiles(@TempDir Path dir) throws Exception {
         SnippetManager m = manager(dir);
         assertTrue(m.userSnippetLanguages().isEmpty());
-        m.saveUserSnippets("python", java.util.List.of(new Snippet("p", "p", "pass", "", "python")));
-        m.saveUserSnippets("global", java.util.List.of(new Snippet("g", "g", "x", "", "global")));
-        assertEquals(java.util.List.of("global", "python"), m.userSnippetLanguages()); // sorted
+        m.saveUserSnippets("python", List.of(new Snippet("p", "p", "pass", "", "python")));
+        m.saveUserSnippets("global", List.of(new Snippet("g", "g", "x", "", "global")));
+        assertEquals(List.of("global", "python"), m.userSnippetLanguages()); // sorted
     }
 
     @Test
@@ -172,11 +177,11 @@ class SnippetManagerTest {
         SnippetManager m = manager(dir);
         // The shipped java snippets are listed (so the Settings page isn't empty) — and a user override is
         // NOT part of bundledSnippets (that's the user file's job).
-        java.util.List<Snippet> bundled = m.bundledSnippets("java");
+        List<Snippet> bundled = m.bundledSnippets("java");
         assertTrue(bundled.size() > 1, "expected shipped java snippets");
         assertTrue(bundled.stream().anyMatch(s -> "main".equals(s.prefix())));
 
-        m.saveUserSnippets("java", java.util.List.of(new Snippet("MyMain", "main", "// mine", "", "java")));
+        m.saveUserSnippets("java", List.of(new Snippet("MyMain", "main", "// mine", "", "java")));
         assertTrue(
                 m.bundledSnippets("java").stream().noneMatch(s -> "MyMain".equals(s.name())),
                 "bundledSnippets must not include user entries");
@@ -222,7 +227,7 @@ class SnippetManagerTest {
         }
     }
 
-    /** A two-line description's second line starts with no stray space (Bash review C15). */
+    /** A two-line description's second line starts with no stray space. */
     @Test
     void aTwoLineDescriptionKeepsItsLinesWithoutAStraySpace(@TempDir Path dir) {
         SnippetManager m = manager(dir);
@@ -285,10 +290,10 @@ class SnippetManagerTest {
         SnippetManager m = manager(dir);
         assertNotNull(m.userFileProblem("java"));
         assertNull(m.userFileProblem("kotlin"), "no file is not a problem");
-        assertEquals(java.util.List.of("java.json"), m.unreadableUserFiles());
-        org.junit.jupiter.api.Assertions.assertThrows(
-                java.io.IOException.class,
-                () -> m.saveUserSnippets("java", java.util.List.of(new Snippet("New", "nw", "pass", "", "java"))));
+        assertEquals(List.of("java.json"), m.unreadableUserFiles());
+        Assertions.assertThrows(
+                IOException.class,
+                () -> m.saveUserSnippets("java", List.of(new Snippet("New", "nw", "pass", "", "java"))));
         assertEquals(broken, Files.readString(file), "the file the user wrote is left exactly as it was");
     }
 
@@ -304,7 +309,7 @@ class SnippetManagerTest {
                 }
                 """);
         SnippetManager m = manager(dir);
-        java.util.List<Snippet> user = new java.util.ArrayList<>(m.userSnippets("go"));
+        List<Snippet> user = new ArrayList<>(m.userSnippets("go"));
         // What Settings does: edit the OTHER snippet and write the whole list back.
         user.set(1, new Snippet("Log", "zlog", "fmt.Println($1)", "", "go"));
         m.saveUserSnippets("go", user);
@@ -313,13 +318,13 @@ class SnippetManagerTest {
         assertNotNull(m.byPrefix("go", "zfunc"), "the second trigger survives the round trip");
         assertNotNull(m.byPrefix("go", "zlog"));
         assertNull(m.byPrefix("go", "zlg"));
-        var tree = new com.fasterxml.jackson.databind.ObjectMapper().readTree(file.toFile());
+        var tree = new ObjectMapper().readTree(file.toFile());
         assertEquals("go", tree.get("Function").get("scope").asText(), "fields the editor does not model are kept");
         assertTrue(tree.get("Function").get("prefix").isArray());
         assertTrue(tree.get("Function").get("body").isArray(), "an unchanged body keeps its array form");
 
         // Changing the shown trigger of a multi-prefix snippet replaces the first and keeps the rest.
-        user = new java.util.ArrayList<>(m.userSnippets("go"));
+        user = new ArrayList<>(m.userSnippets("go"));
         Snippet f = user.get(0);
         user.set(0, new Snippet(f.name(), "zf", f.body(), f.description(), "go"));
         m.saveUserSnippets("go", user);
@@ -347,7 +352,7 @@ class SnippetManagerTest {
                 .filter(e -> e.name().equals(bundled.name()))
                 .findFirst()
                 .orElseThrow();
-        m.saveUserEntry("java", entry.name(), entry.withFields(entry.name(), java.util.List.of("floop"), "LOOP", ""));
+        m.saveUserEntry("java", entry.name(), entry.withFields(entry.name(), List.of("floop"), "LOOP", ""));
         assertNotNull(m.byPrefix("java", "floop"));
         assertNull(m.byPrefix("java", "fori"), "the old trigger no longer expands the bundled body");
 
@@ -458,14 +463,14 @@ class SnippetManagerTest {
         assertEquals("TSX", m.byPrefix("typescriptreact", "zcomp").body());
         assertNull(m.byPrefix("typescript", "zcomp"), "the fallback goes one way");
         assertNotNull(m.byPrefix("javascriptreact", "forof"));
-        assertTrue(m.languagesWithSnippets().containsAll(java.util.List.of("global", "typst", "typescriptreact")));
+        assertTrue(m.languagesWithSnippets().containsAll(List.of("global", "typst", "typescriptreact")));
         assertEquals("global", m.languagesWithSnippets().get(0));
     }
 
     /** N12: the list of bundled languages is the resource directory, and every body in it parses. */
     @Test
     void everyBundledBodyParsesAndNamesOnlyRealVariables(@TempDir Path dir) throws Exception {
-        java.util.List<String> onDisk;
+        List<String> onDisk;
         try (var files = Files.list(Path.of("src/main/resources/com/editora/snippets"))) {
             onDisk = files.map(p -> p.getFileName().toString())
                     .filter(n -> n.endsWith(".json") && !n.equals("global.json"))
@@ -475,13 +480,12 @@ class SnippetManagerTest {
         }
         assertEquals(onDisk, SnippetManager.BUNDLED_LANGUAGES);
         SnippetManager m = manager(dir);
-        java.util.regex.Pattern variable =
-                java.util.regex.Pattern.compile("(?<![\\\\$])\\$\\{?([A-Za-z_][A-Za-z0-9_]*)");
+        Pattern variable = Pattern.compile("(?<![\\\\$])\\$\\{?([A-Za-z_][A-Za-z0-9_]*)");
         VariableResolver vars = new VariableResolver("File.ext", "/d", "/d/File.ext", "", "", 0, "");
-        java.util.List<String> all = new java.util.ArrayList<>(SnippetManager.BUNDLED_LANGUAGES);
+        List<String> all = new ArrayList<>(SnippetManager.BUNDLED_LANGUAGES);
         all.add("global");
         for (String lang : all) {
-            java.util.List<SnippetManager.Entry> entries = m.entries(lang);
+            List<SnippetManager.Entry> entries = m.entries(lang);
             assertTrue(entries.size() >= 2, lang + " ships " + entries.size() + " snippets");
             for (SnippetManager.Entry e : entries) {
                 String where = lang + " / " + e.name();
@@ -543,7 +547,7 @@ class SnippetManagerTest {
         write(dir, "go.json", "{\n  \"X\": { \"prefix\": \"x\" \"body\": 1 }\n}\n");
         write(dir, "c.json", "[1, 2]");
         SnippetManager m = manager(dir);
-        java.util.List<SnippetManager.Problem> told = new java.util.ArrayList<>();
+        List<SnippetManager.Problem> told = new ArrayList<>();
         m.setProblemListener(told::add);
 
         assertNotNull(m.byPrefix("ruby", "zgood"));
@@ -561,7 +565,7 @@ class SnippetManagerTest {
         assertNotNull(m.byPrefix("lua", "function"));
 
         told.clear();
-        java.util.List<SnippetManager.Problem> all = m.checkUserFiles();
+        List<SnippetManager.Problem> all = m.checkUserFiles();
         assertEquals(3, all.size(), "ruby's entry, go's syntax, c's shape: " + all);
         SnippetManager.Problem syntax = all.stream()
                 .filter(p -> p.kind() == SnippetManager.Problem.Kind.SYNTAX)
@@ -573,7 +577,7 @@ class SnippetManagerTest {
             assertTrue(!p.detail().contains("java.") && !p.detail().contains("com.fasterxml"), "no class names: " + p);
         }
         assertEquals(2, told.size(), "go and c are new; ruby was already reported");
-        assertEquals(java.util.List.of("c.json", "go.json"), m.unreadableUserFiles());
+        assertEquals(List.of("c.json", "go.json"), m.unreadableUserFiles());
 
         m.reload();
         told.clear();
@@ -606,23 +610,23 @@ class SnippetManagerTest {
         assertTrue(m.userFileHasComments("go"));
         assertTrue(m.checkUserFiles().isEmpty(), "a JSONC file loads: " + m.checkUserFiles());
         assertNotNull(m.byPrefix("go", "zlg"));
-        java.util.List<Path> changed = new java.util.ArrayList<>();
+        List<Path> changed = new ArrayList<>();
         m.setOnUserFilesChanged(() -> changed.add(file));
 
         SnippetManager.Entry fn = m.entries("go").stream()
                 .filter(e -> e.name().equals("Function"))
                 .findFirst()
                 .orElseThrow();
-        assertEquals(java.util.List.of("zfn", "zfunc"), fn.prefixes());
+        assertEquals(List.of("zfn", "zfunc"), fn.prefixes());
         assertEquals("go", fn.scope());
         m.saveUserEntry("go", "Function", fn.withFields("Func", fn.prefixes(), fn.body(), "a function"));
 
         String text = Files.readString(file);
         assertFalse(m.userFileHasComments("go"), "the comments are dropped: " + text);
         assertFalse(text.contains("Place your snippets") || text.contains("logging"), text);
-        com.fasterxml.jackson.databind.JsonNode tree = new com.fasterxml.jackson.databind.ObjectMapper().readTree(text);
+        JsonNode tree = new ObjectMapper().readTree(text);
         assertEquals(
-                java.util.List.of("schemaVersion", "Func", "Log"),
+                List.of("schemaVersion", "Func", "Log"),
                 iterable(tree.fieldNames()),
                 "plain JSON, the version first, and the renamed entry kept its place: " + text);
         assertEquals("fmt.Println($1)", tree.path("Log").path("body").asText(), "the untouched entry");
@@ -641,14 +645,12 @@ class SnippetManagerTest {
         assertFalse(text.contains("\r"), text);
 
         // Adding and removing write it whole too.
-        m.saveUserEntry("go", null, SnippetManager.Entry.user("New", java.util.List.of("znew"), "x\ny", ""));
+        m.saveUserEntry("go", null, SnippetManager.Entry.user("New", List.of("znew"), "x\ny", ""));
         m.removeUserEntry("go", "Log");
         text = Files.readString(file);
         assertEquals(
-                java.util.List.of("schemaVersion", "Func", "New"),
-                iterable(new com.fasterxml.jackson.databind.ObjectMapper()
-                        .readTree(text)
-                        .fieldNames()));
+                List.of("schemaVersion", "Func", "New"),
+                iterable(new ObjectMapper().readTree(text).fieldNames()));
         assertNotNull(m.byPrefix("go", "znew"));
         assertNull(m.byPrefix("go", "zlg"));
         assertNull(m.userFileProblem("go"), "still a file that parses: " + text);
@@ -676,14 +678,14 @@ class SnippetManagerTest {
         m.reload();
         m.saveUserSnippets("go", m.userSnippets("go"));
         assertEquals(once, Files.readString(file), "a second save of the same snippets writes the same text");
-        com.fasterxml.jackson.databind.JsonNode tree = new com.fasterxml.jackson.databind.ObjectMapper().readTree(once);
+        JsonNode tree = new ObjectMapper().readTree(once);
         assertEquals("zaa", tree.path("A").path("prefix").path(1).asText(), "every trigger is kept");
         assertTrue(tree.path("A").path("description").isArray(), "an unchanged description keeps its form");
         assertEquals("go,c", tree.path("B").path("scope").asText());
         assertEquals(2, tree.path("B").path("extra").path("n").asInt(), "an unmodelled field");
         assertTrue(tree.path("B").path("disabled").asBoolean());
         assertEquals(
-                java.util.List.of("schemaVersion", "A", "B"),
+                List.of("schemaVersion", "A", "B"),
                 iterable(tree.fieldNames()),
                 "the list replaced the file's entries (C and the bare disabled mark were not in it): " + once);
         assertNotNull(m.byPrefix("go", "za"));
@@ -708,8 +710,8 @@ class SnippetManagerTest {
         assertNotNull(m.byPrefix("go", "zc"));
     }
 
-    private static java.util.List<String> iterable(java.util.Iterator<String> it) {
-        java.util.List<String> out = new java.util.ArrayList<>();
+    private static List<String> iterable(Iterator<String> it) {
+        List<String> out = new ArrayList<>();
         it.forEachRemaining(out::add);
         return out;
     }
@@ -726,7 +728,7 @@ class SnippetManagerTest {
 
     /**
      * XML's bundled snippets wrap a selection — element, comment, CDATA, XSLT template — so Surround With works in
-     * an XML file; it used to say "No snippet wraps this selection" (XML review D9). The XSD and XSLT starters are
+     * an XML file; it used to say "No snippet wraps this selection". The XSD and XSLT starters are
      * there too (C14).
      */
     @Test
@@ -762,15 +764,14 @@ class SnippetManagerTest {
                 """);
         SnippetManager m = manager(dir);
         assertEquals(
-                java.util.List.of("Old"),
-                m.userSnippets("go").stream().map(Snippet::name).toList());
+                List.of("Old"), m.userSnippets("go").stream().map(Snippet::name).toList());
 
-        m.saveUserEntry("go", null, SnippetManager.Entry.user("New", java.util.List.of("znew"), "x", ""));
+        m.saveUserEntry("go", null, SnippetManager.Entry.user("New", List.of("znew"), "x", ""));
         String saved = Files.readString(file);
         assertTrue(saved.contains("\"schemaVersion\": " + SnippetManager.SCHEMA_VERSION), saved);
         assertFalse(saved.contains("// my own"), "written through Jackson, the comment is not kept: " + saved);
         assertEquals(
-                java.util.List.of("Old", "New"),
+                List.of("Old", "New"),
                 m.userSnippets("go").stream().map(Snippet::name).toList(),
                 "the marker is not a snippet");
         assertTrue(m.checkUserFiles().isEmpty(), "and is not reported as a bad entry: " + m.checkUserFiles());
@@ -780,8 +781,7 @@ class SnippetManagerTest {
         saved = Files.readString(file);
         assertEquals(1, saved.split("schemaVersion", -1).length - 1, saved);
         assertEquals(
-                java.util.List.of("Old"),
-                m.userSnippets("go").stream().map(Snippet::name).toList());
+                List.of("Old"), m.userSnippets("go").stream().map(Snippet::name).toList());
     }
 
     /**
@@ -802,10 +802,9 @@ class SnippetManagerTest {
         assertEquals("go.json.v99.bak", problem.detail());
         assertEquals(newer, Files.readString(snippets.resolve("go.json.v99.bak")));
 
-        java.io.IOException refused = org.junit.jupiter.api.Assertions.assertThrows(
-                java.io.IOException.class,
-                () -> m.saveUserEntry(
-                        "go", null, SnippetManager.Entry.user("New", java.util.List.of("znew"), "x", "")));
+        IOException refused = Assertions.assertThrows(
+                IOException.class,
+                () -> m.saveUserEntry("go", null, SnippetManager.Entry.user("New", List.of("znew"), "x", "")));
         assertTrue(refused.getMessage().contains("newer version"), refused.getMessage());
         assertEquals(newer, Files.readString(file), "the newer file is untouched");
 

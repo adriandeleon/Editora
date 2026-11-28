@@ -1,18 +1,25 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
 import javafx.beans.value.ChangeListener;
+import javafx.event.Event;
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.github.GitHubService;
 
 /** Shared plumbing of the stash / blame / patch feature tests: a window with Git on, in a real repository. */
 final class GitFeatureFx {
@@ -84,7 +91,7 @@ final class GitFeatureFx {
     }
 
     /** The window's scene. Call on the FX thread. */
-    javafx.scene.Scene scene() {
+    Scene scene() {
         StatusBar statusBar = FxTestSupport.field(fx.controller, "statusBar");
         return FxTestSupport.<Label>field(statusBar, "echo").getScene();
     }
@@ -106,7 +113,7 @@ final class GitFeatureFx {
     }
 
     /** Every message the status bar has shown in this window, oldest first. */
-    java.util.List<String> messages() throws Exception {
+    List<String> messages() throws Exception {
         return FxTestSupport.callOnFx(() -> {
             StatusBar statusBar = FxTestSupport.field(fx.controller, "statusBar");
             MessageLog log = FxTestSupport.field(statusBar, "messageLog");
@@ -115,7 +122,7 @@ final class GitFeatureFx {
     }
 
     static void await(String what, Callable<Boolean> condition) throws Exception {
-        FxTestSupport.awaitFxCondition(condition, what, java.time.Duration.ofSeconds(20));
+        FxTestSupport.awaitFxCondition(condition, what, Duration.ofSeconds(20));
     }
 
     /**
@@ -124,11 +131,11 @@ final class GitFeatureFx {
      * (an answer may start the next call). After it, a count of {@code gh} calls only grows by something new.
      */
     static void settleGitHub(GitHubCoordinator github) throws Exception {
-        com.editora.github.GitHubService service = github.service();
+        GitHubService service = github.service();
         for (int round = 0; round < 3; round++) {
             FxTestSupport.drainFx();
             for (String lane : new String[] {"exec", "reads", "probes", "lookups"}) {
-                java.util.concurrent.ThreadPoolExecutor executor = FxTestSupport.field(service, lane);
+                ThreadPoolExecutor executor = FxTestSupport.field(service, lane);
                 executor.submit(() -> {}).get(20, TimeUnit.SECONDS);
             }
         }
@@ -136,8 +143,7 @@ final class GitFeatureFx {
     }
 
     /** Presses {@code code} in {@code target}, as the keyboard would. Call on the FX thread. */
-    static void press(javafx.scene.Node target, KeyCode code) {
-        javafx.event.Event.fireEvent(
-                target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+    static void press(Node target, KeyCode code) {
+        Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
     }
 }

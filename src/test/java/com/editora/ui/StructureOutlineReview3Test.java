@@ -5,9 +5,11 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +28,7 @@ class StructureOutlineReview3Test {
 
     @BeforeAll
     static void messages() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static String resource(String name) {
@@ -270,7 +272,7 @@ class StructureOutlineReview3Test {
                 "            });", // 4
                 "    }", // 5
                 "}");
-        java.util.Map<Integer, TextMateHighlighter.Symbol> symbols = java.util.Map.of(
+        Map<Integer, TextMateHighlighter.Symbol> symbols = Map.of(
                 0,
                 new TextMateHighlighter.Symbol(0, "A", "type"),
                 1,
@@ -280,7 +282,7 @@ class StructureOutlineReview3Test {
         assertEquals(
                 0,
                 StructureOutline.wrappedHeaderLine(
-                        header::get, 1, java.util.Map.of(0, new TextMateHighlighter.Symbol(0, "A", "type"))));
+                        header::get, 1, Map.of(0, new TextMateHighlighter.Symbol(0, "A", "type"))));
     }
 
     // ---- C7: YAML ----

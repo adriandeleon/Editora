@@ -1,6 +1,7 @@
 package com.editora.http;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +42,7 @@ class HttpHeadersTest {
         assertTrue(p.sendable().isEmpty(), "the header can't be sent");
         assertEquals(1, p.warnings().size());
         assertTrue(p.warnings().get(0).contains("Authorization"), p.warnings().get(0));
-        assertTrue(p.warnings().get(0).toLowerCase(java.util.Locale.ROOT).contains("control character"));
+        assertTrue(p.warnings().get(0).toLowerCase(Locale.ROOT).contains("control character"));
     }
 
     @Test

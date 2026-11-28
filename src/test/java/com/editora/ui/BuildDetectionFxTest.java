@@ -3,12 +3,16 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TreeView;
 
 import com.editora.build.BuildTool;
 import com.editora.editor.EditorBuffer;
@@ -116,7 +120,7 @@ class BuildDetectionFxTest {
         BuildActionsTree tree = FxTestSupport.callOnFx(() -> (BuildActionsTree) window.contentIfBuilt());
         assertNotNull(tree, "opening the window builds its content");
         assertSame(tree, FxTestSupport.field(npm(), "tree"));
-        javafx.scene.control.TreeView<?> view = FxTestSupport.field(tree, "tree");
+        TreeView<?> view = FxTestSupport.field(tree, "tree");
         assertTrue(
                 FxTestSupport.callOnFx(() ->
                         view.getRoot() != null && !view.getRoot().getChildren().isEmpty()),
@@ -149,13 +153,12 @@ class BuildDetectionFxTest {
         FxTestSupport.drainFx();
     }
 
-    private static boolean await(java.util.function.BooleanSupplier condition) throws Exception {
-        return Await.holdsWithin(
-                holds(() -> FxTestSupport.callOnFx(condition::getAsBoolean)), java.time.Duration.ofSeconds(5));
+    private static boolean await(BooleanSupplier condition) throws Exception {
+        return Await.holdsWithin(holds(() -> FxTestSupport.callOnFx(condition::getAsBoolean)), Duration.ofSeconds(5));
     }
 
     /** {@code condition} for {@link Await}, a checked exception it throws rethrown unchecked. */
-    private static java.util.function.BooleanSupplier holds(java.util.concurrent.Callable<Boolean> condition) {
+    private static BooleanSupplier holds(Callable<Boolean> condition) {
         return () -> {
             try {
                 return condition.call();

@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** When a JavaScript file gets the one-time "Node.js APIs have no types" hint (Node review B9). */
+/** When a JavaScript file gets the one-time "Node.js APIs have no types" hint. */
 class NodeTypesHintTest {
 
     @Test

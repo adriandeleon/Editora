@@ -1,10 +1,17 @@
 package com.editora.editor;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.NavigableSet;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 
 import com.editora.config.Bookmark;
 import com.editora.editor.fold.FoldManager;
@@ -33,7 +40,7 @@ public final class BookmarkManager implements LineMarks.Carrier {
 
     private Runnable onChanged = () -> {};
     /** Notified with the lines to repaint when an <em>edit</em> shifts bookmarks (old ∪ new lines). */
-    private java.util.function.Consumer<java.util.Collection<Integer>> onLinesRepaint = c -> {};
+    private Consumer<Collection<Integer>> onLinesRepaint = c -> {};
     /** Suppresses {@link #onChanged} while we programmatically restore saved bookmarks. */
     private boolean restoring;
     /** True while a narrow/widen text swap runs: the swap is not an edit, so nothing is shifted through it. */
@@ -81,7 +88,7 @@ public final class BookmarkManager implements LineMarks.Carrier {
      * their own line directly; only edit-driven {@link #shift}s need this, since the document edit
      * rebuilds the gutter graphics with a possibly-stale bookmark set.)
      */
-    public void setOnLinesRepaint(java.util.function.Consumer<java.util.Collection<Integer>> cb) {
+    public void setOnLinesRepaint(Consumer<Collection<Integer>> cb) {
         this.onLinesRepaint = cb == null ? c -> {} : cb;
     }
 
@@ -234,7 +241,7 @@ public final class BookmarkManager implements LineMarks.Carrier {
      *                   comparison (matching how {@link #captureLineText} stores it).
      */
     public static NavigableMap<Integer, Bookmark> reanchor(
-            List<Bookmark> saved, int paragraphCount, java.util.function.IntFunction<String> lineTextAt, int maxScan) {
+            List<Bookmark> saved, int paragraphCount, IntFunction<String> lineTextAt, int maxScan) {
         NavigableMap<Integer, Bookmark> out = new TreeMap<>();
         if (saved == null || paragraphCount <= 0) {
             return out;
@@ -246,7 +253,7 @@ public final class BookmarkManager implements LineMarks.Carrier {
                 ordered.add(bm);
             }
         }
-        ordered.sort(java.util.Comparator.comparingInt(Bookmark::line));
+        ordered.sort(Comparator.comparingInt(Bookmark::line));
         for (Bookmark bm : ordered) {
             int stored = Math.min(bm.line(), maxLine);
             int resolved = resolveLine(stored, bm.lineText(), maxLine, lineTextAt, maxScan, out::containsKey);
@@ -259,12 +266,7 @@ public final class BookmarkManager implements LineMarks.Carrier {
     }
 
     private static int resolveLine(
-            int stored,
-            String wanted,
-            int maxLine,
-            java.util.function.IntFunction<String> lineTextAt,
-            int maxScan,
-            java.util.function.IntPredicate taken) {
+            int stored, String wanted, int maxLine, IntFunction<String> lineTextAt, int maxScan, IntPredicate taken) {
         boolean haveText = wanted != null && !wanted.isEmpty();
         if (haveText) {
             if (!taken.test(stored) && textAt(lineTextAt, stored).equals(wanted)) {
@@ -292,7 +294,7 @@ public final class BookmarkManager implements LineMarks.Carrier {
     }
 
     /** The nearest line to {@code stored} that no earlier bookmark claimed (downward first), else -1. */
-    private static int nearestFree(int stored, int maxLine, java.util.function.IntPredicate taken) {
+    private static int nearestFree(int stored, int maxLine, IntPredicate taken) {
         for (int r = 1; r <= maxLine + 1; r++) {
             int down = stored + r;
             int up = stored - r;
@@ -311,7 +313,7 @@ public final class BookmarkManager implements LineMarks.Carrier {
         return -1;
     }
 
-    private static String textAt(java.util.function.IntFunction<String> lineTextAt, int line) {
+    private static String textAt(IntFunction<String> lineTextAt, int line) {
         return LineMarks.snapshotText(lineTextAt.apply(line));
     }
 
@@ -324,7 +326,7 @@ public final class BookmarkManager implements LineMarks.Carrier {
             // Both the vacated and the new lines need their gutter markers repainted: the document edit
             // already rebuilds those graphics, but with the pre-shift set, so the moved marker would
             // otherwise vanish until the next manual refresh.
-            java.util.Set<Integer> affected = new java.util.HashSet<>(byLine.keySet());
+            Set<Integer> affected = new HashSet<>(byLine.keySet());
             affected.addAll(result.marks().keySet());
             byLine = result.marks();
             fireChanged();
@@ -364,7 +366,7 @@ public final class BookmarkManager implements LineMarks.Carrier {
     public void narrow(int start, int end, Runnable swap) {
         int firstLine = area.offsetToPosition(start, Bias.Forward).getMajor();
         int lastLine = area.offsetToPosition(end, Bias.Forward).getMajor();
-        java.util.Set<Integer> affected = new java.util.HashSet<>(byLine.keySet());
+        Set<Integer> affected = new HashSet<>(byLine.keySet());
         NavigableMap<Integer, Bookmark> inside = new TreeMap<>();
         LineMarks.Held<Bookmark> outside = LineMarks.hold(byLine.values(), KIND, firstLine, lastLine, inside);
         runSwap(swap);
@@ -378,7 +380,7 @@ public final class BookmarkManager implements LineMarks.Carrier {
     @Override
     public void widen(Runnable swap) {
         int regionLines = area.getParagraphs().size();
-        java.util.Set<Integer> affected = new java.util.HashSet<>(byLine.keySet());
+        Set<Integer> affected = new HashSet<>(byLine.keySet());
         runSwap(swap);
         if (held == null) {
             return;

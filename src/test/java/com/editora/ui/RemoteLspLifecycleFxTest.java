@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
@@ -101,7 +102,7 @@ class RemoteLspLifecycleFxTest {
             coordinator.applySupport();
             // counts the waits after a remote server's death, so a test can tell when the decision it waits for
             // (restart, or go quiet) has been made
-            java.util.function.Consumer<Runnable> settles = coordinator.afterRemoteCrashSettles;
+            Consumer<Runnable> settles = coordinator.afterRemoteCrashSettles;
             coordinator.afterRemoteCrashSettles = task -> {
                 settlesBegun.incrementAndGet();
                 settles.accept(() -> {

@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
+import com.editora.Os;
 import com.editora.ui.Chrome.PaletteGates;
 import org.junit.jupiter.api.Test;
 
@@ -99,8 +101,8 @@ class ChromeTest {
     /** As {@link #gates(boolean, boolean, String...)}, with an explicit set of disabled build tools. */
     private static PaletteGates gates(
             boolean base, boolean simpleMode, Set<String> disabledBuildTools, String... inverted) {
-        java.util.Set<String> flip = Set.of(inverted);
-        java.util.function.Predicate<String> on = name -> flip.contains(name) != base;
+        Set<String> flip = Set.of(inverted);
+        Predicate<String> on = name -> flip.contains(name) != base;
         return new PaletteGates(
                 on.test("projects"),
                 on.test("git"),
@@ -582,7 +584,7 @@ class ChromeTest {
 
     /**
      * Simple UI mode has no language server or debugger, so installing a language's support is greyed there; Python:
-     * Select Interpreter stays, as Run File uses it (Python review 2, C109). Outside Simple mode they stay, LSP off too.
+     * Select Interpreter stays, as Run File uses it. Outside Simple mode they stay, LSP off too.
      */
     @Test
     void simpleModeGreysLanguageSupportInstalls() {
@@ -721,38 +723,38 @@ class ChromeTest {
     /** On macOS the menu lives in the system menu bar, so the switches for the window's own menu bar are grayed. */
     @Test
     void theWindowMenuBarSwitchesAreGrayedOnMacOnly() {
-        for (String id : java.util.List.of("view.toggleMenuBar", "view.toggleExtendedWindow")) {
-            Chrome.DisabledReason mac = Chrome.osReason(id, com.editora.Os.Kind.MAC);
+        for (String id : List.of("view.toggleMenuBar", "view.toggleExtendedWindow")) {
+            Chrome.DisabledReason mac = Chrome.osReason(id, Os.Kind.MAC);
             assertNotNull(mac, id);
             assertEquals("palette.disabled.systemMenuBarMac", mac.messageKey());
             assertNull(mac.commandArg(), "no command of Editora's would enable it");
-            assertNull(Chrome.osReason(id, com.editora.Os.Kind.LINUX), id);
-            assertNull(Chrome.osReason(id, com.editora.Os.Kind.WINDOWS), id);
+            assertNull(Chrome.osReason(id, Os.Kind.LINUX), id);
+            assertNull(Chrome.osReason(id, Os.Kind.WINDOWS), id);
         }
     }
 
     /** What an OS cannot do is grayed with its own reason, ahead of any setting: the command is still listed. */
     @Test
     void whatAnOsCannotDoIsGrayedWithItsOwnReason() {
-        for (String id : java.util.List.of("file.saveAsAdmin", "view.toggleAdminSave")) {
-            Chrome.DisabledReason windows = Chrome.osReason(id, com.editora.Os.Kind.WINDOWS);
+        for (String id : List.of("file.saveAsAdmin", "view.toggleAdminSave")) {
+            Chrome.DisabledReason windows = Chrome.osReason(id, Os.Kind.WINDOWS);
             assertNotNull(windows, id);
             assertEquals("palette.disabled.adminSaveWindows", windows.messageKey());
             assertNull(windows.commandArg(), "no command of Editora's would enable it");
-            assertNull(Chrome.osReason(id, com.editora.Os.Kind.LINUX), id);
-            assertNull(Chrome.osReason(id, com.editora.Os.Kind.MAC), id);
+            assertNull(Chrome.osReason(id, Os.Kind.LINUX), id);
+            assertNull(Chrome.osReason(id, Os.Kind.MAC), id);
         }
-        assertNull(Chrome.osReason("file.save", com.editora.Os.Kind.WINDOWS));
+        assertNull(Chrome.osReason("file.save", Os.Kind.WINDOWS));
         try {
-            com.editora.Os.override(com.editora.Os.Kind.WINDOWS);
+            Os.override(Os.Kind.WINDOWS);
             assertFalse(Chrome.paletteEnabled("file.saveAsAdmin", allOn(), ctx()));
             assertEquals(
                     "palette.disabled.adminSaveWindows",
                     Chrome.disabledReason("file.saveAsAdmin", allOn(), ctx()).messageKey());
-            com.editora.Os.override(com.editora.Os.Kind.LINUX);
+            Os.override(Os.Kind.LINUX);
             assertTrue(Chrome.paletteEnabled("file.saveAsAdmin", allOn(), ctx()));
         } finally {
-            com.editora.Os.override(null);
+            Os.override(null);
         }
     }
 

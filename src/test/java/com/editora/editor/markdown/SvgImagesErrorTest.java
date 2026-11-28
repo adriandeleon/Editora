@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * An SVG the preview cannot draw says why and where (XML review C15): it used to say only "Could not render this
+ * An SVG the preview cannot draw says why and where: it used to say only "Could not render this
  * SVG" while the language server pointed at line 2.
  */
 class SvgImagesErrorTest {

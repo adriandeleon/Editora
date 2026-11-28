@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.time.Duration;
 import java.util.List;
 
 import com.editora.http.HttpFile;
@@ -113,11 +114,9 @@ class HttpRerunTargetTest {
         template.append("z");
         String url = "http://h/a?" + "x&".repeat(5_000); // no z: every split fails, which a backtracking regex tried
         assertTimeoutPreemptively(
-                java.time.Duration.ofSeconds(5),
-                () -> assertFalse(HttpRerunTarget.templateMatches(template.toString(), url)));
+                Duration.ofSeconds(5), () -> assertFalse(HttpRerunTarget.templateMatches(template.toString(), url)));
         var reqs = parse("###\nGET " + template + "\n");
         assertTimeoutPreemptively(
-                java.time.Duration.ofSeconds(5),
-                () -> assertEquals(-1, HttpRerunTarget.find(reqs, null, "GET", url, 0)));
+                Duration.ofSeconds(5), () -> assertEquals(-1, HttpRerunTarget.find(reqs, null, "GET", url, 0)));
     }
 }

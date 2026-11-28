@@ -1,12 +1,17 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Hyperlink;
@@ -27,6 +32,7 @@ import com.editora.build.BuildAction;
 import com.editora.build.BuildActionsProvider;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -75,8 +81,7 @@ public final class BuildActionsTree extends VBox implements ToolWindowContent {
     private final TextField filterField = new TextField();
     private final Button runButton;
     /** A build of this tool is running (Stop live, Run greyed). */
-    private final javafx.beans.property.BooleanProperty running =
-            new javafx.beans.property.SimpleBooleanProperty(false);
+    private final BooleanProperty running = new SimpleBooleanProperty(false);
 
     private final Button stopButton;
     private final Button refreshButton;
@@ -226,10 +231,10 @@ public final class BuildActionsTree extends VBox implements ToolWindowContent {
 
         getChildren().addAll(toolbar, header, notice, filterBar, body);
 
-        // Run does nothing on a section, a profile or a project row: say so by greying it (review B30).
+        // Run does nothing on a section, a profile or a project row: say so by greying it.
         runButton
                 .disableProperty()
-                .bind(javafx.beans.binding.Bindings.createBooleanBinding(
+                .bind(Bindings.createBooleanBinding(
                         () -> {
                             TreeItem<Item> selected = tree.getSelectionModel().getSelectedItem();
                             return running.get() || selected == null || !(selected.getValue() instanceof TaskItem);
@@ -253,7 +258,7 @@ public final class BuildActionsTree extends VBox implements ToolWindowContent {
     /**
      * Hands this view the toggle set it reads and writes — the coordinator's, per detected root, shared with
      * the popup. Toggle state used to live in each view, so a profile ticked here was not the one the popup
-     * ran with (review B8).
+     * ran with.
      */
     public void setActiveToggles(Set<String> toggles) {
         this.activeToggles = toggles == null ? new LinkedHashSet<>() : toggles;
@@ -337,7 +342,7 @@ public final class BuildActionsTree extends VBox implements ToolWindowContent {
                 return name == null ? p.toString() : name.toString();
             }
             if (r.startsWith(p)) {
-                return p.relativize(r).toString().replace(java.io.File.separatorChar, '/');
+                return p.relativize(r).toString().replace(File.separatorChar, '/');
             }
         }
         Path name = r.getFileName();
@@ -516,7 +521,7 @@ public final class BuildActionsTree extends VBox implements ToolWindowContent {
         List<BuildAction.Section> all = List.copyOf(sections);
         filterSearch.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(FILTER_SITE);
+                    BlockingSites.enter(FILTER_SITE);
                     return filtered(all, query);
                 },
                 visible -> {
@@ -549,7 +554,7 @@ public final class BuildActionsTree extends VBox implements ToolWindowContent {
         TreeItem<Item> root = new TreeItem<>(null);
         if (hasProjects) {
             // The build roots found below the open project — a workspace whose poms sit one folder down
-            // showed no build tool at all until a file inside a module was opened (review B11).
+            // showed no build tool at all until a file inside a module was opened.
             TreeItem<Item> projectsItem = new TreeItem<>(new SectionItem(tr("buildtree.projects"), ""));
             projectsItem.setExpanded(true);
             for (Path p : projects) {
@@ -671,7 +676,7 @@ public final class BuildActionsTree extends VBox implements ToolWindowContent {
         rebuild();
     }
 
-    private Button iconButton(javafx.scene.Node icon, String tooltip, Runnable action) {
+    private Button iconButton(Node icon, String tooltip, Runnable action) {
         return Icons.toolbarButton(icon, tooltip, action, "button-icon", "flat", "toolbar-button");
     }
 

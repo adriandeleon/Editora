@@ -1,6 +1,7 @@
 package com.editora.plugin;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -98,11 +99,11 @@ class PluginEdgeCasesTest {
     void aManifestProblemIsReadableWithOrWithoutAPlace() {
         assertEquals(
                 PluginDescriptor.LoadProblem.Kind.MANIFEST_UNREADABLE,
-                PluginManager.manifestProblem(new java.io.IOException("denied")).kind());
+                PluginManager.manifestProblem(new IOException("denied")).kind());
         PluginDescriptor.LoadProblem odd = PluginManager.manifestProblem(new IllegalStateException("odd"));
         assertEquals(PluginDescriptor.LoadProblem.Kind.MANIFEST_INVALID, odd.kind());
         assertEquals(List.of("", ""), odd.args());
-        assertEquals("denied", PluginManager.readableError(new java.io.IOException("denied")));
+        assertEquals("denied", PluginManager.readableError(new IOException("denied")));
     }
 
     @Test

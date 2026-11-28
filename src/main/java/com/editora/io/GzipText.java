@@ -2,6 +2,7 @@ package com.editora.io;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -58,7 +59,7 @@ public final class GzipText {
     static Read read(InputStream in, int cap, boolean keepEnd) throws IOException {
         if (!keepEnd) {
             byte[] head = in.readNBytes(cap);
-            long total = head.length + in.transferTo(java.io.OutputStream.nullOutputStream()); // counted, not kept
+            long total = head.length + in.transferTo(OutputStream.nullOutputStream()); // counted, not kept
             return new Read(head, total, total > head.length);
         }
         // The last cap bytes, through a ring of that size.

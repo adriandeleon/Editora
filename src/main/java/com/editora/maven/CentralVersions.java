@@ -2,6 +2,12 @@ package com.editora.maven;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
@@ -87,8 +93,8 @@ public final class CentralVersions {
     public static Map<String, String> latest(
             Iterable<String> coordinates,
             Function<String, @Nullable String> fetch,
-            java.util.concurrent.ExecutorService pool,
-            java.util.function.BooleanSupplier cancelled) {
+            ExecutorService pool,
+            BooleanSupplier cancelled) {
         Map<String, String> out = new LinkedHashMap<>();
         if (coordinates == null || fetch == null) {
             return out;
@@ -96,8 +102,8 @@ public final class CentralVersions {
         if (pool == null) {
             return latest(coordinates, fetch);
         }
-        java.util.concurrent.atomic.AtomicBoolean unreachable = new java.util.concurrent.atomic.AtomicBoolean();
-        Map<String, java.util.concurrent.Future<String>> pending = new LinkedHashMap<>();
+        AtomicBoolean unreachable = new AtomicBoolean();
+        Map<String, Future<String>> pending = new LinkedHashMap<>();
         for (String ga : coordinates) {
             String[] parts = split(ga);
             if (parts == null || pending.containsKey(ga)) {
@@ -117,7 +123,7 @@ public final class CentralVersions {
                 }
             }));
         }
-        for (Map.Entry<String, java.util.concurrent.Future<String>> e : pending.entrySet()) {
+        for (Map.Entry<String, Future<String>> e : pending.entrySet()) {
             try {
                 String latest = e.getValue().get();
                 if (latest != null) {
@@ -126,7 +132,7 @@ public final class CentralVersions {
             } catch (InterruptedException ie) {
                 Thread.currentThread().interrupt();
                 break;
-            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException ex) {
+            } catch (ExecutionException | CancellationException ex) {
                 // a lookup that died is a miss, like a fetch that threw
             }
         }

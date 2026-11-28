@@ -2,6 +2,8 @@ package com.editora.editor.markdown;
 
 import java.util.Collection;
 
+import javafx.application.Platform;
+
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.jspecify.annotations.Nullable;
@@ -53,7 +55,7 @@ public final class ScrollAnchor {
         }
         // A pulse later: the view is being put back into the scene right now, and a scroll asked for in the
         // same turn is resolved against the layout it had as half of the split.
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             try {
                 area.showParagraphAtTop(Math.min(otherTop, area.getParagraphs().size() - 1));
             } catch (RuntimeException notLaidOut) {

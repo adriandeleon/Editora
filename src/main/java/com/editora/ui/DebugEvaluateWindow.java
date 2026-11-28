@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -25,6 +27,7 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.dap.DapModels;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
@@ -262,9 +265,9 @@ final class DebugEvaluateWindow {
             watch.setText(tr("debugpanel.addToWatches", DebugPanelText.oneLine(expr, 60)));
             boolean row = tree.getSelectionModel().getSelectedItem() != null
                     && !(tree.getSelectionModel().getSelectedItem() instanceof DebugValueTree.More);
-            com.editora.editor.RowReasons.when(watch, !expr.isEmpty(), "row.unavailable.noSelection");
-            com.editora.editor.RowReasons.when(copyValue, row, "row.unavailable.noSelection");
-            com.editora.editor.RowReasons.when(copyName, row, "row.unavailable.noSelection");
+            RowReasons.when(watch, !expr.isEmpty(), "row.unavailable.noSelection");
+            RowReasons.when(copyValue, row, "row.unavailable.noSelection");
+            RowReasons.when(copyName, row, "row.unavailable.noSelection");
         });
         return menu;
     }
@@ -285,7 +288,7 @@ final class DebugEvaluateWindow {
         List<String> entries = field.historyEntries();
         historyButton.getItems().clear();
         if (entries.isEmpty()) {
-            MenuItem none = com.editora.editor.RowReasons.placeholder(new MenuItem(tr("debugeval.historyEmpty")));
+            MenuItem none = RowReasons.placeholder(new MenuItem(tr("debugeval.historyEmpty")));
             historyButton.getItems().add(none);
             return;
         }
@@ -330,10 +333,10 @@ final class DebugEvaluateWindow {
         if (owner.getScene() == null) {
             return;
         }
-        javafx.collections.ObservableList<String> sheets = owner.getScene().getStylesheets();
+        ObservableList<String> sheets = owner.getScene().getStylesheets();
         stage.getScene().getStylesheets().setAll(sheets);
         // For the window's life: a closed window is reused by the next Evaluate (see DebugCoordinator), never dropped.
-        sheets.addListener((javafx.collections.ListChangeListener<String>)
+        sheets.addListener((ListChangeListener<String>)
                 change -> stage.getScene().getStylesheets().setAll(sheets));
     }
 
@@ -428,7 +431,7 @@ final class DebugEvaluateWindow {
         return context.getText();
     }
 
-    /** The value colours legible on the window's theme (the Debug window's setting, review C111). */
+    /** The value colours legible on the window's theme (the Debug window's setting). */
     void setPlainValueColours(boolean plain) {
         DebugPanel.setPlainValueColours(stage.getScene().getRoot(), plain);
     }

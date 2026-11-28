@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -154,7 +155,7 @@ class HistoryServiceCallbackFxTest {
 
     /** Waits until the history worker has run everything queued on it so far (it is a single thread). */
     private static void drainWorker(HistoryService svc) throws Exception {
-        java.util.concurrent.ExecutorService worker = FxTestSupport.field(svc, "exec");
+        ExecutorService worker = FxTestSupport.field(svc, "exec");
         worker.submit(() -> {}).get(10, TimeUnit.SECONDS);
     }
 }

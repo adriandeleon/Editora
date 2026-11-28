@@ -5,6 +5,9 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -18,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LatestOnlyTest {
 
     /** An executor that runs nothing until told to. */
-    private static final class Held implements java.util.concurrent.Executor {
+    private static final class Held implements Executor {
         final Deque<Runnable> queue = new ArrayDeque<>();
 
         @Override
@@ -117,7 +120,7 @@ class LatestOnlyTest {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch stopped = new CountDownLatch(1);
         AtomicBoolean interrupted = new AtomicBoolean();
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
             LatestOnly latest = new LatestOnly(pool, deliver);
             List<String> results = new ArrayList<>();

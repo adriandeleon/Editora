@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -163,7 +164,7 @@ class ProjectFileIndexEdgesTest {
             try {
                 Files.writeString(late, "class Late {}"); // created after the walk passed src/
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
             index.changed(List.of(late)); // the watcher reports it while nothing is held yet
             return listed;
@@ -186,7 +187,7 @@ class ProjectFileIndexEdgesTest {
             try {
                 Files.writeString(late, "class Later {}");
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
             index.changed(List.of(late)); // queued while the stale list is still the one held
             return listed;

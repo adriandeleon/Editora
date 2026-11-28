@@ -1,16 +1,29 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
+
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
 
 import com.editora.config.Bookmark;
 import com.editora.config.BookmarkMnemonics;
 import com.editora.config.BookmarkStore;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.OffFx;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -82,12 +95,10 @@ final class BookmarkCoordinator {
     // The per-edit (line-shift) persist is coalesced: a synchronous atomic bookmarks.json write + a full
     // Bookmarks-tree rebuild per newline (holding Enter above a bookmark) would block the FX thread. Explicit
     // user actions (toggle/add/reorder) still persist immediately via persistBookmarks. (#551)
-    private final javafx.animation.PauseTransition persistDebounce =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+    private final PauseTransition persistDebounce = new PauseTransition(Duration.millis(300));
     /** Every buffer with a debounced persist outstanding. One slot lost the first buffer's line shifts
      *  whenever a second buffer was edited inside the same debounce window. */
-    private final java.util.Set<EditorBuffer> pendingPersist =
-            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<EditorBuffer> pendingPersist = Collections.newSetFromMap(new IdentityHashMap<>());
 
     BookmarkCoordinator(CoordinatorHost host, Ops ops) {
         this.host = host;
@@ -149,7 +160,7 @@ final class BookmarkCoordinator {
     }
 
     /** The path keys of this project's stored bookmarks (files and folders). No filesystem access. */
-    java.util.Collection<String> storedKeys() {
+    Collection<String> storedKeys() {
         return List.copyOf(ops.bookmarks().keySet());
     }
 
@@ -169,8 +180,8 @@ final class BookmarkCoordinator {
      * The 0-based lines of {@code file} that carry a bookmark, for a Project Map card's gutter (Map gaps round 3,
      * item 1): its tab's, or the stored ones of a file with no tab (or a narrowed one). A folder bookmark marks none.
      */
-    java.util.Set<Integer> bookmarkedLines(Path file) {
-        java.util.Set<Integer> lines = new java.util.HashSet<>();
+    Set<Integer> bookmarkedLines(Path file) {
+        Set<Integer> lines = new HashSet<>();
         EditorBuffer open = ops.bufferForPath(file);
         List<Bookmark> marks =
                 open != null && !open.isNarrowed() ? open.getBookmarkManager().snapshot() : bookmarksFor(file);
@@ -190,7 +201,7 @@ final class BookmarkCoordinator {
             return;
         }
         // a folder or a file: looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then("bookmark-look", () -> java.nio.file.Files.isDirectory(file), folder -> {
+        OffFx.then("bookmark-look", () -> Files.isDirectory(file), folder -> {
             if (folder.or(false)) {
                 addFolderBookmark(file);
             } else {
@@ -289,7 +300,7 @@ final class BookmarkCoordinator {
      *  window closes, so a close inside the debounce window does not drop the shifted positions. */
     void flushPendingPersist() {
         persistDebounce.stop();
-        java.util.List<EditorBuffer> pending = java.util.List.copyOf(pendingPersist);
+        List<EditorBuffer> pending = List.copyOf(pendingPersist);
         pendingPersist.clear();
         pending.forEach(this::persistBookmarks);
     }
@@ -332,7 +343,7 @@ final class BookmarkCoordinator {
      * The bookmark lines each buffer last saw in the store for its file (when it loaded or wrote them): what
      * {@link MarkMerge} needs to tell "this buffer removed it" from "another window added it".
      */
-    private final Map<EditorBuffer, java.util.Set<Integer>> seenInStore = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Set<Integer>> seenInStore = new WeakHashMap<>();
 
     /**
      * Another window rewrote {@code fileKey}'s bookmarks ({@code null}: several files) in {@code bucket}. A
@@ -398,9 +409,9 @@ final class BookmarkCoordinator {
             map.put(now.toString(), new ArrayList<>(map.get(oldKey))); // region-relative lines can't be snapshotted
             ops.saveBookmarks();
         }
-        if (oldKey != null && com.editora.vfs.Vfs.isLocal(oldPath) && map.containsKey(oldKey)) {
+        if (oldKey != null && Vfs.isLocal(oldPath) && map.containsKey(oldKey)) {
             // the old file's marks go when it is gone (a rename, not a Save As): looked at off the FX thread
-            com.editora.perf.OffFx.then("bookmark-look", () -> !java.nio.file.Files.exists(oldPath), gone -> {
+            OffFx.then("bookmark-look", () -> !Files.exists(oldPath), gone -> {
                 if (gone.or(false) && map.remove(oldKey) != null) {
                     ops.saveBookmarks();
                 }
@@ -471,7 +482,7 @@ final class BookmarkCoordinator {
             b.toggleBookmark(line);
             if (was != null && !hasNote && was.hasMnemonic()) {
                 // A mnemonic was typed and is the bookmark's name: the same key would bring back a bookmark without it.
-                String name = was.mnemonic().toUpperCase(java.util.Locale.ROOT);
+                String name = was.mnemonic().toUpperCase(Locale.ROOT);
                 host.removalUndo()
                         .removed(
                                 tr("status.bookmarks.removed", name, at.documentLine() + 1),
@@ -625,7 +636,7 @@ final class BookmarkCoordinator {
             host.setStatus(
                     m.isEmpty()
                             ? tr("status.bookmarks.mnemonicCleared")
-                            : tr("status.bookmarks.mnemonicSet", m.toUpperCase(java.util.Locale.ROOT)));
+                            : tr("status.bookmarks.mnemonicSet", m.toUpperCase(Locale.ROOT)));
         });
     }
 
@@ -633,7 +644,7 @@ final class BookmarkCoordinator {
     void gotoMnemonic(String mnemonic) {
         var found = BookmarkMnemonics.find(ops.bookmarks(), mnemonic);
         if (found == null) {
-            host.setStatus(tr("status.bookmarks.noMnemonic", mnemonic.toUpperCase(java.util.Locale.ROOT)));
+            host.setStatus(tr("status.bookmarks.noMnemonic", mnemonic.toUpperCase(Locale.ROOT)));
             return;
         }
         // In place, through the load-aware open: a bare runLater(navigateToLine) ran against the still-empty

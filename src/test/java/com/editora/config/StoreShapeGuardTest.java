@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * A store's on-disk shape may not change without its schema version changing (data-loss review C10).
+ * A store's on-disk shape may not change without its schema version changing.
  *
  * <p>Every store type ignores unknown properties, so a build from before a field existed reads the file
  * without complaint and writes it back <em>without that field</em>. The only thing that stops it is the

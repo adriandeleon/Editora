@@ -8,11 +8,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
 import com.editora.config.RunConfiguration;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -111,7 +113,7 @@ class RunConsoleStaysOpenFxTest {
         assertFalse(FxTestSupport.callOnFx(() -> stripeBadge().isVisible()), "the badge goes with it");
     }
 
-    private static javafx.scene.Node stripeBadge() {
+    private static Node stripeBadge() {
         return FxTestSupport.<Map<ToolWindow, Button>>field(toolWindows, "stripeButtons")
                 .get(runWindow)
                 .lookup(".tool-stripe-busy");
@@ -142,9 +144,8 @@ class RunConsoleStaysOpenFxTest {
                     return b != null && b.getParent() != null;
                 }),
                 "stripe button still shown");
-        String text =
-                FxTestSupport.callOnFx(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(run.panel(), "output")
-                        .getText());
+        String text = FxTestSupport.callOnFx(
+                () -> FxTestSupport.<CodeArea>field(run.panel(), "output").getText());
         assertTrue(text.contains(output), "console holds the output: " + text);
         assertEquals(false, FxTestSupport.callOnFx(run::isRunning));
     }
@@ -160,7 +161,7 @@ class RunConsoleStaysOpenFxTest {
                     Button stop = FxTestSupport.field(run.panel(), "stopButton");
                     return stop.isDisable()
                             && !run.isRunning()
-                            && !FxTestSupport.<org.fxmisc.richtext.CodeArea>field(run.panel(), "output")
+                            && !FxTestSupport.<CodeArea>field(run.panel(), "output")
                                     .getText()
                                     .isEmpty();
                 },

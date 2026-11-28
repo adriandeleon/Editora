@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.logging.Logger;
 
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
@@ -13,9 +15,13 @@ import javafx.util.Duration;
 
 import com.editora.editops.HtmlLinks;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.http.HttpVariableMarks;
 import com.editora.lsp.HtmlMarkupLint;
+import com.editora.lsp.HtmlServerSettings;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.RootResolver;
 import com.editora.text.ColorSwatch;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -37,7 +43,7 @@ final class HtmlLspAids {
     /** Lines kept either side of the viewport, as for semantic tokens: a short scroll needs no new answer. */
     static final int COLOR_WINDOW_PAD = 200;
 
-    private static final ExecutorService CHECKS = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    private static final ExecutorService CHECKS = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "html-markup-check");
         t.setDaemon(true);
         return t;
@@ -67,7 +73,7 @@ final class HtmlLspAids {
     /** Checks the pages' links again once file events stop coming; built on first use. */
     private @Nullable PauseTransition linkRecheck;
 
-    private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(HtmlLspAids.class.getName());
+    private static final Logger LOG = Logger.getLogger(HtmlLspAids.class.getName());
 
     HtmlLspAids(CoordinatorHost host, LspManager lsp, LspCoordinator.Ops ops) {
         this.host = host;
@@ -79,7 +85,7 @@ final class HtmlLspAids {
 
     /** A new buffer: the markup check for when no server serves it. */
     void wire(EditorBuffer buffer) {
-        buffer.addMarkupCheck(new com.editora.editor.http.HttpVariableMarks.MarkupCheck(
+        buffer.addMarkupCheck(new HttpVariableMarks.MarkupCheck(
                 () -> host.settings().isHtmlMarkupChecks()
                         && HtmlLinks.isHtml(buffer.getLanguage())
                         && !buffer.isLspActive()
@@ -89,8 +95,7 @@ final class HtmlLspAids {
                     Path file = buffer.getPath();
                     Path project = ops.lspProjectRoot(); // a page outside it: its site's root, as the server's (A202)
                     CompletableFuture.supplyAsync(
-                                    () -> HtmlMarkupLint.marks(
-                                            text, file, com.editora.lsp.RootResolver.htmlRoot(project, file)),
+                                    () -> HtmlMarkupLint.marks(text, file, RootResolver.htmlRoot(project, file)),
                                     CHECKS)
                             .exceptionally(t -> List.of())
                             .thenAccept(marks -> Platform.runLater(() -> done.accept(marks)));
@@ -100,13 +105,12 @@ final class HtmlLspAids {
     /**
      * Hands the HTML servers their settings: the user's, with the project's {@code html} object ({@code projectHtml})
      * for the project's own root (B2). What that object sets that the server does not take is said once, on the
-     * status bar and in the log, until the list changes (HTML review 2, A107, D102).
+     * status bar and in the log, until the list changes.
      */
     void applySettings(Map<String, Object> projectHtml) {
         lsp.setHtmlSettings(host.settings(), projectHtml, ops.lspProjectRoot());
-        List<String> ignored = com.editora.lsp.HtmlServerSettings.of(host.settings())
-                .withProject(projectHtml)
-                .ignoredProjectKeys();
+        List<String> ignored =
+                HtmlServerSettings.of(host.settings()).withProject(projectHtml).ignoredProjectKeys();
         if (!ignored.equals(reportedIgnored)) {
             reportedIgnored = ignored;
             if (!ignored.isEmpty()) {
@@ -212,7 +216,7 @@ final class HtmlLspAids {
     /**
      * Re-bounds the swatches when scrolling settles (from the cached answer: documentColor has no range), and moves
      * them with each edit until the next answer: column-anchored, they stayed put and landed inside the words typed
-     * before them (HTML review 2 C111/B108).
+     * before them.
      */
     private void followScroll(EditorBuffer buffer) {
         if (followed.put(buffer, Boolean.TRUE) != null) {
@@ -224,7 +228,7 @@ final class HtmlLspAids {
             if (all == null || all.isEmpty()) {
                 return;
             }
-            var at = area.offsetToPosition(change.getPosition(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
+            var at = area.offsetToPosition(change.getPosition(), TwoDimensional.Bias.Forward);
             List<ColorSwatch> moved =
                     ColorSwatch.shifted(all, at.getMajor(), at.getMinor(), change.getRemoved(), change.getInserted());
             if (moved != all) {

@@ -1,6 +1,9 @@
 package com.editora.snippet;
 
+import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 
 import org.junit.jupiter.api.Test;
 
@@ -63,15 +66,14 @@ class VariableResolverTest {
 
     @Test
     void moreDateVariables() {
-        VariableResolver r = resolver().withZone(java.time.ZoneOffset.ofHoursMinutes(-5, -30));
+        VariableResolver r = resolver().withZone(ZoneOffset.ofHoursMinutes(-5, -30));
         assertEquals(
-                String.valueOf(LocalDateTime.of(2026, 6, 1, 9, 8, 7)
-                        .toEpochSecond(java.time.ZoneOffset.ofHoursMinutes(-5, -30))),
+                String.valueOf(LocalDateTime.of(2026, 6, 1, 9, 8, 7).toEpochSecond(ZoneOffset.ofHoursMinutes(-5, -30))),
                 r.resolve("CURRENT_SECONDS_UNIX"));
         assertEquals("-05:30", r.resolve("CURRENT_TIMEZONE_OFFSET"));
-        assertEquals("+00:00", resolver().withZone(java.time.ZoneOffset.UTC).resolve("CURRENT_TIMEZONE_OFFSET"));
+        assertEquals("+00:00", resolver().withZone(ZoneOffset.UTC).resolve("CURRENT_TIMEZONE_OFFSET"));
         assertEquals(
-                LocalDateTime.of(2026, 6, 1, 9, 8, 7).format(java.time.format.DateTimeFormatter.ofPattern("EEEE")),
+                LocalDateTime.of(2026, 6, 1, 9, 8, 7).format(DateTimeFormatter.ofPattern("EEEE")),
                 r.resolve("CURRENT_DAY_NAME"));
         assertTrue(!r.resolve("CURRENT_DAY_NAME_SHORT").isEmpty());
         assertTrue(!r.resolve("CURRENT_MONTH_NAME_SHORT").isEmpty());
@@ -91,12 +93,12 @@ class VariableResolverTest {
     @Test
     void workspaceWordAndCommentVariables() {
         VariableResolver r = resolver()
-                .withWorkspace(java.nio.file.Path.of("/home/me"))
+                .withWorkspace(Path.of("/home/me"))
                 .withCurrentWord("word")
                 .withComments("//", "/*", "*/");
         assertEquals("me", r.resolve("WORKSPACE_NAME"));
-        assertEquals(java.nio.file.Path.of("/home/me").toAbsolutePath().toString(), r.resolve("WORKSPACE_FOLDER"));
-        assertEquals(java.nio.file.Path.of("src", "App.java").toString(), r.resolve("RELATIVE_FILEPATH"));
+        assertEquals(Path.of("/home/me").toAbsolutePath().toString(), r.resolve("WORKSPACE_FOLDER"));
+        assertEquals(Path.of("src", "App.java").toString(), r.resolve("RELATIVE_FILEPATH"));
         assertEquals("word", r.resolve("TM_CURRENT_WORD"));
         assertEquals("//", r.resolve("LINE_COMMENT"));
         assertEquals("/*", r.resolve("BLOCK_COMMENT_START"));

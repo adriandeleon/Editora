@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.net.URL;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -11,6 +12,7 @@ import javafx.geometry.Pos;
 import javafx.print.PageLayout;
 import javafx.print.PageOrientation;
 import javafx.print.PageRange;
+import javafx.print.Printer;
 import javafx.print.PrinterJob;
 import javafx.scene.Group;
 import javafx.scene.Node;
@@ -140,8 +142,8 @@ final class PrintPreview {
                                 .setPageLayout(job.getPrinter()
                                         .createPageLayout(
                                                 current.getPaper(),
-                                                javafx.print.PageOrientation.LANDSCAPE,
-                                                javafx.print.Printer.MarginType.DEFAULT));
+                                                PageOrientation.LANDSCAPE,
+                                                Printer.MarginType.DEFAULT));
                     } catch (RuntimeException unsupported) {
                         // The printer offers no landscape layout for this paper: keep its default.
                     }
@@ -968,7 +970,7 @@ final class PrintPreview {
 
     /** Adds the 100% sheet {@code resource}: a window's sheets are re-pointed to the UI zoom as it shows. */
     private static void addStylesheet(List<String> sheets, String resource) {
-        java.net.URL url = PrintPreview.class.getResource(resource);
+        URL url = PrintPreview.class.getResource(resource);
         if (url != null) {
             sheets.add(url.toExternalForm());
         }

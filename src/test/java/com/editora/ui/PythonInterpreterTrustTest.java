@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Which interpreters an untrusted folder may not have run (HN dry run, 2026-11-27): the environment it ships, found
+ * Which interpreters an untrusted folder may not have run: the environment it ships, found
  * in its folders, is the folder's code; the user's pick, setting, activated environment and PATH are not.
  */
 class PythonInterpreterTrustTest {

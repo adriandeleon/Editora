@@ -3,6 +3,7 @@ package com.editora.run;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -157,7 +158,7 @@ public final class ScalaRun {
      * {@code build.sc}) never run.
      */
     public static int runLine(@Nullable String name, String text) {
-        String lower = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".sbt") || lower.endsWith(".mill") || lower.equals("build.sc")) {
             return -1;
         }

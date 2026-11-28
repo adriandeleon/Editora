@@ -1,8 +1,12 @@
 package com.editora.ui;
 
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import javafx.event.Event;
 import javafx.scene.Scene;
@@ -67,8 +71,7 @@ class MarkupContextMenuFxTest {
 
     /** {@code editor.MarkdownMenus} is package-private: the Markdown submenu's builder and its labelling rule. */
     private static Object markdownMenus(String method, Class<?> type, Object arg) throws Exception {
-        java.lang.reflect.Method m =
-                Class.forName("com.editora.editor.markdown.MarkdownMenus").getDeclaredMethod(method, type);
+        Method m = Class.forName("com.editora.editor.markdown.MarkdownMenus").getDeclaredMethod(method, type);
         m.setAccessible(true);
         return m.invoke(null, arg);
     }
@@ -179,7 +182,7 @@ class MarkupContextMenuFxTest {
         Path py = dir.resolve("hello.py");
         String src = "print('hi')\n";
         Files.writeString(py, src);
-        java.util.concurrent.atomic.AtomicInteger debugged = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger debugged = new AtomicInteger();
         List<MenuItem> top =
                 openContextMenu(py, src, true, b -> b.setDebugFileHandler(debugged::incrementAndGet, () -> true));
 
@@ -208,8 +211,7 @@ class MarkupContextMenuFxTest {
     }
 
     private static List<MenuItem> openContextMenu(
-            Path file, String text, boolean runnable, java.util.function.Consumer<EditorBuffer> setUp)
-            throws Exception {
+            Path file, String text, boolean runnable, Consumer<EditorBuffer> setUp) throws Exception {
         EditorBuffer buffer = FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
             b.setPath(file);
@@ -219,10 +221,7 @@ class MarkupContextMenuFxTest {
             return b;
         });
         if (runnable) {
-            OnFx.until(
-                    buffer::isRunnable,
-                    "the load's Run scan to find the file runnable",
-                    java.time.Duration.ofSeconds(20));
+            OnFx.until(buffer::isRunnable, "the load's Run scan to find the file runnable", Duration.ofSeconds(20));
         }
         return FxTestSupport.callOnFx(() -> {
             Stage stage = new Stage();

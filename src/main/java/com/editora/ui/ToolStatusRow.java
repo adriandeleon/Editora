@@ -8,9 +8,14 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 
+import com.editora.dap.DapManager;
+import com.editora.doctor.DoctorProbes;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
@@ -29,14 +34,14 @@ final class ToolStatusRow {
     private final HBox node = UiZoom.spacing(new HBox(pill), 8);
     private @Nullable Button install;
     private @Nullable Hyperlink missingOnly;
-    private final javafx.scene.control.Tooltip tooltip = com.editora.editor.ControlNames.tooltip();
+    private final Tooltip tooltip = ControlNames.tooltip();
 
     ToolStatusRow(String tool) {
         this.tool = tool;
         pill.getStyleClass().add("settings-git-status");
         // One line: a long path is cut in the middle (the tool name and the file name stay), whole in the tooltip.
         UiZoom.maxWidth(pill, 380);
-        pill.setTextOverrun(javafx.scene.control.OverrunStyle.CENTER_ELLIPSIS);
+        pill.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
         pill.setTooltip(tooltip);
         node.setAlignment(Pos.CENTER_RIGHT);
         node.getStyleClass().add("settings-tool-status");
@@ -183,11 +188,11 @@ final class ToolStatusRow {
     }
 
     /**
-     * The Debugging card's detail for vscode-js-debug (review D108): its version and the Node.js that runs it —
+     * The Debugging card's detail for vscode-js-debug: its version and the Node.js that runs it —
      * "1.117.0 · Node.js v24.18.1" — short enough that neither is cut off; the path is in Doctor. "" when it was
      * not found.
      */
-    static String jsDebugDetail(com.editora.dap.DapManager.JsDebugInstall js) {
+    static String jsDebugDetail(DapManager.JsDebugInstall js) {
         if (js.server() == null) {
             return "";
         }
@@ -201,6 +206,6 @@ final class ToolStatusRow {
 
     /** Where the command's program is (the configured path, or the PATH entry) — a lookup, no process — or "". */
     static String pathOf(List<String> argv) {
-        return com.editora.doctor.DoctorProbes.resolvedPath(argv);
+        return DoctorProbes.resolvedPath(argv);
     }
 }

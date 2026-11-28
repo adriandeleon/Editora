@@ -2,15 +2,19 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
+import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -49,7 +53,7 @@ class ExportPrintSettingsFxTest {
                 window.show(new Stage());
                 Stage stage = FxTestSupport.field(window, "stage");
                 try {
-                    java.util.Map<?, Region> pages = FxTestSupport.field(window, "pages");
+                    Map<?, Region> pages = FxTestSupport.field(window, "pages");
                     List<String> texts = new ArrayList<>();
                     pages.values().forEach(page -> labels(page, texts));
                     assertEquals("PDF page size", tr("settings.pdf.pageSize"), "the row no longer reads as paper size");
@@ -76,7 +80,7 @@ class ExportPrintSettingsFxTest {
                     assertFalse(fx.shared.getSettings().isPdfPageFooter(), "the row writes the setting");
 
                     // The palette toggle flips the same field and keeps the open window in step.
-                    com.editora.command.CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+                    CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
                     registry.get("view.togglePageFooter").orElseThrow().run();
                     assertTrue(fx.shared.getSettings().isPdfPageFooter());
                     assertTrue(footer.isSelected(), "the Settings window follows the command");
@@ -99,7 +103,7 @@ class ExportPrintSettingsFxTest {
                 window.show(new Stage());
                 Stage stage = FxTestSupport.field(window, "stage");
                 try {
-                    java.util.Map<?, Region> pages = FxTestSupport.field(window, "pages");
+                    Map<?, Region> pages = FxTestSupport.field(window, "pages");
                     List<String> texts = new ArrayList<>();
                     pages.values().forEach(page -> labels(page, texts));
                     for (String key : new String[] {
@@ -123,16 +127,16 @@ class ExportPrintSettingsFxTest {
                     assertTrue(
                             texts.indexOf(tr("settings.pdf.margins")) < texts.indexOf(tr("settings.pdf.codeFontSize")));
 
-                    com.editora.config.Settings settings = fx.shared.getSettings();
+                    Settings settings = fx.shared.getSettings();
                     ComboBox<String> orientation = FxTestSupport.field(window, "pdfOrientationCombo");
                     ComboBox<String> margins = FxTestSupport.field(window, "pdfMarginsCombo");
                     ComboBox<Integer> fontSize = FxTestSupport.field(window, "pdfCodeFontSizeCombo");
                     assertEquals("portrait", orientation.getValue(), "today's page by default");
                     assertEquals("normal", margins.getValue());
                     assertEquals(9, fontSize.getValue());
-                    assertEquals(com.editora.config.Settings.PDF_ORIENTATIONS, orientation.getItems());
-                    assertEquals(com.editora.config.Settings.PDF_MARGINS, margins.getItems());
-                    assertEquals(com.editora.config.Settings.PDF_CODE_FONT_SIZES, fontSize.getItems());
+                    assertEquals(Settings.PDF_ORIENTATIONS, orientation.getItems());
+                    assertEquals(Settings.PDF_MARGINS, margins.getItems());
+                    assertEquals(Settings.PDF_CODE_FONT_SIZES, fontSize.getItems());
                     assertEquals("Landscape", orientation.getConverter().toString("landscape"));
                     assertEquals(
                             tr("settings.pdf.margins.narrow"),
@@ -147,7 +151,7 @@ class ExportPrintSettingsFxTest {
                     assertEquals(11, settings.getPdfCodeFontSize());
 
                     // The search index is the row's keywords plus its shown text.
-                    javafx.scene.control.TextField search = FxTestSupport.field(window, "searchField");
+                    TextField search = FxTestSupport.field(window, "searchField");
                     for (String[] query : new String[][] {
                         {"orientation", "settings.pdf.orientation"},
                         {"landscape", "settings.pdf.orientation"},

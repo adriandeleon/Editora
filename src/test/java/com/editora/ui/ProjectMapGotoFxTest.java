@@ -1,14 +1,19 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
+import javafx.event.EventTarget;
 import javafx.scene.Node;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
@@ -19,6 +24,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import com.editora.command.KeyDispatcher;
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
@@ -26,6 +32,7 @@ import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
@@ -79,7 +86,7 @@ class ProjectMapGotoFxTest {
     @BeforeAll
     static void startToolkit() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @BeforeEach
@@ -326,7 +333,7 @@ class ProjectMapGotoFxTest {
         });
 
         // A JDK class has no file on the Map: the editor opens its source.
-        fake.symbolInformationResponse = List.of(new org.eclipse.lsp4j.SymbolInformation(
+        fake.symbolInformationResponse = List.of(new SymbolInformation(
                 "ArrayList",
                 SymbolKind.Class,
                 new Location("jdt://contents/java.base/java.util/ArrayList.class?=demo", range(40, 13)),
@@ -419,14 +426,14 @@ class ProjectMapGotoFxTest {
             TextField search = FxTestSupport.field(panel, "mapFilterField");
             assertEquals("@", search.getText(), "a name search, ready for the name");
             ProjectMapStatusLine status = FxTestSupport.field(panel, "mapStatusLine");
-            assertEquals(com.editora.i18n.Messages.tr("project.map.goto.symbolSearch"), status.text());
+            assertEquals(Messages.tr("project.map.goto.symbolSearch"), status.text());
         });
     }
 
     @Test
     void aCommandAComponentDoesNotRunReachesTheOneAroundIt() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            List<String> outerRan = new java.util.ArrayList<>();
+            List<String> outerRan = new ArrayList<>();
             VBox outer = new VBox();
             VBox inner = new VBox();
             Region leaf = new Region();
@@ -446,8 +453,8 @@ class ProjectMapGotoFxTest {
 
     private static boolean handled(Node target, String commandId) {
         try {
-            java.lang.reflect.Method method = KeyDispatcher.class.getDeclaredMethod(
-                    "handledByFocusOwner", javafx.event.EventTarget.class, String.class);
+            Method method =
+                    KeyDispatcher.class.getDeclaredMethod("handledByFocusOwner", EventTarget.class, String.class);
             method.setAccessible(true);
             return (Boolean) method.invoke(null, target, commandId);
         } catch (ReflectiveOperationException e) {
@@ -458,7 +465,7 @@ class ProjectMapGotoFxTest {
     /** What the panel hands to the editor window ({@code openPicked:path}, {@code openWorkspaceSymbol:name}). */
     private static List<String> handToEditor(ProjectPanel panel) throws Exception {
         List<String> handed = new CopyOnWriteArrayList<>();
-        ProjectPanel.FileActions actions = (ProjectPanel.FileActions) java.lang.reflect.Proxy.newProxyInstance(
+        ProjectPanel.FileActions actions = (ProjectPanel.FileActions) Proxy.newProxyInstance(
                 ProjectPanel.FileActions.class.getClassLoader(),
                 new Class<?>[] {ProjectPanel.FileActions.class},
                 (proxy, method, args) -> {
@@ -477,7 +484,7 @@ class ProjectMapGotoFxTest {
 
     private static void setField(Object target, String name, Object value) {
         try {
-            java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+            Field field = target.getClass().getDeclaredField(name);
             field.setAccessible(true);
             field.set(target, value);
         } catch (ReflectiveOperationException e) {

@@ -3,7 +3,10 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -73,7 +76,7 @@ class GitMetadataWatcherReview4Test {
         Path heads = repo.root.resolve(".git/refs/heads");
 
         GitMetadataWatcher watcher = new GitMetadataWatcher(true, 2);
-        java.util.concurrent.atomic.AtomicInteger heard = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger heard = new AtomicInteger();
         try (GitMetadataWatcher.Handle handle = watcher.watch(repo.root, heard::incrementAndGet)) {
             awaitTrue("refs/heads watched", () -> watcher.watchingForTest(heads));
             repo.git("branch", "one/x");
@@ -98,7 +101,7 @@ class GitMetadataWatcherReview4Test {
         Path feature = repo.root.resolve(".git/refs/heads/feature");
 
         GitMetadataWatcher watcher = new GitMetadataWatcher(true, GitMetadataWatcher.MAX_REF_FOLDERS);
-        java.util.concurrent.atomic.AtomicInteger heard = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger heard = new AtomicInteger();
         try (GitMetadataWatcher.Handle handle = watcher.watch(repo.root, heard::incrementAndGet)) {
             awaitTrue("refs/heads watched", () -> watcher.watchingForTest(repo.root.resolve(".git/refs/heads")));
             repo.git("branch", "feature/x"); // made after the watch began: not one of its first folders
@@ -118,7 +121,7 @@ class GitMetadataWatcherReview4Test {
         }
     }
 
-    private static void awaitTrue(String what, java.util.function.BooleanSupplier condition) throws Exception {
-        com.editora.testkit.Await.until(condition, what);
+    private static void awaitTrue(String what, BooleanSupplier condition) throws Exception {
+        Await.until(condition, what);
     }
 }

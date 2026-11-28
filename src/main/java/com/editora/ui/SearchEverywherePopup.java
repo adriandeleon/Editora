@@ -3,16 +3,21 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
@@ -22,7 +27,11 @@ import javafx.scene.layout.VBox;
 import javafx.scene.text.TextFlow;
 import javafx.util.Duration;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.command.TextInputKeymap;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.perf.BlockingSites;
 import com.editora.search.SearchEverywhere;
 import com.editora.search.SearchEverywhere.Group;
 import com.editora.search.SearchEverywhere.Item;
@@ -107,10 +116,10 @@ final class SearchEverywherePopup {
          * Symbols that arrive later than {@link #symbols} — a language server's answer — delivered to {@code cb}
          * on the FX thread, at most once; none by default.
          */
-        default void laterSymbols(String query, java.util.function.Consumer<List<Item>> cb) {}
+        default void laterSymbols(String query, Consumer<List<Item>> cb) {}
 
         /**
-         * Show in Map (Project Map review 3 E9): selects a file row's file — or a symbol row's — on the Project Map,
+         * Show in Map: selects a file row's file — or a symbol row's — on the Project Map,
          * opening its window. False when {@code item} has no file to show; nothing by default.
          */
         default boolean showInMap(Item item) {
@@ -198,17 +207,17 @@ final class SearchEverywherePopup {
             }
         });
         input.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
-        com.editora.command.TextInputKeymap.installShared(input);
+        TextInputKeymap.installShared(input);
 
         list.setItems(rows);
         UiZoom.follow(list, () -> list.setFixedCellSize(UiZoom.px(CELL_HEIGHT)));
         list.setCellFactory(v -> new RowCell());
-        rows.addListener((javafx.collections.ListChangeListener<Row>) c -> resizeList());
+        rows.addListener((ListChangeListener<Row>) c -> resizeList());
 
         status.getStyleClass().add("fif-status");
         desc.getStyleClass().add("palette-desc");
         desc.setMaxWidth(Double.MAX_VALUE);
-        desc.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+        desc.setTextOverrun(OverrunStyle.ELLIPSIS);
         list.getSelectionModel().selectedItemProperty().addListener((o, was, now) -> updateDescription(now));
         hint.getStyleClass().add("palette-hint");
 
@@ -250,7 +259,7 @@ final class SearchEverywherePopup {
     /** Opens with {@code seed} in the query: all of it selected, or ({@code selectSeed} false) the caret after it. */
     private void show(String seed, boolean selectSeed) {
         ensureBuilt();
-        var keymap = com.editora.command.TextInputKeymap.sharedKeymap();
+        var keymap = TextInputKeymap.sharedKeymap();
         docsChord = PickerKeys.freeChord(keymap, "C-h", "f1", "S-f1"); // as the command palette
         mapChord = PickerKeys.freeChord(keymap, "M-enter", "S-enter", "M-m");
         String docs = docsChord;
@@ -296,8 +305,8 @@ final class SearchEverywherePopup {
     /** Whether the rows shown are not yet those for the text in the field (a test waits on it). */
     boolean searching() {
         // A project walk in flight counts: the rows shown lack the files and symbols it brings, so an Enter pressed
-        // now waits for them. It acted on the partial list, which was empty on a big project (HN dry run, 2026-11-27).
-        return debounce.getStatus() == javafx.animation.Animation.Status.RUNNING || search.pending() || awaitingIndex;
+        // now waits for them. It acted on the partial list, which was empty on a big project.
+        return debounce.getStatus() == Animation.Status.RUNNING || search.pending() || awaitingIndex;
     }
 
     /**
@@ -321,9 +330,9 @@ final class SearchEverywherePopup {
         } else if (PickerKeys.navigate(list, action, SearchEverywherePopup::isSelectable)) {
             // Stepped over group headers and rows that are listed but cannot be run, so the cursor never
             // rests somewhere Enter would do nothing.
-        } else if (docsChord != null && docsChord.equals(com.editora.command.KeyDispatcher.chord(e))) {
+        } else if (docsChord != null && docsChord.equals(KeyDispatcher.chord(e))) {
             openDocs();
-        } else if (mapChord != null && mapChord.equals(com.editora.command.KeyDispatcher.chord(e))) {
+        } else if (mapChord != null && mapChord.equals(KeyDispatcher.chord(e))) {
             showSelectedInMap();
         } else {
             return; // cancel (Esc / the keymap's cancel chord) belongs to the host, as with every overlay
@@ -338,7 +347,7 @@ final class SearchEverywherePopup {
     private void chooseSelected() {
         if (searching()) {
             // The rows shown answer an older query: Enter acts on the rows for what was typed, once they land.
-            if (debounce.getStatus() == javafx.animation.Animation.Status.RUNNING) {
+            if (debounce.getStatus() == Animation.Status.RUNNING) {
                 debounce.stop();
                 refresh();
             }
@@ -357,7 +366,7 @@ final class SearchEverywherePopup {
         }
     }
 
-    /** The Show in Map key: the highlighted file (or a symbol's file) selected on the Project Map (review 3 E9). */
+    /** The Show in Map key: the highlighted file (or a symbol's file) selected on the Project Map. */
     private void showSelectedInMap() {
         if (list.getSelectionModel().getSelectedItem() instanceof ItemRow row
                 && row.item().kind() != Kind.COMMAND) {
@@ -429,7 +438,7 @@ final class SearchEverywherePopup {
         String query = scope.query();
         search.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(SEARCH_SITE);
+                    BlockingSites.enter(SEARCH_SITE);
                     List<Item> all = new ArrayList<>();
                     if (commands) {
                         all.addAll(sources.commands(query));
@@ -451,7 +460,7 @@ final class SearchEverywherePopup {
             return;
         }
         if (symbols) {
-            // The JDK's and the dependencies' classes come from jdtls, after the project's own (Java review E8).
+            // The JDK's and the dependencies' classes come from jdtls, after the project's own.
             ops.laterSymbols(scope.query(), later -> {
                 if (showing && !later.isEmpty() && scope.query().equals(currentQuery)) {
                     List<Item> more = new ArrayList<>(all);
@@ -488,7 +497,7 @@ final class SearchEverywherePopup {
         }
         rows.setAll(built);
         // While the first walk of a project is under way an empty list is not an answer yet: "Nothing found" sent
-        // people away from a search that a few seconds later had the file (HN dry run, 2026-11-27).
+        // people away from a search that a few seconds later had the file.
         status.setText(
                 !built.isEmpty() ? "" : awaitingIndex ? tr("searchEverywhere.indexing") : tr("searchEverywhere.none"));
         int keep = moved && selected instanceof ItemRow was ? indexOfItem(was.item()) : -1;
@@ -582,7 +591,7 @@ final class SearchEverywherePopup {
                 // rather than a state, and the explanation is the whole reason it is listed at all.
                 String why = ops.disabledReason(it);
                 if (why != null && !why.isBlank()) {
-                    javafx.scene.control.Tooltip tip = com.editora.editor.ControlNames.tooltip(why);
+                    Tooltip tip = ControlNames.tooltip(why);
                     tip.setWrapText(true);
                     tip.setMaxWidth(UiZoom.px(380));
                     tip.getStyleClass().add("palette-disabled-tooltip");

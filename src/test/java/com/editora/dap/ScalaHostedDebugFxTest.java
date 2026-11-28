@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -14,6 +15,8 @@ import javafx.application.Platform;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.editora.run.JvmTools;
+import com.editora.testkit.Await;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import org.eclipse.lsp4j.ExecuteCommandParams;
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.testfx.api.FxToolkit;
 
@@ -126,9 +130,7 @@ class ScalaHostedDebugFxTest {
     }
 
     private void awaitError() throws Exception {
-        assertTrue(
-                com.editora.testkit.Await.holdsWithin(() -> !errors.isEmpty(), java.time.Duration.ofSeconds(20)),
-                "no error was reported");
+        assertTrue(Await.holdsWithin(() -> !errors.isEmpty(), Duration.ofSeconds(20)), "no error was reported");
     }
 
     @Test
@@ -203,7 +205,7 @@ class ScalaHostedDebugFxTest {
     /** A script outside any build falls back to Editora's own adapter over Scala CLI, which must be installed. */
     @Test
     void aScriptWithoutScalaCliSaysItIsNotInstalled() throws Exception {
-        assumeTrue(com.editora.run.JvmTools.locate("scala-cli") == null, "Scala CLI is installed here");
+        assumeTrue(JvmTools.locate("scala-cli") == null, "Scala CLI is installed here");
         Path script = dir.resolve("hello.sc");
         Files.writeString(script, "println(1)\n");
         onFx(() -> dap.startLaunch(script, "scala", null));
@@ -219,7 +221,7 @@ class ScalaHostedDebugFxTest {
      */
     @Test
     @org.junit.jupiter.api.condition.DisabledOnOs(
-            value = org.junit.jupiter.api.condition.OS.WINDOWS,
+            value = OS.WINDOWS,
             disabledReason = "the stand-in scala-cli is a POSIX shell script")
     void aScriptRunsUnderScalaCliWithTheAgentAsAJavaOption() throws Exception {
         Path bin = Files.createDirectories(dir.resolve("bin"));
@@ -241,7 +243,7 @@ class ScalaHostedDebugFxTest {
             dap.startLaunch(script, "scala", null);
         });
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(() -> Files.exists(argvFile), java.time.Duration.ofSeconds(20)),
+                Await.holdsWithin(() -> Files.exists(argvFile), Duration.ofSeconds(20)),
                 "the stand-in scala-cli never ran; errors=" + errors);
         List<String> argv = Files.readAllLines(argvFile);
         assertEquals("run", argv.get(0));

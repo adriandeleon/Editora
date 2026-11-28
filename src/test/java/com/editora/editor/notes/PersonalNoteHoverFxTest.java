@@ -18,6 +18,7 @@ import com.editora.config.NoteScope;
 import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
 import com.editora.editor.EditorBuffer;
+import com.editora.ui.OffFxInPlace;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testfx.api.FxToolkit;
@@ -28,8 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Pins Personal Notes hover hit-testing to CodeArea coordinates when the event originated in a child node. */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(
-        com.editora.ui.OffFxInPlace.class) // work moved off FX (PERF-01) lands at once
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class) // work moved off FX (PERF-01) lands at once
 class PersonalNoteHoverFxTest {
 
     @Test

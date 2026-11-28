@@ -1,10 +1,25 @@
 package com.editora.editor.spell;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.IntFunction;
+import java.util.function.Supplier;
 
+import javafx.application.Platform;
 import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.layout.Region;
@@ -12,11 +27,16 @@ import javafx.scene.paint.Color;
 
 import com.editora.editor.AfterLayoutPaint;
 import com.editora.editor.CanvasGuards;
+import com.editora.editor.DocumentText;
 import com.editora.editor.OverlayPalette;
 import com.editora.editor.SecondaryPane;
 import com.editora.editor.TabSurface;
+import com.editora.markdown.MarkdownBlocks;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
+import org.reactfx.Subscription;
 
 /**
  * A transparent overlay that draws red wavy underlines beneath misspelled words, on top of the editor
@@ -37,7 +57,7 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
     private static final double STEP = 2.0; // half-wavelength (px)
 
     private final CodeArea area;
-    private final java.util.function.Supplier<com.editora.editor.DocumentText> textSnapshot;
+    private final Supplier<DocumentText> textSnapshot;
     /** Generation of the latest code-line scan; an older scan's result is dropped (FX thread). */
     private long codeLinesGen;
     /** The last {@link #codeLinesGen} whose scan came back (FX thread only). */
@@ -95,8 +115,8 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
     // misspelled and not part of a structured token — so a repaint of an unchanged line is one lookup
     // rather than a substring and a lookup per word. It is derived from the word verdicts, so it is cleared
     // with them.
-    private final java.util.Map<String, int[][]> flaggedCache = lru(2000);
-    private final java.util.Map<String, Boolean> spellCache = lru(20_000);
+    private final Map<String, int[][]> flaggedCache = lru(2000);
+    private final Map<String, Boolean> spellCache = lru(20_000);
 
     private static final int[][] NONE = new int[0][];
 
@@ -127,7 +147,7 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
      * everything; and where the text column sits in the box, looked at once per frame ({@link #stale}), since
      * anything that moves the text inside its box moves it in every paragraph alike.
      */
-    private final java.util.Map<Object, Geometry> geometry = new java.util.IdentityHashMap<>();
+    private final Map<Object, Geometry> geometry = new IdentityHashMap<>();
 
     private static final int MAX_GEOMETRY = 600;
 
@@ -165,24 +185,24 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
         return linesScanned;
     }
 
-    private static <K, V> java.util.Map<K, V> lru(int max) {
-        return new java.util.LinkedHashMap<>(256, 0.75f, true) {
+    private static <K, V> Map<K, V> lru(int max) {
+        return new LinkedHashMap<>(256, 0.75f, true) {
             @Override
-            protected boolean removeEldestEntry(java.util.Map.Entry<K, V> eldest) {
+            protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
                 return size() > max;
             }
         };
     }
 
     public SpellCheckOverlay(CodeArea area) {
-        this(area, () -> com.editora.editor.DocumentText.of(area));
+        this(area, () -> DocumentText.of(area));
     }
 
     /**
      * @param textSnapshot the document for the code-line scan, taken in O(1) on the FX thread and read and
      *     scanned off it: the buffer's versioned snapshot, so the scan copies nothing on the FX thread
      */
-    public SpellCheckOverlay(CodeArea area, java.util.function.Supplier<com.editora.editor.DocumentText> textSnapshot) {
+    public SpellCheckOverlay(CodeArea area, Supplier<DocumentText> textSnapshot) {
         this.area = area;
         this.afterLayout = new AfterLayoutPaint(
                 this,
@@ -245,11 +265,11 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
             applyCodeLines(SpellMode.Skips.NONE); // no scan to run: the answer is known without the text
             return;
         }
-        com.editora.editor.DocumentText text = textSnapshot.get();
+        DocumentText text = textSnapshot.get();
         SpellMode scanned = mode;
         Thread.ofVirtual().name("editora-spell-code-lines").start(() -> {
             SpellMode.Skips found = scanned.skips(text.text());
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 codeLinesLanded = Math.max(codeLinesLanded, gen);
                 if (gen == codeLinesGen) {
                     applyCodeLines(found);
@@ -288,12 +308,12 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
      * tilde fences by their own marker and length (a fence inside a longer one is content), an unterminated
      * fence to the end, and indented code. Pure.
      */
-    static BitSet fencedCodeLines(int count, java.util.function.IntFunction<String> lineAt) {
+    static BitSet fencedCodeLines(int count, IntFunction<String> lineAt) {
         String[] lines = new String[count];
         for (int i = 0; i < count; i++) {
             lines[i] = lineAt.apply(i);
         }
-        com.editora.markdown.MarkdownBlocks blocks = com.editora.markdown.MarkdownBlocks.scan(lines);
+        MarkdownBlocks blocks = MarkdownBlocks.scan(lines);
         BitSet code = new BitSet();
         for (int i = 0; i < count; i++) {
             if (blocks.isCode(i)) {
@@ -325,7 +345,7 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
     public static final Duration SETTLE = Duration.ofMillis(300);
 
     /** This overlay's own settle timer, until an owner's settled-edit dispatcher takes over. */
-    private org.reactfx.Subscription settleTimer;
+    private Subscription settleTimer;
 
     private boolean settledExternally;
 
@@ -558,8 +578,8 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
             double h = canvas.getHeight();
             g.setStroke(colors.error());
             g.setLineWidth(1.0);
-            javafx.geometry.Point2D origin = canvas.localToScreen(0, 0);
-            javafx.geometry.Point2D unit = canvas.localToScreen(1, 1);
+            Point2D origin = canvas.localToScreen(0, 0);
+            Point2D unit = canvas.localToScreen(1, 1);
             double sx = origin == null || unit == null ? 0 : unit.getX() - origin.getX();
             double sy = origin == null || unit == null ? 0 : unit.getY() - origin.getY();
             for (int i = 0; i < count; i++) {
@@ -618,19 +638,18 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
     }
 
     /** Where a word's dictionary verdict is worked out. TEST SEAM: a test may run it in place. */
-    private static final java.util.concurrent.ExecutorService LOOKUPS =
-            java.util.concurrent.Executors.newSingleThreadExecutor(
-                    Thread.ofPlatform().daemon().name("spell-lookup").factory());
+    private static final ExecutorService LOOKUPS = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("spell-lookup").factory());
 
-    static java.util.function.Consumer<Runnable> lookupRunner = r -> LOOKUPS.execute(r);
+    static Consumer<Runnable> lookupRunner = r -> LOOKUPS.execute(r);
 
     /** TEST SEAM — looks a word up where the paint meets it, as before the lookups moved off FX. */
     public static volatile boolean lookUpInPlace;
 
     /** Words whose verdict is being looked up; a line holding one is not kept in {@link #flaggedCache}. */
-    private final java.util.Set<String> lookingUp = new java.util.HashSet<>();
+    private final Set<String> lookingUp = new HashSet<>();
 
-    private final java.util.List<String> toLookUp = new java.util.ArrayList<>();
+    private final List<String> toLookUp = new ArrayList<>();
     /** Bumped each time {@link #flaggedSpans} met a word with no verdict yet. */
     private int lookupsAsked;
 
@@ -654,7 +673,7 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
             boolean first = toLookUp.isEmpty();
             toLookUp.add(word);
             if (first) {
-                javafx.application.Platform.runLater(() -> sendLookups(spell));
+                Platform.runLater(() -> sendLookups(spell));
             }
         }
         return false;
@@ -662,14 +681,14 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
 
     /** Sends the words a paint met with no verdict, as one batch, to the lookup thread. */
     private void sendLookups(SpellChecker spell) {
-        java.util.List<String> words = java.util.List.copyOf(toLookUp);
+        List<String> words = List.copyOf(toLookUp);
         toLookUp.clear();
         if (words.isEmpty()) {
             return;
         }
         lookupRunner.accept(() -> {
-            com.editora.perf.BlockingSites.enter("SpellCheckOverlay.lookup");
-            java.util.Map<String, Boolean> verdicts = new java.util.HashMap<>();
+            BlockingSites.enter("SpellCheckOverlay.lookup");
+            Map<String, Boolean> verdicts = new HashMap<>();
             for (String w : words) {
                 boolean bad;
                 try {
@@ -679,7 +698,7 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
                 }
                 verdicts.put(w, bad);
             }
-            com.editora.perf.OffFx.onFx(() -> {
+            OffFx.onFx(() -> {
                 lookingUp.removeAll(words);
                 if (spell != checker) {
                     return; // the dictionary changed meanwhile: the new one is asked afresh
@@ -704,7 +723,7 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
         if (known != null && known.width() == box.getWidth() && known.height() == box.getHeight()) {
             return known.rects();
         }
-        List<int[]> hits = new java.util.ArrayList<>();
+        List<int[]> hits = new ArrayList<>();
         collectParagraph(paragraph, hits);
         double[] rects = hits.isEmpty() ? NO_RECTS : new double[hits.size() * 3];
         int n = 0;
@@ -719,7 +738,7 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
             rects[n++] = b.getMaxY() - box.getMinY();
         }
         if (n < rects.length) {
-            return java.util.Arrays.copyOf(rects, n); // a word could not be placed yet: do not remember that
+            return Arrays.copyOf(rects, n); // a word could not be placed yet: do not remember that
         }
         geometry.put(key, new Geometry(box.getWidth(), box.getHeight(), rects, columnIn(box)));
         return rects;
@@ -752,7 +771,7 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
         for (int[] span : flagged) {
             int abs = parBase + span[0];
             if (skips.skips(paragraph, span[0])) {
-                continue; // an inline <script> or <code> on this line (HTML review C13)
+                continue; // an inline <script> or <code> on this line
             }
             if (!skips.reads(paragraph, span[0]) && !eligible(abs)) {
                 continue; // eligibility is style-dependent (inline/fenced code) → evaluated fresh
@@ -767,7 +786,7 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
      * show, for the commands that walk them (next/previous misspelling, the word at the caret).
      */
     List<int[]> misspellingsIn(int paragraph) {
-        List<int[]> hits = new java.util.ArrayList<>();
+        List<int[]> hits = new ArrayList<>();
         if (checker != null && checker.ready() && !skipped(paragraph)) {
             collectParagraph(paragraph, hits);
         }
@@ -792,7 +811,7 @@ public final class SpellCheckOverlay extends Region implements SecondaryPane.Fol
             int end = span[1];
             if (misspelled(line.substring(start, end), spell)) {
                 if (flagged == null) {
-                    flagged = new java.util.ArrayList<>();
+                    flagged = new ArrayList<>();
                 }
                 flagged.add(span);
                 if (flagged.size() >= MAX_SQUIGGLES_PER_LINE) {

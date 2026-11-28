@@ -1,5 +1,7 @@
 package com.editora.dap;
 
+import java.util.Objects;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
@@ -66,7 +68,7 @@ public class StepFilter {
 
     @Override
     public int hashCode() {
-        return java.util.Objects.hash(enabled, getLanguage(), getPattern());
+        return Objects.hash(enabled, getLanguage(), getPattern());
     }
 
     @Override

@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** When the one-time library sources offer shows (r/JavaFX dry run, 2026-11-27). */
+/** When the one-time library sources offer shows. */
 class LibrarySourcesOfferTest {
 
     @Test

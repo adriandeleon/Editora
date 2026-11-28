@@ -1,6 +1,7 @@
 package com.editora.editops;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
@@ -75,7 +76,7 @@ public final class MultiTab {
 
         // Accept each edit that does not reach into one already accepted.
         int[] changeIndex = new int[n];
-        java.util.Arrays.fill(changeIndex, -1);
+        Arrays.fill(changeIndex, -1);
         List<Change> changes = new ArrayList<>(n);
         int lastTo = Integer.MIN_VALUE;
         int lastFrom = Integer.MIN_VALUE;

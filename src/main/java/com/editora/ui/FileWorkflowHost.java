@@ -1,7 +1,10 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
+import javafx.scene.Node;
 import javafx.scene.control.Tab;
 import javafx.stage.Stage;
 
@@ -251,12 +254,12 @@ final class FileWorkflowHost implements FileWorkflowCoordinator.Host {
     }
 
     @Override
-    public void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
+    public void promptText(String title, String label, String initial, Consumer<String> onAccept) {
         mc.promptText(title, label, initial, onAccept);
     }
 
     @Override
-    public @Nullable Path pathOf(java.io.File file) {
+    public @Nullable Path pathOf(File file) {
         return file == null ? null : file.toPath();
     }
 
@@ -271,7 +274,7 @@ final class FileWorkflowHost implements FileWorkflowCoordinator.Host {
     }
 
     @Override
-    public javafx.scene.Node encryptionStatusItem() {
+    public Node encryptionStatusItem() {
         return mc.statusBar.encryptionNode();
     }
 

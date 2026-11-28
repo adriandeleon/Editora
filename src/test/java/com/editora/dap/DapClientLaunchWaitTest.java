@@ -7,6 +7,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.i18n.Messages;
 import org.eclipse.lsp4j.debug.services.IDebugProtocolServer;
 import org.junit.jupiter.api.Test;
 
@@ -88,7 +89,7 @@ class DapClientLaunchWaitTest {
         DapClient.NoAnswer none = assertInstanceOf(DapClient.NoAnswer.class, e.getCause());
         assertEquals(1, none.seconds);
         assertEquals(
-                com.editora.i18n.Messages.tr("status.debug.noAnswer", 600L),
+                Messages.tr("status.debug.noAnswer", 600L),
                 DapManager.msg(new CompletionException(new DapClient.NoAnswer(600))));
     }
 }

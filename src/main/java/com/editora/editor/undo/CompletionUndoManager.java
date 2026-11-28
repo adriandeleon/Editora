@@ -2,6 +2,7 @@ package com.editora.editor.undo;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -71,7 +72,7 @@ public final class CompletionUndoManager<C> implements UndoManager<C> {
     }
 
     @SuppressWarnings("unchecked")
-    void replaceEntries(java.util.IdentityHashMap<?, ?> replacements) {
+    void replaceEntries(IdentityHashMap<?, ?> replacements) {
         for (var all : List.of(groups, joins)) {
             for (var group : all) {
                 for (int i = 0; i < group.changes.size(); i++) {

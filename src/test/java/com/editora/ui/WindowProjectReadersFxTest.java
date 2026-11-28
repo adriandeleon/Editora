@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.Predicate;
 
 import com.editora.config.Project;
 import com.editora.editor.EditorBuffer;
@@ -113,8 +115,7 @@ class WindowProjectReadersFxTest {
         assertEquals(a, FxTestSupport.callOnFx(http::projectRoot), "where http-client.env.json is looked up");
     }
 
-    private static EditorBuffer awaitActive(MainController window, java.util.function.Predicate<Path> wanted)
-            throws Exception {
+    private static EditorBuffer awaitActive(MainController window, Predicate<Path> wanted) throws Exception {
         return Await.value(
                 () -> onFx(() -> {
                     EditorBuffer active = active(window);
@@ -143,7 +144,7 @@ class WindowProjectReadersFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

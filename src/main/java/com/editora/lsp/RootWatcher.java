@@ -1,38 +1,50 @@
 package com.editora.lsp;
 
 import java.io.IOException;
+import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.stream.Stream;
 
+import com.editora.io.WatchServices;
+import com.editora.perf.BlockingSites;
+import com.editora.search.DependencyDirs;
+import com.editora.search.GitignoreFilter;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Watches a language server's workspace folder when nothing else does — a window with no project, or a server
  * rooted outside the project — and reports what changed on disk as {@code workspace/didChangeWatchedFiles}
- * events (Python review B7). Without it a module created, deleted or edited by git, a terminal or another
+ * events. Without it a module created, deleted or edited by git, a terminal or another
  * window stayed unknown to the server until a restart: the Project panel's watcher was the only source.
  *
  * <p>Folders a server never analyses are skipped — hidden ones ({@code .git}, {@code .venv}), {@code
  * node_modules}, {@code __pycache__}, any virtual environment, and those the project's {@code .gitignore} files
- * leave out ({@code target/}, {@code dist/}, …; Bash review B16) — and at most {@link #MAX_DIRS} folders are
+ * leave out ({@code target/}, {@code dist/}, …) — and at most {@link #MAX_DIRS} folders are
  * watched, so a server rooted at a huge tree costs a bounded number of watches. Events are coalesced for
  * {@link #COALESCE_MS} and merged per path ({@link LspManager#mergeWatched}). One virtual thread per watcher.
  */
 final class RootWatcher implements AutoCloseable {
 
-    private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(RootWatcher.class.getName());
+    private static final Logger LOG = Logger.getLogger(RootWatcher.class.getName());
 
     /** The most folders one watcher registers. */
     static final int MAX_DIRS = 2000;
@@ -47,12 +59,12 @@ final class RootWatcher implements AutoCloseable {
     private final WatchService ws;
     private final Map<WatchKey, Path> dirs = new HashMap<>();
     private final Consumer<List<LspManager.WatchedFile>> sink;
-    private final java.util.function.Predicate<Path> reported;
+    private final Predicate<Path> reported;
     private final boolean skipOutputs;
-    /** Only the root folder itself is watched, not the folders in it: a library folder (Python review 2, B102). */
+    /** Only the root folder itself is watched, not the folders in it: a library folder. */
     private boolean shallow;
     /** The root's {@code .gitignore} rules: a folder they leave out is not watched. */
-    private final com.editora.search.GitignoreFilter ignore;
+    private final GitignoreFilter ignore;
 
     private volatile boolean closed;
 
@@ -60,14 +72,14 @@ final class RootWatcher implements AutoCloseable {
             Path root,
             WatchService ws,
             Consumer<List<LspManager.WatchedFile>> sink,
-            java.util.function.Predicate<Path> reported,
+            Predicate<Path> reported,
             boolean skipOutputs) {
         this.root = root;
         this.ws = ws;
         this.sink = sink;
         this.reported = reported;
         this.skipOutputs = skipOutputs;
-        this.ignore = com.editora.search.GitignoreFilter.load(root);
+        this.ignore = GitignoreFilter.load(root);
     }
 
     /** Starts watching {@code root}; {@code sink} gets each coalesced batch on the watcher's thread. Null on failure. */
@@ -77,24 +89,21 @@ final class RootWatcher implements AutoCloseable {
 
     /**
      * As above, reporting only the paths {@code reported} accepts (a grammar watcher's {@code *.xsd}, …), and not
-     * watching a build's output folders, which hold no build files and used up the folder cap (thirteenth review CK3).
+     * watching a build's output folders, which hold no build files and used up the folder cap.
      */
     static @Nullable RootWatcher start(
-            Path root, Consumer<List<LspManager.WatchedFile>> sink, java.util.function.Predicate<Path> reported) {
+            Path root, Consumer<List<LspManager.WatchedFile>> sink, Predicate<Path> reported) {
         return start(root, sink, reported, true);
     }
 
     private static @Nullable RootWatcher start(
-            Path root,
-            Consumer<List<LspManager.WatchedFile>> sink,
-            java.util.function.Predicate<Path> reported,
-            boolean skipOutputs) {
-        com.editora.perf.BlockingSites.enter("RootWatcher.start");
+            Path root, Consumer<List<LspManager.WatchedFile>> sink, Predicate<Path> reported, boolean skipOutputs) {
+        BlockingSites.enter("RootWatcher.start");
         try {
             if (!Files.isDirectory(root) || root.getFileSystem() != FileSystems.getDefault()) {
                 return null;
             }
-            RootWatcher w = new RootWatcher(root, com.editora.io.WatchServices.open(), sink, reported, skipOutputs);
+            RootWatcher w = new RootWatcher(root, WatchServices.open(), sink, reported, skipOutputs);
             try {
                 w.registerTree(root);
             } catch (RuntimeException e) {
@@ -104,7 +113,7 @@ final class RootWatcher implements AutoCloseable {
             Thread.ofVirtual().name("lsp-root-watcher").start(w::loop);
             return w;
         } catch (IOException | RuntimeException e) {
-            LOG.log(java.util.logging.Level.FINE, "cannot watch " + root, e);
+            LOG.log(Level.FINE, "cannot watch " + root, e);
             return null;
         }
     }
@@ -119,7 +128,7 @@ final class RootWatcher implements AutoCloseable {
             if (!Files.isDirectory(dir) || dir.getFileSystem() != FileSystems.getDefault()) {
                 return null;
             }
-            RootWatcher w = new RootWatcher(dir, com.editora.io.WatchServices.open(), sink, path -> true, false);
+            RootWatcher w = new RootWatcher(dir, WatchServices.open(), sink, path -> true, false);
             w.shallow = true;
             try {
                 w.registerTree(dir);
@@ -130,7 +139,7 @@ final class RootWatcher implements AutoCloseable {
             Thread.ofVirtual().name("lsp-library-watcher").start(w::loop);
             return w;
         } catch (IOException | RuntimeException e) {
-            LOG.log(java.util.logging.Level.FINE, "cannot watch " + dir, e);
+            LOG.log(Level.FINE, "cannot watch " + dir, e);
             return null;
         }
     }
@@ -148,7 +157,7 @@ final class RootWatcher implements AutoCloseable {
 
     /**
      * Whether {@code dir} itself is watched: a tree past {@link #MAX_DIRS} folders is watched only in part, so a file
-     * under the root is not reported for that alone (thirteenth review CK3).
+     * under the root is not reported for that alone.
      */
     boolean watches(Path dir) {
         synchronized (dirs) {
@@ -162,21 +171,21 @@ final class RootWatcher implements AutoCloseable {
         Path parent = dir.getParent();
         return name != null
                 && parent != null
-                && java.util.Set.of("target", "build", "out", "bin").contains(name.toString())
-                && java.util.stream.Stream.of("pom.xml", "build.gradle", "build.gradle.kts")
+                && Set.of("target", "build", "out", "bin").contains(name.toString())
+                && Stream.of("pom.xml", "build.gradle", "build.gradle.kts")
                         .anyMatch(f -> Files.isRegularFile(parent.resolve(f)));
     }
 
     /**
      * Whether a folder is one a language server never analyses: hidden, packages, caches, environments. Pure.
      * Eclipse's {@code .settings} is watched: a formatter profile kept there and edited outside Editora was never
-     * re-read (fourth review DN4).
+     * re-read.
      */
     static boolean skipped(Path dir) {
         Path name = dir.getFileName();
         String n = name == null ? "" : name.toString();
         return (n.startsWith(".") && !n.equals(".settings"))
-                || com.editora.search.DependencyDirs.NAMES.contains(n)
+                || DependencyDirs.NAMES.contains(n)
                 || n.equals("__pycache__")
                 || Files.isRegularFile(dir.resolve("pyvenv.cfg"));
     }
@@ -190,12 +199,12 @@ final class RootWatcher implements AutoCloseable {
      * Registers {@code start}'s folders level by level: build files and sources sit near the top, so past
      * {@link #MAX_DIRS} folders a module's pom.xml is watched before a deep asset tree is (fourteenth check CJ6).
      * Skips hidden, dependency and (for a build-file watcher) build-output folders, and every folder a
-     * {@code .gitignore} on the way down leaves out (Bash review B16).
+     * {@code .gitignore} on the way down leaves out.
      */
     private void registerTree(Path start) {
         // each folder's rules: its parent's, plus a .gitignore of its own (a monorepo keeps them per package)
-        Map<Path, com.editora.search.GitignoreFilter> rules = new HashMap<>();
-        java.util.ArrayDeque<Path> queue = new java.util.ArrayDeque<>(List.of(start));
+        Map<Path, GitignoreFilter> rules = new HashMap<>();
+        ArrayDeque<Path> queue = new ArrayDeque<>(List.of(start));
         while (!queue.isEmpty()) {
             Path dir = queue.poll();
             if (!dir.equals(root)) {
@@ -210,13 +219,13 @@ final class RootWatcher implements AutoCloseable {
                 rules.put(dir, parent.nested(dir, rel));
             }
             synchronized (dirs) {
-                if (dirs.size() >= (com.editora.io.WatchServices.isPolling(ws) ? MAX_POLLED_DIRS : MAX_DIRS)) {
+                if (dirs.size() >= (WatchServices.isPolling(ws) ? MAX_POLLED_DIRS : MAX_DIRS)) {
                     LOG.fine(() -> "watching only part of " + root + ": " + dirs.size() + " folders");
                     return;
                 }
                 try {
                     dirs.put(
-                            com.editora.io.WatchServices.register(
+                            WatchServices.register(
                                     dir,
                                     ws,
                                     StandardWatchEventKinds.ENTRY_CREATE,
@@ -231,7 +240,7 @@ final class RootWatcher implements AutoCloseable {
                 return;
             }
             try (var children = Files.list(dir)) {
-                children.filter(c -> Files.isDirectory(c, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                children.filter(c -> Files.isDirectory(c, LinkOption.NOFOLLOW_LINKS))
                         .sorted()
                         .forEach(queue::add);
             } catch (IOException | RuntimeException e) {
@@ -267,10 +276,10 @@ final class RootWatcher implements AutoCloseable {
                     }
                 }
             }
-        } catch (InterruptedException | java.nio.file.ClosedWatchServiceException e) {
+        } catch (InterruptedException | ClosedWatchServiceException e) {
             // closed
         } catch (RuntimeException e) {
-            LOG.log(java.util.logging.Level.FINE, "root watcher stopped for " + root, e);
+            LOG.log(Level.FINE, "root watcher stopped for " + root, e);
         }
     }
 

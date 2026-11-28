@@ -2,11 +2,16 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.config.ConfigManager;
+import com.editora.config.HistoryRevision;
+import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import com.editora.history.HistoryBlobStore;
 import com.editora.lsp.WorkspaceEditMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,7 +71,7 @@ class LspDeleteAcrossWindowsFxTest {
         OnFx.until(
                 () -> bufferInB() != null && "saved\n".equals(bufferInB().getContent()),
                 "the file to open in window B",
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
         return FxTestSupport.callOnFx(() -> bufferInB());
     }
 
@@ -137,15 +142,14 @@ class LspDeleteAcrossWindowsFxTest {
         assertFalse(Files.exists(file));
         assertEquals(null, FxTestSupport.callOnFx(this::bufferInB), "the tab follows the file in every window");
         // What the edit deleted was copied to Local History first, so it can be brought back.
-        com.editora.config.ConfigManager config = FxTestSupport.field(a, "config");
-        List<com.editora.config.HistoryRevision> revisions =
-                config.getHistory().get(com.editora.config.PathKeys.normalizedKey(file));
+        ConfigManager config = FxTestSupport.field(a, "config");
+        List<HistoryRevision> revisions = config.getHistory().get(PathKeys.normalizedKey(file));
         assertNotNull(revisions, "the deleted file is in Local History");
-        com.editora.config.HistoryRevision revision = revisions.stream()
-                .filter(item -> com.editora.config.HistoryRevision.REASON_DELETE.equals(item.reason()))
+        HistoryRevision revision = revisions.stream()
+                .filter(item -> HistoryRevision.REASON_DELETE.equals(item.reason()))
                 .findFirst()
                 .orElseThrow();
-        com.editora.history.HistoryBlobStore blobs = FxTestSupport.field(fx.shared.historyService(), "blobs");
+        HistoryBlobStore blobs = FxTestSupport.field(fx.shared.historyService(), "blobs");
         assertEquals("saved\n", blobs.get(revision.sha256()));
     }
 }

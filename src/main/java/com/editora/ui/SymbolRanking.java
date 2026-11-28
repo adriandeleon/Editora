@@ -1,12 +1,14 @@
 package com.editora.ui;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import com.editora.lsp.LspManager.WorkspaceSymbolMatch;
 import com.editora.search.FuzzyMatch;
 
 /**
- * How Go to Symbol and Search Everywhere rank a class name (Java re-review EN2). jdtls answers
+ * How Go to Symbol and Search Everywhere rank a class name. jdtls answers
  * {@code workspace/symbol} with every JDK internal and private nested class that matches, in index order, and
  * the fuzzy score gives a longer camel-hump match more than an exact one; so "ArrayList" listed
  * {@code java.util.Arrays.ArrayList} first and {@code sun.swing.BakedArrayList} at all.
@@ -19,7 +21,7 @@ final class SymbolRanking {
     /**
      * Taken from a library class nested in another ({@code Arrays.ArrayList}) unless the query has a dot. Half the
      * exact bonus: an exact nested name ({@code Map.Entry} for "Entry") stays above partial matches but below an
-     * exact top-level one. Burying every nested type below everything hid {@code Map.Entry} (third review BT3).
+     * exact top-level one. Burying every nested type below everything hid {@code Map.Entry}.
      */
     static final int NESTED_LIBRARY_PENALTY = EXACT_NAME_BONUS / 2;
 
@@ -44,7 +46,7 @@ final class SymbolRanking {
 
     /**
      * A library class copied into another library's package ({@code org.junit.jupiter.params.shadow.…Entry}): it
-     * ranks as a nested type does, not first for "Entry" (fourth review ET4). Still listed: Excluded types decides
+     * ranks as a nested type does, not first for "Entry". Still listed: Excluded types decides
      * what is left out (owner decision BT3).
      */
     static boolean shadedLibraryType(WorkspaceSymbolMatch m) {
@@ -59,11 +61,10 @@ final class SymbolRanking {
     /**
      * Between equal scores: the JDK's own types first, then the shorter container, so {@code Map.Entry} leads the
      * exact "Entry" matches instead of arriving 11th in index order behind {@code FinalizerHistogram.Entry}
-     * (fourth review ET4). Project symbols are ordered before this applies.
+     *. Project symbols are ordered before this applies.
      */
-    static final java.util.Comparator<WorkspaceSymbolMatch> TIE_BREAK = java.util.Comparator.comparing(
-                    (WorkspaceSymbolMatch m) ->
-                            !(m.container().startsWith("java.") || m.container().startsWith("javax.")))
+    static final Comparator<WorkspaceSymbolMatch> TIE_BREAK = Comparator.comparing((WorkspaceSymbolMatch m) ->
+                    !(m.container().startsWith("java.") || m.container().startsWith("javax.")))
             .thenComparingInt(m -> m.container().length());
 
     /** {@code Map.Entry} for {@code Entry} in {@code java.util.Map}; {@code List} for one in a package. */
@@ -114,7 +115,7 @@ final class SymbolRanking {
                 if (!regex.isEmpty()) {
                     regex.append(".*");
                 }
-                regex.append(java.util.regex.Pattern.quote(part));
+                regex.append(Pattern.quote(part));
             }
             if (qualified.matches(regex.toString())) {
                 return true;
@@ -128,8 +129,8 @@ final class SymbolRanking {
         return c.isEmpty() ? m.name() : c + "." + m.name();
     }
 
-    private static final java.util.regex.Pattern TYPE_KEYWORD =
-            java.util.regex.Pattern.compile("\\b(?:class|interface|enum|record|@interface)\\s+(\\w+)\\b");
+    private static final Pattern TYPE_KEYWORD =
+            Pattern.compile("\\b(?:class|interface|enum|record|@interface)\\s+(\\w+)\\b");
 
     /** The line declaring type {@code name} in Java source, or -1; comment lines are skipped. Pure. */
     static int typeDeclarationLine(String content, String name) {

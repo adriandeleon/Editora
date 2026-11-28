@@ -1,17 +1,23 @@
 package com.editora.editor.markdown;
 
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import javax.imageio.ImageIO;
 
+import javafx.geometry.Bounds;
+import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SplitPane;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ContextMenuEvent;
@@ -19,15 +25,20 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 
+import com.editora.command.KeymapManager;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
 import com.editora.editor.EditorFx;
+import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.StyleSpans;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -496,10 +507,9 @@ class MarkdownPreviewFxTest {
         });
         layout(buffer);
         EditorFx.awaitChange(() -> pane(buffer).contentProperty(), () -> {
-            org.fxmisc.richtext.CodeArea area = buffer.getArea();
+            CodeArea area = buffer.getArea();
             // Styles that differ from the ones it has, as the first highlighting pass brings.
-            ScrollAnchor.setStyleSpans(
-                    area, 0, org.fxmisc.richtext.model.StyleSpans.singleton(List.of("text"), area.getLength()));
+            ScrollAnchor.setStyleSpans(area, 0, StyleSpans.singleton(List.of("text"), area.getLength()));
             assertTrue(area.estimatedScrollYProperty().getValue() <= 1, "the window this is about");
             buffer.setMarkdownViewMode(MarkdownViewMode.PREVIEW);
         });
@@ -516,8 +526,8 @@ class MarkdownPreviewFxTest {
     /** A double click with the shortcut key held: on text, the plain one selects the word (see
      *  PreviewSelectionFxTest) and this one goes to the source. */
     private static MouseEvent doubleClick(Node target) {
-        boolean mac = com.editora.command.KeymapManager.isMac();
-        javafx.geometry.Bounds b = target.localToScene(target.getBoundsInLocal());
+        boolean mac = KeymapManager.isMac();
+        Bounds b = target.localToScene(target.getBoundsInLocal());
         double x = b.getMinX() + 2;
         double y = b.getMinY() + 2;
         return new MouseEvent(
@@ -646,7 +656,7 @@ class MarkdownPreviewFxTest {
 
             // Keyboard: a link is a Tab stop and Enter follows it.
             assertTrue(out.isFocusTraversable());
-            assertEquals(javafx.scene.AccessibleRole.HYPERLINK, out.getAccessibleRole());
+            assertEquals(AccessibleRole.HYPERLINK, out.getAccessibleRole());
             out.fireEvent(EditorFx.pressed(KeyCode.ENTER, false, false));
             assertEquals(2, opened.size());
         });
@@ -705,7 +715,7 @@ class MarkdownPreviewFxTest {
         int n = 0;
         for (int y = 0; y < view.getImage().getHeight(); y++) {
             for (int x = 0; x < view.getImage().getWidth(); x++) {
-                javafx.scene.paint.Color c = reader.getColor(x, y);
+                Color c = reader.getColor(x, y);
                 if (c.getOpacity() > 0.9) {
                     sum += c.getBrightness();
                     n++;
@@ -942,8 +952,7 @@ class MarkdownPreviewFxTest {
         EditorBuffer buffer = ref[0];
         open(buffer, MarkdownViewMode.PREVIEW);
         EditorFx.onFx(() -> {
-            List<javafx.scene.control.CheckBox> boxes =
-                    collect(pane(buffer).getContent(), javafx.scene.control.CheckBox.class);
+            List<CheckBox> boxes = collect(pane(buffer).getContent(), CheckBox.class);
             assertEquals(4, boxes.size());
             assertFalse(boxes.get(0).isDisabled(), "a box in the live preview can be ticked");
             boxes.get(0).fire();
@@ -957,8 +966,7 @@ class MarkdownPreviewFxTest {
         // Text typed above moves the list down without rebuilding it: the boxes still know their lines.
         rerender(buffer, () -> buffer.getArea().insertText(0, "Intro.\n\nMore intro.\n\n"));
         EditorFx.onFx(() -> {
-            List<javafx.scene.control.CheckBox> boxes =
-                    collect(pane(buffer).getContent(), javafx.scene.control.CheckBox.class);
+            List<CheckBox> boxes = collect(pane(buffer).getContent(), CheckBox.class);
             boxes.get(2).fire();
             assertEquals("  - [x] nested", buffer.getArea().getParagraph(8).getText());
             boxes.get(3).fire();
@@ -968,9 +976,7 @@ class MarkdownPreviewFxTest {
         rerender(buffer, () -> buffer.setReadOnly(true));
         EditorFx.onFx(() -> {
             String before = buffer.getArea().getText();
-            javafx.scene.control.CheckBox first = collect(
-                            pane(buffer).getContent(), javafx.scene.control.CheckBox.class)
-                    .get(0);
+            CheckBox first = collect(pane(buffer).getContent(), CheckBox.class).get(0);
             boolean was = first.isSelected();
             first.fire();
             assertEquals(before, buffer.getArea().getText());
@@ -980,8 +986,7 @@ class MarkdownPreviewFxTest {
         });
         // A popup or any other surface shows the box but cannot tick it.
         Node elsewhere = render("- [ ] not here\n", null, null);
-        EditorFx.onFx(() -> assertTrue(
-                collect(elsewhere, javafx.scene.control.CheckBox.class).get(0).isDisabled()));
+        EditorFx.onFx(() -> assertTrue(collect(elsewhere, CheckBox.class).get(0).isDisabled()));
     }
 
     // --- A6 / A14: nothing is cut off or squeezed ----------------------------------------------------
@@ -1060,14 +1065,13 @@ class MarkdownPreviewFxTest {
     // --- A10 / A11 / A12: images -------------------------------------------------------------------
 
     private static void png(Path file, int width, int rgb) throws Exception {
-        java.awt.image.BufferedImage img =
-                new java.awt.image.BufferedImage(width, 10, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        BufferedImage img = new BufferedImage(width, 10, BufferedImage.TYPE_INT_RGB);
         for (int x = 0; x < width; x++) {
             for (int y = 0; y < 10; y++) {
                 img.setRGB(x, y, rgb);
             }
         }
-        javax.imageio.ImageIO.write(img, "png", file.toFile());
+        ImageIO.write(img, "png", file.toFile());
     }
 
     private static void awaitImage(ImageView view) throws Exception {
@@ -1080,10 +1084,9 @@ class MarkdownPreviewFxTest {
         png(dir.resolve("img/my image.png"), 40, 0xCC3333);
         String md = "![spaced](img/my%20image.png)\n\n![the alt text](img/does-not-exist.png)\n";
         Node root = render(md, dir, null);
-        List<javafx.scene.layout.StackPane> slots =
-                EditorFx.callFx(() -> collect(root, javafx.scene.layout.StackPane.class).stream()
-                        .filter(p -> p.getStyleClass().contains("md-image-slot"))
-                        .toList());
+        List<StackPane> slots = EditorFx.callFx(() -> collect(root, StackPane.class).stream()
+                .filter(p -> p.getStyleClass().contains("md-image-slot"))
+                .toList());
         assertEquals(2, slots.size());
         ImageView spaced =
                 (ImageView) EditorFx.callFx(() -> slots.get(0).getChildren().get(0));
@@ -1263,8 +1266,8 @@ class MarkdownPreviewFxTest {
             open(buffer, MarkdownViewMode.SPLIT);
             double[] base = new double[1];
             EditorFx.onFx(() -> {
-                javafx.scene.control.SplitPane split = (javafx.scene.control.SplitPane)
-                        pane(buffer).getParent().getParent().getParent();
+                SplitPane split =
+                        (SplitPane) pane(buffer).getParent().getParent().getParent();
                 assertEquals(0.3, split.getDividerPositions()[0], 0.02, "the remembered divider, not the middle");
                 ImageView formula =
                         collect(pane(buffer).getContent(), ImageView.class).get(0);
@@ -1284,8 +1287,8 @@ class MarkdownPreviewFxTest {
             });
             // Dragging the divider is remembered, and survives a trip through Preview.
             EditorFx.onFx(() -> {
-                javafx.scene.control.SplitPane split = (javafx.scene.control.SplitPane)
-                        pane(buffer).getParent().getParent().getParent();
+                SplitPane split =
+                        (SplitPane) pane(buffer).getParent().getParent().getParent();
                 split.setDividerPositions(0.6);
                 assertEquals(0.3, buffer.getPreviewLayout().divider(), 1e-6, "a programmatic move is not the user's");
                 EditorFx.pressed(split, true);
@@ -1298,8 +1301,8 @@ class MarkdownPreviewFxTest {
             });
             layout(buffer);
             EditorFx.onFx(() -> {
-                javafx.scene.control.SplitPane split = (javafx.scene.control.SplitPane)
-                        pane(buffer).getParent().getParent().getParent();
+                SplitPane split =
+                        (SplitPane) pane(buffer).getParent().getParent().getParent();
                 assertEquals(0.7, split.getDividerPositions()[0], 0.02);
                 buffer.resetPreviewZoom();
                 assertEquals(1.0, buffer.getPreviewLayout().zoom(), 1e-9);
@@ -1372,7 +1375,7 @@ class MarkdownPreviewFxTest {
             double firstTop = first.localToScene(first.getBoundsInLocal()).getMinY();
             assertTrue(
                     firstTop >= controlsBottom, "front matter at " + firstTop + ", controls end at " + controlsBottom);
-            for (javafx.scene.control.CheckBox box : collect(pane.getContent(), javafx.scene.control.CheckBox.class)) {
+            for (CheckBox box : collect(pane.getContent(), CheckBox.class)) {
                 assertEquals(1.0, box.getOpacity(), 1e-9, "a task box is content, drawn at full strength");
                 assertTrue(box.isFocusTraversable(), "in the live preview it is a control: reachable with Tab");
             }

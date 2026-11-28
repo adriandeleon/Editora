@@ -1,11 +1,26 @@
 package com.editora.lsp;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.jar.JarFile;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
+import com.editora.Os;
+import com.editora.process.ProcessRunner;
+import com.editora.toolchain.JkitInstalls;
+import com.editora.toolchain.SdkmanInstalls;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,28 +46,27 @@ import org.jspecify.annotations.Nullable;
 public final class JavaRuntimes {
 
     /** Where JDKs live, per platform. Cheap to probe: a directory listing, no process spawn. */
-    private static List<java.nio.file.Path> searchRoots() {
-        List<java.nio.file.Path> roots = new ArrayList<>();
+    private static List<Path> searchRoots() {
+        List<Path> roots = new ArrayList<>();
         String home = System.getProperty("user.home", "");
-        roots.add(
-                com.editora.toolchain.SdkmanInstalls.dir().resolve("candidates").resolve("java"));
-        if (!com.editora.toolchain.SdkmanInstalls.dir().equals(java.nio.file.Path.of(home, ".sdkman"))) {
-            roots.add(java.nio.file.Path.of(home, ".sdkman", "candidates", "java"));
+        roots.add(SdkmanInstalls.dir().resolve("candidates").resolve("java"));
+        if (!SdkmanInstalls.dir().equals(Path.of(home, ".sdkman"))) {
+            roots.add(Path.of(home, ".sdkman", "candidates", "java"));
         }
         // jkit (jkit-project.dev): $JKIT_HOME/tools/jdk/<version>-<vendor>, GraalVM builds too
-        roots.add(com.editora.toolchain.JkitInstalls.toolsDir(com.editora.toolchain.JkitInstalls.home(), "jdk"));
-        roots.add(java.nio.file.Path.of(home, ".asdf", "installs", "java"));
-        roots.add(java.nio.file.Path.of(home, ".local", "share", "mise", "installs", "java"));
-        roots.add(java.nio.file.Path.of(home, ".jabba", "jdk"));
-        roots.add(java.nio.file.Path.of("/usr/lib/jvm"));
-        roots.add(java.nio.file.Path.of("/usr/java"));
-        roots.add(java.nio.file.Path.of("/Library/Java/JavaVirtualMachines"));
-        roots.add(java.nio.file.Path.of("/opt/homebrew/opt"));
-        roots.add(java.nio.file.Path.of("/usr/local/opt"));
-        roots.add(java.nio.file.Path.of(home, ".jdks")); // JetBrains toolbox
-        roots.add(java.nio.file.Path.of("C:\\Program Files\\Java"));
-        roots.add(java.nio.file.Path.of("C:\\Program Files\\Eclipse Adoptium"));
-        roots.add(java.nio.file.Path.of("C:\\Program Files\\Microsoft"));
+        roots.add(JkitInstalls.toolsDir(JkitInstalls.home(), "jdk"));
+        roots.add(Path.of(home, ".asdf", "installs", "java"));
+        roots.add(Path.of(home, ".local", "share", "mise", "installs", "java"));
+        roots.add(Path.of(home, ".jabba", "jdk"));
+        roots.add(Path.of("/usr/lib/jvm"));
+        roots.add(Path.of("/usr/java"));
+        roots.add(Path.of("/Library/Java/JavaVirtualMachines"));
+        roots.add(Path.of("/opt/homebrew/opt"));
+        roots.add(Path.of("/usr/local/opt"));
+        roots.add(Path.of(home, ".jdks")); // JetBrains toolbox
+        roots.add(Path.of("C:\\Program Files\\Java"));
+        roots.add(Path.of("C:\\Program Files\\Eclipse Adoptium"));
+        roots.add(Path.of("C:\\Program Files\\Microsoft"));
         return roots;
     }
 
@@ -62,17 +76,17 @@ public final class JavaRuntimes {
      */
     public static List<Jdk> discover() {
         List<Jdk> found = new ArrayList<>();
-        addJdk(found, java.nio.file.Path.of(System.getProperty("java.home", "")));
+        addJdk(found, Path.of(System.getProperty("java.home", "")));
         String javaHome = System.getenv("JAVA_HOME");
         if (javaHome != null && !javaHome.isBlank()) {
-            addJdk(found, java.nio.file.Path.of(javaHome));
+            addJdk(found, Path.of(javaHome));
         }
-        for (java.nio.file.Path root : searchRoots()) {
-            if (!java.nio.file.Files.isDirectory(root)) {
+        for (Path root : searchRoots()) {
+            if (!Files.isDirectory(root)) {
                 continue;
             }
-            try (java.util.stream.Stream<java.nio.file.Path> kids = java.nio.file.Files.list(root)) {
-                kids.filter(java.nio.file.Files::isDirectory).forEach(d -> {
+            try (Stream<Path> kids = Files.list(root)) {
+                kids.filter(Files::isDirectory).forEach(d -> {
                     addJdk(found, d);
                     addJdk(found, d.resolve("Contents").resolve("Home")); // macOS bundle layout
                     addJdk(
@@ -82,7 +96,7 @@ public final class JavaRuntimes {
                                     .resolve("Contents")
                                     .resolve("Home"));
                 });
-            } catch (java.io.IOException ignored) {
+            } catch (IOException ignored) {
                 // an unreadable JDK directory simply isn't a runtime we can offer
             }
         }
@@ -103,31 +117,30 @@ public final class JavaRuntimes {
      * empty-classpath failure this class exists to prevent. Invisible under {@code mvn javafx:run}, where
      * {@code java.home} is a real JDK.
      */
-    static boolean hasCompiler(java.nio.file.Path dir) {
+    static boolean hasCompiler(Path dir) {
         if (dir == null) {
             return false;
         }
-        java.nio.file.Path bin = dir.resolve("bin");
-        return java.nio.file.Files.isRegularFile(bin.resolve("javac"))
-                || java.nio.file.Files.isRegularFile(bin.resolve("javac.exe"));
+        Path bin = dir.resolve("bin");
+        return Files.isRegularFile(bin.resolve("javac")) || Files.isRegularFile(bin.resolve("javac.exe"));
     }
 
     /** Adds {@code dir} if it looks like a JDK (a compiler, plus a readable {@code release} with a version). */
-    private static void addJdk(List<Jdk> out, java.nio.file.Path dir) {
+    private static void addJdk(List<Jdk> out, Path dir) {
         if (!hasCompiler(dir)) {
             return;
         }
-        java.nio.file.Path release = dir.resolve("release");
-        if (!java.nio.file.Files.isRegularFile(release)) {
+        Path release = dir.resolve("release");
+        if (!Files.isRegularFile(release)) {
             return;
         }
         try {
-            int major = majorFromRelease(java.nio.file.Files.readString(release));
+            int major = majorFromRelease(Files.readString(release));
             if (major > 0) {
                 // Resolve symlinks so sdkman's "current" and its target collapse to one entry.
                 out.add(new Jdk(major, dir.toRealPath().toString()));
             }
-        } catch (java.io.IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException ignored) {
             // unreadable/undecodable: not a runtime we can offer
         }
     }
@@ -136,7 +149,7 @@ public final class JavaRuntimes {
      * {@code jdks} plus the JDK at {@code preferredHome} when it is one that {@link #discover} did not find — PATH's
      * java from a tarball in {@code /opt}, a Default JDK in a folder no search covers. jdtls was not told about it
      * and built for the newest JDK instead, so the program's JDK could not load the classes or replace them, and
-     * JDK frames showed another JDK's source (review 3, A204).
+     * JDK frames showed another JDK's source.
      */
     public static List<Jdk> withPreferred(@Nullable List<Jdk> jdks, @Nullable String preferredHome) {
         List<Jdk> all = jdks == null ? List.of() : jdks;
@@ -146,7 +159,7 @@ public final class JavaRuntimes {
             return all;
         }
         List<Jdk> out = new ArrayList<>(all);
-        addJdk(out, java.nio.file.Path.of(preferred));
+        addJdk(out, Path.of(preferred));
         return out.size() == all.size() ? all : List.copyOf(out);
     }
 
@@ -175,7 +188,7 @@ public final class JavaRuntimes {
                 .map(Jdk::major)
                 .filter(m -> m > 0)
                 .distinct()
-                .sorted(java.util.Comparator.reverseOrder())
+                .sorted(Comparator.reverseOrder())
                 .toList();
     }
 
@@ -228,7 +241,7 @@ public final class JavaRuntimes {
      * for a folder with no build file, and the one Gradle runs on when nothing else names one. That is
      * {@code preferredHome} — the user's Default JDK, else {@code JAVA_HOME} ({@link #preferredHome}) — when it
      * is among them, and only otherwise the newest. Marking the newest outright handed Gradle a JDK newer than
-     * it supports, and every Gradle import failed (Java review C4).
+     * it supports, and every Gradle import failed.
      */
     public static List<Map<String, Object>> runtimes(List<Jdk> jdks, @Nullable String preferredHome) {
         return runtimes(jdks, preferredHome, true);
@@ -248,7 +261,7 @@ public final class JavaRuntimes {
         String preferred = realPath(preferredHome);
         // Each JDK's own path is resolved too: a JDK reached through a symlink or an alias (macOS's /var →
         // /private/var, a Windows 8.3 short name) is the preferred one even though the strings differ.
-        java.util.Set<String> preferredPaths = new java.util.HashSet<>();
+        Set<String> preferredPaths = new HashSet<>();
         for (Jdk j : jdks) {
             if (j != null && j.path() != null && preferred != null && preferred.equals(realPath(j.path()))) {
                 preferredPaths.add(j.path());
@@ -264,7 +277,7 @@ public final class JavaRuntimes {
                         .reversed()
                         // one with its sources first: a distro JDK without them (Debian's openjdk-21-jdk with no
                         // -source package) gives JDK parameters as arg0 and signature help no docs (fourth review
-                        // DF1), even as the preferred JDK, which then yields to its twin (fifth review DF1)
+                        // DF1), even as the preferred JDK, which then yields to its twin
                         .thenComparing(j -> local && !hasSources(j.path()))
                         // then the preferred JDK holds its major's slot against another install of the same major
                         .thenComparing(j -> !preferredPaths.contains(j.path())))
@@ -307,7 +320,7 @@ public final class JavaRuntimes {
 
     /**
      * Every JDK jdtls is given for a release ({@link #runtimes}) that has no sources, the default first: a release-21
-     * project on a distro JDK 21 showed {@code arg0} while the default JDK 25 had its sources (seventh review DR2).
+     * project on a distro JDK 21 showed {@code arg0} while the default JDK 25 had its sources.
      * {@link #runtimes} already prefers a twin with sources, so a JDK listed here has none.
      */
     public static List<Jdk> allWithoutSources(List<Jdk> jdks, @Nullable String preferredHome) {
@@ -336,7 +349,7 @@ public final class JavaRuntimes {
     /**
      * The JDKs without sources that the project at {@code projectRoot} gets: its stated release's JDK when jdtls is
      * given one, else the default. Doctor warned for every bare JDK on the machine, though no project used it, and
-     * named only one (eighth review DQ4). No project: the default's.
+     * named only one. No project: the default's.
      */
     public static List<Jdk> withoutSourcesFor(
             List<Jdk> jdks, @Nullable String preferredHome, java.nio.file.@Nullable Path projectRoot) {
@@ -376,8 +389,8 @@ public final class JavaRuntimes {
         String pom = buildFile(root.resolve("pom.xml"));
         if (pom != null) {
             String xml = pomCode(pom);
-            java.util.Map<String, String> properties = pomProperties(xml);
-            List<String> chain = new java.util.ArrayList<>(List.of(xml)); // this pom, then its parents (CM5)
+            Map<String, String> properties = pomProperties(xml);
+            List<String> chain = new ArrayList<>(List.of(xml)); // this pom, then its parents (CM5)
             parentProperties(root, xml, properties, 0, chain);
             List<String> plugins =
                     chain.stream().map(x -> compilerPlugin(x, false)).toList();
@@ -414,19 +427,17 @@ public final class JavaRuntimes {
                     return release;
                 }
             }
-            java.util.regex.Matcher module = java.util.regex.Pattern.compile("<module>\\s*([^<]+?)\\s*</module>")
-                    .matcher(xml);
+            Matcher module =
+                    Pattern.compile("<module>\\s*([^<]+?)\\s*</module>").matcher(xml);
             while (module.find()) {
                 int release = statedRelease(root.resolve(module.group(1)), depth + 1);
                 if (release > 0) {
                     return release;
                 }
             }
-            java.util.regex.Matcher parent = java.util.regex.Pattern.compile("(?s)<parent>(.*?)</parent>")
-                    .matcher(xml);
+            Matcher parent = Pattern.compile("(?s)<parent>(.*?)</parent>").matcher(xml);
             if (parent.find() && parent.group(1).matches("(?s).*<artifactId>\\s*spring-boot-starter-parent\\s*<.*")) {
-                java.util.regex.Matcher version = java.util.regex.Pattern.compile("<version>\\s*(\\d+)\\.")
-                        .matcher(parent.group(1));
+                Matcher version = Pattern.compile("<version>\\s*(\\d+)\\.").matcher(parent.group(1));
                 if (version.find()) { // Spring Boot's own java.version: 17 since 3.0, 1.8 before
                     return Integer.parseInt(version.group(1)) >= 3 ? 17 : 8;
                 }
@@ -465,19 +476,18 @@ public final class JavaRuntimes {
      * the project's, eleventh review DM8); empty when there is none.
      */
     private static String compilerPlugin(String xml, boolean managed) {
-        java.util.regex.Matcher pm = java.util.regex.Pattern.compile("(?s)<pluginManagement>(.*?)</pluginManagement>")
+        Matcher pm = Pattern.compile("(?s)<pluginManagement>(.*?)</pluginManagement>")
                 .matcher(xml);
         String where = managed ? (pm.find() ? pm.group(1) : "") : pm.replaceAll("");
-        java.util.regex.Matcher plugin = java.util.regex.Pattern.compile(
-                        "(?s)<artifactId>\\s*maven-compiler-plugin\\s*</artifactId>(.*?)</plugin>")
+        Matcher plugin = Pattern.compile("(?s)<artifactId>\\s*maven-compiler-plugin\\s*</artifactId>(.*?)</plugin>")
                 .matcher(where);
         return plugin.find() ? plugin.group(1).replaceAll("(?s)<executions>.*?</executions>", "") : "";
     }
 
     /** The first release {@code pattern} finds in {@code blocks}, in order, its {@code ${…}} resolved; else 0. */
-    private static int firstRelease(List<String> blocks, String pattern, java.util.Map<String, String> properties) {
+    private static int firstRelease(List<String> blocks, String pattern, Map<String, String> properties) {
         for (String block : blocks) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile(pattern).matcher(block);
+            Matcher m = Pattern.compile(pattern).matcher(block);
             while (m.find()) {
                 int release = javaRelease(resolve(m.group(1), properties));
                 if (release > 0) {
@@ -489,14 +499,13 @@ public final class JavaRuntimes {
     }
 
     /** The release in property {@code name}, from the poms' properties, else written anywhere in {@code chain}. */
-    private static int property(java.util.Map<String, String> properties, String name, List<String> chain) {
+    private static int property(Map<String, String> properties, String name, List<String> chain) {
         String value = properties.get(name);
         if (value == null) {
             value = chain.stream()
-                    .map(x -> java.util.regex.Pattern.compile(
-                                    "<" + java.util.regex.Pattern.quote(name) + ">\\s*([^<]+?)\\s*<")
+                    .map(x -> Pattern.compile("<" + Pattern.quote(name) + ">\\s*([^<]+?)\\s*<")
                             .matcher(x))
-                    .filter(java.util.regex.Matcher::find)
+                    .filter(Matcher::find)
                     .map(m -> m.group(1))
                     .findFirst()
                     .orElse(null);
@@ -513,11 +522,11 @@ public final class JavaRuntimes {
      * The release a Gradle build states: a toolchain first (it decides the JDK), then {@code options.release} or
      * {@code release.set}, then a source or target compatibility; a version catalog's value ({@code
      * libs.versions.jdk}) is read from {@code gradle/libs.versions.toml}, and a {@code
-     * providers.gradleProperty("javaVersion")} from {@code gradle.properties} (twelfth review CM5), as is a bare
+     * providers.gradleProperty("javaVersion")} from {@code gradle.properties}, as is a bare
      * property a toolchain names ({@code JavaLanguageVersion.of(javaVersion)}, thirteenth review CM5); a variable named
-     * {@code release} is none (eleventh review CM5).
+     * {@code release} is none.
      */
-    private static int gradleRelease(String gradle, java.nio.file.Path root) {
+    private static int gradleRelease(String gradle, Path root) {
         String code = gradleCode(gradle);
         String stated = "(\\d+|libs\\.versions\\.[\\w.]+|providers\\.gradleProperty\\(\\s*['\"][\\w.-]+['\"]\\s*\\))";
         String toolchain = stated.replaceFirst("\\)$", "|(?:project\\\\.)?[A-Za-z_]\\\\w*)");
@@ -526,7 +535,7 @@ public final class JavaRuntimes {
                 "JavaLanguageVersion\\.of\\(\\s*" + toolchain,
                 "(?<![\\w$])(?<!def\\s)(?<!val\\s)(?<!var\\s)release(?:\\.set)?\\s*[(=]\\s*" + stated,
                 "(?:source|target)Compatibility\\s*=\\s*(?:JavaVersion\\.VERSION_(?:1_)?(\\d+)|['\"]?(?:1\\.)?(\\d+))")) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile(pattern).matcher(code);
+            Matcher m = Pattern.compile(pattern).matcher(code);
             if (m.find()) {
                 for (int g = 1; g <= m.groupCount(); g++) {
                     String value = m.group(g);
@@ -549,19 +558,17 @@ public final class JavaRuntimes {
     }
 
     /** A release in {@code gradle.properties}'s {@code name} ({@code javaVersion=21}), up to the build's root, or 0. */
-    private static int gradleProperty(java.nio.file.Path root, String name) {
-        for (java.nio.file.Path dir = root; dir != null; dir = dir.getParent()) {
+    private static int gradleProperty(Path root, String name) {
+        for (Path dir = root; dir != null; dir = dir.getParent()) {
             String properties = buildFile(dir.resolve("gradle.properties"));
             if (properties != null) {
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                                "(?m)^\\s*" + java.util.regex.Pattern.quote(name) + "\\s*[=:]\\s*(?:1\\.)?(\\d+)")
+                Matcher m = Pattern.compile("(?m)^\\s*" + Pattern.quote(name) + "\\s*[=:]\\s*(?:1\\.)?(\\d+)")
                         .matcher(properties);
                 if (m.find()) {
                     return Integer.parseInt(m.group(1));
                 }
             }
-            if (java.nio.file.Files.exists(dir.resolve("settings.gradle"))
-                    || java.nio.file.Files.exists(dir.resolve("settings.gradle.kts"))) {
+            if (Files.exists(dir.resolve("settings.gradle")) || Files.exists(dir.resolve("settings.gradle.kts"))) {
                 return 0; // the build's root
             }
         }
@@ -569,13 +576,12 @@ public final class JavaRuntimes {
     }
 
     /** A version catalog's {@code libs.versions.<name>} from {@code gradle/libs.versions.toml}, or 0. */
-    private static int catalogVersion(java.nio.file.Path root, String accessor) {
+    private static int catalogVersion(Path root, String accessor) {
         String name = accessor.replaceFirst("^libs\\.versions\\.", "").replaceFirst("\\.get$", "");
-        for (java.nio.file.Path dir = root; dir != null; dir = dir.getParent()) {
+        for (Path dir = root; dir != null; dir = dir.getParent()) {
             String toml = buildFile(dir.resolve("gradle/libs.versions.toml"));
             if (toml != null) {
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                                "(?m)^\\s*([\\w.-]+)\\s*=\\s*\"(?:1\\.)?(\\d+)[^\"]*\"")
+                Matcher m = Pattern.compile("(?m)^\\s*([\\w.-]+)\\s*=\\s*\"(?:1\\.)?(\\d+)[^\"]*\"")
                         .matcher(toml);
                 while (m.find()) {
                     if (m.group(1).replaceAll("[-_.]", "").equals(name.replaceAll("[-_.]", ""))) {
@@ -584,8 +590,7 @@ public final class JavaRuntimes {
                 }
                 return 0;
             }
-            if (java.nio.file.Files.exists(dir.resolve("settings.gradle"))
-                    || java.nio.file.Files.exists(dir.resolve("settings.gradle.kts"))) {
+            if (Files.exists(dir.resolve("settings.gradle")) || Files.exists(dir.resolve("settings.gradle.kts"))) {
                 return 0; // the build's root: no catalog above it counts
             }
         }
@@ -594,16 +599,16 @@ public final class JavaRuntimes {
 
     /**
      * A release a convention plugin under {@code buildSrc} or {@code build-logic} states, or 0 (DM8); not the plugin
-     * build's own build or settings file, whose toolchain compiles the plugins (twelfth review CM5).
+     * build's own build or settings file, whose toolchain compiles the plugins.
      */
-    private static int conventionRelease(java.nio.file.Path root) {
+    private static int conventionRelease(Path root) {
         for (String folder : List.of("buildSrc", "build-logic")) {
-            java.nio.file.Path dir = root.resolve(folder);
-            if (!java.nio.file.Files.isDirectory(dir)) {
+            Path dir = root.resolve(folder);
+            if (!Files.isDirectory(dir)) {
                 continue;
             }
-            try (var files = java.nio.file.Files.walk(dir, 8)) {
-                for (java.nio.file.Path f : files.filter(f -> {
+            try (var files = Files.walk(dir, 8)) {
+                for (Path f : files.filter(f -> {
                             String n = f.getFileName().toString();
                             return (n.endsWith(".gradle.kts") || n.endsWith(".gradle"))
                                     && !n.matches("(build|settings)\\.gradle(\\.kts)?");
@@ -616,7 +621,7 @@ public final class JavaRuntimes {
                         return release;
                     }
                 }
-            } catch (java.io.IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 // unreadable: no convention release
             }
         }
@@ -625,16 +630,15 @@ public final class JavaRuntimes {
 
     /**
      * Every project a settings file includes, as written ({@code include("app", "lib")}, {@code include 'a'}), an
-     * {@code include(} list over several lines too (twelfth review CM5), and a Groovy {@code include 'a',} whose list
-     * goes on after a line's comma (thirteenth review CM5).
+     * {@code include(} list over several lines too, and a Groovy {@code include 'a',} whose list
+     * goes on after a line's comma.
      */
     private static List<String> includedProjects(String settings) {
-        List<String> out = new java.util.ArrayList<>();
-        java.util.regex.Matcher include = java.util.regex.Pattern.compile(
-                        "\\binclude\\b\\s*(?:\\(([^)]*)|((?:[^\n]*,[ \\t]*\\r?\\n)*[^\n]*))")
+        List<String> out = new ArrayList<>();
+        Matcher include = Pattern.compile("\\binclude\\b\\s*(?:\\(([^)]*)|((?:[^\n]*,[ \\t]*\\r?\\n)*[^\n]*))")
                 .matcher(settings);
         while (include.find()) {
-            java.util.regex.Matcher name = java.util.regex.Pattern.compile("['\"]:?([\\w.-]+(?::[\\w.-]+)*)['\"]")
+            Matcher name = Pattern.compile("['\"]:?([\\w.-]+(?::[\\w.-]+)*)['\"]")
                     .matcher(include.group(1) != null ? include.group(1) : include.group(2));
             while (name.find()) {
                 out.add(name.group(1));
@@ -649,13 +653,11 @@ public final class JavaRuntimes {
     }
 
     /** A pom's own properties, the first of each name. */
-    private static java.util.Map<String, String> pomProperties(String xml) {
-        java.util.Map<String, String> properties = new java.util.HashMap<>();
-        java.util.regex.Matcher block = java.util.regex.Pattern.compile("(?s)<properties>(.*?)</properties>")
-                .matcher(xml);
+    private static Map<String, String> pomProperties(String xml) {
+        Map<String, String> properties = new HashMap<>();
+        Matcher block = Pattern.compile("(?s)<properties>(.*?)</properties>").matcher(xml);
         while (block.find()) {
-            java.util.regex.Matcher p = java.util.regex.Pattern.compile("<([\\w.-]+)>\\s*([^<]*?)\\s*</\\1>")
-                    .matcher(block.group(1));
+            Matcher p = Pattern.compile("<([\\w.-]+)>\\s*([^<]*?)\\s*</\\1>").matcher(block.group(1));
             while (p.find()) {
                 properties.putIfAbsent(p.group(1), p.group(2));
             }
@@ -665,28 +667,22 @@ public final class JavaRuntimes {
 
     /**
      * Adds the properties of the parent pom at {@code <relativePath>} (by default ../pom.xml) the child lacks, and each
-     * parent's text to {@code chain}: a module inherits its parent's compiler configuration too (eleventh review CM5).
+     * parent's text to {@code chain}: a module inherits its parent's compiler configuration too.
      */
     private static void parentProperties(
-            java.nio.file.Path root,
-            String xml,
-            java.util.Map<String, String> properties,
-            int depth,
-            List<String> chain) {
-        java.util.regex.Matcher parent =
-                java.util.regex.Pattern.compile("(?s)<parent>(.*?)</parent>").matcher(xml);
+            Path root, String xml, Map<String, String> properties, int depth, List<String> chain) {
+        Matcher parent = Pattern.compile("(?s)<parent>(.*?)</parent>").matcher(xml);
         if (depth > 3 || !parent.find()) {
             return;
         }
-        java.util.regex.Matcher relative = java.util.regex.Pattern.compile(
-                        "<relativePath>\\s*([^<]*?)\\s*</relativePath>")
-                .matcher(parent.group(1));
+        Matcher relative =
+                Pattern.compile("<relativePath>\\s*([^<]*?)\\s*</relativePath>").matcher(parent.group(1));
         String path = relative.find() ? relative.group(1) : "../pom.xml";
         if (path.isEmpty()) {
             return; // <relativePath/>: from a repository, not on disk
         }
-        java.nio.file.Path file = root.resolve(path).normalize();
-        if (java.nio.file.Files.isDirectory(file)) {
+        Path file = root.resolve(path).normalize();
+        if (Files.isDirectory(file)) {
             file = file.resolve("pom.xml");
         }
         String pom = buildFile(file);
@@ -695,7 +691,7 @@ public final class JavaRuntimes {
         }
         String parentXml = pomCode(pom);
         if (!declares(parentXml, parent.group(1))) {
-            return; // an aggregator above, not the parent (spring-boot-starter-parent): not read (twelfth review CL3)
+            return; // an aggregator above, not the parent (spring-boot-starter-parent): not read
         }
         pomProperties(parentXml).forEach(properties::putIfAbsent);
         chain.add(parentXml);
@@ -717,8 +713,7 @@ public final class JavaRuntimes {
         String wantedGroup = tag(parentBlock, "groupId");
         String group = tag(own, "groupId");
         if (group == null) {
-            java.util.regex.Matcher inherited = java.util.regex.Pattern.compile("(?s)<parent>(.*?)</parent>")
-                    .matcher(pom);
+            Matcher inherited = Pattern.compile("(?s)<parent>(.*?)</parent>").matcher(pom);
             group = inherited.find() ? tag(inherited.group(1), "groupId") : null;
         }
         return wantedGroup == null || group == null || wantedGroup.equals(group);
@@ -726,32 +721,28 @@ public final class JavaRuntimes {
 
     /** The first {@code <name>}'s text in {@code xml}, or null. */
     private static @Nullable String tag(String xml, String name) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<" + name + ">\\s*([^<]*?)\\s*</" + name + ">")
-                .matcher(xml);
+        Matcher m =
+                Pattern.compile("<" + name + ">\\s*([^<]*?)\\s*</" + name + ">").matcher(xml);
         return m.find() ? m.group(1) : null;
     }
 
     /** A build file's text, or null when there is none or it is too large or unreadable. */
-    private static @Nullable String buildFile(java.nio.file.Path file) {
+    private static @Nullable String buildFile(Path file) {
         try {
-            return java.nio.file.Files.isRegularFile(file) && java.nio.file.Files.size(file) <= 1_000_000
-                    ? java.nio.file.Files.readString(file)
-                    : null;
-        } catch (java.io.IOException | RuntimeException e) {
+            return Files.isRegularFile(file) && Files.size(file) <= 1_000_000 ? Files.readString(file) : null;
+        } catch (IOException | RuntimeException e) {
             return null; // unreadable: as if it stated none
         }
     }
 
     /** {@code value} with {@code ${name}} replaced from {@code properties}, a few levels deep. */
-    private static String resolve(String value, java.util.Map<String, String> properties) {
+    private static String resolve(String value, Map<String, String> properties) {
         String out = value;
         for (int i = 0; i < 5 && out.contains("${"); i++) {
-            java.util.regex.Matcher m =
-                    java.util.regex.Pattern.compile("\\$\\{([^}]+)}").matcher(out);
+            Matcher m = Pattern.compile("\\$\\{([^}]+)}").matcher(out);
             StringBuilder sb = new StringBuilder();
             while (m.find()) {
-                m.appendReplacement(
-                        sb, java.util.regex.Matcher.quoteReplacement(properties.getOrDefault(m.group(1), "")));
+                m.appendReplacement(sb, Matcher.quoteReplacement(properties.getOrDefault(m.group(1), "")));
             }
             m.appendTail(sb);
             out = sb.toString();
@@ -761,18 +752,16 @@ public final class JavaRuntimes {
 
     /** {@code 17} of "17", "1.8" → 8; 0 when it is no release. */
     private static int javaRelease(String value) {
-        java.util.regex.Matcher m =
-                java.util.regex.Pattern.compile("^\\s*(?:1\\.)?(\\d+)\\s*$").matcher(value);
+        Matcher m = Pattern.compile("^\\s*(?:1\\.)?(\\d+)\\s*$").matcher(value);
         return m.find() ? Integer.parseInt(m.group(1)) : 0;
     }
 
     /** Whether the JDK at {@code home} has its sources ({@code lib/src.zip}, or {@code src.zip} for Java 8). */
     static boolean hasSources(String home) {
         try {
-            java.nio.file.Path h = java.nio.file.Path.of(home);
+            Path h = Path.of(home);
             // Files.exists follows the link: a distro JDK's src.zip is a link to a package not installed
-            return java.nio.file.Files.exists(h.resolve("lib").resolve("src.zip"))
-                    || java.nio.file.Files.exists(h.resolve("src.zip"));
+            return Files.exists(h.resolve("lib").resolve("src.zip")) || Files.exists(h.resolve("src.zip"));
         } catch (RuntimeException e) {
             return false;
         }
@@ -838,7 +827,7 @@ public final class JavaRuntimes {
     /**
      * {@link #preferredHome(String, String, String)} as this machine has it: the Settings home and {@code JAVA_HOME}
      * count only when they are a JDK ({@link #isJdkHome}), so a Default JDK that was removed falls back to PATH's
-     * java (review 3, A206) rather than naming a folder jdtls cannot use. Scans PATH: off the FX thread.
+     * java rather than naming a folder jdtls cannot use. Scans PATH: off the FX thread.
      */
     public static @Nullable String preferredHomeHere(@Nullable String settingHome) {
         String javaHome = System.getenv("JAVA_HOME");
@@ -849,16 +838,16 @@ public final class JavaRuntimes {
     /**
      * Whether {@code home} is a Java installation: it has a {@code release} file or a {@code lib/modules} image. A
      * {@code <x>/bin/java} alone is not enough: macOS's {@code /usr/bin/java} is a stub, not a link, and made
-     * {@code /usr} "the JDK", so JAVA_HOME was ignored and jdtls built for the newest JDK (review 3, C201).
+     * {@code /usr} "the JDK", so JAVA_HOME was ignored and jdtls built for the newest JDK.
      */
     public static boolean isJdkHome(@Nullable String home) {
         if (home == null || home.isBlank()) {
             return false;
         }
         try {
-            java.nio.file.Path dir = java.nio.file.Path.of(home.strip());
-            return java.nio.file.Files.isRegularFile(dir.resolve("release"))
-                    || java.nio.file.Files.isRegularFile(dir.resolve("lib").resolve("modules"));
+            Path dir = Path.of(home.strip());
+            return Files.isRegularFile(dir.resolve("release"))
+                    || Files.isRegularFile(dir.resolve("lib").resolve("modules"));
         } catch (RuntimeException e) {
             return false;
         }
@@ -866,7 +855,7 @@ public final class JavaRuntimes {
 
     /** The home of the JDK whose {@code java} is first on the (augmented) PATH, links followed; null when none. */
     public static @Nullable String pathJavaHome() {
-        List<String> resolved = com.editora.process.ProcessRunner.resolveExecutable(List.of("java"));
+        List<String> resolved = ProcessRunner.resolveExecutable(List.of("java"));
         return resolved.isEmpty() ? null : homeOf(resolved.get(0));
     }
 
@@ -880,24 +869,24 @@ public final class JavaRuntimes {
             return null;
         }
         try {
-            java.nio.file.Path launcher = java.nio.file.Path.of(javaExecutable.strip());
+            Path launcher = Path.of(javaExecutable.strip());
             if (!launcher.isAbsolute()) {
                 return null;
             }
-            java.nio.file.Path real = java.nio.file.Files.exists(launcher) ? launcher.toRealPath() : launcher;
+            Path real = Files.exists(launcher) ? launcher.toRealPath() : launcher;
             String home = homeOfPath(real);
-            return isJdkHome(home) ? home : null; // macOS's /usr/bin/java stub is no JDK's (review 3, C201)
-        } catch (java.io.IOException | RuntimeException e) {
+            return isJdkHome(home) ? home : null; // macOS's /usr/bin/java stub is no JDK's
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
     /** Pure: {@code <home>} of {@code <home>/bin/java[.exe]}, or null for any other path. */
-    static @Nullable String homeOfPath(java.nio.file.Path launcher) {
-        java.nio.file.Path bin = launcher.getParent();
-        java.nio.file.Path home = bin == null ? null : bin.getParent();
-        java.nio.file.Path name = launcher.getFileName();
-        java.nio.file.Path binName = bin == null ? null : bin.getFileName();
+    static @Nullable String homeOfPath(Path launcher) {
+        Path bin = launcher.getParent();
+        Path home = bin == null ? null : bin.getParent();
+        Path name = launcher.getFileName();
+        Path binName = bin == null ? null : bin.getFileName();
         if (home == null
                 || name == null
                 || binName == null
@@ -913,8 +902,8 @@ public final class JavaRuntimes {
             return null;
         }
         try {
-            return java.nio.file.Path.of(home).toRealPath().toString();
-        } catch (java.io.IOException | RuntimeException e) {
+            return Path.of(home).toRealPath().toString();
+        } catch (IOException | RuntimeException e) {
             return home;
         }
     }
@@ -926,33 +915,33 @@ public final class JavaRuntimes {
      * The oldest Java the jdtls whose launcher is {@code launcher} runs on: the newest
      * {@code Bundle-RequiredExecutionEnvironment} of its core bundles, never below {@link #SERVER_MIN_MAJOR}. jdtls
      * 1.63's {@code org.eclipse.jdt.core} and {@code org.eclipse.core.resources} need Java 25 while its launcher
-     * still checks for 21, so on a JDK 21 it crash-looped (sixth review DS1); read from the install, the next pin
+     * still checks for 21, so on a JDK 21 it crash-looped; read from the install, the next pin
      * follows by itself.
      */
     public static int serverMinMajor(@Nullable String launcher) {
-        java.nio.file.Path exe = launcher == null || launcher.isBlank() ? null : onPath(launcher);
-        java.nio.file.Path plugins;
+        Path exe = launcher == null || launcher.isBlank() ? null : onPath(launcher);
+        Path plugins;
         try {
-            java.nio.file.Path bin = exe == null ? null : exe.toRealPath().getParent();
+            Path bin = exe == null ? null : exe.toRealPath().getParent();
             plugins = bin == null || bin.getParent() == null
                     ? null
                     : bin.getParent().resolve("plugins");
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             plugins = null;
         }
-        if (plugins == null || !java.nio.file.Files.isDirectory(plugins)) {
+        if (plugins == null || !Files.isDirectory(plugins)) {
             return SERVER_MIN_MAJOR;
         }
         // read at every start, not kept: an Update replaces the folder's bundles in place, and a kept floor started
-        // the new jdtls on the old Java (seventh review CR1); three manifests cost next to nothing
+        // the new jdtls on the old Java; three manifests cost next to nothing
         return Math.max(SERVER_MIN_MAJOR, bundleFloor(plugins));
     }
 
     /** The newest {@code JavaSE-N} the core bundles in {@code plugins} require; 0 when none says. */
-    static int bundleFloor(java.nio.file.Path plugins) {
+    static int bundleFloor(Path plugins) {
         int floor = 0;
-        try (var jars = java.nio.file.Files.list(plugins)) {
-            for (java.nio.file.Path jar : jars.toList()) {
+        try (var jars = Files.list(plugins)) {
+            for (Path jar : jars.toList()) {
                 String name = jar.getFileName().toString();
                 if (!name.endsWith(".jar")
                         || !(name.startsWith("org.eclipse.jdt.core_")
@@ -960,7 +949,7 @@ public final class JavaRuntimes {
                                 || name.startsWith("org.eclipse.jdt.ls.core_"))) {
                     continue;
                 }
-                try (var file = new java.util.jar.JarFile(jar.toFile())) {
+                try (var file = new JarFile(jar.toFile())) {
                     var manifest = file.getManifest();
                     String ee = manifest == null
                             ? null
@@ -969,29 +958,28 @@ public final class JavaRuntimes {
                     while (m != null && m.find()) {
                         floor = Math.max(floor, Integer.parseInt(m.group(1)));
                     }
-                } catch (java.io.IOException | RuntimeException e) {
+                } catch (IOException | RuntimeException e) {
                     // an unreadable bundle says nothing
                 }
             }
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return floor;
         }
         return floor;
     }
 
-    private static final java.util.regex.Pattern EXECUTION_ENVIRONMENT =
-            java.util.regex.Pattern.compile("JavaSE-(?:1\\.)?(\\d+)");
+    private static final Pattern EXECUTION_ENVIRONMENT = Pattern.compile("JavaSE-(?:1\\.)?(\\d+)");
 
     /** {@code command} as a path: itself when it names a file, else the first match on the PATH; null when none. */
     private static java.nio.file.@Nullable Path onPath(String command) {
-        java.nio.file.Path p = java.nio.file.Path.of(command);
+        Path p = Path.of(command);
         if (p.isAbsolute() || p.getNameCount() > 1) {
             return p;
         }
         String path = System.getenv("PATH");
-        for (String dir : path == null ? new String[0] : path.split(java.io.File.pathSeparator)) {
-            java.nio.file.Path exe = java.nio.file.Path.of(dir, command);
-            if (java.nio.file.Files.isExecutable(exe)) {
+        for (String dir : path == null ? new String[0] : path.split(File.pathSeparator)) {
+            Path exe = Path.of(dir, command);
+            if (Files.isExecutable(exe)) {
                 return exe;
             }
         }
@@ -1033,11 +1021,9 @@ public final class JavaRuntimes {
         if (pick == null) {
             return new ServerJava(null, true);
         }
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         return new ServerJava(
-                java.nio.file.Path.of(pick.path(), "bin", windows ? "java.exe" : "java")
-                        .toString(),
-                false);
+                Path.of(pick.path(), "bin", windows ? "java.exe" : "java").toString(), false);
     }
 
     /** The Java jdtls should be started on ({@code executable}, null: the launcher's own), or none qualifies. */
@@ -1048,40 +1034,40 @@ public final class JavaRuntimes {
      * on the {@code PATH}, read from that JDK's {@code release} file. 0 when it cannot be told.
      */
     public static int launcherJavaMajor() {
-        java.nio.file.Path exe = launcherJava();
+        Path exe = launcherJava();
         return exe == null ? 0 : javaMajor(exe);
     }
 
     /**
      * The {@code java} jdtls's launcher picks by itself, links resolved: {@code JAVA_HOME/bin/java} when it exists,
      * else the one on the {@code PATH}; null when there is none. A {@code JAVA_HOME} that does not exist is passed
-     * over, as the launcher runs the {@code PATH}'s then (sixth review CV5).
+     * over, as the launcher runs the {@code PATH}'s then.
      */
     public static java.nio.file.@Nullable Path launcherJava() {
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         String javaHome = System.getenv("JAVA_HOME");
-        java.nio.file.Path exe = null;
+        Path exe = null;
         if (javaHome != null && !javaHome.isBlank()) {
-            java.nio.file.Path inHome = java.nio.file.Path.of(javaHome, "bin", windows ? "java.exe" : "java");
-            exe = java.nio.file.Files.isRegularFile(inHome) ? inHome : null;
+            Path inHome = Path.of(javaHome, "bin", windows ? "java.exe" : "java");
+            exe = Files.isRegularFile(inHome) ? inHome : null;
         }
         if (exe == null) {
             exe = onPath(windows ? "java.exe" : "java");
         }
         try {
             return exe == null ? null : exe.toRealPath();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return exe;
         }
     }
 
     /** The major version of the JDK whose {@code bin/java} is {@code exe}, from its {@code release} file; 0 if unknown. */
-    public static int javaMajor(java.nio.file.Path exe) {
+    public static int javaMajor(Path exe) {
         try {
-            java.nio.file.Path bin = exe.toRealPath().getParent();
-            java.nio.file.Path home = bin == null ? null : bin.getParent();
-            return home == null ? 0 : majorFromRelease(java.nio.file.Files.readString(home.resolve("release")));
-        } catch (java.io.IOException | RuntimeException e) {
+            Path bin = exe.toRealPath().getParent();
+            Path home = bin == null ? null : bin.getParent();
+            return home == null ? 0 : majorFromRelease(Files.readString(home.resolve("release")));
+        } catch (IOException | RuntimeException e) {
             return 0;
         }
     }

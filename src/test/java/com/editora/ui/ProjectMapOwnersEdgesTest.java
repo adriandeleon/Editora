@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -139,7 +140,7 @@ class ProjectMapOwnersEdgesTest {
 
     @Test
     void anOwnersFileIsReadOnceAndAFolderWithNoneAsksItsParent() {
-        java.util.Map<String, Integer> reads = new java.util.HashMap<>();
+        Map<String, Integer> reads = new HashMap<>();
         Map<String, String> files = Map.of("OWNERS", "approvers: [root]\n", "a/OWNERS", "labels: [x]\n");
         ProjectMapOwners owners = ProjectMapOwners.of(null, rel -> {
             reads.merge(rel, 1, Integer::sum);

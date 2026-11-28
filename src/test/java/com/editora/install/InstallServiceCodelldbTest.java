@@ -3,9 +3,12 @@ package com.editora.install;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
 
+import com.editora.dap.DebugAdapterLocator;
 import com.editora.io.LoopbackDownloads;
 import com.editora.io.TestArchives;
 import org.junit.jupiter.api.AfterEach;
@@ -95,7 +98,7 @@ class InstallServiceCodelldbTest {
         assertFalse(Files.isExecutable(root.resolve("extension/lldb/lib/liblldb.so")), "a library is left as it is");
         assertEquals(
                 Optional.of(adapter),
-                com.editora.dap.DebugAdapterLocator.locateCodelldb(root.toString(), sandbox),
+                DebugAdapterLocator.locateCodelldb(root.toString(), sandbox),
                 "where the locator finds it");
     }
 
@@ -111,7 +114,6 @@ class InstallServiceCodelldbTest {
     }
 
     private static String sha256(byte[] bytes) throws Exception {
-        return java.util.HexFormat.of()
-                .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
 }

@@ -5,7 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import javax.imageio.ImageIO;
 
+import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
@@ -47,7 +49,7 @@ class ShotsFxTest {
         try {
             Path file = dir.resolve("helper.png");
             BufferedImage written = FxTestSupport.writeShot(stage.getScene(), file);
-            BufferedImage read = javax.imageio.ImageIO.read(file.toFile());
+            BufferedImage read = ImageIO.read(file.toFile());
 
             assertEquals(640, written.getWidth());
             assertEquals(400, written.getHeight());
@@ -76,8 +78,7 @@ class ShotsFxTest {
                     Files.readAllLines(script),
                     Map.of("workspace", Path.of("").toAbsolutePath().toString(), "out", out.toString(), "suffix", ""));
         } finally {
-            FxTestSupport.runOnFx(
-                    () -> javafx.application.Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT)));
+            FxTestSupport.runOnFx(() -> Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT)));
         }
 
         assertEquals(0, failures, "every command of the sample ran");
@@ -85,7 +86,7 @@ class ShotsFxTest {
         assertEquals(1, written.size());
         Shots.Written shot = written.getFirst();
         assertEquals(out.resolve("sample.png"), shot.file());
-        BufferedImage png = javax.imageio.ImageIO.read(shot.file().toFile());
+        BufferedImage png = ImageIO.read(shot.file().toFile());
         assertTrue(shot.sceneWidth() > 800, "the 900-wide window's scene: " + shot.sceneWidth());
         assertEquals((int) (shot.sceneWidth() * 2), png.getWidth());
         assertEquals((int) (shot.sceneHeight() * 2), png.getHeight());

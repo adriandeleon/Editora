@@ -4,7 +4,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
 
@@ -35,10 +37,7 @@ public final class PowerShellLaunch {
     public static boolean isScript(@Nullable Path path) {
         return path != null
                 && path.getFileName() != null
-                && path.getFileName()
-                        .toString()
-                        .toLowerCase(java.util.Locale.ROOT)
-                        .endsWith(".ps1");
+                && path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".ps1");
     }
 
     /**
@@ -144,7 +143,7 @@ public final class PowerShellLaunch {
     }
 
     /** PowerShell's executable: {@code pwsh} (PowerShell 7), else Windows PowerShell's {@code powershell}. */
-    public static String executable(java.util.function.Predicate<String> onPath, boolean windows) {
+    public static String executable(Predicate<String> onPath, boolean windows) {
         if (onPath.test("pwsh")) {
             return "pwsh";
         }

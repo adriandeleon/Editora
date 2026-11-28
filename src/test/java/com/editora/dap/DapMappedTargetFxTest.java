@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -11,6 +12,7 @@ import javafx.application.Platform;
 
 import com.editora.process.ExecTargets;
 import com.editora.process.MappedTestTarget;
+import com.editora.testkit.Await;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.AfterEach;
@@ -132,8 +134,7 @@ class DapMappedTargetFxTest {
         onFx(() -> dap.startLaunch(file, "python", null));
 
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(
-                        () -> !stops.isEmpty() || !errors.isEmpty(), java.time.Duration.ofSeconds(30)),
+                Await.holdsWithin(() -> !stops.isEmpty() || !errors.isEmpty(), Duration.ofSeconds(30)),
                 "never stopped; started " + target.started());
         assertTrue(errors.isEmpty(), errors.toString());
         assertEquals(file, stops.get(0).get(0).file(), "the frame comes back as this machine's file");

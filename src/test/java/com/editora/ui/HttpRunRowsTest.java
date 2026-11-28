@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.http.HttpClientService;
@@ -7,6 +8,7 @@ import com.editora.http.HttpExchange;
 import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import com.editora.http.HttpTests;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +23,7 @@ class HttpRunRowsTest {
 
     @BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en"); // the "Not sent:" prefix is read from the catalog
+        Messages.init("en"); // the "Not sent:" prefix is read from the catalog
     }
 
     private static HttpResult status(int code, long ms) {
@@ -29,7 +31,7 @@ class HttpRunRowsTest {
     }
 
     private static HttpResult tested(int code, boolean... passed) {
-        List<HttpTests.Test> tests = new java.util.ArrayList<>();
+        List<HttpTests.Test> tests = new ArrayList<>();
         for (int i = 0; i < passed.length; i++) {
             tests.add(new HttpTests.Test("t" + i, passed[i], passed[i] ? "" : "no"));
         }

@@ -1,12 +1,19 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -17,6 +24,7 @@ import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.editor.spell.SpellChecker;
 import com.editora.editor.spell.SpellDictionaries;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
@@ -170,7 +178,7 @@ final class SettingsSpellPage {
     }
 
     /** A simple editor for the global personal dictionary ({@code dictionary.txt}): list + add/remove. */
-    private javafx.scene.Node dictionaryEditor() {
+    private Node dictionaryEditor() {
         ListView<String> words = new ListView<>();
         dictionaryList = words;
         words.setAccessibleText(tr("settings.dict.title"));
@@ -192,7 +200,7 @@ final class SettingsSpellPage {
             // whole ("foo bar"), which no single word can ever match.
             String last = null;
             for (String part : input.getText().strip().split("\\s+")) {
-                String w = com.editora.editor.spell.SpellChecker.canonical(part);
+                String w = SpellChecker.canonical(part);
                 if (!w.isEmpty()) {
                     config.addUserWord(w);
                     last = w;
@@ -229,7 +237,7 @@ final class SettingsSpellPage {
         ListRowCommands.install(
                 words,
                 ListRowCommands.copyRow(words, () -> ListRowCommands.selectedText(words, word -> word)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(words, ListRowCommands.REMOVE, remove, null)));
 
         HBox addRow = UiZoom.spacing(new HBox(input, add), 6);
@@ -264,14 +272,14 @@ final class SettingsSpellPage {
         if (dictionaryList == null) {
             return;
         }
-        java.util.List<String> words = new java.util.ArrayList<>(config.getUserDictionary());
+        List<String> words = new ArrayList<>(config.getUserDictionary());
         String typed = dictionaryInput == null || dictionaryInput.getText() == null
                 ? ""
-                : dictionaryInput.getText().strip().toLowerCase(java.util.Locale.ROOT);
+                : dictionaryInput.getText().strip().toLowerCase(Locale.ROOT);
         if (!typed.isEmpty() && typed.indexOf(' ') < 0) {
             words.removeIf(w -> !w.contains(typed));
         }
-        java.util.Collections.sort(words);
+        Collections.sort(words);
         String sel = dictionaryList.getSelectionModel().getSelectedItem();
         dictionaryList.getItems().setAll(words);
         if (sel != null && words.contains(sel)) {

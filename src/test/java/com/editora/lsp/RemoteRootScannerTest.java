@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A server's folder on another machine is listed again and the difference reported: {@code git pull} on the host
- * created a module the server never heard of (Python review 2, B108). Listed here on a local folder, which the
+ * created a module the server never heard of. Listed here on a local folder, which the
  * scanner reads the same way as an SFTP one.
  */
 class RemoteRootScannerTest {

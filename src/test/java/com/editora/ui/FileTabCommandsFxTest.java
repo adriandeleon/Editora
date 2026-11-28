@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 
@@ -11,6 +12,7 @@ import javafx.scene.control.Tab;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -265,6 +267,6 @@ class FileTabCommandsFxTest {
 
     /** Polls a condition on the FX thread: saves and reloads finish on a worker and come back later. */
     private static boolean waitFor(Callable<Boolean> onFx) throws Exception {
-        return com.editora.testkit.Await.holdsWithin(FxTestSupport.fxCondition(onFx), java.time.Duration.ofSeconds(15));
+        return Await.holdsWithin(FxTestSupport.fxCondition(onFx), Duration.ofSeconds(15));
     }
 }

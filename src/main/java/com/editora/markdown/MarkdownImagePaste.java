@@ -1,6 +1,12 @@
 package com.editora.markdown;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -43,8 +49,8 @@ public final class MarkdownImagePaste {
      * {@code <img>}, a reference definition, a comment. So a file is reported only when nothing in the text
      * could be pointing at it.
      */
-    public static java.util.List<Path> unreferenced(String text, Path baseDir, java.util.Collection<Path> files) {
-        java.util.List<Path> out = new java.util.ArrayList<>();
+    public static List<Path> unreferenced(String text, Path baseDir, Collection<Path> files) {
+        List<Path> out = new ArrayList<>();
         for (Path file : files) {
             String name = file.getFileName().toString();
             String rel = relativePath(baseDir, file);
@@ -70,14 +76,14 @@ public final class MarkdownImagePaste {
      * file name cannot hold everywhere become {@code -}; a blank result is {@link #DEFAULT_NAME}. A name that
      * is taken gets {@code -1}, {@code -2}… from {@link #uniqueFileName}.
      */
-    public static String baseName(String pattern, String documentFileName, java.time.LocalDateTime now) {
+    public static String baseName(String pattern, String documentFileName, LocalDateTime now) {
         String doc = documentFileName == null ? "" : documentFileName;
         int dot = doc.lastIndexOf('.');
         doc = dot > 0 ? doc.substring(0, dot) : doc;
         String p = pattern == null || pattern.isBlank() ? DEFAULT_NAME : pattern.strip();
         String name = p.replace("{name}", doc)
                 .replace("{date}", now.toLocalDate().toString())
-                .replace("{time}", now.format(java.time.format.DateTimeFormatter.ofPattern("HHmmss")))
+                .replace("{time}", now.format(DateTimeFormatter.ofPattern("HHmmss")))
                 .replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", "-")
                 .replaceAll("^[.\\s-]+|[.\\s-]+$", "");
         return name.isEmpty() ? DEFAULT_NAME : name;
@@ -285,8 +291,8 @@ public final class MarkdownImagePaste {
         if (bytes.length >= 12 && bytes[4] == 'f' && bytes[5] == 't' && bytes[6] == 'y' && bytes[7] == 'p') {
             return "avif";
         }
-        String head = new String(bytes, 0, Math.min(bytes.length, 512), java.nio.charset.StandardCharsets.UTF_8)
-                .toLowerCase(Locale.ROOT);
+        String head =
+                new String(bytes, 0, Math.min(bytes.length, 512), StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
         return head.contains("<svg") ? "svg" : null;
     }
 

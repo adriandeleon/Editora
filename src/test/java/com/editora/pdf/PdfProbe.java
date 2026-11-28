@@ -2,8 +2,11 @@ package com.editora.pdf;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.contentstream.operator.Operator;
@@ -34,7 +37,7 @@ public final class PdfProbe {
     private static class Stripper extends PDFTextStripper {
         private final boolean keepContent;
         private final boolean keepArtifacts;
-        private final java.util.ArrayDeque<Boolean> open = new java.util.ArrayDeque<>();
+        private final ArrayDeque<Boolean> open = new ArrayDeque<>();
         private int artifacts;
 
         Stripper(boolean keepContent, boolean keepArtifacts) {
@@ -262,8 +265,8 @@ public final class PdfProbe {
     }
 
     /** Every non-stroking (fill) RGB colour set anywhere in {@code pdf}, as {@code "r,g,b"} in 0–255. */
-    static java.util.Set<String> fillColors(Path pdf) throws IOException {
-        java.util.Set<String> out = new java.util.TreeSet<>();
+    static Set<String> fillColors(Path pdf) throws IOException {
+        Set<String> out = new TreeSet<>();
         try (PDDocument doc = Loader.loadPDF(pdf.toFile())) {
             for (int pi = 0; pi < doc.getNumberOfPages(); pi++) {
                 List<Float> operands = new ArrayList<>();

@@ -1,22 +1,50 @@
 package com.editora.ui;
 
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 import javafx.geometry.Orientation;
 import javafx.scene.control.Tab;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
+import com.editora.Relaunch;
+import com.editora.ai.AiProvider;
 import com.editora.build.BuildTool;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeyDispatcher;
+import com.editora.config.BookmarkMnemonics;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
+import com.editora.config.ProjectManager;
 import com.editora.config.Settings;
+import com.editora.dap.DapManager;
+import com.editora.editops.EmacsEdits;
 import com.editora.editops.KillRing;
+import com.editora.editops.LineOps;
+import com.editora.editops.LineTransforms;
 import com.editora.editops.Rectangle;
+import com.editora.editops.SexpNav;
+import com.editora.editops.StringCase;
+import com.editora.editops.TextCodecs;
 import com.editora.editops.TextNav;
+import com.editora.editops.Transposer;
 import com.editora.editor.EditorBuffer;
+import com.editora.git.GitPullMode;
+import com.editora.install.InstallCatalog;
+import com.editora.lsp.LspServerRegistry;
 import com.editora.markdown.MarkdownTable;
+import com.editora.plugin.PluginRegistry;
+import com.editora.snippet.SnippetManager;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
 import org.jspecify.annotations.Nullable;
@@ -25,8 +53,8 @@ import static com.editora.i18n.Messages.tr;
 
 /** Registers window commands in stable palette order and supplies their feature gates. */
 final class WindowCommandRegistrar {
-    private com.editora.ai.AiProvider aiProvider() {
-        return com.editora.ai.AiProvider.from(host.config().getSettings().getAiProvider());
+    private AiProvider aiProvider() {
+        return AiProvider.from(host.config().getSettings().getAiProvider());
     }
 
     /** Prints or exports the Project Map through its own buttons' handlers, when the map is on screen. */
@@ -72,7 +100,7 @@ final class WindowCommandRegistrar {
 
         SettingsWindow settingsWindow();
 
-        com.editora.snippet.SnippetManager snippets();
+        SnippetManager snippets();
 
         PluginCoordinator pluginCoordinator();
 
@@ -140,7 +168,7 @@ final class WindowCommandRegistrar {
         ToolWindow remoteToolWindow();
 
         /** The debug manager of the session the window shows (the focused one). */
-        com.editora.dap.DapManager dapManager();
+        DapManager dapManager();
 
         ToolWindow debugToolWindow();
 
@@ -419,7 +447,7 @@ final class WindowCommandRegistrar {
 
         void toggleToolStripe();
 
-        void withMultiCaret(java.util.function.Consumer<EditorBuffer> action);
+        void withMultiCaret(Consumer<EditorBuffer> action);
 
         void selectAllOccurrences();
 
@@ -576,8 +604,8 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("app.quit", host::onQuit));
         // Quit and start again (a setting that applies at startup). A cancelled quit (unsaved files) cancels it.
         host.registry().register(Command.of("app.restart", () -> {
-            if (com.editora.Relaunch.arm() && !host.onQuit()) {
-                com.editora.Relaunch.disarm();
+            if (Relaunch.arm() && !host.onQuit()) {
+                Relaunch.disarm();
             }
         }));
         host.registry().register(Command.of("palette.show", host::onPalette));
@@ -903,7 +931,7 @@ final class WindowCommandRegistrar {
                                         () -> host.config().getSettings().getPluginRegistryUrl(),
                                         v -> host.config().getSettings().setPluginRegistryUrl(v),
                                         null,
-                                        v -> v.isEmpty() || com.editora.plugin.PluginRegistry.isHttps(v)
+                                        v -> v.isEmpty() || PluginRegistry.isHttps(v)
                                                 ? null // blank goes back to the built-in registry
                                                 : tr("settings.plugins.registryNotHttps"))));
         host.registry().register(Command.of("lsp.toggleServer", host.lspCoordinator()::chooseServerToggle));
@@ -914,22 +942,19 @@ final class WindowCommandRegistrar {
         host.registry()
                 .register(Command.of(
                         "install.javaSupport",
-                        () -> host.installCoordinator().installSupport(com.editora.install.InstallCatalog.Lang.JAVA)));
+                        () -> host.installCoordinator().installSupport(InstallCatalog.Lang.JAVA)));
         host.registry()
                 .register(Command.of(
                         "install.pythonSupport",
-                        () -> host.installCoordinator()
-                                .installSupport(com.editora.install.InstallCatalog.Lang.PYTHON)));
+                        () -> host.installCoordinator().installSupport(InstallCatalog.Lang.PYTHON)));
         host.registry()
                 .register(Command.of(
                         "install.jsSupport",
-                        () -> host.installCoordinator()
-                                .installSupport(com.editora.install.InstallCatalog.Lang.JAVASCRIPT)));
+                        () -> host.installCoordinator().installSupport(InstallCatalog.Lang.JAVASCRIPT)));
         host.registry()
                 .register(Command.of(
                         "install.mermaidSupport",
-                        () -> host.installCoordinator()
-                                .installSupport(com.editora.install.InstallCatalog.Lang.MERMAID)));
+                        () -> host.installCoordinator().installSupport(InstallCatalog.Lang.MERMAID)));
         host.registry()
                 .register(Command.of(
                         "install.typstCli", () -> host.installCoordinator().installTypstCli()));
@@ -1142,7 +1167,7 @@ final class WindowCommandRegistrar {
         // The Project Map's two toolbar buttons as commands, so the palette and the keymaps reach them.
         host.registry().register(Command.of("projectMap.print", () -> projectMapOutput(true)));
         host.registry().register(Command.of("projectMap.exportPdf", () -> projectMapOutput(false)));
-        // A playing trail's stops (review 4 A4); on the map, Shortcut+→ / Shortcut+← and Escape do the same.
+        // A playing trail's stops; on the map, Shortcut+→ / Shortcut+← and Escape do the same.
         host.registry().register(Command.of("projectMap.trailNext", () -> projectMapTrail(1)));
         host.registry().register(Command.of("projectMap.trailPrevious", () -> projectMapTrail(-1)));
         host.registry().register(Command.of("projectMap.trailClose", () -> projectMapTrail(0)));
@@ -1496,7 +1521,7 @@ final class WindowCommandRegistrar {
                         () -> host.editorSettings()
                                 .chooseSetting(
                                         "ai.setProvider",
-                                        com.editora.ai.AiProvider::ids,
+                                        AiProvider::ids,
                                         id -> tr("settings.ai.provider." + id),
                                         id -> {
                                             host.config().getSettings().setAiProvider(id);
@@ -1680,7 +1705,7 @@ final class WindowCommandRegistrar {
         // One command per digit, so each is a single chord rather than a chord plus a prompt — which is
         // the entire point of a mnemonic. Each has its own command.<id> and command.<id>.desc key, like every
         // built-in command, so the palette shows a description and the title follows the UI language.
-        for (char digit : com.editora.config.BookmarkMnemonics.DIGITS.toCharArray()) {
+        for (char digit : BookmarkMnemonics.DIGITS.toCharArray()) {
             String key = String.valueOf(digit);
             host.registry()
                     .register(Command.of(
@@ -2326,7 +2351,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("test.runClassAtCaret", () -> host.runTestAtCaret(true, false)));
         host.registry().register(Command.of("test.debugAtCaret", () -> host.runTestAtCaret(false, true)));
         host.registry().register(Command.of("test.debugClassAtCaret", () -> host.runTestAtCaret(true, true)));
-        if (host.debugCoordinator() != null) { // Debug ▶ in a JUnit file debugs its test (review A102)
+        if (host.debugCoordinator() != null) { // Debug ▶ in a JUnit file debugs its test
             host.debugCoordinator().fileLaunch.setTestDebugger(classLevel -> host.runTestAtCaret(classLevel, true));
         }
         host.registry().register(Command.of("test.rerun", host.testRunCoordinator()::rerun));
@@ -2772,10 +2797,10 @@ final class WindowCommandRegistrar {
                 return; // from a diff's file side: from the file, at the same place
             }
             // A server's answer first; without one (LSP off, no server for the file, nothing found) an HTML
-            // page's href/src opens its file (HTML review B6), else the server-free symbol index answers for
+            // page's href/src opens its file, else the server-free symbol index answers for
             // the languages it reads.
             HtmlLinkFollow links = host.lspCoordinator().html.links;
-            java.util.function.BooleanSupplier fallback =
+            BooleanSupplier fallback =
                     () -> links.followAtCaret() || host.indexCoordinator().gotoDefinitionAtCaret();
             if (host.lspEnabled()) {
                 host.lspCoordinator().gotoDefinition(null, fallback);
@@ -2823,7 +2848,7 @@ final class WindowCommandRegistrar {
         host.registry()
                 .register(Command.of("lsp.organizeImports", () -> host.ifLsp(host.lspCoordinator()::organizeImports)));
         host.registry().register(Command.of("lsp.cleanUp", () -> host.ifLsp(host.lspCoordinator()::cleanUpFile)));
-        // lemminx's own commands (XML review B15): revalidate after a schema changed, bind to a grammar.
+        // lemminx's own commands: revalidate after a schema changed, bind to a grammar.
         host.registry()
                 .register(Command.of(
                         "lsp.xmlValidateFile",
@@ -2916,7 +2941,7 @@ final class WindowCommandRegistrar {
             if (host.lspCoordinator().formatPythonExternally()) {
                 return;
             }
-            if (active != null && !com.editora.lsp.LspServerRegistry.isSupported(active.getLanguage())) {
+            if (active != null && !LspServerRegistry.isSupported(active.getLanguage())) {
                 host.setStatus(tr("status.lsp.formatUnavailable")); // no server would: not "LSP is off" (C110)
             } else {
                 host.ifLsp(host.lspCoordinator()::formatDocument);
@@ -3079,21 +3104,21 @@ final class WindowCommandRegistrar {
         host.registry()
                 .register(Command.of(
                         "git.pullRebase",
-                        () -> host.git().ifEnabled(() -> host.git().gitPull(com.editora.git.GitPullMode.REBASE))));
+                        () -> host.git().ifEnabled(() -> host.git().gitPull(GitPullMode.REBASE))));
         host.registry()
                 .register(Command.of(
                         "git.pullMerge",
-                        () -> host.git().ifEnabled(() -> host.git().gitPull(com.editora.git.GitPullMode.MERGE))));
+                        () -> host.git().ifEnabled(() -> host.git().gitPull(GitPullMode.MERGE))));
         host.registry()
                 .register(Command.of(
                         "git.setPullMode",
                         () -> host.editorSettings()
                                 .chooseSetting(
                                         "git.setPullMode",
-                                        () -> java.util.Arrays.stream(com.editora.git.GitPullMode.values())
-                                                .map(com.editora.git.GitPullMode::id)
+                                        () -> Arrays.stream(GitPullMode.values())
+                                                .map(GitPullMode::id)
                                                 .toList(),
-                                        id -> GitCoordinator.pullModeLabel(com.editora.git.GitPullMode.of(id)),
+                                        id -> GitCoordinator.pullModeLabel(GitPullMode.of(id)),
                                         () -> host.git().pullMode().id(),
                                         host.git()::setPullMode)));
         // "Fetch automatically" and its interval; the timer is re-read through applySupport.
@@ -3507,24 +3532,21 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("edit.completionDoc", host.editing()::toggleCompletionDoc));
         host.registry().register(Command.of("edit.toggleComment", host.editing()::toggleComment));
         host.registry()
-                .register(Command.of(
-                        "edit.transposeChars",
-                        () -> host.editing().transpose(com.editora.editops.Transposer::transposeChars)));
+                .register(
+                        Command.of("edit.transposeChars", () -> host.editing().transpose(Transposer::transposeChars)));
         host.registry()
-                .register(Command.of(
-                        "edit.transposeWords",
-                        () -> host.editing().transpose(com.editora.editops.Transposer::transposeWords)));
+                .register(
+                        Command.of("edit.transposeWords", () -> host.editing().transpose(Transposer::transposeWords)));
         host.registry()
-                .register(Command.of(
-                        "edit.transposeLines",
-                        () -> host.editing().transpose(com.editora.editops.Transposer::transposeLines)));
+                .register(
+                        Command.of("edit.transposeLines", () -> host.editing().transpose(Transposer::transposeLines)));
         host.registry().register(Command.of("edit.selectAll", () -> {
             if (!ConsoleContextMenu.runInFocusedView(false)) {
                 host.editing().selectAll();
             }
         }));
         host.registry().register(Command.of("edit.completeStatement", host.editing()::completeStatement));
-        for (var line : java.util.Map.of(
+        for (var line : Map.of(
                         "edit.insertLineBelow", EditorBuffer.LineCommand.INSERT_BELOW,
                         "edit.insertLineAbove", EditorBuffer.LineCommand.INSERT_ABOVE,
                         "edit.deleteLine", EditorBuffer.LineCommand.DELETE,
@@ -3538,24 +3560,14 @@ final class WindowCommandRegistrar {
         host.registry()
                 .register(Command.of(
                         "edit.duplicateLine",
-                        () -> host.editing()
-                                .lineOp(
-                                        com.editora.editops.LineOps::duplicateLine,
-                                        com.editora.editops.LineOps::duplicateLines)));
+                        () -> host.editing().lineOp(LineOps::duplicateLine, LineOps::duplicateLines)));
         host.registry()
                 .register(Command.of(
-                        "edit.moveLineUp",
-                        () -> host.editing()
-                                .moveLines(
-                                        com.editora.editops.LineOps::moveLineUp,
-                                        com.editora.editops.LineOps::moveLinesUp)));
+                        "edit.moveLineUp", () -> host.editing().moveLines(LineOps::moveLineUp, LineOps::moveLinesUp)));
         host.registry()
                 .register(Command.of(
                         "edit.moveLineDown",
-                        () -> host.editing()
-                                .moveLines(
-                                        com.editora.editops.LineOps::moveLineDown,
-                                        com.editora.editops.LineOps::moveLinesDown)));
+                        () -> host.editing().moveLines(LineOps::moveLineDown, LineOps::moveLinesDown)));
         // Emacs fill commands: re-wrap paragraphs to the fill column (M-q / fill-region / set-fill-column).
         host.registry().register(Command.of("edit.fillParagraph", host.editing()::fillParagraph));
         host.registry().register(Command.of("edit.fillRegion", host.editing()::fillRegion));
@@ -3566,81 +3578,56 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("edit.case.cycle", () -> {
             var b = host.activeBuffer();
             String language = b == null ? null : b.getLanguage();
-            host.editing().caseOp(s -> com.editora.editops.StringCase.cycle(s, language));
+            host.editing().caseOp(s -> StringCase.cycle(s, language));
         }));
         host.registry()
                 .register(Command.of(
-                        "edit.case.camel",
-                        () -> host.editing()
-                                .caseOp(s -> com.editora.editops.StringCase.to(
-                                        com.editora.editops.StringCase.Style.CAMEL, s))));
+                        "edit.case.camel", () -> host.editing().caseOp(s -> StringCase.to(StringCase.Style.CAMEL, s))));
         host.registry()
                 .register(Command.of(
                         "edit.case.pascal",
-                        () -> host.editing()
-                                .caseOp(s -> com.editora.editops.StringCase.to(
-                                        com.editora.editops.StringCase.Style.PASCAL, s))));
+                        () -> host.editing().caseOp(s -> StringCase.to(StringCase.Style.PASCAL, s))));
         host.registry()
                 .register(Command.of(
-                        "edit.case.snake",
-                        () -> host.editing()
-                                .caseOp(s -> com.editora.editops.StringCase.to(
-                                        com.editora.editops.StringCase.Style.SNAKE, s))));
+                        "edit.case.snake", () -> host.editing().caseOp(s -> StringCase.to(StringCase.Style.SNAKE, s))));
         host.registry()
                 .register(Command.of(
                         "edit.case.screamingSnake",
-                        () -> host.editing()
-                                .caseOp(s -> com.editora.editops.StringCase.to(
-                                        com.editora.editops.StringCase.Style.SCREAMING_SNAKE, s))));
+                        () -> host.editing().caseOp(s -> StringCase.to(StringCase.Style.SCREAMING_SNAKE, s))));
         host.registry()
                 .register(Command.of(
-                        "edit.case.kebab",
-                        () -> host.editing()
-                                .caseOp(s -> com.editora.editops.StringCase.to(
-                                        com.editora.editops.StringCase.Style.KEBAB, s))));
+                        "edit.case.kebab", () -> host.editing().caseOp(s -> StringCase.to(StringCase.Style.KEBAB, s))));
         host.registry()
                 .register(Command.of(
-                        "edit.case.dot",
-                        () -> host.editing()
-                                .caseOp(s -> com.editora.editops.StringCase.to(
-                                        com.editora.editops.StringCase.Style.DOT, s))));
+                        "edit.case.dot", () -> host.editing().caseOp(s -> StringCase.to(StringCase.Style.DOT, s))));
+        host.registry()
+                .register(Command.of("edit.case.swap", () -> host.editing().caseOp(StringCase::swapCase)));
         host.registry()
                 .register(Command.of(
-                        "edit.case.swap", () -> host.editing().caseOp(com.editora.editops.StringCase::swapCase)));
+                        "edit.sortLinesAsc", () -> host.editing().lineTransform(LineTransforms::sortAscending)));
         host.registry()
                 .register(Command.of(
-                        "edit.sortLinesAsc",
-                        () -> host.editing().lineTransform(com.editora.editops.LineTransforms::sortAscending)));
+                        "edit.sortLinesDesc", () -> host.editing().lineTransform(LineTransforms::sortDescending)));
         host.registry()
                 .register(Command.of(
-                        "edit.sortLinesDesc",
-                        () -> host.editing().lineTransform(com.editora.editops.LineTransforms::sortDescending)));
+                        "edit.sortLinesByLength", () -> host.editing().lineTransform(LineTransforms::sortByLength)));
         host.registry()
-                .register(Command.of(
-                        "edit.sortLinesByLength",
-                        () -> host.editing().lineTransform(com.editora.editops.LineTransforms::sortByLength)));
-        host.registry()
-                .register(Command.of(
-                        "edit.reverseLines",
-                        () -> host.editing().lineTransform(com.editora.editops.LineTransforms::reverse)));
+                .register(Command.of("edit.reverseLines", () -> host.editing().lineTransform(LineTransforms::reverse)));
         host.registry()
                 .register(Command.of(
                         "edit.shuffleLines",
-                        () -> host.editing()
-                                .lineTransform(
-                                        t -> com.editora.editops.LineTransforms.shuffle(t, new java.util.Random()))));
+                        () -> host.editing().lineTransform(t -> LineTransforms.shuffle(t, new Random()))));
         host.registry()
                 .register(Command.of(
                         "edit.removeDuplicateLines",
-                        () -> host.editing().lineTransform(com.editora.editops.LineTransforms::removeDuplicates)));
+                        () -> host.editing().lineTransform(LineTransforms::removeDuplicates)));
         host.registry()
                 .register(Command.of(
-                        "edit.removeEmptyLines",
-                        () -> host.editing().lineTransform(com.editora.editops.LineTransforms::removeEmpty)));
+                        "edit.removeEmptyLines", () -> host.editing().lineTransform(LineTransforms::removeEmpty)));
         host.registry()
                 .register(Command.of(
                         "edit.trimTrailingWhitespace",
-                        () -> host.editing().lineTransform(com.editora.editops.LineTransforms::trimTrailing)));
+                        () -> host.editing().lineTransform(LineTransforms::trimTrailing)));
         host.registry()
                 .register(
                         Command.of("edit.copyToRegister", () -> host.registers().copyToRegister()));
@@ -3659,26 +3646,25 @@ final class WindowCommandRegistrar {
         host.registry()
                 .register(Command.of(
                         "edit.sortLinesCaseSensitive",
-                        () -> host.editing().lineTransform(com.editora.editops.LineTransforms::sortCaseSensitive)));
+                        () -> host.editing().lineTransform(LineTransforms::sortCaseSensitive)));
         host.registry()
                 .register(Command.of(
-                        "edit.sortLinesUnique",
-                        () -> host.editing().lineTransform(com.editora.editops.LineTransforms::sortUnique)));
+                        "edit.sortLinesUnique", () -> host.editing().lineTransform(LineTransforms::sortUnique)));
         host.registry()
                 .register(Command.of("edit.keepLines", () -> host.editing().filterLines(true)));
         host.registry()
                 .register(Command.of("edit.removeLines", () -> host.editing().filterLines(false)));
-        for (var codec : java.util.Map.<String, java.util.function.UnaryOperator<String>>of(
-                        "edit.encode.base64", com.editora.editops.TextCodecs::base64Encode,
-                        "edit.decode.base64", com.editora.editops.TextCodecs::base64Decode,
-                        "edit.encode.url", com.editora.editops.TextCodecs::urlEncode,
-                        "edit.decode.url", com.editora.editops.TextCodecs::urlDecode,
-                        "edit.escape.json", com.editora.editops.TextCodecs::jsonEscape,
-                        "edit.unescape.json", com.editora.editops.TextCodecs::jsonUnescape,
-                        "edit.escape.html", com.editora.editops.TextCodecs::htmlEscape,
-                        "edit.unescape.html", com.editora.editops.TextCodecs::htmlUnescape,
-                        "edit.escape.unicode", com.editora.editops.TextCodecs::unicodeEscape,
-                        "edit.unescape.unicode", com.editora.editops.TextCodecs::unicodeUnescape)
+        for (var codec : Map.<String, UnaryOperator<String>>of(
+                        "edit.encode.base64", TextCodecs::base64Encode,
+                        "edit.decode.base64", TextCodecs::base64Decode,
+                        "edit.encode.url", TextCodecs::urlEncode,
+                        "edit.decode.url", TextCodecs::urlDecode,
+                        "edit.escape.json", TextCodecs::jsonEscape,
+                        "edit.unescape.json", TextCodecs::jsonUnescape,
+                        "edit.escape.html", TextCodecs::htmlEscape,
+                        "edit.unescape.html", TextCodecs::htmlUnescape,
+                        "edit.escape.unicode", TextCodecs::unicodeEscape,
+                        "edit.unescape.unicode", TextCodecs::unicodeUnescape)
                 .entrySet()) {
             host.registry()
                     .register(Command.of(codec.getKey(), () -> host.editing().selectionCodec(codec.getValue())));
@@ -3856,7 +3842,7 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("edit.setMark", host.editing()::setMark));
         host.registry().register(Command.of("edit.exchangePointAndMark", host.editing()::exchangePointAndMark));
         host.registry().register(Command.of("edit.popMark", host.editing()::popMark));
-        host.registry().register(Command.of(com.editora.command.KeyDispatcher.UNIVERSAL_ARGUMENT, () -> {}));
+        host.registry().register(Command.of(KeyDispatcher.UNIVERSAL_ARGUMENT, () -> {}));
         host.registry()
                 .register(Command.of("edit.deleteChar", () -> host.editing().withArea(CodeArea::deleteNextChar)));
         host.registry()
@@ -3866,9 +3852,7 @@ final class WindowCommandRegistrar {
                                 .emacsKill(
                                         (text, caret) -> {
                                             int end = host.editing().nextWordBoundary(text, caret);
-                                            return end > caret
-                                                    ? new com.editora.editops.EmacsEdits.Edit(caret, end, "", caret)
-                                                    : null;
+                                            return end > caret ? new EmacsEdits.Edit(caret, end, "", caret) : null;
                                         },
                                         KillRing.Direction.FORWARD)));
         host.registry()
@@ -3878,52 +3862,38 @@ final class WindowCommandRegistrar {
         host.registry()
                 .register(Command.of(
                         "edit.backwardKillWord",
-                        () -> host.editing()
-                                .emacsKill(
-                                        com.editora.editops.EmacsEdits::backwardKillWord,
-                                        KillRing.Direction.BACKWARD)));
+                        () -> host.editing().emacsKill(EmacsEdits::backwardKillWord, KillRing.Direction.BACKWARD)));
         host.registry()
-                .register(Command.of(
-                        "edit.upcaseWord", () -> host.editing().emacsEdit(com.editora.editops.EmacsEdits::upcaseWord)));
+                .register(Command.of("edit.upcaseWord", () -> host.editing().emacsEdit(EmacsEdits::upcaseWord)));
         host.registry()
-                .register(Command.of(
-                        "edit.downcaseWord",
-                        () -> host.editing().emacsEdit(com.editora.editops.EmacsEdits::downcaseWord)));
+                .register(Command.of("edit.downcaseWord", () -> host.editing().emacsEdit(EmacsEdits::downcaseWord)));
         host.registry()
-                .register(Command.of(
-                        "edit.capitalizeWord",
-                        () -> host.editing().emacsEdit(com.editora.editops.EmacsEdits::capitalizeWord)));
+                .register(
+                        Command.of("edit.capitalizeWord", () -> host.editing().emacsEdit(EmacsEdits::capitalizeWord)));
         host.registry()
                 .register(Command.of("edit.upcaseRegion", () -> host.editing().emacsCaseRegion(true)));
         host.registry()
                 .register(Command.of("edit.downcaseRegion", () -> host.editing().emacsCaseRegion(false)));
         host.registry()
                 .register(Command.of(
-                        "edit.deleteIndentation",
-                        () -> host.editing().emacsEdit(com.editora.editops.EmacsEdits::deleteIndentation)));
+                        "edit.deleteIndentation", () -> host.editing().emacsEdit(EmacsEdits::deleteIndentation)));
         host.registry()
                 .register(Command.of(
                         "edit.deleteHorizontalSpace",
-                        () -> host.editing().emacsEdit(com.editora.editops.EmacsEdits::deleteHorizontalSpace)));
+                        () -> host.editing().emacsEdit(EmacsEdits::deleteHorizontalSpace)));
+        host.registry()
+                .register(Command.of("edit.justOneSpace", () -> host.editing().emacsEdit(EmacsEdits::justOneSpace)));
         host.registry()
                 .register(Command.of(
-                        "edit.justOneSpace",
-                        () -> host.editing().emacsEdit(com.editora.editops.EmacsEdits::justOneSpace)));
+                        "edit.deleteBlankLines", () -> host.editing().emacsEdit(EmacsEdits::deleteBlankLines)));
         host.registry()
-                .register(Command.of(
-                        "edit.deleteBlankLines",
-                        () -> host.editing().emacsEdit(com.editora.editops.EmacsEdits::deleteBlankLines)));
-        host.registry()
-                .register(Command.of(
-                        "edit.openLine", () -> host.editing().emacsEdit(com.editora.editops.EmacsEdits::openLine)));
+                .register(Command.of("edit.openLine", () -> host.editing().emacsEdit(EmacsEdits::openLine)));
         host.registry()
                 .register(Command.of(
                         "edit.killWholeLine",
                         () -> host.editing()
                                 .renumberingList(() -> host.editing()
-                                        .emacsKill(
-                                                com.editora.editops.EmacsEdits::killWholeLine,
-                                                KillRing.Direction.FORWARD))));
+                                        .emacsKill(EmacsEdits::killWholeLine, KillRing.Direction.FORWARD))));
         host.registry().register(Command.of("edit.zapToChar", host.editing()::zapToChar));
         host.registry().register(Command.of("edit.killSexp", host.editing()::killSexp));
         host.registry().register(Command.of("edit.markSexp", host.editing()::markSexp));
@@ -3931,11 +3901,9 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("edit.expandSelection", host.editing()::expandSelection));
         host.registry().register(Command.of("edit.shrinkSelection", host.editing()::shrinkSelection));
         host.registry()
-                .register(Command.of(
-                        "nav.forwardSexp", () -> host.editing().sexpMove(com.editora.editops.SexpNav::forward)));
+                .register(Command.of("nav.forwardSexp", () -> host.editing().sexpMove(SexpNav::forward)));
         host.registry()
-                .register(Command.of(
-                        "nav.backwardSexp", () -> host.editing().sexpMove(com.editora.editops.SexpNav::backward)));
+                .register(Command.of("nav.backwardSexp", () -> host.editing().sexpMove(SexpNav::backward)));
         host.registry().register(Command.of("nav.matchingBracket", host.editing()::jumpToMatchingBracket));
         host.registry().register(Command.of("edit.selectToBracket", host.editing()::selectToBracket));
         host.registry().register(Command.of("nav.back", host.navigation()::navBack));
@@ -3964,7 +3932,7 @@ final class WindowCommandRegistrar {
      * are dropped when Editora removes or prunes the work tree. A project the user made, or one from an earlier
      * session, is never touched.
      */
-    private static final java.util.Set<String> WORKTREE_PROJECTS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<String> WORKTREE_PROJECTS = ConcurrentHashMap.newKeySet();
 
     /** Branch, push-variant, remote and work-tree commands ({@link GitBranchCoordinator}); all Git-gated. */
     private void registerGitBranchCommands() {
@@ -3973,9 +3941,9 @@ final class WindowCommandRegistrar {
         branches.setWindowOpener(folder -> {
             WindowManager windows = host.windowManager(); // null only before the window is placed
             if (windows != null) {
-                com.editora.config.ProjectManager projects = host.config().projects();
+                ProjectManager projects = host.config().projects();
                 boolean known = projects.find(folder) != null;
-                com.editora.config.Project project = projects.createOrGet(
+                Project project = projects.createOrGet(
                         folder.getFileName() == null
                                 ? folder.toString()
                                 : folder.getFileName().toString(),
@@ -3989,8 +3957,8 @@ final class WindowCommandRegistrar {
         // A work tree Editora removed or pruned takes the project entry opening it made with it — never one the user
         // had already, and never one whose window is open.
         branches.setWorktreeGone(folder -> {
-            com.editora.config.ProjectManager projects = host.config().projects();
-            com.editora.config.Project project = projects.find(folder);
+            ProjectManager projects = host.config().projects();
+            Project project = projects.find(folder);
             if (project == null || !WORKTREE_PROJECTS.contains(project.id()) || projects.isOpen(project.id())) {
                 return;
             }
@@ -3999,7 +3967,7 @@ final class WindowCommandRegistrar {
             projects.delete(project.id());
             projects.save();
         });
-        java.util.Map<String, Runnable> commands = new java.util.LinkedHashMap<>();
+        Map<String, Runnable> commands = new LinkedHashMap<>();
         commands.put("git.newBranchFrom", branches::newBranchFrom);
         commands.put("git.checkoutRevision", branches::checkoutRevision);
         commands.put("git.renameBranch", branches::renameBranch);
@@ -4151,7 +4119,7 @@ final class WindowCommandRegistrar {
     }
 
     /** Registers {@code id}: {@code action} on a panel's selected row, which answers false when it has none. */
-    private static void row(Host host, String id, String panelNameKey, java.util.function.BooleanSupplier action) {
+    private static void row(Host host, String id, String panelNameKey, BooleanSupplier action) {
         host.registry().register(Command.of(id, () -> {
             if (!action.getAsBoolean()) {
                 host.setStatus(tr("status.rows.selectFirst", tr(panelNameKey)));
@@ -4161,7 +4129,7 @@ final class WindowCommandRegistrar {
 
     /** Runs {@code id}'s button in the find bar the keyboard is in ({@link FocusCommands}), else {@code otherwise}. */
     private static void barOr(Host host, String id, Runnable otherwise) {
-        if (!FocusCommands.runWhereFocused(id, host::setStatus, javafx.stage.Window.getWindows())) {
+        if (!FocusCommands.runWhereFocused(id, host::setStatus, Window.getWindows())) {
             otherwise.run();
         }
     }
@@ -4177,10 +4145,10 @@ final class WindowCommandRegistrar {
         if (b != null && b.testTargetAtCaret(false) != null) {
             host.runTestAtCaret(false, false);
         } else if (main != null) {
-            // A project class's main, as its ▶ runs it: Run File knows only single files (fifth review BV2)
+            // A project class's main, as its ▶ runs it: Run File knows only single files
             host.runCoordinator().runMainClassNamed(main.fqn());
         } else if (b != null && b.testClassTarget() != null) {
-            // a test class's imports or package line: its tests, not a single-file compile (sixth review BS3)
+            // a test class's imports or package line: its tests, not a single-file compile
             host.runTestAtCaret(true, false);
         } else if (b != null && b.getPath() != null && "java".equals(b.getLanguage()) && !b.isRunnable()) {
             host.setStatus(tr("status.run.noContext", b.getPath().getFileName().toString())); // EV7

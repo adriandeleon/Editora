@@ -1,6 +1,9 @@
 package com.editora.completion;
 
 import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -108,7 +111,7 @@ public final class CompletionEngine {
      */
     public static List<Completion> merge(List<Completion> snippets, List<Completion> words, String prefix, int max) {
         Map<String, Completion> byInsert = new LinkedHashMap<>();
-        java.util.Set<String> triggers = new java.util.HashSet<>();
+        Set<String> triggers = new HashSet<>();
         for (Completion c : snippets) {
             triggers.add(c.insert());
             String name = c.snippet() == null ? "" : c.snippet().name();
@@ -130,12 +133,12 @@ public final class CompletionEngine {
      * {@code sortText}, falling back to the label when absent (as the LSP spec says). Sort texts compare
      * ignoring case first, as VS Code compares them, and by exact text only to break a tie: lemminx sends its
      * comment and CDATA snippets {@code "ZZa"}/{@code "ZZb"} to put them last, and an ordinal compare put
-     * {@code 'Z'} before every lower-case element name (XML review B3). Servers whose sort texts are digits
+     * {@code 'Z'} before every lower-case element name. Servers whose sort texts are digits
      * (jdtls, tsserver, rust-analyzer) order exactly as before. A stable sort means equal keys keep the
      * server's order. Returns a new list (the input is left untouched).
      */
-    private static final java.util.Comparator<String> SORT_TEXT_ORDER =
-            String.CASE_INSENSITIVE_ORDER.thenComparing(java.util.Comparator.naturalOrder());
+    private static final Comparator<String> SORT_TEXT_ORDER =
+            String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder());
 
     public static List<Completion> sortLspByRelevance(List<Completion> items) {
         if (items == null || items.size() < 2) {
@@ -213,15 +216,15 @@ public final class CompletionEngine {
         int dot = typed.lastIndexOf('.');
         if (dot >= 0 && text.startsWith(typed.substring(0, dot + 1))) {
             // A postfix row's filterText starts with the qualifier typed (`items.cast` for `items.st`): matched on
-            // what follows it, or the qualifier's own letters counted toward every rule (fourth review AF5)
+            // what follows it, or the qualifier's own letters counted toward every rule
             text = text.substring(dot + 1);
             prefix = typed.substring(dot + 1);
         }
         if (text.startsWith(prefix)) return 0;
         if (text.regionMatches(true, 0, prefix, 0, prefix.length())) return 1;
         if (prefix.isEmpty() || text.length() > 200) return NO_MATCH_TIER;
-        if (humps(text, 0, prefix, 0, false, true, new java.util.BitSet())) return 2;
-        if (humps(text, 0, prefix, 0, false, false, new java.util.BitSet())) return 3;
+        if (humps(text, 0, prefix, 0, false, true, new BitSet())) return 2;
+        if (humps(text, 0, prefix, 0, false, false, new BitSet())) return 3;
         if (prefix.length() < 3) return NO_MATCH_TIER;
         int matched = 0;
         for (int i = 0; i < text.length() && matched < prefix.length(); i++) {
@@ -234,10 +237,10 @@ public final class CompletionEngine {
      * Whether {@code q[qi…]} matches {@code t[ti…]} with every character at a word or hump start, or right after the
      * character before it matched; {@code fromStart}: the first one at index 0. {@code failed} remembers the states
      * already known not to match: without it a long text of many short words took exponential time, 378 ms for one
-     * item (fourth review AF7).
+     * item.
      */
     private static boolean humps(
-            String t, int ti, String q, int qi, boolean contiguous, boolean fromStart, java.util.BitSet failed) {
+            String t, int ti, String q, int qi, boolean contiguous, boolean fromStart, BitSet failed) {
         if (qi == q.length()) {
             return true;
         }

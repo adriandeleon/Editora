@@ -1,5 +1,10 @@
 package com.editora.lsp;
 
+import java.util.List;
+
+import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.Command;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -16,16 +21,15 @@ class CodeActionKindsTest {
         assertFalse(CodeActionKinds.isJavaGenerator("source.sortMembers"));
         assertFalse(CodeActionKinds.isJavaGenerator("source.generate.finalModifiers"));
 
-        var prompt = new org.eclipse.lsp4j.CodeAction("Generate Constructors...");
+        var prompt = new CodeAction("Generate Constructors...");
         prompt.setKind("quickassist");
-        prompt.setCommand(
-                new org.eclipse.lsp4j.Command("Generate Constructors...", "java.action.generateConstructorsPrompt"));
+        prompt.setCommand(new Command("Generate Constructors...", "java.action.generateConstructorsPrompt"));
         assertTrue(CodeActionKinds.isJavaGeneratorAssist(
                 new LspManager.CodeActionItem(prompt.getTitle(), "quickassist", false, prompt)));
-        var getter = new org.eclipse.lsp4j.CodeAction("Generate Getter for 'shapes'");
+        var getter = new CodeAction("Generate Getter for 'shapes'");
         assertTrue(CodeActionKinds.isJavaGeneratorAssist(
                 new LspManager.CodeActionItem(getter.getTitle(), "quickassist", false, getter)));
-        var real = new org.eclipse.lsp4j.CodeAction("Convert to switch expression");
+        var real = new CodeAction("Convert to switch expression");
         assertFalse(CodeActionKinds.isJavaGeneratorAssist(
                 new LspManager.CodeActionItem(real.getTitle(), "quickassist", false, real)));
         assertFalse(
@@ -41,12 +45,12 @@ class CodeActionKindsTest {
         var tryCatch = new LspManager.CodeActionItem("Surround with try/catch", "refactor", false, "b");
         var variable = new LspManager.CodeActionItem(
                 "Extract to local variable (replace all occurrences)", "refactor.extract.variable", false, "c");
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of(variable, tryCatch, iface),
-                CodeActionKinds.arrange(java.util.List.of(iface, tryCatch, variable), i -> true));
+        Assertions.assertEquals(
+                List.of(variable, tryCatch, iface),
+                CodeActionKinds.arrange(List.of(iface, tryCatch, variable), i -> true));
     }
 
-    /** lemminx's "Minify XML" sat in every quick-fix list, and was the only "fix" on an error (XML review B14). */
+    /** lemminx's "Minify XML" sat in every quick-fix list, and was the only "fix" on an error. */
     @Test
     void anotherServersSourceActionsLeaveTheQuickFixesOnALineWithAProblem() {
         var minify = new LspManager.CodeActionItem("Minify XML", "source.minify", false, "m");
@@ -60,11 +64,11 @@ class CodeActionKindsTest {
 
     /**
      * TypeScript's "Fix all", "Add all missing imports" and "Remove unused" are fixes: hidden on a line with a
-     * problem since the Minify XML rule, exactly where they are wanted (JS review B103). Minify XML stays out.
+     * problem since the Minify XML rule, exactly where they are wanted. Minify XML stays out.
      */
     @Test
     void fixingSourceActionsStayOnALineWithAProblem() {
-        for (String kind : java.util.List.of(
+        for (String kind : List.of(
                 "source.fixAll.ts",
                 "source.addMissingImports.ts",
                 "source.removeUnused.ts",

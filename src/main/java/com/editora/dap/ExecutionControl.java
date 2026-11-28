@@ -4,7 +4,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
+
+import com.editora.config.PathKeys;
 
 /**
  * Moving the program on: Continue and Pause (the whole program or one thread), the Threads view's list, the
@@ -111,7 +117,7 @@ final class ExecutionControl {
             List<DapModels.ThreadInfo> threads,
             Map<Integer, String> stopped,
             boolean allSuspended,
-            java.util.Set<Integer> resumedSinceSuspendAll,
+            Set<Integer> resumedSinceSuspendAll,
             int shownId) {
         List<DapModels.ThreadStatus> out = new ArrayList<>();
         for (DapModels.ThreadInfo t : threads) {
@@ -218,7 +224,7 @@ final class ExecutionControl {
     /**
      * The name of thread {@code threadId} (callback on the FX thread; "" when the adapter does not list it): from the
      * last listing when it named the thread and no thread started or ended since, else asked for. A token logpoint in a
-     * loop asked for every thread at each hit (perf review 2026-11-23, D4).
+     * loop asked for every thread at each hit.
      */
     void threadName(int threadId, Consumer<String> cb) {
         String known = dap.client == null ? null : dap.threadNames.get(threadId);
@@ -263,9 +269,7 @@ final class ExecutionControl {
         clearTempBreakpoint(); // the last trip's, kept from a stop on the way
         List<Path> muted = new ArrayList<>();
         for (DapModels.FileBreakpoints fb : dap.shared.breakpointsSupplier.get()) {
-            if (fb.file() != null
-                    && !fb.breakpoints().isEmpty()
-                    && !com.editora.config.PathKeys.samePath(fb.file(), file)) {
+            if (fb.file() != null && !fb.breakpoints().isEmpty() && !PathKeys.samePath(fb.file(), file)) {
                 muted.add(fb.file());
                 c.sendSetBreakpoints(
                         dap.javaLaunch.adapterBreakpoint(new DapModels.FileBreakpoints(fb.file(), List.of())));
@@ -328,7 +332,7 @@ final class ExecutionControl {
     static DapModels.FileBreakpoints withTempLine(List<DapModels.FileBreakpoints> all, Path file, int line) {
         List<DapModels.LineBreakpoint> lines = new ArrayList<>();
         for (DapModels.FileBreakpoints fb : all == null ? List.<DapModels.FileBreakpoints>of() : all) {
-            if (com.editora.config.PathKeys.samePath(fb.file(), file)) {
+            if (PathKeys.samePath(fb.file(), file)) {
                 for (DapModels.LineBreakpoint lb : fb.breakpoints()) {
                     if (lb.line() != line) {
                         lines.add(lb);
@@ -367,7 +371,7 @@ final class ExecutionControl {
             for (Path file : muted) {
                 List<DapModels.LineBreakpoint> real = new ArrayList<>();
                 for (DapModels.FileBreakpoints fb : dap.shared.breakpointsSupplier.get()) {
-                    if (com.editora.config.PathKeys.samePath(fb.file(), file)) {
+                    if (PathKeys.samePath(fb.file(), file)) {
                         real.addAll(fb.breakpoints());
                     }
                 }
@@ -379,7 +383,7 @@ final class ExecutionControl {
         }
         List<DapModels.LineBreakpoint> real = new ArrayList<>();
         for (DapModels.FileBreakpoints fb : dap.shared.breakpointsSupplier.get()) {
-            if (com.editora.config.PathKeys.samePath(fb.file(), f)) {
+            if (PathKeys.samePath(fb.file(), f)) {
                 real.addAll(fb.breakpoints());
             }
         }
@@ -397,7 +401,7 @@ final class ExecutionControl {
      * was picked in the selector) changes nothing: the debuggee is still where it was, so the session stays
      * SUSPENDED with its controls usable and the adapter's message is reported.
      */
-    void step(java.util.function.BiFunction<DapClient, Integer, java.util.concurrent.CompletableFuture<Void>> request) {
+    void step(BiFunction<DapClient, Integer, CompletableFuture<Void>> request) {
         DapClient c = dap.client;
         if (c == null || dap.state != DapManager.State.SUSPENDED || dap.stepPendingEpoch == dap.sessionEpoch) {
             return;
@@ -420,9 +424,7 @@ final class ExecutionControl {
                     }
                     if (e != null) {
                         dap.listener.onError(DapManager.msg(
-                                e instanceof java.util.concurrent.CompletionException && e.getCause() != null
-                                        ? e.getCause()
-                                        : e));
+                                e instanceof CompletionException && e.getCause() != null ? e.getCause() : e));
                         return;
                     }
                     if (dap.stopCount != stops || dap.state != DapManager.State.SUSPENDED) {

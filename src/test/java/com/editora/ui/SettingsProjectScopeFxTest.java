@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import javafx.scene.Node;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
@@ -12,6 +13,7 @@ import javafx.stage.Stage;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.ProjectSettings;
+import com.editora.config.ProjectSettingsFile;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -36,12 +38,12 @@ class SettingsProjectScopeFxTest {
         FxTestSupport.bootToolkit();
         // The project file is written in place here, so a step sees it as it returns (the app writes it on a thread
         // of its own, PERF-01, Pauta 6.2.0).
-        com.editora.config.ProjectSettingsFile.writeInPlaceForTest(true);
+        ProjectSettingsFile.writeInPlaceForTest(true);
     }
 
     @org.junit.jupiter.api.AfterAll
     static void writeOffThreadAgain() {
-        com.editora.config.ProjectSettingsFile.writeInPlaceForTest(false);
+        ProjectSettingsFile.writeInPlaceForTest(false);
     }
 
     @AfterEach
@@ -167,7 +169,7 @@ class SettingsProjectScopeFxTest {
     /** The Editor page's Show minimap row, a setting no project can set. */
     private record CheckBoxRows(SettingsWindow w) {
         Node minimapRow() {
-            return rowOf(w, FxTestSupport.<javafx.scene.control.CheckBox>field(w, "minimapCheck"));
+            return rowOf(w, FxTestSupport.<CheckBox>field(w, "minimapCheck"));
         }
     }
 }

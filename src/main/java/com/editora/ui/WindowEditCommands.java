@@ -1,6 +1,12 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.undo.UndoHistory;
 import org.fxmisc.richtext.CodeArea;
 
 import static com.editora.i18n.Messages.tr;
@@ -65,8 +71,7 @@ final class WindowEditCommands {
      * replaces that paragraph with {@code newLine} as one undoable edit (marks the buffer dirty). A no-op with a
      * status when the line moved/changed since the scan (the panel re-scans via {@code afterApply}).
      */
-    void applyTodoLineEdit(
-            java.nio.file.Path file, int line, String expectedLine, String newLine, Runnable afterApply) {
+    void applyTodoLineEdit(Path file, int line, String expectedLine, String newLine, Runnable afterApply) {
         mc.fileWorkflows.openThen(
                 file,
                 () -> { // after the load: the shell is empty and read-only until then
@@ -83,7 +88,7 @@ final class WindowEditCommands {
                         mc.setStatus(tr("status.todo.readOnly"));
                         return;
                     }
-                    org.fxmisc.richtext.CodeArea area = b.getArea();
+                    CodeArea area = b.getArea();
                     int idx = mc.navigation.areaLine(b, line - 1); // a narrowed area numbers its lines from the region
                     int paragraphs = area.getParagraphs().size();
                     if (idx < 0 || idx >= paragraphs) {
@@ -147,10 +152,10 @@ final class WindowEditCommands {
     // --- Undo History popup (the QuickOpen mirror of the Undo History tool window) ---
 
     /** Checkpoints of the active buffer, newest-first, seeding a baseline when empty (like the panel). */
-    java.util.List<com.editora.editor.undo.UndoHistory.Checkpoint> undoHistoryCheckpoints() {
+    List<UndoHistory.Checkpoint> undoHistoryCheckpoints() {
         EditorBuffer b = mc.activeBuffer();
         if (b == null) {
-            return java.util.List.of();
+            return List.of();
         }
         if (b.getUndoHistory().isEmpty()) {
             b.captureUndoCheckpoint(); // baseline = the current state, so there's always something to pick
@@ -158,7 +163,7 @@ final class WindowEditCommands {
         return b.getUndoHistory().entriesNewestFirst();
     }
 
-    void restoreUndoCheckpoint(com.editora.editor.undo.UndoHistory.Checkpoint c) {
+    void restoreUndoCheckpoint(UndoHistory.Checkpoint c) {
         EditorBuffer b = mc.activeBuffer();
         if (b != null) {
             b.restoreUndoCheckpoint(c);
@@ -194,7 +199,7 @@ final class WindowEditCommands {
     // --- Multiple cursors / column selection commands (delegate to the active buffer's fork add-on) ---
 
     /** Runs {@code action} on the active buffer when multi-caret is enabled; else reports it. */
-    void withMultiCaret(java.util.function.Consumer<EditorBuffer> action) {
+    void withMultiCaret(Consumer<EditorBuffer> action) {
         if (!mc.editorSettings.multiCaretEnabled()) {
             mc.setStatus(tr("status.multiCaret.disabled"));
             return;
@@ -220,7 +225,7 @@ final class WindowEditCommands {
             return;
         }
         withMultiCaret(b -> {
-            java.util.List<int[]> m = new java.util.ArrayList<>(mc.findBar.currentMatches());
+            List<int[]> m = new ArrayList<>(mc.findBar.currentMatches());
             if (m.isEmpty()) {
                 mc.setStatus(tr("status.occurrences.none"));
                 return;

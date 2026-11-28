@@ -4,7 +4,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import com.editora.editor.EditorBuffer;
@@ -14,6 +16,11 @@ import com.editora.lsp.LspTestHooks;
 import com.editora.lsp.XmlGrammarBinding;
 import com.editora.lsp.XmlServer;
 import com.editora.testkit.Await;
+import com.google.gson.JsonParser;
+import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.Command;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -26,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The client commands lemminx asks the window for, and the binding wizard's questions (XML review D6, B15). The
+ * The client commands lemminx asks the window for, and the binding wizard's questions. The
  * protocol side — the command reaching the window, the bind edit — is {@code XmlServerFxTest}'s.
  */
 @Tag("fx")
@@ -90,7 +97,7 @@ class XmlLspActionsFxTest {
     void showReferencesGoesToThePositionAndListsTheReferences() throws Exception {
         XmlLspActions xml = actions();
         Path dtd = Files.writeString(dir.resolve("catalog.dtd"), "<!ELEMENT catalog (item*)>\n");
-        var position = com.google.gson.JsonParser.parseString("{\"line\":1,\"character\":10}");
+        var position = JsonParser.parseString("{\"line\":1,\"character\":10}");
         FxTestSupport.runOnFx(() -> xml.clientCommand(
                 "xml", XmlServer.SHOW_REFERENCES, List.of(dtd.toUri().toString(), position)));
         FxTestSupport.runOnFx(() -> {}); // the references run after the open
@@ -149,11 +156,11 @@ class XmlLspActionsFxTest {
     @Test
     void aQuickFixOnAFileTheXmlServerDoesNotServeIsLeftToTheServer() throws Exception {
         XmlLspActions xml = actions();
-        var action = new org.eclipse.lsp4j.CodeAction("Bind to existing grammar/schema");
-        action.setCommand(new org.eclipse.lsp4j.Command("Bind", XmlServer.BINDING_WIZARD, List.of("file:///x.xml")));
+        var action = new CodeAction("Bind to existing grammar/schema");
+        action.setCommand(new Command("Bind", XmlServer.BINDING_WIZARD, List.of("file:///x.xml")));
         var item = new LspManager.CodeActionItem(action.getTitle(), "quickfix", false, action);
         assertFalse(FxTestSupport.callOnFx(() -> xml.runsCodeAction(dir.resolve("x.xml"), item)));
-        var other = new LspManager.CodeActionItem("Minify XML", "", false, new org.eclipse.lsp4j.CodeAction("Minify"));
+        var other = new LspManager.CodeActionItem("Minify XML", "", false, new CodeAction("Minify"));
         assertFalse(FxTestSupport.callOnFx(() -> xml.runsCodeAction(dir.resolve("x.xml"), other)));
     }
 
@@ -162,7 +169,7 @@ class XmlLspActionsFxTest {
 
     private Served serve(String name, String text) throws Exception {
         List<FakeLanguageServer> fakes = LspTestHooks.useFakeSessions(lsp);
-        lsp.configure(true, java.util.Map.of("xml", "lemminx"));
+        lsp.configure(true, Map.of("xml", "lemminx"));
         Path path = Files.writeString(dir.resolve(name), text);
         lsp.openDocument(path, dir, "xml", text);
         EditorBuffer buffer = FxTestSupport.callOnFx(() -> {
@@ -242,18 +249,18 @@ class XmlLspActionsFxTest {
     @Test
     void generateGrammarAsksForTheNoGrammarFixesAndAppliesThePickedOne() throws Exception {
         Served s = serve("config.xml", "<?xml version=\"1.0\"?>\n<config>\n  <item>x</item>\n</config>\n");
-        var diagnostic = XmlServer.noGrammarDiagnostic(new org.eclipse.lsp4j.Range());
-        var xsd = new org.eclipse.lsp4j.CodeAction("Generate 'config.xsd' and bind with xsi:noNamespaceSchemaLocation");
+        var diagnostic = XmlServer.noGrammarDiagnostic(new Range());
+        var xsd = new CodeAction("Generate 'config.xsd' and bind with xsi:noNamespaceSchemaLocation");
         xsd.setDiagnostics(List.of(diagnostic));
-        var dtd = new org.eclipse.lsp4j.CodeAction("Generate 'config.dtd' and bind with DOCTYPE");
+        var dtd = new CodeAction("Generate 'config.dtd' and bind with DOCTYPE");
         dtd.setDiagnostics(List.of(diagnostic));
-        var wizard = new org.eclipse.lsp4j.CodeAction("Bind to existing grammar/schema");
+        var wizard = new CodeAction("Bind to existing grammar/schema");
         wizard.setDiagnostics(List.of(diagnostic));
-        wizard.setCommand(new org.eclipse.lsp4j.Command("Bind", XmlServer.BINDING_WIZARD));
+        wizard.setCommand(new Command("Bind", XmlServer.BINDING_WIZARD));
         s.server().codeActionResponse = List.of(
                 Either.forRight(xsd),
                 Either.forRight(wizard),
-                Either.forRight(new org.eclipse.lsp4j.CodeAction("Minify XML")),
+                Either.forRight(new CodeAction("Minify XML")),
                 Either.forRight(dtd));
         XmlLspActions xml = actions(s.buffer(), s.path());
         Recording prompts = new Recording();
@@ -268,8 +275,7 @@ class XmlLspActionsFxTest {
         var context = sent.getContext().getDiagnostics();
         assertEquals(1, context.size());
         assertEquals(XmlGrammarBinding.NO_GRAMMAR_CODE, context.get(0).getCode().getLeft());
-        var at =
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(1, 1), new org.eclipse.lsp4j.Position(1, 7));
+        var at = new Range(new Position(1, 1), new Position(1, 7));
         assertEquals(at, context.get(0).getRange(), "the root element's name");
         assertEquals(at, sent.getRange());
     }
@@ -281,10 +287,10 @@ class XmlLspActionsFxTest {
     @Test
     void generateGrammarOnAFileWithADoctypeLeavesOutTheDoctypeFix() throws Exception {
         Served s = serve("int2.xml", "<?xml version=\"1.0\"?>\n<!DOCTYPE note [ <!ENTITY who \"Tove\"> ]>\n<note/>\n");
-        var diagnostic = XmlServer.noGrammarDiagnostic(new org.eclipse.lsp4j.Range());
-        var doctype = new org.eclipse.lsp4j.CodeAction("Generate 'int2.dtd' and bind with DOCTYPE");
+        var diagnostic = XmlServer.noGrammarDiagnostic(new Range());
+        var doctype = new CodeAction("Generate 'int2.dtd' and bind with DOCTYPE");
         doctype.setDiagnostics(List.of(diagnostic));
-        var model = new org.eclipse.lsp4j.CodeAction("Generate 'int2.dtd' and bind with xml-model");
+        var model = new CodeAction("Generate 'int2.dtd' and bind with xml-model");
         model.setDiagnostics(List.of(diagnostic));
         s.server().codeActionResponse = List.of(Either.forRight(doctype), Either.forRight(model));
         XmlLspActions xml = actions(s.buffer(), s.path());
@@ -305,10 +311,10 @@ class XmlLspActionsFxTest {
     void generateGrammarOnANamespacedRootLeavesOutTheXsdFixes() throws Exception {
         Served s =
                 serve("ns.xml", "<?xml version=\"1.0\"?>\n<note xmlns=\"urn:example:note\">\n  <to>x</to>\n</note>\n");
-        var diagnostic = XmlServer.noGrammarDiagnostic(new org.eclipse.lsp4j.Range());
-        var xsi = new org.eclipse.lsp4j.CodeAction("Generate 'ns.xsd' and bind with xsi:noNamespaceSchemaLocation");
-        var model = new org.eclipse.lsp4j.CodeAction("Generate 'ns.xsd' and bind with xml-model");
-        var rng = new org.eclipse.lsp4j.CodeAction("Generate 'ns.rng' and bind with RelaxNG");
+        var diagnostic = XmlServer.noGrammarDiagnostic(new Range());
+        var xsi = new CodeAction("Generate 'ns.xsd' and bind with xsi:noNamespaceSchemaLocation");
+        var model = new CodeAction("Generate 'ns.xsd' and bind with xml-model");
+        var rng = new CodeAction("Generate 'ns.rng' and bind with RelaxNG");
         for (var fix : List.of(xsi, model, rng)) {
             fix.setDiagnostics(List.of(diagnostic));
         }
@@ -340,7 +346,7 @@ class XmlLspActionsFxTest {
         assertTrue(events.get(0).startsWith("status:"), String.valueOf(events));
     }
 
-    private static void waitFor(java.util.function.BooleanSupplier done) throws Exception {
+    private static void waitFor(BooleanSupplier done) throws Exception {
         FxTestSupport.drainFx();
         Await.holdsWithin(done, Duration.ofSeconds(10));
         assertTrue(done.getAsBoolean(), "timed out");

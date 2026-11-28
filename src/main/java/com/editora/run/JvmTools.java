@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.Os;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -100,15 +102,14 @@ public final class JvmTools {
         if (spec == null) {
             return null;
         }
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         Path userHome = Path.of(System.getProperty("user.home", "."));
         List<Path> candidates = candidates(tool, System.getenv(), userHome, windows);
         if (!candidates.isEmpty() && Files.isExecutable(candidates.get(0)) && hasHomeVariable(spec)) {
             return candidates.get(0).toString();
         }
         for (String name : spec.pathNames()) {
-            String onPath = com.editora.process.ProcessRunner.resolveExecutable(List.of(name))
-                    .get(0);
+            String onPath = ProcessRunner.resolveExecutable(List.of(name)).get(0);
             if (!onPath.equals(name)) {
                 return onPath; // resolveExecutable rewrites a bare name only when it found it
             }

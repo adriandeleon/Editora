@@ -2,6 +2,7 @@ package com.editora.editor;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,8 +74,8 @@ class DocumentSnapshotsTest {
     void anUnbuiltSnapshotIsNotReleasedABuiltOneIs() {
         DocumentSnapshots snapshots = new DocumentSnapshots();
         DocumentSnapshots.Snapshot taken = snapshots.get(1, () -> () -> "text");
-        org.junit.jupiter.api.Assertions.assertFalse(snapshots.releaseUnless(null), "holds no String: nothing to free");
+        Assertions.assertFalse(snapshots.releaseUnless(null), "holds no String: nothing to free");
         taken.text();
-        org.junit.jupiter.api.Assertions.assertTrue(snapshots.releaseUnless(null));
+        Assertions.assertTrue(snapshots.releaseUnless(null));
     }
 }

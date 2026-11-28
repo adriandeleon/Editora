@@ -8,9 +8,13 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 
+import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.Spinner;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -253,8 +257,7 @@ class SettingsDataLossFxTest {
             });
             SettingsWindow window = showSettings(fx);
             try {
-                FxTestSupport.runOnFx(
-                        () -> javafx.application.Platform.runLater(() -> FxTestSupport.invoke(window, "resetAll")));
+                FxTestSupport.runOnFx(() -> Platform.runLater(() -> FxTestSupport.invoke(window, "resetAll")));
                 answerDialog(tr("settings.reset.title"), ButtonBar.ButtonData.OK_DONE);
                 await("the reset", () -> settings.getAuthorNameRaw().isEmpty());
 
@@ -291,17 +294,17 @@ class SettingsDataLossFxTest {
         return all.toString();
     }
 
-    private static void collectText(javafx.scene.Node node, StringBuilder out) {
-        if (node instanceof javafx.scene.control.Labeled labeled && labeled.getText() != null) {
+    private static void collectText(Node node, StringBuilder out) {
+        if (node instanceof Labeled labeled && labeled.getText() != null) {
             out.append(labeled.getText()).append('\n');
         }
-        if (node instanceof javafx.scene.Parent parent) {
+        if (node instanceof Parent parent) {
             parent.getChildrenUnmodifiable().forEach(child -> collectText(child, out));
         }
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

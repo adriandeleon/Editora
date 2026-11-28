@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -92,7 +93,7 @@ class ExternalLaunchWindowFxTest {
             assertTrue(
                     FxTestSupport.callOnFx(() -> {
                         MainController c = lastController(fx);
-                        com.editora.editor.EditorBuffer buffer = c.activeBuffer();
+                        EditorBuffer buffer = c.activeBuffer();
                         return buffer != null && "notes.md".equals(buffer.getTitle()) && buffer.getPath() == null;
                     }),
                     "a new, unsaved buffer called notes.md is in front");

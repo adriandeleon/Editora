@@ -1,10 +1,14 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
@@ -17,10 +21,13 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.InitialDocument;
+import com.editora.perf.OffFx;
 import com.editora.recovery.RecoveryPolicy;
 import com.editora.recovery.RecoveryRecord;
 import com.editora.recovery.RecoveryService;
 import com.editora.recovery.RecoveryStore;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -49,7 +56,7 @@ final class RecoveryCoordinator {
 
     /** What recovery remembers about one open buffer. */
     private static final class Tracked {
-        final String id = com.editora.recovery.RecoveryStore.newBufferId(); // no /dev/urandom read on FX
+        final String id = RecoveryStore.newBufferId(); // no /dev/urandom read on FX
 
         @Nullable
         ChangeListener<Boolean> dirtyListener;
@@ -83,7 +90,7 @@ final class RecoveryCoordinator {
     private final Map<EditorBuffer, Tracked> tracked = new IdentityHashMap<>();
     private final Runnable ticker = () -> tick(System.nanoTime());
     private final Runnable finalizer = this::snapshotAllNow;
-    private final Consumer<java.io.IOException> writeError = e -> Platform.runLater(() -> {
+    private final Consumer<IOException> writeError = e -> Platform.runLater(() -> {
         if (!closed()) {
             hostError(tr("status.recovery.writeFailed", String.valueOf(e.getMessage())));
         }
@@ -323,9 +330,9 @@ final class RecoveryCoordinator {
     private static boolean upToDate(EditorBuffer buffer, Tracked state) {
         return state.copied
                 && state.copiedVersion == buffer.docVersion()
-                && java.util.Objects.equals(state.copiedLineEnding, buffer.getLineEnding())
-                && java.util.Objects.equals(state.copiedCharset, charsetKey(buffer))
-                && java.util.Objects.equals(state.copiedPath, buffer.getPath());
+                && Objects.equals(state.copiedLineEnding, buffer.getLineEnding())
+                && Objects.equals(state.copiedCharset, charsetKey(buffer))
+                && Objects.equals(state.copiedPath, buffer.getPath());
     }
 
     /** The charset a copy records, and whether the user chose it: a change to either needs a new copy. */
@@ -342,7 +349,7 @@ final class RecoveryCoordinator {
         service()
                 .save(new RecoveryRecord(
                         state.id,
-                        path == null ? null : com.editora.vfs.Vfs.toStorableString(path),
+                        path == null ? null : Vfs.toStorableString(path),
                         buffer.getTitle(),
                         path == null ? buffer.getDisplayName() : null,
                         buffer.getEffectiveCharset(),
@@ -457,7 +464,7 @@ final class RecoveryCoordinator {
         Path path = null;
         if (record.path() != null) {
             try {
-                path = com.editora.vfs.Vfs.parseStorable(record.path());
+                path = Vfs.parseStorable(record.path());
             } catch (RuntimeException notAPathHere) {
                 path = null;
             }
@@ -521,11 +528,10 @@ final class RecoveryCoordinator {
     static final String RESTORE_PREPARE_SITE = "RecoveryCoordinator.prepare";
 
     /** Records whose text is being made ready or applied: a second Restore of one does nothing. FX thread. */
-    private final java.util.Set<RecoveryStore.Entry> restoring =
-            java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<RecoveryStore.Entry> restoring = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** A recovered text made ready off the FX thread: whether it has a giant line, and its document. */
-    private record Prepared(boolean longLine, boolean large, com.editora.editor.InitialDocument document) {}
+    private record Prepared(boolean longLine, boolean large, InitialDocument document) {}
 
     /** Opens the text in a new tab: bound to {@code path} when given, otherwise untitled. */
     private void restoredAsNew(
@@ -548,7 +554,7 @@ final class RecoveryCoordinator {
             buffer.setDetectedCharset(record.charset());
         }
         // Its lines measured and its document built off the FX thread, as a load is (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 RESTORE_PREPARE_SITE,
                 () -> {
                     FileWorkflowCoordinator.TextStats stats = FileWorkflowCoordinator.textStats(text);

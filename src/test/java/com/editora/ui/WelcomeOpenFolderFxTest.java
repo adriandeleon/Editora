@@ -4,12 +4,16 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.RecentFiles;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -19,7 +23,7 @@ import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Regression (r/JavaFX dry run, 2026-11-27): the Welcome page's Open Folder opened the typed folder prompt while the
+ * Regression: the Welcome page's Open Folder opened the typed folder prompt while the
  * toolbar's folder button opened the system's dialog. A click runs the dialog, as Open File's does; the chord shown
  * is still the prompt's.
  */
@@ -54,7 +58,7 @@ class WelcomeOpenFolderFxTest {
                     List::of,
                     c -> {},
                     "");
-            new javafx.scene.Scene(pane, 1200, 900);
+            new Scene(pane, 1200, 900);
             pane.refresh();
             pane.applyCss();
             pane.layout();
@@ -64,9 +68,9 @@ class WelcomeOpenFolderFxTest {
                     .findFirst()
                     .orElseThrow();
             open.fire();
-            javafx.scene.Node row = open.getParent();
+            Node row = open.getParent();
             String shown = row.lookupAll(".welcome-key").stream()
-                    .map(n -> ((javafx.scene.control.Label) n).getText())
+                    .map(n -> ((Label) n).getText())
                     .findFirst()
                     .orElse(null);
             assertEquals(chord[0], shown, "the finder's chord, to learn");
@@ -75,7 +79,7 @@ class WelcomeOpenFolderFxTest {
     }
 
     /**
-     * Regression (r/JavaFX re-review, 2026-11-27): with the IntelliJ keymap Open File showed no chord once Ctrl+Shift+N
+     * Regression: with the IntelliJ keymap Open File showed no chord once Ctrl+Shift+N
      * became Go to File. It shows that one: in a window with no project it opens Find File.
      */
     @Test
@@ -98,7 +102,7 @@ class WelcomeOpenFolderFxTest {
                     List::of,
                     c -> {},
                     "");
-            new javafx.scene.Scene(pane, 1200, 900);
+            new Scene(pane, 1200, 900);
             pane.refresh();
             pane.applyCss();
             pane.layout();
@@ -108,11 +112,11 @@ class WelcomeOpenFolderFxTest {
                     .findFirst()
                     .orElseThrow();
             shown[0] = open.getParent().lookupAll(".welcome-key").stream()
-                    .map(n -> ((javafx.scene.control.Label) n).getText())
+                    .map(n -> ((Label) n).getText())
                     .findFirst()
                     .orElse(null);
         });
         assertEquals(expected[0], shown[0]);
-        org.junit.jupiter.api.Assertions.assertNotNull(shown[0], "Ctrl+Shift+N in the IntelliJ keymap");
+        Assertions.assertNotNull(shown[0], "Ctrl+Shift+N in the IntelliJ keymap");
     }
 }

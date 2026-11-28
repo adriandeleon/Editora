@@ -2,6 +2,7 @@ package com.editora.diff;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import com.editora.diff.ConflictParser.Conflict;
@@ -115,10 +116,8 @@ public final class ThreeWayMerge {
      */
     public static boolean agreesWith(ConflictFile merged, ConflictFile written) {
         for (ConflictParser.Choice side : List.of(ConflictParser.Choice.OURS, ConflictParser.Choice.THEIRS)) {
-            List<String> fromMerge =
-                    ConflictParser.resolve(merged, java.util.Collections.nCopies(merged.conflictCount(), side));
-            List<String> fromFile =
-                    ConflictParser.resolve(written, java.util.Collections.nCopies(written.conflictCount(), side));
+            List<String> fromMerge = ConflictParser.resolve(merged, Collections.nCopies(merged.conflictCount(), side));
+            List<String> fromFile = ConflictParser.resolve(written, Collections.nCopies(written.conflictCount(), side));
             if (!fromMerge.equals(fromFile)) {
                 return false;
             }

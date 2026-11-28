@@ -1,5 +1,6 @@
 package com.editora.command;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -173,7 +174,7 @@ public final class TextInputKeymap {
                 m.put(id, action);
             }
         });
-        return java.util.Collections.unmodifiableMap(m); // a HashMap: looking up an unbound chord's null id is fine
+        return Collections.unmodifiableMap(m); // a HashMap: looking up an unbound chord's null id is fine
     }
 
     private static void deleteChar(TextInputControl c) {

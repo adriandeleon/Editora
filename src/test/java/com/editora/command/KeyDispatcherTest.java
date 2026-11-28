@@ -1,7 +1,16 @@
 package com.editora.command;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+
+import javafx.scene.Node;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.Region;
 
 import org.junit.jupiter.api.Test;
 
@@ -179,7 +188,7 @@ class KeyDispatcherTest {
     void theEditorItselfKeepsNothing() {
         assertFalse(KeyDispatcher.leftToFocusOwner("edit.killLine", false, false));
         assertFalse(KeyDispatcher.inTextInput(null));
-        assertFalse(KeyDispatcher.inTextInput(new javafx.scene.layout.Region()), "a non-text node is not a field");
+        assertFalse(KeyDispatcher.inTextInput(new Region()), "a non-text node is not a field");
     }
 
     // --- AltGr (reported as Ctrl+Alt outside macOS) is typing, not a C-M- chord ---
@@ -197,7 +206,7 @@ class KeyDispatcherTest {
     }
 
     private static final class Recorder {
-        final java.util.List<String> ran = new java.util.ArrayList<>();
+        final List<String> ran = new ArrayList<>();
         final KeyDispatcher dispatcher;
 
         Recorder(boolean mac) {
@@ -232,7 +241,7 @@ class KeyDispatcherTest {
         KeyEvent e = press(KeyCode.E, false, true, true, false);
         r.dispatcher.handle(e);
         assertTrue(e.isConsumed());
-        assertEquals(java.util.List.of("nav.endOfDefun"), r.ran, "C-M-e on a US layout is unchanged");
+        assertEquals(List.of("nav.endOfDefun"), r.ran, "C-M-e on a US layout is unchanged");
     }
 
     @Test
@@ -242,7 +251,7 @@ class KeyDispatcherTest {
         r.dispatcher.handleReleased(
                 new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.ALT_GRAPH, false, false, false, false));
         r.dispatcher.handle(press(KeyCode.E, false, true, true, false));
-        assertEquals(java.util.List.of("nav.endOfDefun"), r.ran);
+        assertEquals(List.of("nav.endOfDefun"), r.ran);
     }
 
     @Test
@@ -252,7 +261,7 @@ class KeyDispatcherTest {
         // The release went to another window. Any key pressed without Alt proves AltGr is no longer held.
         r.dispatcher.handle(press(KeyCode.A, false, false, false, false));
         r.dispatcher.handle(press(KeyCode.E, false, true, true, false));
-        assertEquals(java.util.List.of("nav.endOfDefun"), r.ran);
+        assertEquals(List.of("nav.endOfDefun"), r.ran);
     }
 
     @Test
@@ -260,12 +269,12 @@ class KeyDispatcherTest {
         Recorder r = new Recorder(true);
         r.dispatcher.handle(press(KeyCode.ALT_GRAPH, false, true, true, false));
         r.dispatcher.handle(press(KeyCode.E, false, true, true, false));
-        assertEquals(java.util.List.of("nav.endOfDefun"), r.ran);
+        assertEquals(List.of("nav.endOfDefun"), r.ran);
     }
 
     // --- a component can claim a bare key over a global binding (the Project tree's F2 = rename file) ---
 
-    private static KeyEvent pressAt(javafx.scene.Node target, KeyCode code) {
+    private static KeyEvent pressAt(Node target, KeyCode code) {
         return new KeyEvent(target, target, KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false);
     }
 
@@ -274,15 +283,15 @@ class KeyDispatcherTest {
         KeymapManager km = new KeymapManager();
         km.loadNamed("vscode", false); // F2 is lsp.rename — a global, non-editor-context command
         assertEquals("lsp.rename", km.commandFor("f2"));
-        java.util.List<String> ran = new java.util.ArrayList<>();
+        List<String> ran = new ArrayList<>();
         CommandRegistry registry = new CommandRegistry();
         registry.register(Command.of("lsp.rename", "Rename Symbol", () -> ran.add("lsp.rename")));
         KeyDispatcher d = new KeyDispatcher(registry, km, s -> {}, false);
 
-        javafx.scene.layout.Region tree = new javafx.scene.layout.Region();
-        tree.getProperties().put(KeyDispatcher.CLAIMED_KEYS, java.util.Set.of("f2", "delete"));
-        javafx.scene.layout.Region cell = new javafx.scene.layout.Region();
-        javafx.scene.layout.Pane holder = new javafx.scene.layout.Pane(cell);
+        Region tree = new Region();
+        tree.getProperties().put(KeyDispatcher.CLAIMED_KEYS, Set.of("f2", "delete"));
+        Region cell = new Region();
+        Pane holder = new Pane(cell);
         tree.getProperties().put("holder", holder); // unrelated properties do not confuse the lookup
 
         KeyEvent inTree = pressAt(tree, KeyCode.F2);
@@ -293,21 +302,21 @@ class KeyDispatcherTest {
         KeyEvent elsewhere = pressAt(cell, KeyCode.F2); // a node with no claiming ancestor
         d.handle(elsewhere);
         assertTrue(elsewhere.isConsumed());
-        assertEquals(java.util.List.of("lsp.rename"), ran, "everywhere else F2 is still the keymap's command");
+        assertEquals(List.of("lsp.rename"), ran, "everywhere else F2 is still the keymap's command");
     }
 
     @Test
     void aClaimOnlyCoversTheKeysItNames() {
         KeymapManager km = new KeymapManager();
         km.loadNamed("vscode", false);
-        java.util.List<String> ran = new java.util.ArrayList<>();
+        List<String> ran = new ArrayList<>();
         CommandRegistry registry = new CommandRegistry();
         registry.register(Command.of("palette.show", "Palette", () -> ran.add("palette.show")));
         KeyDispatcher d = new KeyDispatcher(registry, km, s -> {}, false);
-        javafx.scene.layout.Region tree = new javafx.scene.layout.Region();
-        tree.getProperties().put(KeyDispatcher.CLAIMED_KEYS, java.util.Set.of("delete"));
+        Region tree = new Region();
+        tree.getProperties().put(KeyDispatcher.CLAIMED_KEYS, Set.of("delete"));
         d.handle(pressAt(tree, KeyCode.F1)); // F1 = palette.show in the VS Code keymap, not claimed
-        assertEquals(java.util.List.of("palette.show"), ran);
+        assertEquals(List.of("palette.show"), ran);
     }
 
     /**
@@ -319,20 +328,20 @@ class KeyDispatcherTest {
     void aKeyOwningWindowRunsTheEditorContextCommandsItDeclaresFromOneKey() {
         KeymapManager km = new KeymapManager();
         km.loadNamed("emacs", false); // C-n is nav.lineDown, C-M-a is nav.beginningOfDefun
-        km.applyOverrides(java.util.Map.of("C-g", "nav.goToLine"));
-        java.util.List<String> ran = new java.util.ArrayList<>();
-        java.util.List<String> asked = new java.util.ArrayList<>();
-        java.util.List<String> own = new java.util.ArrayList<>();
+        km.applyOverrides(Map.of("C-g", "nav.goToLine"));
+        List<String> ran = new ArrayList<>();
+        List<String> asked = new ArrayList<>();
+        List<String> own = new ArrayList<>();
         CommandRegistry registry = new CommandRegistry();
-        for (String id : java.util.List.of("nav.goToLine", "nav.lineDown", "nav.beginningOfDefun")) {
+        for (String id : List.of("nav.goToLine", "nav.lineDown", "nav.beginningOfDefun")) {
             registry.register(Command.of(id, id, () -> ran.add(id)));
         }
         KeyDispatcher d = new KeyDispatcher(registry, km, s -> {}, false);
 
-        javafx.scene.layout.Region text = new javafx.scene.layout.Region();
-        javafx.scene.layout.Pane card = new javafx.scene.layout.Pane(text);
+        Region text = new Region();
+        Pane card = new Pane(text);
         card.getProperties().put("editora.ownsKeys", Boolean.TRUE);
-        card.getProperties().put(KeyDispatcher.HANDLED_COMMANDS, (java.util.function.Predicate<String>) id -> {
+        card.getProperties().put(KeyDispatcher.HANDLED_COMMANDS, (Predicate<String>) id -> {
             asked.add(id);
             return "nav.goToLine".equals(id) && own.add(id);
         });
@@ -340,7 +349,7 @@ class KeyDispatcherTest {
         KeyEvent goToLine =
                 new KeyEvent(text, text, KeyEvent.KEY_PRESSED, "", "", KeyCode.G, false, true, false, false);
         d.handle(goToLine);
-        assertEquals(java.util.List.of("nav.goToLine"), own, "the window's own Go to Line ran");
+        assertEquals(List.of("nav.goToLine"), own, "the window's own Go to Line ran");
         assertTrue(goToLine.isConsumed(), "…so the key is spent");
         KeyEvent paired = typed("", false);
         d.handleTyped(paired);
@@ -349,7 +358,7 @@ class KeyDispatcherTest {
         KeyEvent down = new KeyEvent(text, text, KeyEvent.KEY_PRESSED, "", "", KeyCode.N, false, true, false, false);
         d.handle(down);
         assertFalse(down.isConsumed(), "C-n is not a command the window runs: the key is still left to it");
-        assertEquals(java.util.List.of("nav.goToLine", "nav.lineDown"), asked);
+        assertEquals(List.of("nav.goToLine", "nav.lineDown"), asked);
 
         KeyEvent defun = new KeyEvent(text, text, KeyEvent.KEY_PRESSED, "", "", KeyCode.A, false, true, true, false);
         d.handle(defun);
@@ -357,16 +366,16 @@ class KeyDispatcherTest {
         assertTrue(ran.isEmpty(), "and no editor-context command ran on the document behind the window");
 
         // A key the window claimed stays a key, even bound to a command the window runs.
-        card.getProperties().put(KeyDispatcher.CLAIMED_KEYS, java.util.Set.of("C-g"));
+        card.getProperties().put(KeyDispatcher.CLAIMED_KEYS, Set.of("C-g"));
         KeyEvent claimed = new KeyEvent(text, text, KeyEvent.KEY_PRESSED, "", "", KeyCode.G, false, true, false, false);
         d.handle(claimed);
         assertFalse(claimed.isConsumed());
-        assertEquals(java.util.List.of("nav.goToLine"), own, "not run a second time");
+        assertEquals(List.of("nav.goToLine"), own, "not run a second time");
 
-        javafx.scene.layout.Region elsewhere = new javafx.scene.layout.Region(); // owns no keys
+        Region elsewhere = new Region(); // owns no keys
         d.handle(
                 new KeyEvent(elsewhere, elsewhere, KeyEvent.KEY_PRESSED, "", "", KeyCode.G, false, true, false, false));
-        assertEquals(java.util.List.of("nav.goToLine"), ran, "outside the window the key is the keymap's command");
+        assertEquals(List.of("nav.goToLine"), ran, "outside the window the key is the keymap's command");
     }
 
     @Test
@@ -382,7 +391,7 @@ class KeyDispatcherTest {
     /** A transient list over the editor takes a chord only while the keymap binds it to the command it stands in for. */
     @Test
     void ownedChordsYieldOnlyTheNamedChordBoundToTheNamedCommand() {
-        var chords = java.util.Map.of("C-n", "nav.lineDown", "C-g", "edit.cancel");
+        var chords = Map.of("C-n", "nav.lineDown", "C-g", "edit.cancel");
         assertTrue(KeyDispatcher.chordOwned(chords, "C-n", "nav.lineDown"));
         assertTrue(KeyDispatcher.chordOwned(chords, "C-g", "edit.cancel"));
         assertFalse(KeyDispatcher.chordOwned(chords, "C-a", "nav.lineStart"), "every other chord stays on the keymap");

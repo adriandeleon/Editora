@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.editora.config.ReviewAuthor;
 import com.editora.config.ReviewThread;
+import com.editora.diff.DiffModels;
 import com.editora.diff.DiffModels.Row;
 import org.junit.jupiter.api.Test;
 
@@ -52,7 +53,7 @@ class AgentPromptBlocksTest {
                 "b/A.java",
                 List.of(
                         Row.removed("old();", 4),
-                        new Row(com.editora.diff.DiffModels.RowType.MODIFIED, "x = 1;", 5, "x = 2;", 4, null, null),
+                        new Row(DiffModels.RowType.MODIFIED, "x = 1;", 5, "x = 2;", 4, null, null),
                         Row.added("more();", 5)));
         assertTrue(block.startsWith("A change in b/A.java (compared with a/A.java):\n```diff\n"), block);
         assertTrue(block.contains("@@ -4,2 +4,2 @@\n-old();\n-x = 1;\n+x = 2;\n+more();\n```"), block);

@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 
+import javafx.scene.control.ButtonBar;
 import javafx.scene.layout.Region;
+import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
@@ -27,6 +29,7 @@ import com.editora.plugin.Plugin;
 import com.editora.plugin.PluginContext;
 import com.editora.plugin.PluginDescriptor;
 import com.editora.plugin.PluginInstaller;
+import com.editora.plugin.PluginManager;
 import com.editora.plugin.PluginRegistry;
 import com.editora.plugin.PluginTestAccess;
 import com.editora.plugin.RegistryEntry;
@@ -357,8 +360,7 @@ class PluginCoordinatorFxTest {
             // The same question as the app asks it, answered through the hook with no window.
             second.coordinator.setConfirmForTest(q -> (boolean)
                     FxTestSupport.call(second.coordinator, "confirmDialog", new Class<?>[] {Question.class}, q));
-            try (DialogAnswers answers =
-                    DialogAnswers.pressing(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE)) {
+            try (DialogAnswers answers = DialogAnswers.pressing(ButtonBar.ButtonData.CANCEL_CLOSE)) {
                 FxTestSupport.runOnFx(() -> second.coordinator.uninstall("greeter"));
                 Dialogs.Asked asked = answers.only();
                 assertEquals(tr("dialog.plugins.uninstallHeader", "Greeter"), asked.header());
@@ -366,15 +368,9 @@ class PluginCoordinatorFxTest {
                 assertEquals(
                         List.of(
                                 new Dialogs.Answer(
-                                        tr("dialog.plugins.removeButton"),
-                                        javafx.scene.control.ButtonBar.ButtonData.OK_DONE,
-                                        false,
-                                        true),
+                                        tr("dialog.plugins.removeButton"), ButtonBar.ButtonData.OK_DONE, false, true),
                                 new Dialogs.Answer(
-                                        tr("dialog.cancel"),
-                                        javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE,
-                                        true,
-                                        false)),
+                                        tr("dialog.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE, true, false)),
                         asked.answers(),
                         "Remove is red and never the default; Cancel is");
                 assertTrue(Files.exists(second.pluginsDir().resolve("greeter")), "Cancel removes nothing");
@@ -541,7 +537,7 @@ class PluginCoordinatorFxTest {
             assertEquals(tr("status.plugins.updatePending", "Greeter", "2.0"), second.host.last());
             assertTrue(Files.isDirectory(second.pluginsDir().resolve(".pending-greeter")));
             assertEquals("1.0", second.installed().get(0).manifest().version, "its folder is not touched");
-            com.editora.plugin.PluginManager pm = second.fx.windowManager.pluginManager();
+            PluginManager pm = second.fx.windowManager.pluginManager();
             assertEquals("2.0", pm.pendingUpdate("greeter"));
 
             MainController another = FxTestSupport.callOnFx(() -> second.fx.windowManager.buildWindowForTest());
@@ -571,7 +567,7 @@ class PluginCoordinatorFxTest {
         try (AsyncTestScope scope = new AsyncTestScope()) {
             Rig second = new Rig(scope, configDir);
             second.fx.keepConfigDir = true;
-            com.editora.plugin.PluginDescriptor d = second.installed().get(0);
+            PluginDescriptor d = second.installed().get(0);
             FxTestSupport.runOnFx(() -> second.coordinator.disableFromSettings(d));
             assertFalse(second.enabled("greeter"));
             assertNotNull(
@@ -688,7 +684,7 @@ class PluginCoordinatorFxTest {
             SettingsWindow w = FxTestSupport.field(rig.fx.controller, "settingsWindow");
             rig.settings().setPluginRegistryUrl(INDEX_URL); // before Settings shows it (its field commits on blur)
             FxTestSupport.runOnFx(() -> w.show(FxTestSupport.field(rig.fx.controller, "stage")));
-            javafx.stage.Stage stage = FxTestSupport.field(w, "stage"); // made by the first show
+            Stage stage = FxTestSupport.field(w, "stage"); // made by the first show
 
             rig.browse(index(zip, ""), false); // refused: unsigned
             assertTrue(FxTestSupport.callOnFx(stage::isShowing), "Settings stays, the refusal is shown");

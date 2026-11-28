@@ -1,5 +1,6 @@
 package com.editora.pdf;
 
+import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Handler;
@@ -94,6 +95,6 @@ class PdfPageSpecTest {
                 PdfTheme.contrast(PdfTheme.LINE_NUMBER, PdfTheme.BACKGROUND) >= 4.5,
                 "gutter numbers and footers are small text: "
                         + PdfTheme.contrast(PdfTheme.LINE_NUMBER, PdfTheme.BACKGROUND));
-        assertEquals(21.0, PdfTheme.contrast(java.awt.Color.BLACK, java.awt.Color.WHITE), 0.01);
+        assertEquals(21.0, PdfTheme.contrast(Color.BLACK, Color.WHITE), 0.01);
     }
 }

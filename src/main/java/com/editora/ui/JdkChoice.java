@@ -4,11 +4,16 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import javafx.scene.control.ComboBox;
 import javafx.util.StringConverter;
 
 import com.editora.lsp.JavaRuntimes;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /** One installed JDK in a settings/run-configuration selector. Blank {@code home} is the inherited choice. */
@@ -19,11 +24,11 @@ record JdkChoice(String home, int major) {
     }
 
     static List<JdkChoice> discover(String selectedHome) {
-        com.editora.perf.BlockingSites.enter("JdkChoice.discover");
+        BlockingSites.enter("JdkChoice.discover");
         Map<String, JdkChoice> byPath = new LinkedHashMap<>();
         List<JavaRuntimes.Jdk> jdks = JavaRuntimes.discover();
-        if (com.editora.process.ProcessRunner.augmentedPathReady()) {
-            // PATH's JDK, wherever it is installed, is one to choose too (review 3, A204); never waits for the shell
+        if (ProcessRunner.augmentedPathReady()) {
+            // PATH's JDK, wherever it is installed, is one to choose too; never waits for the shell
             jdks = JavaRuntimes.withPreferred(jdks, JavaRuntimes.pathJavaHome());
         }
         for (JavaRuntimes.Jdk jdk : jdks) {
@@ -71,7 +76,7 @@ record JdkChoice(String home, int major) {
         combo.getItems().setAll(known(wanted));
         selectHome(combo, wanted);
         LOOKING.incrementAndGet();
-        com.editora.perf.OffFx.then("JdkChoice.discover", () -> discover(wanted), found -> {
+        OffFx.then("JdkChoice.discover", () -> discover(wanted), found -> {
             LOOKING.decrementAndGet();
             if (mine != look(combo) || !found.ok()) {
                 return; // a later fill is under way, or the look failed: the short list stays
@@ -121,8 +126,7 @@ record JdkChoice(String home, int major) {
     private static final String LOOK = "jdk-choice-look";
 
     /** The {@link #select} looks not landed yet. */
-    private static final java.util.concurrent.atomic.AtomicInteger LOOKING =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger LOOKING = new AtomicInteger();
 
     /** Whether a {@link #select} look has not landed yet: a test waits for the versions before it reads a combo. */
     static boolean looking() {
@@ -143,8 +147,7 @@ record JdkChoice(String home, int major) {
      * This machine's JDKs, looked for off the FX thread and handed to {@code then} on it (PERF-01, Pauta 6.2.0):
      * for a list that needs them all, as New Maven Project's Java versions do. An empty list when the look failed.
      */
-    static void jdksLater(java.util.function.Consumer<List<JavaRuntimes.Jdk>> then) {
-        com.editora.perf.OffFx.then(
-                "JavaRuntimes.discover", JavaRuntimes::discover, found -> then.accept(found.or(List.of())));
+    static void jdksLater(Consumer<List<JavaRuntimes.Jdk>> then) {
+        OffFx.then("JavaRuntimes.discover", JavaRuntimes::discover, found -> then.accept(found.or(List.of())));
     }
 }

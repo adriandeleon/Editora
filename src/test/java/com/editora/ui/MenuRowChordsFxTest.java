@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -160,7 +161,7 @@ class MenuRowChordsFxTest {
     /** An implementation of {@code type} whose methods do nothing and answer false, an empty list or null. */
     @SuppressWarnings("unchecked")
     private static <T> T inert(Class<T> type) {
-        return (T) java.lang.reflect.Proxy.newProxyInstance(
+        return (T) Proxy.newProxyInstance(
                 MenuRowChordsFxTest.class.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
                     Class<?> returns = method.getReturnType();
                     return returns == boolean.class ? Boolean.FALSE : returns == List.class ? List.of() : null;

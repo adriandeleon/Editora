@@ -15,6 +15,7 @@ import com.editora.container.ContainerEngine;
 import com.editora.container.ContainerInfo;
 import com.editora.container.ContainerMounts;
 import com.editora.process.ExecTargets;
+import com.editora.wsl.WslTargets;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -215,7 +216,7 @@ class ContainerCoordinatorFxTest {
     @Test
     void aFolderWithoutADevContainerConfigurationDoesNotAskTheEngine() throws Exception {
         Files.delete(root.resolve(".devcontainer"));
-        java.util.List<String> devAsked = new CopyOnWriteArrayList<>();
+        List<String> devAsked = new CopyOnWriteArrayList<>();
         var before = coordinator.lookups;
         coordinator.lookups = engine -> {
             var lookup = before.apply(engine);
@@ -250,7 +251,7 @@ class ContainerCoordinatorFxTest {
     @Test
     void aProjectInsideAWslDistributionIsAskedAboutOnceAndRunsThere() throws Exception {
         root = Path.of("\\\\wsl.localhost\\Ubuntu\\home\\ana\\app");
-        ExecTargets.registerMapped(com.editora.wsl.WslTargets.shared());
+        ExecTargets.registerMapped(WslTargets.shared());
         try {
             answer = true;
 
@@ -267,7 +268,7 @@ class ContainerCoordinatorFxTest {
             assertFalse(allowed.get("wsl:Ubuntu"), "withdrawn");
             assertTrue(ExecTargets.runsHere(root), "Windows's tools again");
         } finally {
-            ExecTargets.unregisterMapped(com.editora.wsl.WslTargets.shared());
+            ExecTargets.unregisterMapped(WslTargets.shared());
         }
     }
 }

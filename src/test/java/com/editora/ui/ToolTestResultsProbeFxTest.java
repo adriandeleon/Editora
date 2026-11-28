@@ -11,10 +11,12 @@ import java.util.function.BooleanSupplier;
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.test.TestNode;
 import com.editora.test.TestRun;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -39,7 +41,7 @@ class ToolTestResultsProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static void needs(String... tools) {
@@ -340,7 +342,7 @@ class ToolTestResultsProbeFxTest {
     }
 
     private static String output(MainController c) {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(c.runCoordinator.panel(), "output")
+        return call(() -> FxTestSupport.<CodeArea>field(c.runCoordinator.panel(), "output")
                 .getText());
     }
 

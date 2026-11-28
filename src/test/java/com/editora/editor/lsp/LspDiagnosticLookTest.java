@@ -1,5 +1,7 @@
 package com.editora.editor.lsp;
 
+import javafx.scene.paint.Color;
+
 import com.editora.editor.OverlayPalette;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Test;
@@ -10,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A hint (ShellCheck's "style" level) is drawn fainter than information, and unused code is faded — both were
- * drawn exactly like an info diagnostic before (shell review C9).
+ * drawn exactly like an info diagnostic before.
  */
 class LspDiagnosticLookTest {
 
@@ -38,12 +40,10 @@ class LspDiagnosticLookTest {
 
     @Test
     void thePaletteCarriesTheBackgroundUsedToFade() {
-        assertEquals(
-                javafx.scene.paint.Color.WHITE,
-                OverlayPalette.of(javafx.scene.paint.Color.WHITE).ground());
+        assertEquals(Color.WHITE, OverlayPalette.of(Color.WHITE).ground());
     }
 
-    /** A deprecated call is struck through; nothing else is (Python review B3). */
+    /** A deprecated call is struck through; nothing else is. */
     @Test
     void deprecatedCodeIsStruckThrough() {
         var deprecated = new LspDiagnostic(

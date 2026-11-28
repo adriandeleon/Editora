@@ -22,11 +22,11 @@ public final class LineIndent {
      * unusable for an indent-only change — an edit reaches further back, joins or splits lines, or rewrites
      * text past the indent. Edits on line {@code lineIndex} apply as they are. lemminx (and others) express an
      * indent as one edit from the previous line's end, {@code "\n" + indent} replacing the line break and the
-     * old indent: that one is read as the new indent (XML review B4). Edits that cannot touch this line's indent
+     * old indent: that one is read as the new indent. Edits that cannot touch this line's indent
      * are ignored: those wholly on the previous line (its trailing whitespace, its attributes), those on later
      * lines, and a line break the formatter puts after this line's start tag — lemminx formats the whole
      * element the line opens, so Tab on {@code <d>} came back with the {@code <d>…</d>} split too, and the
-     * fallback typed spaces inside the tag (XML review 2 B4). Edits are applied right-to-left so earlier columns
+     * fallback typed spaces inside the tag. Edits are applied right-to-left so earlier columns
      * stay valid; out-of-range columns are clamped.
      */
     public static @Nullable String formattedIndent(String line, List<LspTextEdit> edits, int lineIndex) {

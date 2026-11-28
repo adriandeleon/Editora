@@ -326,6 +326,6 @@ class PluginRegistryFetchTest {
         web.serve(INDEX_URL, "{\"schemaVersion\":2,\"plugins\":[]}".getBytes(StandardCharsets.UTF_8));
         PluginRegistry.Result tooNew = registry.fetchSync(INDEX_URL);
         assertEquals(PluginProblem.Kind.INDEX_TOO_NEW, tooNew.problem().kind());
-        assertEquals(java.util.List.of("2"), tooNew.problem().args());
+        assertEquals(List.of("2"), tooNew.problem().args());
     }
 }

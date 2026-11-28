@@ -1,11 +1,16 @@
 package com.editora.editor;
 
+import java.nio.file.Path;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
 import com.editora.editops.Commenter;
 import com.editora.editor.highlight.JsxContext;
 import com.editora.editor.markdown.MarkdownEditing;
 import com.editora.perf.OffFx;
 import com.editora.typst.TypstMarkup;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -64,8 +69,7 @@ final class BufferMarkup {
      * {@code done} then hears null, or, when no edit could be made, what {@code whyNot} says of the text (also worked
      * out off the FX thread). False, with nothing started, when the buffer cannot take comments.
      */
-    boolean toggleComment(
-            java.util.function.Consumer<@Nullable String> done, java.util.function.Function<String, String> whyNot) {
+    boolean toggleComment(Consumer<@Nullable String> done, Function<String, String> whyNot) {
         if (!b.isEditable() || b.largeFile) {
             return false;
         }
@@ -73,8 +77,7 @@ final class BufferMarkup {
         // A collapsed header is commented together with its (then expanded) body.
         int[] span = b.folds.expandHeaderSpan(
                 a.getSelection().getStart(), a.getSelection().getEnd());
-        int line = a.offsetToPosition(span[0], org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                .getMajor();
+        int line = a.offsetToPosition(span[0], TwoDimensional.Bias.Forward).getMajor();
         boolean jsx = JsxContext.lineInChildren(
                 b.grammar,
                 b.highlighter.highlightLines,
@@ -82,7 +85,7 @@ final class BufferMarkup {
                 a.getParagraph(line).getText());
         DocumentText document = DocumentText.of(a); // O(1); the text is built off the FX thread (E11)
         String lang = b.language;
-        java.nio.file.Path file = b.getPath();
+        Path file = b.getPath();
         long version = b.docVersion;
         OffFx.then(
                 EditorBuffer.COMMENT_SITE,

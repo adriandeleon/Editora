@@ -1,9 +1,12 @@
 package com.editora.process;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
@@ -101,7 +104,7 @@ class ProcessRegistryOrphansTest {
                         throw new IllegalStateException(e);
                     }
                 },
-                java.time.Duration.ofSeconds(5));
+                Duration.ofSeconds(5));
         assertEquals(List.of(), rows(mine()), "it ended: nothing left to reap");
     }
 
@@ -117,7 +120,7 @@ class ProcessRegistryOrphansTest {
 
     @Test
     void aDeadEditorsProgramsAreHandedToTheirReaperAndALiveOnesAreNot() throws Exception {
-        List<List<String>> reaped = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<List<String>> reaped = new CopyOnWriteArrayList<>();
         ProcessRegistry.registerOrphanReaper("test-kind", fields -> reaped.add(fields));
         Path deadLedger = ProcessRegistry.ownLedgerFor(legacy, DEAD);
         Files.write(
@@ -149,7 +152,7 @@ class ProcessRegistryOrphansTest {
     @Test
     void aRowOfAKindNobodyReapsIsLeftAlone() {
         ProcessRegistry.registerOrphanReaper("test-throws", fields -> {
-            throw new java.io.IOException("the engine is not running");
+            throw new IOException("the engine is not running");
         });
 
         int reaped = ProcessRegistry.reapRemote(List.of(
@@ -162,7 +165,7 @@ class ProcessRegistryOrphansTest {
     private static void joinRemoteThread() throws InterruptedException {
         Thread t = ProcessRegistry.lastRemoteThreadForTest;
         assertNotNull(t, "a remote thread was started");
-        t.join(java.time.Duration.ofSeconds(10));
+        t.join(Duration.ofSeconds(10));
         assertFalse(t.isAlive(), "the remote thread finished");
     }
 }

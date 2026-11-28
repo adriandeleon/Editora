@@ -1,11 +1,13 @@
 package com.editora.run;
 
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import com.editora.config.RunConfiguration;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -29,11 +31,10 @@ public final class RunConfigDefaults {
      * @param existingNames the names already in the list, so the new one does not collide with them
      * @param fallbackName the localized "New Configuration", used when there is nothing to name it after
      */
-    public static com.editora.config.RunConfiguration newConfiguration(
+    public static RunConfiguration newConfiguration(
             @Nullable String suggestedMainClass, Collection<String> existingNames, String fallbackName) {
         String name = uniqueName(nameFor(suggestedMainClass, fallbackName), existingNames);
-        return new com.editora.config.RunConfiguration(
-                name, suggestedMainClass == null ? "" : suggestedMainClass.strip(), "", "", "", "");
+        return new RunConfiguration(name, suggestedMainClass == null ? "" : suggestedMainClass.strip(), "", "", "", "");
     }
 
     /**
@@ -51,7 +52,7 @@ public final class RunConfigDefaults {
      * known once the file's project has been looked for.
      */
     public static com.editora.config.@Nullable RunConfiguration forScript(
-            String type, java.nio.file.Path script, java.nio.file.@Nullable Path projectRoot) {
+            String type, Path script, java.nio.file.@Nullable Path projectRoot) {
         if (script == null
                 || !(ScriptRunCommand.PYTHON.equals(type)
                         || ScriptRunCommand.SHELL.equals(type)
@@ -64,12 +65,12 @@ public final class RunConfigDefaults {
             return null; // (a Gradle build script is Gradle's to run)
         }
         String target = script.toString();
-        java.nio.file.Path folder = script.normalize().getParent();
+        Path folder = script.normalize().getParent();
         String workingDir = folder == null ? "" : folder.toString();
         if (projectRoot != null
                 && script.getFileSystem() == projectRoot.getFileSystem()
                 && script.normalize().startsWith(projectRoot.normalize())) {
-            java.nio.file.Path root = projectRoot.normalize();
+            Path root = projectRoot.normalize();
             target = root.relativize(script.normalize()).toString();
             workingDir = folder == null || folder.equals(root)
                     ? ""
@@ -80,7 +81,7 @@ public final class RunConfigDefaults {
             // runs a built program.
             workingDir = "";
         }
-        return new com.editora.config.RunConfiguration(
+        return new RunConfiguration(
                 script.getFileName().toString(), type, target, "", "", "", "", workingDir, "", "", "");
     }
 
@@ -90,9 +91,9 @@ public final class RunConfigDefaults {
      * a Flask or FastAPI app a Python module one ({@code flask}, {@code uvicorn}) in the folder its module is named
      * from. Paths relative to {@code projectRoot} when inside it, as {@link #forScript} writes them.
      */
-    public static com.editora.config.RunConfiguration forWebApp(
-            PythonWebApps.Server server, java.nio.file.Path file, java.nio.file.@Nullable Path projectRoot) {
-        java.nio.file.Path name = file.getFileName();
+    public static RunConfiguration forWebApp(
+            PythonWebApps.Server server, Path file, java.nio.file.@Nullable Path projectRoot) {
+        Path name = file.getFileName();
         String label = (name == null ? file.toString() : name.toString()) + " ("
                 + switch (server.framework()) {
                     case DJANGO -> "Django";
@@ -102,20 +103,20 @@ public final class RunConfigDefaults {
                 + ")";
         String args = RunService.commandLine(server.args());
         if (server.module() == null) {
-            com.editora.config.RunConfiguration script = forScript(ScriptRunCommand.PYTHON, file, projectRoot);
+            RunConfiguration script = forScript(ScriptRunCommand.PYTHON, file, projectRoot);
             String target = script == null ? file.toString() : script.target();
             String workingDir = script == null ? "" : script.workingDir();
-            return new com.editora.config.RunConfiguration(
+            return new RunConfiguration(
                     label, ScriptRunCommand.PYTHON, target, "", "", args, "", workingDir, "", "", "");
         }
-        java.nio.file.Path folder = server.folder().normalize();
+        Path folder = server.folder().normalize();
         String workingDir = folder.toString();
         if (projectRoot != null
                 && folder.getFileSystem() == projectRoot.getFileSystem()
                 && folder.startsWith(projectRoot.normalize())) {
             workingDir = projectRoot.normalize().relativize(folder).toString();
         }
-        return new com.editora.config.RunConfiguration(
+        return new RunConfiguration(
                 label, ScriptRunCommand.PYTHON_MODULE, server.module(), "", "", args, "", workingDir, "", "", "");
     }
 
@@ -162,10 +163,10 @@ public final class RunConfigDefaults {
      * <p>A make or npm configuration runs in {@code file}'s folder, so that is written out as the working
      * directory: relative to {@code projectRoot} when inside it, and blank when it is the root itself.
      */
-    public static com.editora.config.RunConfiguration blankOfType(
+    public static RunConfiguration blankOfType(
             String type, java.nio.file.@Nullable Path file, java.nio.file.@Nullable Path projectRoot) {
         String workingDir = "";
-        java.nio.file.Path folder = file == null ? null : file.normalize().getParent();
+        Path folder = file == null ? null : file.normalize().getParent();
         if (folder != null && (ScriptRunCommand.MAKE.equals(type) || ScriptRunCommand.NPM.equals(type))) {
             workingDir = folder.toString();
             if (projectRoot != null
@@ -174,7 +175,7 @@ public final class RunConfigDefaults {
                 workingDir = projectRoot.normalize().relativize(folder).toString();
             }
         }
-        return new com.editora.config.RunConfiguration("", type, "", "", "", "", "", workingDir, "", "", "");
+        return new RunConfiguration("", type, "", "", "", "", "", workingDir, "", "", "");
     }
 
     /**
@@ -222,8 +223,7 @@ public final class RunConfigDefaults {
     }
 
     /** {@code cfg} renamed with a {@link #uniqueName} among {@code existingNames}. */
-    public static com.editora.config.RunConfiguration uniquelyNamed(
-            com.editora.config.RunConfiguration cfg, Collection<String> existingNames) {
+    public static RunConfiguration uniquelyNamed(RunConfiguration cfg, Collection<String> existingNames) {
         // A copy of every field but the name: rebuilding it field by field dropped the ones added later
         // (Run in Terminal, the deployment).
         return cfg.withName(uniqueName(cfg.name(), existingNames));

@@ -2,25 +2,34 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
+import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
 import com.editora.config.FileIdentity;
@@ -29,7 +38,9 @@ import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
 import com.editora.editor.ControlNames;
 import com.editora.git.GitService;
+import com.editora.lsp.SymbolNode;
 import com.editora.testkit.Await;
+import com.editora.text.SearchMatches;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -96,9 +107,7 @@ class ProjectMapCardsExploreFxTest {
             // Every match is painted over the text, not only the selected one, the one the find is on more strongly.
             Object findMarks = FxTestSupport.field(card, "findMarks");
             assertEquals(
-                    12,
-                    FxTestSupport.<com.editora.text.SearchMatches>field(findMarks, "matches")
-                            .size());
+                    12, FxTestSupport.<SearchMatches>field(findMarks, "matches").size());
             assertEquals(0, (int) FxTestSupport.<Integer>field(findMarks, "activeIndex"));
             int first = card.editor().getSelection().getStart();
             key(card.findField(), KeyCode.ENTER, false, false);
@@ -114,11 +123,10 @@ class ProjectMapCardsExploreFxTest {
 
             card.findField().setText("RETURN A");
             assertEquals(tr("project.map.preview.find.count", 1, 12), card.findCountText(), "case ignored");
-            javafx.scene.control.ToggleButton matchCase = FxTestSupport.field(card, "findCase");
+            ToggleButton matchCase = FxTestSupport.field(card, "findCase");
             matchCase.fire();
             assertEquals(tr("project.map.preview.find.none"), card.findCountText(), "Match case finds none");
-            assertTrue(FxTestSupport.<com.editora.text.SearchMatches>field(findMarks, "matches")
-                    .isEmpty());
+            assertTrue(FxTestSupport.<SearchMatches>field(findMarks, "matches").isEmpty());
             matchCase.fire();
             card.findField().setText("return a");
             int at = card.editor().getSelection().getStart();
@@ -126,8 +134,7 @@ class ProjectMapCardsExploreFxTest {
             key(card.findField(), KeyCode.ESCAPE, false, false);
             assertFalse(card.findShown(), "Escape closes the bar");
             assertTrue(
-                    FxTestSupport.<com.editora.text.SearchMatches>field(findMarks, "matches")
-                            .isEmpty(),
+                    FxTestSupport.<SearchMatches>field(findMarks, "matches").isEmpty(),
                     "and takes the paint off the other matches");
             assertTrue(previews().containsValue(card), "and not the card");
             assertEquals(at, card.editor().getSelection().getStart(), "the match stays selected");
@@ -147,7 +154,7 @@ class ProjectMapCardsExploreFxTest {
         map = openMap();
         ProjectMapPreview first = openFileCard(files.get(0));
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.ToggleButton pin = FxTestSupport.field(first, "pin");
+            ToggleButton pin = FxTestSupport.field(first, "pin");
             pin.fire(); // the title bar's pin
             assertTrue(first.pinned());
         });
@@ -251,7 +258,7 @@ class ProjectMapCardsExploreFxTest {
             ProjectMapPreview card = previews().get(m3.path());
             FxTestSupport.<MapCards>field(map.view(), "cards").cardsShowInStructure(card);
             @SuppressWarnings("unchecked")
-            ProjectMapModel.Entry selected = ((java.util.Optional<ProjectMapModel.Entry>)
+            ProjectMapModel.Entry selected = ((Optional<ProjectMapModel.Entry>)
                             FxTestSupport.call(map.surface(), "selectedEntry", new Class<?>[0]))
                     .orElseThrow();
             assertEquals(m3.path(), selected.path(), "the Map's own Structure column has its row selected");
@@ -330,14 +337,14 @@ class ProjectMapCardsExploreFxTest {
         Path demo = Files.writeString(root.resolve("Demo.java"), "class Demo {\n    void heuristic() {\n    }\n}\n");
         List<String> asked = new CopyOnWriteArrayList<>();
         boolean[] serving = {true};
-        List<com.editora.lsp.SymbolNode>[] answer = new List[] {
-            List.of(new com.editora.lsp.SymbolNode(
+        List<SymbolNode>[] answer = new List[] {
+            List.of(new SymbolNode(
                     "Served",
                     "",
                     "class",
                     0,
                     3,
-                    List.of(new com.editora.lsp.SymbolNode("fromServer", "()", "method", 1, 2, List.of()))))
+                    List.of(new SymbolNode("fromServer", "()", "method", 1, 2, List.of()))))
         };
         ProjectMapStructure structure = FxTestSupport.callOnFx(() -> new ProjectMapStructure(path -> null));
         try {
@@ -348,8 +355,7 @@ class ProjectMapCardsExploreFxTest {
                 }
 
                 @Override
-                public void symbols(
-                        Path file, String text, Consumer<@Nullable List<com.editora.lsp.SymbolNode>> found) {
+                public void symbols(Path file, String text, Consumer<@Nullable List<SymbolNode>> found) {
                     asked.add(text);
                     found.accept(answer[0]);
                 }
@@ -359,7 +365,7 @@ class ProjectMapCardsExploreFxTest {
             assertEquals(List.of(Files.readString(demo)), asked, "asked once, with the file's text");
             FxTestSupport.runOnFx(() -> {
                 assertTrue(structure.outlinedByServer(demo));
-                structure.refresh(java.util.Set.of(demo));
+                structure.refresh(Set.of(demo));
             });
             // the refresh's look at the file ran on the outline thread, and its answer came back to the FX thread
             ExecutorService loader = FxTestSupport.field(structure, "loader");
@@ -369,18 +375,16 @@ class ProjectMapCardsExploreFxTest {
 
             answer[0] = null; // the server answers with nothing: the heuristic outline it is
             Files.writeString(demo, "class Demo {\n    void edited() {\n    }\n}\n");
-            Files.setLastModifiedTime(
-                    demo, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 5_000));
-            FxTestSupport.runOnFx(() -> structure.refresh(java.util.Set.of(demo)));
+            Files.setLastModifiedTime(demo, FileTime.fromMillis(System.currentTimeMillis() + 5_000));
+            FxTestSupport.runOnFx(() -> structure.refresh(Set.of(demo)));
             await("the heuristic outline", () -> labels(structure, demo).contains("Demo"));
             FxTestSupport.runOnFx(() -> assertFalse(structure.outlinedByServer(demo)));
 
             serving[0] = false; // no server runs: it is never asked
             Files.writeString(demo, "class Demo {\n    void again() {\n    }\n}\n");
-            Files.setLastModifiedTime(
-                    demo, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 10_000));
+            Files.setLastModifiedTime(demo, FileTime.fromMillis(System.currentTimeMillis() + 10_000));
             int before = asked.size();
-            FxTestSupport.runOnFx(() -> structure.refresh(java.util.Set.of(demo)));
+            FxTestSupport.runOnFx(() -> structure.refresh(Set.of(demo)));
             await("outlined again", () -> labels(structure, demo).toString().contains("again"));
             assertEquals(before, asked.size(), "nothing is asked of a server that is not running");
         } finally {
@@ -392,7 +396,7 @@ class ProjectMapCardsExploreFxTest {
     void aSlowServerLetsTheHeuristicOutlineShowFirstAndReplacesItWhenItAnswers() throws Exception {
         root = Files.createDirectories(temp.resolve("project")).toRealPath();
         Path demo = Files.writeString(root.resolve("Slow.java"), "class Slow {\n}\n");
-        List<Consumer<@Nullable List<com.editora.lsp.SymbolNode>>> pending = new CopyOnWriteArrayList<>();
+        List<Consumer<@Nullable List<SymbolNode>>> pending = new CopyOnWriteArrayList<>();
         ProjectMapStructure structure = FxTestSupport.callOnFx(() -> new ProjectMapStructure(path -> null));
         try {
             FxTestSupport.runOnFx(() -> {
@@ -403,8 +407,7 @@ class ProjectMapCardsExploreFxTest {
                     }
 
                     @Override
-                    public void symbols(
-                            Path file, String text, Consumer<@Nullable List<com.editora.lsp.SymbolNode>> found) {
+                    public void symbols(Path file, String text, Consumer<@Nullable List<SymbolNode>> found) {
                         pending.add(found);
                     }
                 });
@@ -419,8 +422,8 @@ class ProjectMapCardsExploreFxTest {
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
                             >= ProjectMapStructure.SERVER_WAIT_MILLIS - 400,
                     "it waited for the server first");
-            FxTestSupport.runOnFx(() -> pending.getFirst()
-                    .accept(List.of(new com.editora.lsp.SymbolNode("Late", "", "class", 0, 1, List.of()))));
+            FxTestSupport.runOnFx(
+                    () -> pending.getFirst().accept(List.of(new SymbolNode("Late", "", "class", 0, 1, List.of()))));
             await("the server's, when it came", () -> labels(structure, demo).contains("Late"));
         } finally {
             FxTestSupport.runOnFx(structure::dispose);
@@ -450,7 +453,7 @@ class ProjectMapCardsExploreFxTest {
             FxTestSupport.call(map.view(), "cardsShowNotes", new Class<?>[] {Path.class}, folder);
             assertTrue(noteCards().containsKey(folder), "a folder's notes are its note card");
 
-            javafx.scene.control.CheckMenuItem hide = FxTestSupport.field(map.view(), "hideOpenNotes");
+            CheckMenuItem hide = FxTestSupport.field(map.view(), "hideOpenNotes");
             hide.setSelected(true);
             assertFalse(noteCards().get(folder).isVisible(), "Hide all open Personal Notes hides the note card");
             assertTrue(previews().get(file).notesShown(), "the sticky notes stay stuck on");
@@ -482,8 +485,7 @@ class ProjectMapCardsExploreFxTest {
                 HBox bar = FxTestSupport.field(each, "titleBar");
                 bar.layout();
                 Label title = FxTestSupport.field(each, "title");
-                javafx.scene.text.Text name =
-                        new javafx.scene.text.Text(ProjectMapPreview.titleKey(each.title(), each.range() != null));
+                Text name = new Text(ProjectMapPreview.titleKey(each.title(), each.range() != null));
                 name.setFont(title.getFont());
                 double wanted = Math.min(name.getLayoutBounds().getWidth(), ProjectMapPreview.MIN_WIDTH * 0.5);
                 assertTrue(title.getWidth() >= wanted - 1, each.title() + " keeps its room: " + title.getWidth());
@@ -500,12 +502,12 @@ class ProjectMapCardsExploreFxTest {
                         "Close stays inside the bar: " + close.getBoundsInParent() + " in " + bar.getWidth());
                 assertTrue(open.getWidth() >= open.prefWidth(-1) - 0.5, "Open is never cut");
             }
-            javafx.scene.control.ToggleButton pin = FxTestSupport.field(card, "pin");
+            ToggleButton pin = FxTestSupport.field(card, "pin");
             card.setPinned(true);
             card.layout();
             assertTrue(pin.isVisible(), "a pressed pin stays in the bar");
         });
-        javafx.scene.Node help = FxTestSupport.callOnFx(ProjectMapHelp::build);
+        Node help = FxTestSupport.callOnFx(ProjectMapHelp::build);
         FxTestSupport.runOnFx(() -> {
             List<String> texts = new ArrayList<>();
             collectLabels(help, texts);
@@ -536,23 +538,21 @@ class ProjectMapCardsExploreFxTest {
         return at;
     }
 
-    private static void collectLabels(javafx.scene.Node node, List<String> out) {
+    private static void collectLabels(Node node, List<String> out) {
         if (node instanceof Label label) {
             out.add(label.getText());
         }
-        if (node instanceof javafx.scene.Parent parent) {
-            for (javafx.scene.Node child : parent.getChildrenUnmodifiable()) {
+        if (node instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
                 collectLabels(child, out);
             }
         }
     }
 
     /** The last-change asks the cards made through {@link #followCode}, and the answers they got. */
-    private static final java.util.concurrent.atomic.AtomicInteger LAST_CHANGE_ASKS =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger LAST_CHANGE_ASKS = new AtomicInteger();
 
-    private static final java.util.concurrent.atomic.AtomicInteger LAST_CHANGE_ANSWERS =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger LAST_CHANGE_ANSWERS = new AtomicInteger();
 
     private static ProjectMapView.FollowCode followCode(GitService service) {
         return new ProjectMapView.FollowCode() {
@@ -588,9 +588,9 @@ class ProjectMapCardsExploreFxTest {
         String who = author == null ? "Nobody" : author;
         Map<String, String> env = builder.environment();
         env.put("GIT_AUTHOR_NAME", who);
-        env.put("GIT_AUTHOR_EMAIL", who.toLowerCase(java.util.Locale.ROOT) + "@example.com");
+        env.put("GIT_AUTHOR_EMAIL", who.toLowerCase(Locale.ROOT) + "@example.com");
         env.put("GIT_COMMITTER_NAME", who);
-        env.put("GIT_COMMITTER_EMAIL", who.toLowerCase(java.util.Locale.ROOT) + "@example.com");
+        env.put("GIT_COMMITTER_EMAIL", who.toLowerCase(Locale.ROOT) + "@example.com");
         env.put("GIT_CONFIG_NOSYSTEM", "1");
         env.put("GIT_CONFIG_GLOBAL", "/dev/null");
         Process process = builder.start();

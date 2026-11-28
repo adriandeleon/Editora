@@ -14,6 +14,7 @@ import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.*;
 import org.eclipse.lsp4j.*;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -168,7 +169,7 @@ class JavaEditingResponsesFxTest {
             buffer.setSplit(EditorBuffer.Split.SIDE_BY_SIDE);
             stage.getScene().getRoot().applyCss();
             stage.getScene().getRoot().layout();
-            var other = (org.fxmisc.richtext.CodeArea) FxTestSupport.field(buffer, "area2");
+            var other = (CodeArea) FxTestSupport.field(buffer, "area2");
             other.moveTo(25);
             other.requestFocus();
             fake.signatureHelpFuture = pending;
@@ -194,7 +195,7 @@ class JavaEditingResponsesFxTest {
             fake.hoverFuture = hover;
             coordinator.signatureHelp(true);
             coordinator.showHover();
-            var other = (org.fxmisc.richtext.CodeArea) FxTestSupport.field(buffer, "area2");
+            var other = (CodeArea) FxTestSupport.field(buffer, "area2");
             other.moveTo(25);
             other.requestFocus();
             signature.complete(help("foo(String value)"));

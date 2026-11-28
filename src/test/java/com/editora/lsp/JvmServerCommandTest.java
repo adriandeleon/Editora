@@ -3,6 +3,8 @@ package com.editora.lsp;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.run.JdkToolchain;
+import com.editora.run.ProgramArgs;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,8 +16,8 @@ class JvmServerCommandTest {
     @Test
     void aBareJavaRunsOnTheConfiguredJdk() {
         String command = JvmServerCommand.withJdk("java -jar /x/gls.jar", JDK);
-        List<String> argv = com.editora.run.ProgramArgs.commandLine(command);
-        assertEquals(com.editora.run.JdkToolchain.javaExecutable(JDK), argv.get(0));
+        List<String> argv = ProgramArgs.commandLine(command);
+        assertEquals(JdkToolchain.javaExecutable(JDK), argv.get(0));
         assertEquals(List.of("-jar", "/x/gls.jar"), argv.subList(1, argv.size()));
     }
 
@@ -29,7 +31,7 @@ class JvmServerCommandTest {
         assertEquals("", JvmServerCommand.withJdk(null, JDK));
     }
 
-    /** A JVM server keeps its files under Editora's user.home, not the passwd home (XML/pom review 2, D14). */
+    /** A JVM server keeps its files under Editora's user.home, not the passwd home. */
     @Test
     void aJavaLauncherGetsEditorasUserHome() {
         assertEquals(

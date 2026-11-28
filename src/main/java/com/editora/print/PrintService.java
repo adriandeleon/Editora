@@ -2,20 +2,32 @@ package com.editora.print;
 
 import java.io.ByteArrayInputStream;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.stream.IntStream;
 
 import javafx.application.Platform;
+import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.print.PageLayout;
 import javafx.print.PageRange;
 import javafx.print.PrinterJob;
 import javafx.scene.Node;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelFormat;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Font;
@@ -29,6 +41,7 @@ import com.editora.mermaid.Mermaid;
 import com.editora.pdf.ImagePaging;
 import com.editora.pdf.PageImage;
 import com.editora.pdf.PdfText;
+import com.editora.perf.OffFx;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.jspecify.annotations.Nullable;
@@ -324,7 +337,7 @@ public final class PrintService {
      * pages, a DOT/PlantUML render). See {@link #preparePageImages}.
      */
     public void prepareImages(List<byte[]> pngImages, Consumer<Prepared> onReady) {
-        List<PageImage> images = new java.util.ArrayList<>();
+        List<PageImage> images = new ArrayList<>();
         for (byte[] png : pngImages == null ? List.<byte[]>of() : pngImages) {
             if (png != null) {
                 images.add(PageImage.of(png));
@@ -393,7 +406,7 @@ public final class PrintService {
     public static List<Node> pagedImages(List<Image> images, double pointsPerPixel, PageLayout layout) {
         double availW = layout.getPrintableWidth();
         double availH = layout.getPrintableHeight();
-        List<Node> pages = new java.util.ArrayList<>();
+        List<Node> pages = new ArrayList<>();
         for (Image img : images == null ? List.<Image>of() : images) {
             if (img == null || img.getWidth() < 1 || img.getHeight() < 1) {
                 continue;
@@ -406,7 +419,7 @@ public final class PrintService {
             iv.setSmooth(true);
             iv.setFitWidth(img.getWidth() * scale);
             StackPane root = new StackPane(iv);
-            StackPane.setAlignment(iv, javafx.geometry.Pos.TOP_LEFT);
+            StackPane.setAlignment(iv, Pos.TOP_LEFT);
             root.setPrefSize(availW, availH);
             pages.add(root);
         }
@@ -428,26 +441,26 @@ public final class PrintService {
      */
     public static final class Decoder {
         private final List<PageImage> images;
-        private final java.util.BitSet[] blank;
+        private final BitSet[] blank;
         /** FX-confined: the images decoded last. */
-        private final java.util.Map<Integer, Image> recent = new java.util.LinkedHashMap<>(4, 0.75f, true) {
+        private final Map<Integer, Image> recent = new LinkedHashMap<>(4, 0.75f, true) {
             @Override
-            protected boolean removeEldestEntry(java.util.Map.Entry<Integer, Image> eldest) {
+            protected boolean removeEldestEntry(Map.Entry<Integer, Image> eldest) {
                 return size() > 2;
             }
         };
 
-        private Decoder(List<PageImage> images, java.util.BitSet[] blank) {
+        private Decoder(List<PageImage> images, BitSet[] blank) {
             this.images = images;
             this.blank = blank;
         }
 
         /** Off the FX thread: reads each image once for its blank rows. */
         public static Decoder of(List<PageImage> images) {
-            java.util.BitSet[] blank = new java.util.BitSet[images.size()];
+            BitSet[] blank = new BitSet[images.size()];
             for (int i = 0; i < images.size(); i++) {
                 Image img = decode(images.get(i));
-                java.util.BitSet rows = new java.util.BitSet();
+                BitSet rows = new BitSet();
                 if (img != null) {
                     for (int row = 0; row < (int) img.getHeight(); row++) {
                         if (blankRow(img, row)) {
@@ -476,17 +489,17 @@ public final class PrintService {
         }
 
         /** Decodes the images {@code needed} not at hand off the FX thread, then runs {@code then} on it. */
-        void decode(java.util.Set<Integer> needed, Runnable then) {
+        void decode(Set<Integer> needed, Runnable then) {
             List<Integer> missing =
                     needed.stream().filter(i -> !recent.containsKey(i)).sorted().toList();
             if (missing.isEmpty()) {
                 then.run();
                 return;
             }
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     DECODE_SITE,
                     () -> {
-                        java.util.Map<Integer, Image> decoded = new java.util.LinkedHashMap<>();
+                        Map<Integer, Image> decoded = new LinkedHashMap<>();
                         for (int i : missing) {
                             Image img = decode(images.get(i));
                             if (img != null) {
@@ -517,7 +530,7 @@ public final class PrintService {
             @Override
             public List<Node> paginate(PageLayout layout) {
                 Pages pages = pages(layout);
-                List<Node> all = new java.util.ArrayList<>(pages.count());
+                List<Node> all = new ArrayList<>(pages.count());
                 for (int i = 0; i < pages.count(); i++) {
                     all.add(pages.get(i));
                 }
@@ -558,9 +571,9 @@ public final class PrintService {
             return new int[0];
         }
         if (ranges == null || ranges.length == 0) {
-            return java.util.stream.IntStream.range(0, pageCount).toArray();
+            return IntStream.range(0, pageCount).toArray();
         }
-        java.util.BitSet chosen = new java.util.BitSet(pageCount);
+        BitSet chosen = new BitSet(pageCount);
         for (PageRange range : ranges) {
             if (range == null) {
                 continue;
@@ -630,7 +643,7 @@ public final class PrintService {
             @Override
             public List<Node> paginate(PageLayout layout) {
                 Pages pages = pages(layout);
-                List<Node> nodes = new java.util.ArrayList<>();
+                List<Node> nodes = new ArrayList<>();
                 for (int i = 0; i < pages.count(); i++) {
                     nodes.add(pages.get(i));
                 }
@@ -661,8 +674,8 @@ public final class PrintService {
                 Pane root = new Pane();
                 root.setPrefSize(availW, availH);
                 if (index < plan.size()) {
-                    List<ImageView> pending = new java.util.ArrayList<>();
-                    List<Integer> of = new java.util.ArrayList<>();
+                    List<ImageView> pending = new ArrayList<>();
+                    List<Integer> of = new ArrayList<>();
                     for (ImagePaging.Slice s : plan.get(index).slices()) {
                         ImageView iv = slice(images.cached(s.image()), s);
                         root.getChildren().add(iv);
@@ -672,7 +685,7 @@ public final class PrintService {
                         }
                     }
                     if (!pending.isEmpty()) {
-                        images.decode(new java.util.HashSet<>(of), () -> {
+                        images.decode(new HashSet<>(of), () -> {
                             for (int k = 0; k < pending.size(); k++) {
                                 pending.get(k).setImage(images.cached(of.get(k)));
                             }
@@ -688,7 +701,7 @@ public final class PrintService {
                     then.run();
                     return;
                 }
-                java.util.Set<Integer> needed = new java.util.HashSet<>();
+                Set<Integer> needed = new HashSet<>();
                 for (ImagePaging.Slice s : plan.get(index).slices()) {
                     needed.add(s.image());
                 }
@@ -699,7 +712,7 @@ public final class PrintService {
 
     private static ImageView slice(@Nullable Image img, ImagePaging.Slice s) {
         ImageView iv = new ImageView(img);
-        iv.setViewport(new javafx.geometry.Rectangle2D(s.srcX(), s.srcY(), s.srcWidth(), s.srcHeight()));
+        iv.setViewport(new Rectangle2D(s.srcX(), s.srcY(), s.srcWidth(), s.srcHeight()));
         iv.setFitWidth(s.width());
         iv.setFitHeight(s.height());
         iv.setSmooth(true);
@@ -725,8 +738,7 @@ public final class PrintService {
                 if (index < plan.size()) {
                     for (ImagePaging.Slice s : plan.get(index).slices()) {
                         ImageView iv = new ImageView(images.apply(s.image()));
-                        iv.setViewport(
-                                new javafx.geometry.Rectangle2D(s.srcX(), s.srcY(), s.srcWidth(), s.srcHeight()));
+                        iv.setViewport(new Rectangle2D(s.srcX(), s.srcY(), s.srcWidth(), s.srcHeight()));
                         iv.setFitWidth(s.width());
                         iv.setFitHeight(s.height());
                         iv.setSmooth(true);
@@ -746,7 +758,7 @@ public final class PrintService {
             return false;
         }
         int[] argb = new int[w];
-        img.getPixelReader().getPixels(0, row, w, 1, javafx.scene.image.PixelFormat.getIntArgbInstance(), argb, 0, w);
+        img.getPixelReader().getPixels(0, row, w, 1, PixelFormat.getIntArgbInstance(), argb, 0, w);
         for (int v : argb) {
             if (v != argb[0]) {
                 return false;
@@ -762,8 +774,7 @@ public final class PrintService {
     private static String message(Throwable e) {
         // Throwable, not Exception: a jlink/resource Error on the submit()'d task would otherwise be
         // swallowed by the Future, hanging the "Preparing…" status (see PdfExportService).
-        java.util.logging.Logger.getLogger(PrintService.class.getName())
-                .log(java.util.logging.Level.SEVERE, "Print prepare failed", e);
+        Logger.getLogger(PrintService.class.getName()).log(Level.SEVERE, "Print prepare failed", e);
         return e.getMessage() == null ? e.toString() : e.getMessage();
     }
 

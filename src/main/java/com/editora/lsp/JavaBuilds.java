@@ -1,16 +1,25 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 
 import com.editora.lsp.LspManager.BuildOutcome;
 import com.editora.lsp.LspManager.BuildResult;
 import com.editora.lsp.LspManager.WatchedFile;
+import com.editora.process.ExecTargets;
 import com.editora.text.LspDiagnostic;
+import com.google.gson.JsonPrimitive;
+import org.eclipse.lsp4j.FileEvent;
 
 /**
  * Builds of a Java project through jdtls ({@code java/buildWorkspace}), for {@link LspManager}: Editora runs jdtls
@@ -48,7 +57,7 @@ final class JavaBuilds {
         }
         // (uri, isFullBuild) — a full build, since the point is the files we have NOT opened.
         s.rawRequest("java/buildWorkspace", Boolean.TRUE, BUILD_WORKSPACE_TIMEOUT)
-                .orTimeout(BUILD_WORKSPACE_TIMEOUT.toMinutes(), java.util.concurrent.TimeUnit.MINUTES)
+                .orTimeout(BUILD_WORKSPACE_TIMEOUT.toMinutes(), TimeUnit.MINUTES)
                 .whenComplete((r, e) -> {
                     BuildOutcome outcome = e != null ? BuildOutcome.UNAVAILABLE : buildOutcome(r);
                     Platform.runLater(() -> cb.accept(outcome));
@@ -67,7 +76,7 @@ final class JavaBuilds {
             return;
         }
         s.rawRequest("java/buildWorkspace", full, BUILD_WORKSPACE_TIMEOUT)
-                .orTimeout(BUILD_WORKSPACE_TIMEOUT.toMinutes(), java.util.concurrent.TimeUnit.MINUTES)
+                .orTimeout(BUILD_WORKSPACE_TIMEOUT.toMinutes(), TimeUnit.MINUTES)
                 .whenComplete((r, e) -> {
                     BuildOutcome outcome = e != null ? BuildOutcome.UNAVAILABLE : buildOutcome(r);
                     Platform.runLater(() -> cb.accept(outcome));
@@ -77,12 +86,12 @@ final class JavaBuilds {
     /** Pure: jdtls's {@code BuildWorkspaceStatus} — an ordinal (0 FAILED, 1 SUCCEED, 2 WITH_ERROR, 3 CANCELLED)
      *  or its name, possibly as a gson primitive. */
     static BuildOutcome buildOutcome(Object reply) {
-        String text = reply instanceof com.google.gson.JsonPrimitive p ? p.getAsString() : String.valueOf(reply);
+        String text = reply instanceof JsonPrimitive p ? p.getAsString() : String.valueOf(reply);
         text = text.strip();
         if (text.endsWith(".0")) {
             text = text.substring(0, text.length() - 2); // a number gson read as a double
         }
-        return switch (text.toUpperCase(java.util.Locale.ROOT)) {
+        return switch (text.toUpperCase(Locale.ROOT)) {
             case "0", "FAILED" -> BuildOutcome.FAILED;
             case "1", "SUCCEED", "SUCCEEDED" -> BuildOutcome.SUCCEEDED;
             case "2", "WITH_ERROR", "WITH_ERRORS" -> BuildOutcome.WITH_ERRORS;
@@ -92,8 +101,7 @@ final class JavaBuilds {
     }
 
     /** The error diagnostics each building session publishes, captured on the reader thread (see buildWorkspace). */
-    final Map<LanguageServerSession, Map<Path, List<LspDiagnostic>>> buildCaptures =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    final Map<LanguageServerSession, Map<Path, List<LspDiagnostic>>> buildCaptures = new ConcurrentHashMap<>();
 
     /** Records {@code file}'s errors for a build of {@code source} in progress (reader thread). */
     void captureBuildErrors(LanguageServerSession source, Path file, List<LspDiagnostic> mapped) {
@@ -131,28 +139,26 @@ final class JavaBuilds {
             }
         });
         Path root = s.root();
-        if (root == null || !com.editora.process.ExecTargets.runsHere(root)) {
+        if (root == null || !ExecTargets.runsHere(root)) {
             launchBuild.run();
             return;
         }
-        // What was written on disk just now may not have reached jdtls through a watcher yet (review 3, A207).
+        // What was written on disk just now may not have reached jdtls through a watcher yet.
         Thread.ofVirtual().name("java-launch-fresh-sources").start(() -> {
             List<WatchedFile> fresh = FreshJavaSources.since(
                     root, System.currentTimeMillis() - FreshJavaSources.WINDOW_MS, FreshJavaSources.MAX_VISITED);
             Platform.runLater(() -> {
                 // an open file's edits reach jdtls as its document's; only files changed outside Editora count
-                List<org.eclipse.lsp4j.FileEvent> events =
-                        LspFileWatching.eventsUnderRoot(fresh, root, s.uris()).stream()
-                                .filter(e -> !s.isOpen(e.getUri()))
-                                .toList();
+                List<FileEvent> events = LspFileWatching.eventsUnderRoot(fresh, root, s.uris()).stream()
+                        .filter(e -> !s.isOpen(e.getUri()))
+                        .toList();
                 if (events.isEmpty()) {
                     launchBuild.run();
                     return;
                 }
                 s.didChangeWatchedFiles(events);
                 // jdtls takes watched-file events in on a thread of its own: give it a moment before the build
-                javafx.animation.PauseTransition settle =
-                        new javafx.animation.PauseTransition(javafx.util.Duration.millis(FreshJavaSources.SETTLE_MS));
+                PauseTransition settle = new PauseTransition(javafx.util.Duration.millis(FreshJavaSources.SETTLE_MS));
                 settle.setOnFinished(e -> launchBuild.run());
                 settle.play();
             });
@@ -160,16 +166,15 @@ final class JavaBuilds {
     }
 
     private void build(LanguageServerSession s, boolean full, Consumer<BuildResult> cb) {
-        Map<Path, List<LspDiagnostic>> capture = new java.util.concurrent.ConcurrentHashMap<>();
+        Map<Path, List<LspDiagnostic>> capture = new ConcurrentHashMap<>();
         buildCaptures.put(s, capture);
         s.rawRequest("java/buildWorkspace", full, BUILD_WORKSPACE_TIMEOUT)
-                .orTimeout(BUILD_WORKSPACE_TIMEOUT.toMinutes(), java.util.concurrent.TimeUnit.MINUTES)
+                .orTimeout(BUILD_WORKSPACE_TIMEOUT.toMinutes(), TimeUnit.MINUTES)
                 .whenComplete((r, e) -> {
                     buildCaptures.remove(s, capture);
                     BuildOutcome outcome = e != null ? BuildOutcome.UNAVAILABLE : buildOutcome(r);
-                    Map<Path, List<LspDiagnostic>> errors = new java.util.TreeMap<>(capture);
-                    Platform.runLater(
-                            () -> cb.accept(new BuildResult(outcome, java.util.Collections.unmodifiableMap(errors))));
+                    Map<Path, List<LspDiagnostic>> errors = new TreeMap<>(capture);
+                    Platform.runLater(() -> cb.accept(new BuildResult(outcome, Collections.unmodifiableMap(errors))));
                 });
     }
 }

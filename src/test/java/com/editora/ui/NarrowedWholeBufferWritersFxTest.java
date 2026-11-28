@@ -2,12 +2,15 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
+import com.editora.csv.CsvAlign;
 import com.editora.editor.EditorBuffer;
 import com.editora.externaltool.ExternalTool;
 import com.editora.mcp.McpBridge;
@@ -66,7 +69,7 @@ class NarrowedWholeBufferWritersFxTest {
         long before = FxTestSupport.callOnFx(b::docVersion);
         assertTrue(FxTestSupport.callOnFx(() -> registry.run("markdownLint.fix")));
         // The fixes are worked out off the FX thread (PERF-01) and applied when they land.
-        OnFx.holdsWithin(() -> b.docVersion() != before, java.time.Duration.ofSeconds(10));
+        OnFx.holdsWithin(() -> b.docVersion() != before, Duration.ofSeconds(10));
         FxTestSupport.drainFx();
         assertWholeFileIs(doc.replace("spaces   \n", "spaces\n"), b);
     }
@@ -76,7 +79,7 @@ class NarrowedWholeBufferWritersFxTest {
         String doc = "id,name,city\n1,Al,Rome\n22,Barbara,Oslo\n333,Cy,Lima\n";
         EditorBuffer b = openNarrowed("data.csv", doc, 1, 2);
         assertTrue(FxTestSupport.callOnFx(() -> registry.run("csv.align")));
-        assertWholeFileIs(com.editora.csv.CsvAlign.align(doc, ','), b);
+        assertWholeFileIs(CsvAlign.align(doc, ','), b);
     }
 
     @Test
@@ -136,9 +139,9 @@ class NarrowedWholeBufferWritersFxTest {
         });
         long before = FxTestSupport.callOnFx(b::docVersion);
         assertTrue(FxTestSupport.callOnFx(() -> registry.run(ExternalTool.commandIdFor("Upcase"))));
-        OnFx.holdsWithin(() -> b.docVersion() != before, java.time.Duration.ofSeconds(10));
+        OnFx.holdsWithin(() -> b.docVersion() != before, Duration.ofSeconds(10));
         FxTestSupport.drainFx();
-        assertWholeFileIs(DOC.toUpperCase(java.util.Locale.ROOT), b);
+        assertWholeFileIs(DOC.toUpperCase(Locale.ROOT), b);
     }
 
     // --- helpers -----------------------------------------------------------------------------------
@@ -194,6 +197,6 @@ class NarrowedWholeBufferWritersFxTest {
     }
 
     private static boolean waitFor(Callable<Boolean> onFx) throws Exception {
-        return OnFx.holdsWithin(() -> Boolean.TRUE.equals(onFx.call()), java.time.Duration.ofSeconds(10));
+        return OnFx.holdsWithin(() -> Boolean.TRUE.equals(onFx.call()), Duration.ofSeconds(10));
     }
 }

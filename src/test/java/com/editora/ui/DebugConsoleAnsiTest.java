@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** The Debug console draws a program's own colours, as the Run console does (review D104). */
+/** The Debug console draws a program's own colours, as the Run console does. */
 class DebugConsoleAnsiTest {
 
     private static List<String> styles(StyleSpans<Collection<String>> spans) {

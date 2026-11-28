@@ -3,16 +3,23 @@ package com.editora.command;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,7 +77,7 @@ class KeymapsTest {
     }
 
     private static List<String> allKeymapResources() {
-        List<String> r = new java.util.ArrayList<>();
+        List<String> r = new ArrayList<>();
         r.add("/com/editora/keymaps/emacs.json");
         for (String id : GUI) {
             r.add("/com/editora/keymaps/" + id + ".json");
@@ -113,7 +120,7 @@ class KeymapsTest {
         assertEquals("view.textZoomOut", km.commandFor("C--"), "C-_ does not disturb C-- (zoom out)");
     }
 
-    /** Every keymap reaches the main LSP actions; CUA had none bound at all (Bash review C18). */
+    /** Every keymap reaches the main LSP actions; CUA had none bound at all. */
     @Test
     void everyKeymapBindsTheMainLanguageServerActions() {
         Map<String, String> cua = load("/com/editora/keymaps/cua.json");
@@ -166,37 +173,16 @@ class KeymapsTest {
     void theNumpadSlashTokenIsWhatTheDispatcherEmits() {
         assertEquals(
                 "C-divide",
-                KeyDispatcher.chord(new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED,
-                        "",
-                        "",
-                        javafx.scene.input.KeyCode.DIVIDE,
-                        false,
-                        true,
-                        false,
-                        false)));
+                KeyDispatcher.chord(
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DIVIDE, false, true, false, false)));
         assertEquals(
                 "C-S-7",
-                KeyDispatcher.chord(new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED,
-                        "",
-                        "",
-                        javafx.scene.input.KeyCode.DIGIT7,
-                        true,
-                        true,
-                        false,
-                        false)));
+                KeyDispatcher.chord(
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DIGIT7, true, true, false, false)));
         assertEquals(
                 "C-S--",
-                KeyDispatcher.chord(new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED,
-                        "",
-                        "",
-                        javafx.scene.input.KeyCode.MINUS,
-                        true,
-                        true,
-                        false,
-                        false)));
+                KeyDispatcher.chord(
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.MINUS, true, true, false, false)));
     }
 
     @Test
@@ -321,11 +307,11 @@ class KeymapsTest {
         assertEquals("git.push", ideaMac.get("Cmd-S-k"));
         assertEquals("git.pull", ideaMac.get("Cmd-t"));
         assertEquals("git.switchBranch", ideaMac.get("C-S-back-quote"));
-        // IntelliJ's macOS Generate is ⌘N in the editor; New File moves to ⌃⌘N (re-review EN7)
+        // IntelliJ's macOS Generate is ⌘N in the editor; New File moves to ⌃⌘N
         assertEquals("lsp.generate", ideaMac.get("Cmd-n"));
         assertEquals("file.new", ideaMac.get("C-Cmd-n"));
         assertEquals("nav.back", ideaMac.get("Cmd-["));
-        // Insert Live Template's chord gives Insert Snippet its own key back (third review ET5)
+        // Insert Live Template's chord gives Insert Snippet its own key back
         assertEquals("snippets.insert", ideaMac.get("Cmd-j"));
         assertEquals(
                 "snippets.insert", load("/com/editora/keymaps/intellij.json").get("C-j"));
@@ -360,9 +346,9 @@ class KeymapsTest {
         KeymapManager km = new KeymapManager();
         km.loadNamed("emacs", false);
         assertTrue(km.commandFor("C-x C-s") != null, "precondition: emacs binds C-x C-s");
-        km.applyOverrides(java.util.Map.of("C-x C-s", KeymapManager.UNBIND));
+        km.applyOverrides(Map.of("C-x C-s", KeymapManager.UNBIND));
         assertTrue(km.commandFor("C-x C-s") == null, "blank override should unbind the chord");
-        km.applyOverrides(java.util.Map.of("Cmd-s", "file.save"));
+        km.applyOverrides(Map.of("Cmd-s", "file.save"));
         assertTrue("file.save".equals(km.commandFor("Cmd-s")), "non-blank override should bind");
     }
 
@@ -445,13 +431,13 @@ class KeymapsTest {
 
     /**
      * The "IntelliJ IDEA" keymap binds IntelliJ's own Java chords (its {@code $default.xml}), the keys an IntelliJ
-     * user tries first (Java review E1): Alt+Enter was dead, F2 renamed and Alt+Insert made a new file.
+     * user tries first: Alt+Enter was dead, F2 renamed and Alt+Insert made a new file.
      */
     @org.junit.jupiter.api.Test
     void theIntelliJKeymapHasIntelliJsJavaChords() {
         KeymapManager km = new KeymapManager();
         km.loadNamed("intellij", false);
-        java.util.Map<String, String> expected = new java.util.LinkedHashMap<>();
+        Map<String, String> expected = new LinkedHashMap<>();
         expected.put("M-enter", "lsp.codeActions");
         expected.put("S-f6", "lsp.rename");
         expected.put("f2", "lsp.nextProblem");
@@ -470,19 +456,19 @@ class KeymapsTest {
         expected.put("f6", "lsp.move");
         expected.put("C-f6", "lsp.changeSignature");
         expected.put("C-M-S-t", "lsp.refactorThis");
-        expected.forEach((chord, command) -> org.junit.jupiter.api.Assertions.assertEquals(
-                command, km.commandFor(chord), "IntelliJ binds " + chord + " to " + command));
+        expected.forEach((chord, command) ->
+                Assertions.assertEquals(command, km.commandFor(chord), "IntelliJ binds " + chord + " to " + command));
     }
 
     /** Back and Forward have a chord in every keymap, so Go to Definition has a way back (E2). */
     @org.junit.jupiter.api.Test
     void backAndForwardAreBoundEverywhere() {
-        for (String name : java.util.List.of("emacs", "cua", "vscode", "intellij", "sublime")) {
+        for (String name : List.of("emacs", "cua", "vscode", "intellij", "sublime")) {
             for (boolean mac : new boolean[] {false, true}) {
                 KeymapManager km = new KeymapManager();
                 km.loadNamed(name, mac);
-                org.junit.jupiter.api.Assertions.assertNotNull(km.chordFor("nav.back"), name + (mac ? " mac" : ""));
-                org.junit.jupiter.api.Assertions.assertNotNull(km.chordFor("nav.forward"), name + (mac ? " mac" : ""));
+                Assertions.assertNotNull(km.chordFor("nav.back"), name + (mac ? " mac" : ""));
+                Assertions.assertNotNull(km.chordFor("nav.forward"), name + (mac ? " mac" : ""));
             }
         }
     }
@@ -493,26 +479,24 @@ class KeymapsTest {
         for (boolean mac : new boolean[] {false, true}) {
             KeymapManager km = new KeymapManager();
             km.loadNamed("vscode", mac);
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    "lsp.formatDocument", km.commandFor("M-S-f"), "vscode" + (mac ? " mac" : ""));
+            Assertions.assertEquals("lsp.formatDocument", km.commandFor("M-S-f"), "vscode" + (mac ? " mac" : ""));
         }
     }
 
     /**
      * VS Code's Organize Imports (Shift+Alt+O) and Trigger Parameter Hints (Ctrl+Shift+Space, Shift+Cmd+Space on macOS),
-     * and Ctrl+Space completion in CUA, which had none (Python review 2, C110).
+     * and Ctrl+Space completion in CUA, which had none.
      */
     @org.junit.jupiter.api.Test
     void vsCodeOrganizesImportsAndShowsParameterHintsAndCuaCompletes() {
         for (boolean mac : new boolean[] {false, true}) {
             KeymapManager km = new KeymapManager();
             km.loadNamed("vscode", mac);
-            org.junit.jupiter.api.Assertions.assertEquals("lsp.organizeImports", km.commandFor("M-S-o"));
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    "lsp.signatureHelp", km.commandFor(mac ? "Cmd-S-space" : "C-S-space"));
+            Assertions.assertEquals("lsp.organizeImports", km.commandFor("M-S-o"));
+            Assertions.assertEquals("lsp.signatureHelp", km.commandFor(mac ? "Cmd-S-space" : "C-S-space"));
             KeymapManager cua = new KeymapManager();
             cua.loadNamed("cua", mac);
-            org.junit.jupiter.api.Assertions.assertEquals("edit.completion", cua.commandFor("C-space"));
+            Assertions.assertEquals("edit.completion", cua.commandFor("C-space"));
         }
     }
 
@@ -523,7 +507,7 @@ class KeymapsTest {
     @Test
     void everyKeymapBindsTheNextAndThePreviousRegion() {
         for (String resource : allKeymapResources()) {
-            java.util.Collection<String> commands = load(resource).values();
+            Collection<String> commands = load(resource).values();
             assertTrue(commands.contains("window.other"), resource + " binds window.other");
             assertTrue(commands.contains("window.otherReverse"), resource + " binds window.otherReverse");
         }

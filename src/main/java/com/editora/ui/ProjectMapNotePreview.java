@@ -10,6 +10,7 @@ import java.util.function.BiConsumer;
 
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -27,6 +28,9 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.transform.Scale;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.command.TextInputKeymap;
+import com.editora.config.NoteScope;
 import com.editora.config.PersonalNote;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
@@ -83,7 +87,7 @@ final class ProjectMapNotePreview extends StackPane {
     private Runnable onTouch = () -> {};
     private Runnable onEscape = () -> onClose.run();
     private Runnable onBlankRejected = () -> {};
-    private java.util.function.BiConsumer<Path, Integer> onOpenAt = (file, line) -> {};
+    private BiConsumer<Path, Integer> onOpenAt = (file, line) -> {};
     /** The file or folder the notes are on. */
     private @org.jspecify.annotations.Nullable Path path;
 
@@ -154,7 +158,7 @@ final class ProjectMapNotePreview extends StackPane {
         });
         addEventFilter(ScrollEvent.SCROLL, event -> onTouch.run());
         // Alt+arrows move the card, Alt+Shift+arrows resize it (see ProjectMapPreview.geometryStep).
-        getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, ProjectMapPreview.GEOMETRY_KEYS);
+        getProperties().put(KeyDispatcher.CLAIMED_KEYS, ProjectMapPreview.GEOMETRY_KEYS);
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             double[] step = ProjectMapPreview.geometryStep(event);
             if (step != null) {
@@ -251,9 +255,9 @@ final class ProjectMapNotePreview extends StackPane {
                     Math.max(3, Math.min(8, note.body().lines().toList().size() + 1)));
             editor.getStyleClass().add("project-map-note-preview-editor");
             // The configured keymap's caret moves and basic edits (Emacs C-f, C-n, C-a, M-f…), as the Notes box has.
-            com.editora.command.TextInputKeymap.installShared(editor);
+            TextInputKeymap.installShared(editor);
             Row row = new Row(note, editor);
-            javafx.scene.Node header = header(note);
+            Node header = header(note);
             if (header != null) {
                 notes.getChildren().add(header);
             }
@@ -314,7 +318,7 @@ final class ProjectMapNotePreview extends StackPane {
      * were bare text boxes, with nothing to tell which note was about which code.
      */
     private javafx.scene.@org.jspecify.annotations.Nullable Node header(PersonalNote note) {
-        if (note.scope() == com.editora.config.NoteScope.FOLDER) {
+        if (note.scope() == NoteScope.FOLDER) {
             return null;
         }
         Button where = new Button(ProjectMapStickyNotes.where(note), Icons.notes());
@@ -336,7 +340,7 @@ final class ProjectMapNotePreview extends StackPane {
     }
 
     /** Where a note's heading goes: its file, opened at the note's 0-based line. */
-    void setOnOpenAt(java.util.function.BiConsumer<Path, Integer> callback) {
+    void setOnOpenAt(BiConsumer<Path, Integer> callback) {
         onOpenAt = callback == null ? (file, line) -> {} : callback;
     }
 

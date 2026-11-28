@@ -2,21 +2,41 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 
+import com.editora.Os;
+import com.editora.config.Settings;
+import com.editora.dap.DapManager;
+import com.editora.dap.DebugAdapterLocator;
 import com.editora.install.InstallCatalog;
 import com.editora.install.InstallCatalog.Lang;
 import com.editora.install.InstallCatalog.Prereq;
 import com.editora.install.InstallCatalog.Step;
 import com.editora.install.InstallService;
+import com.editora.install.MavenServerInstall;
 import com.editora.install.PinnedVersions;
+import com.editora.install.TypeScriptServerInstall;
+import com.editora.install.VersionFloor;
+import com.editora.install.WebServerInstall;
 import com.editora.install.XmlServerInstall;
+import com.editora.lsp.LspManager;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.TypeScriptServer;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -76,7 +96,7 @@ final class InstallCoordinator {
     /** Languages with an install currently running (so a second trigger no-ops). */
     private final Set<Lang> installing = EnumSet.noneOf(Lang.class);
     /** LSP-only server ids (json/bash/go/…) with an install currently running. */
-    private final Set<String> installingServers = new java.util.HashSet<>();
+    private final Set<String> installingServers = new HashSet<>();
 
     InstallCoordinator(CoordinatorHost host, Ops ops) {
         this(host, ops, new InstallService());
@@ -90,7 +110,7 @@ final class InstallCoordinator {
         // The Build Tools JDK satisfies the Java prerequisite and runs the JVM servers' post-install smoke (C4).
         service.setJdkHomeSupplier(
                 () -> host.settings() == null ? "" : host.settings().getMavenJdkHome());
-        // The Debugging Node.js: npm is found beside it and runs with it (HTML review 2 A105).
+        // The Debugging Node.js: npm is found beside it and runs with it.
         service.setNodeSettingSupplier(
                 () -> host.settings() == null ? "" : host.settings().getNodePath());
     }
@@ -116,7 +136,7 @@ final class InstallCoordinator {
      * ({@code true} = nothing-to-do or installed OK; {@code false} = a prereq was missing, an install was
      * already running, or it failed). Used by the editor banner to clear its spinner + hide on success.
      */
-    void installSupport(Lang lang, java.util.function.Consumer<Boolean> onResult) {
+    void installSupport(Lang lang, Consumer<Boolean> onResult) {
         installSupport(lang, null, onResult);
     }
 
@@ -125,14 +145,14 @@ final class InstallCoordinator {
      * to install again although it is there — an outdated pinned server, or one a newer release exists for — so it
      * ends up with the pinned or the latest version.
      */
-    void installSupport(Lang lang, @Nullable String updateStep, java.util.function.Consumer<Boolean> onResult) {
+    void installSupport(Lang lang, @Nullable String updateStep, Consumer<Boolean> onResult) {
         installSupport(lang, updateStep, null, onResult);
     }
 
     /**
      * A Settings "Install…" button: {@code typst} (the typst CLI), a language ({@code python}, {@code javascript},
      * {@code mermaid}, else Java), or {@code js-debug} — the Debugging card's JavaScript row, which installs the
-     * debugger alone, not the TypeScript language server with it (review D111).
+     * debugger alone, not the TypeScript language server with it.
      */
     void installSettingsKey(String key) {
         switch (key) {
@@ -212,11 +232,7 @@ final class InstallCoordinator {
     }
 
     /** As above; {@code onlyStep}, when given, is the one step of the language to install. */
-    void installSupport(
-            Lang lang,
-            @Nullable String updateStep,
-            @Nullable String onlyStep,
-            java.util.function.Consumer<Boolean> onResult) {
+    void installSupport(Lang lang, @Nullable String updateStep, @Nullable String onlyStep, Consumer<Boolean> onResult) {
         if (installing.contains(lang)) {
             host.setStatus(tr("status.install.inProgress"));
             onResult.accept(false);
@@ -229,7 +245,7 @@ final class InstallCoordinator {
         // 6.2.0); the language counts as installing meanwhile, so a second press says so and starts nothing.
         installing.add(lang);
         StepLook look = stepLook(all);
-        com.editora.perf.OffFx.then("install-look", look::read, read -> {
+        OffFx.then("install-look", look::read, read -> {
             installing.remove(lang);
             StepDisk disk = read.or(StepDisk.NONE);
             List<Step> missing = all.stream()
@@ -244,7 +260,7 @@ final class InstallCoordinator {
         });
     }
 
-    private void installMissing(Lang lang, List<Step> missing, java.util.function.Consumer<Boolean> onResult) {
+    private void installMissing(Lang lang, List<Step> missing, Consumer<Boolean> onResult) {
         if (installing.contains(lang)) {
             host.setStatus(tr("status.install.inProgress"));
             onResult.accept(false);
@@ -269,7 +285,7 @@ final class InstallCoordinator {
                     id -> host.setStatus(tr("status.install.installingTool", id)),
                     result -> {
                         installing.remove(lang);
-                        replaced.forEach(com.editora.lsp.LspManager::releaseAfterInstall);
+                        replaced.forEach(LspManager::releaseAfterInstall);
                         if (result.ok()) {
                             postInstall(lang);
                             host.setStatus(doneMessage(lang, plan));
@@ -308,7 +324,7 @@ final class InstallCoordinator {
     }
 
     /** As {@link #installServer(String)} but reports the settled outcome (banner spinner/hide). */
-    void installServer(String serverId, java.util.function.Consumer<Boolean> onResult) {
+    void installServer(String serverId, Consumer<Boolean> onResult) {
         installServer(serverId, false, onResult);
     }
 
@@ -316,7 +332,7 @@ final class InstallCoordinator {
      * As {@link #installServer(String, java.util.function.Consumer)}; {@code update} (Doctor's Update) installs
      * the pinned version even though a server is found, and points the server's command at it.
      */
-    void installServer(String serverId, boolean update, java.util.function.Consumer<Boolean> onResult) {
+    void installServer(String serverId, boolean update, Consumer<Boolean> onResult) {
         List<Step> steps = InstallCatalog.serverInstall(serverId).orElse(List.of());
         if (steps.isEmpty()) {
             onResult.accept(false);
@@ -332,12 +348,11 @@ final class InstallCoordinator {
         // Receipts, launchers and the XML server's bundle are looked at off the FX thread (PERF-01, Pauta 6.2.0);
         // the server counts as installing meanwhile, so a second press says so.
         installingServers.add(serverId);
-        com.editora.perf.OffFx.then(
-                "install-look", () -> ServerDisk.read(serverId, steps, config, xmlCommand), read -> {
-                    installingServers.remove(serverId);
-                    ServerDisk disk = read.or(new ServerDisk(false, Set.of()));
-                    installServerLooked(serverId, steps, update, disk, onResult);
-                });
+        OffFx.then("install-look", () -> ServerDisk.read(serverId, steps, config, xmlCommand), read -> {
+            installingServers.remove(serverId);
+            ServerDisk disk = read.or(new ServerDisk(false, Set.of()));
+            installServerLooked(serverId, steps, update, disk, onResult);
+        });
     }
 
     /** What {@link #installServer} reads off the FX thread: whether the copy is outdated, what an install replaces. */
@@ -347,16 +362,15 @@ final class InstallCoordinator {
                             .map(pin -> copyOutdated(pin.stepId(), config))
                             .orElse(false)
                     // a global vscode-langservers-extracted has no TypeScript libraries for <script>: Install
-                    // brings Editora's own copy, which the default command prefers (HTML review A2)
-                    || com.editora.install.WebServerInstall.serves(serverId)
-                            && com.editora.install.WebServerInstall.ownLauncher(config, serverId) == null;
+                    // brings Editora's own copy, which the default command prefers
+                    || WebServerInstall.serves(serverId) && WebServerInstall.ownLauncher(config, serverId) == null;
             return new ServerDisk(outdated, replacedBy(steps, xmlCommand, config));
         }
     }
 
     /** The servers {@code steps} replace, by {@link #serversReplacedBy}: file lookups, off the FX thread. */
     static Set<String> replacedBy(List<Step> steps, @Nullable String xmlCommand, Path config) {
-        Set<String> servers = new java.util.LinkedHashSet<>();
+        Set<String> servers = new LinkedHashSet<>();
         for (Step s : steps) {
             servers.addAll(serversReplacedBy(s.id(), xmlCommand, config));
         }
@@ -364,11 +378,7 @@ final class InstallCoordinator {
     }
 
     private void installServerLooked(
-            String serverId,
-            List<Step> steps,
-            boolean update,
-            ServerDisk disk,
-            java.util.function.Consumer<Boolean> onResult) {
+            String serverId, List<Step> steps, boolean update, ServerDisk disk, Consumer<Boolean> onResult) {
         if (installingServers.contains(serverId)) {
             host.setStatus(tr("status.install.inProgress"));
             onResult.accept(false);
@@ -398,9 +408,9 @@ final class InstallCoordinator {
                 onResult.accept(false);
                 return;
             }
-            com.editora.install.VersionFloor node = steps.stream()
+            VersionFloor node = steps.stream()
                     .map(s -> InstallCatalog.nodeFloor(s.id()))
-                    .filter(java.util.Objects::nonNull)
+                    .filter(Objects::nonNull)
                     .findFirst()
                     .orElse(null);
             if (node == null) {
@@ -408,7 +418,7 @@ final class InstallCoordinator {
                 return;
             }
             // npm only warns about a Node.js older than the package's engines, and the server then fails at start
-            // with nothing but "keeps crashing" (Bash review A6): refuse before anything is installed.
+            // with nothing but "keeps crashing": refuse before anything is installed.
             service.detectNodeVersion(version -> {
                 if (!node.metBy(version)) {
                     String said = tr("status.install.nodeTooOld", serverName(serverId), node.minimum(), version);
@@ -425,9 +435,9 @@ final class InstallCoordinator {
     /**
      * Calls {@code onMissing} (on the FX thread) with the names of the prerequisites {@code serverId}'s install lacks
      * on this machine ("Node.js (npm)"), if any; nothing when they are all there. The banner says so before Install
-     * is clicked (HTML review A9).
+     * is clicked.
      */
-    void whenPrereqsMissing(String serverId, java.util.function.Consumer<String> onMissing) {
+    void whenPrereqsMissing(String serverId, Consumer<String> onMissing) {
         List<Step> steps = InstallCatalog.serverInstall(serverId).orElse(List.of());
         if (steps.isEmpty()) {
             return;
@@ -447,10 +457,7 @@ final class InstallCoordinator {
 
     /** The install {@link #installServer} starts once its prerequisites are there. */
     private void runServerInstall(
-            String serverId,
-            List<Step> steps,
-            Set<String> replacedOnDisk,
-            java.util.function.Consumer<Boolean> onResult) {
+            String serverId, List<Step> steps, Set<String> replacedOnDisk, Consumer<Boolean> onResult) {
         installingServers.add(serverId);
         List<String> replaced = runningServersOf(steps, replacedOnDisk);
         stopWhileReplaced(replaced);
@@ -458,7 +465,7 @@ final class InstallCoordinator {
         service.install(
                 steps, ops.configDir(), id -> host.setStatus(tr("status.install.installingTool", id)), result -> {
                     installingServers.remove(serverId);
-                    replaced.forEach(com.editora.lsp.LspManager::releaseAfterInstall);
+                    replaced.forEach(LspManager::releaseAfterInstall);
                     if (result.ok()) {
                         if (result.installedCommand() != null) {
                             applyServerCommand(host.settings(), serverId, result.installedCommand());
@@ -472,17 +479,16 @@ final class InstallCoordinator {
                         if ("bash".equals(serverId)) {
                             // the server alone lints and formats nothing: ShellCheck and shfmt come with it (C8);
                             // which of them are here is looked at off the FX thread (PERF-01, Pauta 6.2.0)
-                            com.editora.config.Settings settings = host.settings();
+                            Settings settings = host.settings();
                             Path config = ops.configDir();
-                            com.editora.perf.OffFx.then(
-                                    "install-look", () -> LspCoordinator.userBashIde(settings, config), bash -> {
-                                        List<String> tools = toolsAfterServer(serverId, bash.value());
-                                        if (tools.isEmpty()) {
-                                            onResult.accept(true);
-                                        } else {
-                                            installTools(tools, false, toolsOk -> onResult.accept(true));
-                                        }
-                                    });
+                            OffFx.then("install-look", () -> LspCoordinator.userBashIde(settings, config), bash -> {
+                                List<String> tools = toolsAfterServer(serverId, bash.value());
+                                if (tools.isEmpty()) {
+                                    onResult.accept(true);
+                                } else {
+                                    installTools(tools, false, toolsOk -> onResult.accept(true));
+                                }
+                            });
                             return;
                         }
                     } else {
@@ -498,7 +504,7 @@ final class InstallCoordinator {
 
     /**
      * The pinned tools an installed {@code serverId} needs and this machine lacks: ShellCheck and shfmt for the Bash
-     * server, which without them shows no problems and formats nothing (Bash review C8/A13). A tool whose command is
+     * server, which without them shows no problems and formats nothing. A tool whose command is
      * blank is switched off and not wanted.
      */
     List<String> toolsAfterServer(String serverId) {
@@ -527,7 +533,7 @@ final class InstallCoordinator {
         installTypstCli(ok -> {});
     }
 
-    void installTypstCli(java.util.function.Consumer<Boolean> onResult) {
+    void installTypstCli(Consumer<Boolean> onResult) {
         final String key = "typst-cli";
         List<Step> steps = InstallCatalog.typstCliSteps();
         if (steps.isEmpty()) {
@@ -582,11 +588,11 @@ final class InstallCoordinator {
      * blank path setting means "Editora's copy if installed") by the re-applied LSP support.
      */
     void installShellTools() {
-        installTools(com.editora.install.InstallCatalog.PINNED_TOOL_IDS, ok -> {});
+        installTools(InstallCatalog.PINNED_TOOL_IDS, ok -> {});
     }
 
     /** Installs the pinned tools {@code toolIds} that are missing and reports the settled outcome. */
-    void installTools(List<String> toolIds, java.util.function.Consumer<Boolean> onResult) {
+    void installTools(List<String> toolIds, Consumer<Boolean> onResult) {
         installTools(toolIds, false, onResult);
     }
 
@@ -594,7 +600,7 @@ final class InstallCoordinator {
      * As {@link #installTools(List, java.util.function.Consumer)}; {@code update} (Doctor's Update) installs the
      * pinned version of each even where one is found.
      */
-    void installTools(List<String> toolIds, boolean update, java.util.function.Consumer<Boolean> onResult) {
+    void installTools(List<String> toolIds, boolean update, Consumer<Boolean> onResult) {
         final String key = "tools:" + String.join(",", toolIds);
         if (installingServers.contains(key)) {
             host.setStatus(tr("status.install.inProgress"));
@@ -604,10 +610,10 @@ final class InstallCoordinator {
         // Each tool's receipt is read off the FX thread (PERF-01, Pauta 6.2.0); busy meanwhile.
         installingServers.add(key);
         Path config = ops.configDir();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "install-look",
                 () -> {
-                    Set<String> outdated = new java.util.HashSet<>();
+                    Set<String> outdated = new HashSet<>();
                     for (String id : toolIds) {
                         if (copyOutdated(id, config)) {
                             outdated.add(id);
@@ -623,10 +629,10 @@ final class InstallCoordinator {
     }
 
     private void installToolsLooked(
-            List<String> toolIds, boolean update, Set<String> outdated, java.util.function.Consumer<Boolean> onResult) {
+            List<String> toolIds, boolean update, Set<String> outdated, Consumer<Boolean> onResult) {
         final String key = "tools:" + String.join(",", toolIds);
         List<String> missing = toolIds.stream()
-                .filter(id -> com.editora.install.InstallCatalog.pinnedTool(id).isPresent())
+                .filter(id -> InstallCatalog.pinnedTool(id).isPresent())
                 .filter(id -> update || !ops.toolAvailable(id) || outdated.contains(id))
                 .toList();
         String names = String.join(
@@ -642,7 +648,7 @@ final class InstallCoordinator {
             return;
         }
         List<Step> steps = missing.stream()
-                .flatMap(id -> com.editora.install.InstallCatalog.toolInstall(id).orElse(List.of()).stream())
+                .flatMap(id -> InstallCatalog.toolInstall(id).orElse(List.of()).stream())
                 .toList();
         String missingNames = String.join(
                 ", ", missing.stream().map(InstallCoordinator::toolName).toList());
@@ -689,7 +695,7 @@ final class InstallCoordinator {
      *  Static + package-visible so {@code InstallCoordinatorTest} guards that every archive-installable server
      *  has a persist case (a missing one leaves the command on PATH-only, so detection never finds the just-
      *  installed binary and the install banner never clears — the tinymist/typst bug). */
-    static void applyServerCommand(com.editora.config.Settings s, String serverId, String command) {
+    static void applyServerCommand(Settings s, String serverId, String command) {
         switch (serverId) {
             case "clangd" -> s.setClangdLspCommand(command);
             case "kotlin" -> s.setKotlinLspCommand(command);
@@ -698,9 +704,9 @@ final class InstallCoordinator {
             // clojure-lsp: a pinned native binary; the installer returns its bare path
             case "clojure" -> s.setClojureLspCommand(InstallCatalog.quoteCommandPath(command));
             case "lua" -> s.setLuaLspCommand(command);
-            // lemminx: Editora's own copy needs no setting (a blank command finds it, review A9); nor does the Java
-            // lemminx it falls back to where the native build cannot run (a blank one keeps it, review 2 A8): stored,
-            // its jar list would outlive a bundle update (review 3 A21)
+            // lemminx: Editora's own copy needs no setting (a blank command finds it); nor does the Java
+            // lemminx it falls back to where the native build cannot run (a blank one keeps it): stored,
+            // its jar list would outlive a bundle update
             case "xml" ->
                 s.setXmlLspCommand(
                         XmlServerInstall.isNativeInstall(command) || XmlServerInstall.isOwnJavaLemminx(command, null)
@@ -708,9 +714,8 @@ final class InstallCoordinator {
                                 : command);
             case "terraform" -> s.setTerraformLspCommand(command);
             case "typst" -> s.setTypstLspCommand(command); // tinymist: a binary archive, path must be persisted
-            // the pom server: Editora's own bundle needs no setting either (a blank command finds it, review 2 A3)
-            case "maven-pom" ->
-                s.setMavenPomLspCommand(com.editora.install.MavenServerInstall.isOwnInstall(command) ? "" : command);
+            // the pom server: Editora's own bundle needs no setting either (a blank command finds it)
+            case "maven-pom" -> s.setMavenPomLspCommand(MavenServerInstall.isOwnInstall(command) ? "" : command);
             default -> {
                 /* npm/toolchain servers resolve on PATH; no command to persist */
             }
@@ -723,7 +728,7 @@ final class InstallCoordinator {
             Path bin = ops.configDir().resolve("plugins/lsp/java/bin");
             Path launcher = isWindows() ? bin.resolve("jdtls.bat") : bin.resolve("jdtls");
             // looked at off the FX thread (PERF-01, Pauta 6.2.0)
-            com.editora.perf.OffFx.then("install-look", () -> Files.exists(launcher), there -> {
+            OffFx.then("install-look", () -> Files.exists(launcher), there -> {
                 if (there.or(false)) {
                     host.settings().setJavaLspCommand(InstallCatalog.quoteCommandPath(launcher.toString()));
                 }
@@ -748,9 +753,9 @@ final class InstallCoordinator {
         StepDisk read() {
             // what "is java-debug there" asks on the FX thread next, looked at here (PERF-01, Pauta 6.2.0): every
             // path kept, and the one configured now
-            com.editora.dap.DebugAdapterLocator.relocateKept();
-            com.editora.dap.DapManager.prepareLocate(javaDebugPath);
-            Set<String> outdated = new java.util.HashSet<>();
+            DebugAdapterLocator.relocateKept();
+            DapManager.prepareLocate(javaDebugPath);
+            Set<String> outdated = new HashSet<>();
             boolean debugpy = false;
             boolean ownTs = false;
             boolean suitable = false;
@@ -762,11 +767,11 @@ final class InstallCoordinator {
                         }
                     }
                     case "debugpy" ->
-                        debugpy = com.editora.dap.DebugAdapterLocator.locateDebugpy(
+                        debugpy = DebugAdapterLocator.locateDebugpy(
                                         "", Path.of(System.getProperty("user.home", "")), config)
                                 .isPresent();
                     case "typescript-language-server" -> {
-                        ownTs = com.editora.install.TypeScriptServerInstall.ownLauncher(config) != null;
+                        ownTs = TypeScriptServerInstall.ownLauncher(config) != null;
                         suitable = !ownTs && typeScriptSuitable(typeScriptCommand, config);
                     }
                     default -> {
@@ -794,7 +799,7 @@ final class InstallCoordinator {
             // then, so an installed debugpy was downloaded again by every install while it was off).
             case "debugpy" -> ops.dapAvailable("python") || disk.debugpy();
             // Editora's own copy, or a server whose TypeScript is one it may stay on: a global server beside
-            // TypeScript 6 or 7 still wants Editora's TypeScript 5.9 (JS review B101)
+            // TypeScript 6 or 7 still wants Editora's TypeScript 5.9
             case "typescript-language-server" ->
                 disk.ownTypeScript() || ops.lspAvailable("typescript") && disk.typeScriptSuitable();
             case "js-debug" ->
@@ -806,26 +811,23 @@ final class InstallCoordinator {
 
     /** Whether the TypeScript the configured server would run is suitable ({@link com.editora.lsp.TypeScriptServer.Sdk#suitable}). */
     static boolean typeScriptSuitable(String command, Path config) {
-        List<String> argv = com.editora.lsp.LspServerRegistry.tokenize(
-                com.editora.install.TypeScriptServerInstall.effectiveCommand(command, config));
+        List<String> argv = LspServerRegistry.tokenize(TypeScriptServerInstall.effectiveCommand(command, config));
         if (argv.isEmpty()) {
-            argv = com.editora.lsp.LspServerRegistry.tokenize(
-                    com.editora.lsp.LspServerRegistry.DEFAULT_TYPESCRIPT_COMMAND);
+            argv = LspServerRegistry.tokenize(LspServerRegistry.DEFAULT_TYPESCRIPT_COMMAND);
         }
-        return com.editora.lsp.TypeScriptServer.sdk(
-                        com.editora.lsp.LspManager.typeScriptServerExecutable(argv),
-                        com.editora.install.TypeScriptServerInstall.ownTsserver(config))
+        return TypeScriptServer.sdk(
+                        LspManager.typeScriptServerExecutable(argv), TypeScriptServerInstall.ownTsserver(config))
                 .suitable();
     }
 
     /**
      * Stops {@code serverIds} while their install folder is swapped: here, and in every other window, which kept
-     * running the old copy's deleted jars, or restarted it from the folder mid-swap (third review CT6). No window
+     * running the old copy's deleted jars, or restarted it from the folder mid-swap. No window
      * starts them again until the install is done.
      */
     private void stopWhileReplaced(List<String> serverIds) {
         for (String id : serverIds) {
-            com.editora.lsp.LspManager.holdForInstall(id); // every window's sessions stop, and none starts
+            LspManager.holdForInstall(id); // every window's sessions stop, and none starts
             ops.stopServer(id); // this window's diagnostics cleared too
         }
     }
@@ -837,7 +839,7 @@ final class InstallCoordinator {
      * them again.
      */
     private List<String> runningServersOf(List<Step> steps, Set<String> replacedOnDisk) {
-        java.util.LinkedHashSet<String> servers = new java.util.LinkedHashSet<>(replacedOnDisk);
+        LinkedHashSet<String> servers = new LinkedHashSet<>(replacedOnDisk);
         for (Step s : steps) {
             // the servers a step installs need no file lookup; only XML's tie to the pom bundle does, read off FX
             servers.addAll(InstallCatalog.serversOfStep(s.id()));
@@ -849,10 +851,10 @@ final class InstallCoordinator {
      * The servers that run out of what install step {@code stepId} replaces: those it installs ({@link
      * InstallCatalog#serversOfStep}), and XML as well for the pom server's bundle when XML runs its Java lemminx
      * (the fallback where the native build cannot run, configured as {@code xmlCommand}), which kept running the old
-     * bundle's deleted jars, or started from a half-swapped folder (XML/pom review 4, A35). File lookups only.
+     * bundle's deleted jars, or started from a half-swapped folder. File lookups only.
      */
     static List<String> serversReplacedBy(String stepId, @Nullable String xmlCommand, @Nullable Path configDir) {
-        List<String> servers = new java.util.ArrayList<>(InstallCatalog.serversOfStep(stepId));
+        List<String> servers = new ArrayList<>(InstallCatalog.serversOfStep(stepId));
         if (InstallCatalog.LEMMINX_MAVEN_STEP.equals(stepId)
                 && !servers.contains("xml")
                 && XmlServerInstall.runsOnMavenBundle(xmlCommand, configDir)) {
@@ -885,33 +887,27 @@ final class InstallCoordinator {
     }
 
     /** Shows a prerequisite warning or an install error. Replaceable so a test sees it without a modal dialog. */
-    private java.util.function.BiConsumer<Alert.AlertType, String> alert = this::alertDialog;
+    private BiConsumer<Alert.AlertType, String> alert = this::alertDialog;
 
     /** Test seam for {@link #alert}. */
-    void setAlertForTest(java.util.function.BiConsumer<Alert.AlertType, String> alert) {
-        this.alert = java.util.Objects.requireNonNull(alert, "alert");
+    void setAlertForTest(BiConsumer<Alert.AlertType, String> alert) {
+        this.alert = Objects.requireNonNull(alert, "alert");
     }
 
     /** Asks before a large download starts; replaceable so a test answers without a modal dialog. */
-    private java.util.function.Predicate<String> confirm = this::confirmDialog;
+    private Predicate<String> confirm = this::confirmDialog;
 
     /** Test seam for {@link #confirm}. */
-    void setConfirmForTest(java.util.function.Predicate<String> confirm) {
-        this.confirm = java.util.Objects.requireNonNull(confirm, "confirm");
+    void setConfirmForTest(Predicate<String> confirm) {
+        this.confirm = Objects.requireNonNull(confirm, "confirm");
     }
 
     private boolean confirmDialog(String message) {
-        Alert a = Dialogs.styled(new Alert(
-                Alert.AlertType.CONFIRMATION,
-                message,
-                javafx.scene.control.ButtonType.OK,
-                javafx.scene.control.ButtonType.CANCEL));
+        Alert a = Dialogs.styled(new Alert(Alert.AlertType.CONFIRMATION, message, ButtonType.OK, ButtonType.CANCEL));
         a.initOwner(host.window());
         a.setTitle(tr("dialog.install.title"));
         a.setHeaderText(null);
-        return Dialogs.showAndWait(a)
-                .filter(r -> r == javafx.scene.control.ButtonType.OK)
-                .isPresent();
+        return Dialogs.showAndWait(a).filter(r -> r == ButtonType.OK).isPresent();
     }
 
     private void alertDialog(Alert.AlertType type, String message) {
@@ -924,7 +920,7 @@ final class InstallCoordinator {
     }
 
     private static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     void shutdown() {

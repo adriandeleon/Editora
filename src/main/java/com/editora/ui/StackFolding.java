@@ -6,7 +6,7 @@ import java.util.List;
 import com.editora.dap.DapModels;
 
 /**
- * Pure: the call stack as the Debug window lists it (review D105). js-debug sends every frame of Node.js's own
+ * Pure: the call stack as the Debug window lists it. js-debug sends every frame of Node.js's own
  * modules — 6 to 20 rows of {@code <anonymous>:1871, loader} under the user's two — marked de-emphasized
  * ({@link DapModels#HINT_SUBTLE}), with {@code await} label rows between async parts. A run of two or more such
  * rows becomes one {@link DapModels#HINT_FOLD} row ("… 9 Node.js frames"), as VS Code folds them; clicking it
@@ -65,7 +65,7 @@ final class StackFolding {
     /** Id of the "more frames" row; never an adapter's frame id. */
     static final int MORE_ID = Integer.MIN_VALUE + 1;
 
-    /** The hint of the "more frames" row: the stack has frames below the ones fetched (perf review 2026-11-23, D3). */
+    /** The hint of the "more frames" row: the stack has frames below the ones fetched. */
     static final String HINT_MORE = "more";
 
     /** The row listed below a stack that has more frames than were fetched: {@code unlisted} of them, -1 unknown. */

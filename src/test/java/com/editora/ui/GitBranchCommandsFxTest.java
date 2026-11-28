@@ -1,15 +1,19 @@
 package com.editora.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 import javafx.scene.control.ButtonBar;
+import javafx.scene.control.CheckBox;
 
 import com.editora.git.GitRemotes;
 import com.editora.git.GitService;
@@ -47,7 +51,7 @@ class GitBranchCommandsFxTest {
 
     /** Answers every {@link Confirm} question with its action from here on, and returns the list they are added to. */
     private static List<Confirm.Question> confirmEveryQuestion() {
-        List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Confirm.Question> asked = new CopyOnWriteArrayList<>();
         Confirm.answerWith(question -> {
             asked.add(question);
             return true;
@@ -77,7 +81,7 @@ class GitBranchCommandsFxTest {
         Process process = new ProcessBuilder("git", "--git-dir", bare.toString(), "rev-parse", "-q", "--verify", ref)
                 .redirectErrorStream(true)
                 .start();
-        String out = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         return process.waitFor() == 0 ? out.strip() : "";
     }
 
@@ -248,8 +252,7 @@ class GitBranchCommandsFxTest {
                     FxTestSupport.callOnFx(
                             () -> OverlayTestKit.formTitle(win.w().scene())));
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.CheckBox switchTo =
-                        OverlayTestKit.formChecks(win.w().scene()).get(0);
+                CheckBox switchTo = OverlayTestKit.formChecks(win.w().scene()).get(0);
                 assertTrue(switchTo.isSelected(), "switching is the default");
                 switchTo.setSelected(false);
                 OverlayTestKit.submitForm(win.w().scene(), "from-tag");
@@ -921,8 +924,7 @@ class GitBranchCommandsFxTest {
     }
 
     private static GitService.Branches listBranches(AsyncTestScope async, Window win) throws Exception {
-        java.util.concurrent.CompletableFuture<GitService.Branches> listed =
-                new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<GitService.Branches> listed = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> win.w().git.service().branches(win.repo().root, listed::complete));
         return async.await(listed);
     }

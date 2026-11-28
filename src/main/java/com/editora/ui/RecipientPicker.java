@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -31,7 +34,9 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.crypto.Gpg;
 import com.editora.crypto.GpgKey;
 import com.editora.editor.UiZoom;
@@ -133,9 +138,7 @@ final class RecipientPicker {
                 key.expires() > 0
                         ? tr(
                                 "encryption.key.expiredOn",
-                                java.time.LocalDate.ofInstant(
-                                                java.time.Instant.ofEpochSecond(key.expires()),
-                                                java.time.ZoneId.systemDefault())
+                                LocalDate.ofInstant(Instant.ofEpochSecond(key.expires()), ZoneId.systemDefault())
                                         .toString())
                         : tr("encryption.key.expired");
             case REVOKED -> tr("encryption.key.revoked");
@@ -295,7 +298,7 @@ final class RecipientPicker {
         // ---- options + footer -------------------------------------------------------------------------------
         ComboBox<Boolean> format = new ComboBox<>(FXCollections.observableArrayList(false, true));
         format.setValue(req.armor());
-        format.setConverter(new javafx.util.StringConverter<>() {
+        format.setConverter(new StringConverter<>() {
             @Override
             public String toString(Boolean armor) {
                 return Boolean.TRUE.equals(armor) ? tr("encryption.format.armor") : tr("encryption.format.binary");
@@ -465,8 +468,7 @@ final class RecipientPicker {
             } else if (keyMode
                     && !noKeys
                     && e.getTarget() == search
-                    && PickerKeys.navigate(
-                            list, PickerKeys.action(e, com.editora.command.TextInputKeymap.sharedKeymap(), false))) {
+                    && PickerKeys.navigate(list, PickerKeys.action(e, TextInputKeymap.sharedKeymap(), false))) {
                 e.consume();
             }
         });

@@ -2,12 +2,16 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.CompletionItem;
+import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.junit.jupiter.api.Tag;
@@ -74,7 +78,7 @@ class JdtlsCompactSourceProbeTest {
             // Completion is the readiness signal for the imported project.
             String completing = "void main() { Lis }\n";
             session.didChange(uri, completing);
-            boolean offeredList = com.editora.testkit.Await.holdsWithin(
+            boolean offeredList = Await.holdsWithin(
                     () -> {
                         try {
                             var raw = session.completion(uri, new Position(0, "void main() { Lis".length()))
@@ -86,7 +90,7 @@ class JdtlsCompactSourceProbeTest {
                             throw new IllegalStateException(e);
                         }
                     },
-                    java.time.Duration.ofSeconds(60));
+                    Duration.ofSeconds(60));
             assertTrue(offeredList, "compact source should complete automatically imported List");
 
             reports.clear();
@@ -102,8 +106,7 @@ class JdtlsCompactSourceProbeTest {
         } finally {
             var processes = ProcessHandle.current()
                     .descendants()
-                    .filter(process -> java.util.Arrays.stream(
-                                    process.info().arguments().orElse(new String[0]))
+                    .filter(process -> Arrays.stream(process.info().arguments().orElse(new String[0]))
                             .anyMatch(argument -> argument.startsWith(temporary.toString())))
                     .toList();
             session.dispose();
@@ -113,8 +116,7 @@ class JdtlsCompactSourceProbeTest {
 
     private static boolean waitForReport(
             List<PublishDiagnosticsParams> reports, String uri, String source, boolean expectMissing) throws Exception {
-        return com.editora.testkit.Await.holdsWithin(
-                () -> ready(reports, uri, source, expectMissing), java.time.Duration.ofSeconds(30));
+        return Await.holdsWithin(() -> ready(reports, uri, source, expectMissing), Duration.ofSeconds(30));
     }
 
     /** Whether the last report for {@code uri} is the compiled answer expected for {@code source}. */
@@ -129,7 +131,7 @@ class JdtlsCompactSourceProbeTest {
                 boolean missing = diagnostics.stream()
                         .anyMatch(d -> d.getMessage().toString().contains("MissingThing"));
                 boolean otherErrors = diagnostics.stream()
-                        .anyMatch(d -> d.getSeverity() == org.eclipse.lsp4j.DiagnosticSeverity.Error
+                        .anyMatch(d -> d.getSeverity() == DiagnosticSeverity.Error
                                 && !d.getMessage().toString().contains("MissingThing"));
                 // The unused-local warning shows that JDT finished compiling this version; an initial
                 // empty publish can arrive before the semantic diagnostics and is not a readiness signal.

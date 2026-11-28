@@ -1,5 +1,9 @@
 package com.editora.command;
 
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -81,14 +85,13 @@ class TextInputKeymapTest {
     @Test
     void theReadOnlySetMovesAndCopiesButNeverEdits() {
         // X3: the HTTP response view's headers are read-only; the API edits a non-editable control all the same.
-        var all = TextInputKeymap.readOnly(java.util.Map.of(
+        var all = TextInputKeymap.readOnly(Map.of(
                 "nav.lineEnd", c -> {},
                 "edit.copy", c -> {},
                 "edit.selectAll", c -> {},
                 "edit.killLine", c -> {},
                 "edit.paste", c -> {},
                 "edit.cut", c -> {}));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.Set.of("nav.lineEnd", "edit.copy", "edit.selectAll"), all.keySet());
+        Assertions.assertEquals(Set.of("nav.lineEnd", "edit.copy", "edit.selectAll"), all.keySet());
     }
 }

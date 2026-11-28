@@ -1,13 +1,19 @@
 package com.editora.ui;
 
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 import javafx.scene.input.KeyCode;
 
 import com.editora.dap.DapModels;
+import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -91,7 +97,7 @@ final class DebugPanelText {
     }
 
     /** Whether the caret's line of {@code b} has a breakpoint, for the editor menu's breakpoint rows. */
-    static boolean hasBreakpointAtCaret(com.editora.editor.EditorBuffer b) {
+    static boolean hasBreakpointAtCaret(EditorBuffer b) {
         return b.getBreakpointManager().get(b.getFocusedArea().getCurrentParagraph()) != null;
     }
 
@@ -104,7 +110,7 @@ final class DebugPanelText {
     /**
      * A toolbar tooltip: the action, its keymap chord (when the keymap binds one) and the panel letter —
      * "Step Over  (F10 · in this window: N)". The tooltip used to show only the letter, so the keymap's own chord
-     * was nowhere on the panel (review C18).
+     * was nowhere on the panel.
      */
     static String tooltip(String title, @Nullable String chord, String panelKey, String inPanelLabel) {
         StringBuilder sb = new StringBuilder(bareTitle(title));
@@ -123,13 +129,12 @@ final class DebugPanelText {
 
     /**
      * Commands whose key is bound to a wrapper command instead: CUA and Sublime put F11 on "Step Into, or Full Screen
-     * when not paused", so Step Into itself had no chord in its tooltip or the Run menu (review 2 C108).
+     * when not paused", so Step Into itself had no chord in its tooltip or the Run menu.
      */
-    private static final java.util.Map<String, String> CHORD_ALIASES =
-            java.util.Map.of("debug.stepInto", "debug.stepIntoOrFullScreen");
+    private static final Map<String, String> CHORD_ALIASES = Map.of("debug.stepInto", "debug.stepIntoOrFullScreen");
 
     /** The chord {@code lookup} gives {@code id}, else the chord of the command that wraps it; null when none. */
-    static @Nullable String chordOf(java.util.function.Function<String, @Nullable String> lookup, String id) {
+    static @Nullable String chordOf(Function<String, @Nullable String> lookup, String id) {
         String chord = lookup.apply(id);
         if ((chord == null || chord.isBlank()) && CHORD_ALIASES.containsKey(id)) {
             chord = lookup.apply(CHORD_ALIASES.get(id));
@@ -165,7 +170,7 @@ final class DebugPanelText {
     /**
      * How a frame is named in the call stack: a hidden lambda class shows as {@code <lambda>.accept(Object)}, and
      * a method hot code replace left on its old code as {@code Main — old code (Restart Frame runs it again)}
-     * (review 2, B103) rather than java-debug's {@code Main.Obsolete method()[native method]}.
+     * rather than java-debug's {@code Main.Obsolete method()[native method]}.
      */
     static String frameName(String name) {
         if (name == null) {
@@ -173,7 +178,7 @@ final class DebugPanelText {
         }
         var obsolete = OBSOLETE_FRAME.matcher(name);
         if (obsolete.matches()) {
-            return com.editora.i18n.Messages.tr("debugpanel.obsoleteFrame", obsolete.group(1));
+            return Messages.tr("debugpanel.obsoleteFrame", obsolete.group(1));
         }
         var m = HIDDEN_FRAME.matcher(name);
         return m.matches() ? "<lambda>." + m.group(1) : name;
@@ -184,20 +189,20 @@ final class DebugPanelText {
      * {@code at name(File.java:12)} line per frame, as a Java stack trace reads. A frame without a file shows only
      * its name; {@code threadName} may be blank.
      */
-    static String callStackText(@Nullable String threadName, List<com.editora.dap.DapModels.StackFrameInfo> frames) {
+    static String callStackText(@Nullable String threadName, List<DapModels.StackFrameInfo> frames) {
         StringBuilder out = new StringBuilder();
         if (threadName != null && !threadName.isBlank()) {
-            out.append(com.editora.i18n.Messages.tr("debugpanel.copiedStackThread", threadName.strip()))
+            out.append(Messages.tr("debugpanel.copiedStackThread", threadName.strip()))
                     .append('\n');
         }
-        for (com.editora.dap.DapModels.StackFrameInfo f : frames) {
+        for (DapModels.StackFrameInfo f : frames) {
             out.append("    at ").append(frameText(f)).append('\n');
         }
         return out.toString();
     }
 
     /** Pure: a frame as a stack trace line names it, {@code Main.run(Main.java:12)}. */
-    static String frameText(com.editora.dap.DapModels.StackFrameInfo f) {
+    static String frameText(DapModels.StackFrameInfo f) {
         StringBuilder out = new StringBuilder(frameName(f.name()));
         if (f.file() != null) {
             out.append('(').append(DebugValues.sourceName(f.file()));
@@ -229,7 +234,7 @@ final class DebugPanelText {
         return index < size ? (int) index : null;
     }
 
-    /** JVM housekeeping threads: every Java program has them, none is the user's (review C15). */
+    /** JVM housekeeping threads: every Java program has them, none is the user's. */
     private static final Set<String> JVM_THREADS = Set.of(
             "Reference Handler",
             "Finalizer",
@@ -304,12 +309,12 @@ final class DebugPanelText {
         };
     }
 
-    private static final java.util.regex.Pattern PACKAGE_MANAGER_THREAD =
-            java.util.regex.Pattern.compile("^(?:npm|npx|pnpm|yarn|bun)(?:\\.cmd)? \\[\\d+\\]$");
+    private static final Pattern PACKAGE_MANAGER_THREAD =
+            Pattern.compile("^(?:npm|npx|pnpm|yarn|bun)(?:\\.cmd)? \\[\\d+\\]$");
 
     /**
      * Whether {@code t} is the package manager js-debug attached to while it starts a script ({@code npm [4242]}):
-     * it runs no code of the user's, so beside the script's own process it only crowds the dropdown (review D109).
+     * it runs no code of the user's, so beside the script's own process it only crowds the dropdown.
      */
     static boolean isPackageManagerThread(DapModels.ThreadInfo t) {
         return t != null
@@ -353,8 +358,8 @@ final class DebugPanelText {
         return sb.toString();
     }
 
-    /** What a Variables row adds after a value it could not show in full (review 3, B201/B202). */
-    static String valueNote(com.editora.dap.DapModels.ValueNote note) {
+    /** What a Variables row adds after a value it could not show in full. */
+    static String valueNote(DapModels.ValueNote note) {
         return switch (note) {
             case NOT_LOADED -> tr("debugpanel.note.notLoaded");
             case NO_TO_STRING_AFTER_PAUSE -> tr("debugpanel.note.afterPause");
@@ -364,7 +369,7 @@ final class DebugPanelText {
         };
     }
 
-    /** One line of a failed watch's message: a long, wrapped error drew over the rows below it (review C17). */
+    /** One line of a failed watch's message: a long, wrapped error drew over the rows below it. */
     static String oneLine(String text, int max) {
         String flat =
                 text == null ? "" : text.replace("\r", "").replace('\n', ' ').strip();
@@ -372,7 +377,7 @@ final class DebugPanelText {
     }
 
     /**
-     * The evaluate field's history (review C20): Up walks back through what was evaluated, Down forward, and
+     * The evaluate field's history: Up walks back through what was evaluated, Down forward, and
      * Down past the newest gives back what was being typed. A repeat of the newest entry is not added again.
      */
     static final class History {
@@ -452,18 +457,13 @@ final class DebugPanelText {
      * no lines to move through, so the keys that would move a line walk the history, as in a shell. Pure.
      */
     static @Nullable Boolean historyKey(
-            javafx.scene.input.KeyCode code,
-            boolean control,
-            boolean alt,
-            boolean meta,
-            boolean shift,
-            @Nullable String command) {
+            KeyCode code, boolean control, boolean alt, boolean meta, boolean shift, @Nullable String command) {
         boolean plain = !control && !alt && !meta && !shift;
         boolean altOnly = alt && !control && !meta && !shift;
-        if (plain && code == javafx.scene.input.KeyCode.UP || altOnly && code == javafx.scene.input.KeyCode.P) {
+        if (plain && code == KeyCode.UP || altOnly && code == KeyCode.P) {
             return Boolean.TRUE;
         }
-        if (plain && code == javafx.scene.input.KeyCode.DOWN || altOnly && code == javafx.scene.input.KeyCode.N) {
+        if (plain && code == KeyCode.DOWN || altOnly && code == KeyCode.N) {
             return Boolean.FALSE;
         }
         if ("nav.lineUp".equals(command)) {
@@ -472,8 +472,8 @@ final class DebugPanelText {
         return "nav.lineDown".equals(command) ? Boolean.FALSE : null;
     }
 
-    private static final java.util.regex.Pattern SIMPLE_PATH = java.util.regex.Pattern.compile(
-            "[\\p{L}_$][\\p{L}\\p{N}_$]*(\\s*\\.\\s*[\\p{L}_$][\\p{L}\\p{N}_$]*|\\[\\d+])*");
+    private static final Pattern SIMPLE_PATH =
+            Pattern.compile("[\\p{L}_$][\\p{L}\\p{N}_$]*(\\s*\\.\\s*[\\p{L}_$][\\p{L}\\p{N}_$]*|\\[\\d+])*");
 
     /**
      * {@code expression} as the start of a longer path: a name chain as it is ({@code obj.items}), anything else in
@@ -540,8 +540,7 @@ final class DebugPanelText {
                 where);
     }
 
-    private static final java.time.format.DateTimeFormatter HISTORY_TIME =
-            java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss");
+    private static final DateTimeFormatter HISTORY_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     /**
      * A run's length as a PerfTip says it: {@code ≤ 1 ms} under a millisecond, whole milliseconds under a second, then
@@ -556,7 +555,7 @@ final class DebugPanelText {
             return ms + " ms";
         }
         if (ms < 60_000) {
-            return String.format(java.util.Locale.ROOT, "%.1f s", ms / 1000.0);
+            return String.format(Locale.ROOT, "%.1f s", ms / 1000.0);
         }
         long seconds = ms / 1000;
         return (seconds / 60) + " min " + (seconds % 60) + " s";

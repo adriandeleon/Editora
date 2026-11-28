@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.editops.Commenter;
+import com.editora.editops.Indenter;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
 import com.editora.editor.spell.SpellMode;
@@ -146,6 +147,6 @@ class PythonFileDetectionTest {
         assertTrue(GrammarRegistry.shared().pickableLanguageNames().contains("cython"));
         assertEquals("#", Commenter.styleFor("starlark").line());
         assertEquals("#", Commenter.styleFor("cython").line());
-        assertEquals(com.editora.editops.Indenter.Style.PY, com.editora.editops.Indenter.styleFor("starlark"));
+        assertEquals(Indenter.Style.PY, Indenter.styleFor("starlark"));
     }
 }

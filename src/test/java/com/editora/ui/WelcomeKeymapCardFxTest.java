@@ -5,8 +5,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
@@ -22,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The first-run keymap card (r/JavaFX dry run, 2026-11-27): the default keymap is Emacs, and a newcomer from
+ * The first-run keymap card: the default keymap is Emacs, and a newcomer from
  * IntelliJ or VS Code met {@code C-x C-f} on the Welcome page. While no keymap has been chosen the page asks which
  * keys the user knows, a button per keymap, and a choice or Keep hides the card.
  */
@@ -56,7 +58,7 @@ class WelcomeKeymapCardFxTest {
     /** Rebuilds {@code pane} in a scene: the page sits in a ScrollPane, whose content joins the tree with its skin. */
     private static void show(WelcomePane pane) {
         if (pane.getScene() == null) {
-            new javafx.scene.Scene(pane, 1200, 900);
+            new Scene(pane, 1200, 900);
         }
         pane.refresh();
         pane.applyCss();
@@ -86,8 +88,7 @@ class WelcomeKeymapCardFxTest {
             Node card = pane.lookup(".welcome-keymap-card");
             assertTrue(card != null
                     && card.lookupAll(".label").stream()
-                            .anyMatch(n ->
-                                    tr("welcome.keymapCard.title").equals(((javafx.scene.control.Label) n).getText())));
+                            .anyMatch(n -> tr("welcome.keymapCard.title").equals(((Label) n).getText())));
             pane.lookupAll(".welcome-keymap-choice").stream()
                     .map(Button.class::cast)
                     .filter(b -> "vscode".equals(b.getUserData()))

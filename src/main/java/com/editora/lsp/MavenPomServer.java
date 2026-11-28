@@ -3,8 +3,16 @@ package com.editora.lsp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import com.editora.completion.Completion;
+import com.editora.i18n.Messages;
 import com.editora.text.LspDiagnostic;
+import org.eclipse.lsp4j.CompletionItem;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -73,10 +81,10 @@ public final class MavenPomServer {
 
     /**
      * One {@link ReadyGate} per Maven server (keyed by the window's status source: server id and root). With one gate
-     * for every root, the second reactor's held ready line was dropped by the first's "Launching" (review 4, E34).
+     * for every root, the second reactor's held ready line was dropped by the first's "Launching".
      */
     public static final class ReadyGates {
-        private final java.util.Map<String, ReadyGate> gates = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<String, ReadyGate> gates = new ConcurrentHashMap<>();
 
         /** {@link ReadyGate#onStatus} on {@code source}'s own gate ({@code null}: the server's unnamed one). */
         public List<ReadyGate.Status> onStatus(
@@ -130,7 +138,7 @@ public final class MavenPomServer {
     /**
      * Whether a diagnostic's {@code source} is a document URI rather than a tool's name: lemminx-maven's
      * "overriding managed version" diagnostic names the pom it came from there, which read as a source of
-     * "file:/home/…/pom.xml" (review 2; Maven review C20).
+     * "file:/home/…/pom.xml".
      */
     static boolean isUri(String source) {
         String s = source.strip();
@@ -140,24 +148,24 @@ public final class MavenPomServer {
     // --- hover ---------------------------------------------------------------------------------------
 
     /** A Markdown link's target: {@code ](…)}. */
-    private static final java.util.regex.Pattern LINK_TARGET = java.util.regex.Pattern.compile("\\]\\(([^)\\s]+)\\)");
+    private static final Pattern LINK_TARGET = Pattern.compile("\\]\\(([^)\\s]+)\\)");
 
     /**
      * {@code markdown} with each link whose target holds a second {@code file:} URI cut down to that last one.
      * lemminx-maven writes a plugin's "managed in …" link as the project folder followed by the parent's absolute
-     * URI ({@code file:/…/project/file:/…/reactor/pom.xml}), which opened nothing (review 2, E6).
+     * URI ({@code file:/…/project/file:/…/reactor/pom.xml}), which opened nothing.
      */
     public static String fixHoverLinks(@Nullable String markdown) {
         if (markdown == null || !markdown.contains("file:")) {
             return markdown == null ? "" : markdown;
         }
-        java.util.regex.Matcher m = LINK_TARGET.matcher(markdown);
+        Matcher m = LINK_TARGET.matcher(markdown);
         StringBuilder out = new StringBuilder(markdown.length());
         while (m.find()) {
             String target = m.group(1);
             int last = target.lastIndexOf("file:");
             String fixed = last > 0 ? target.substring(last) : target;
-            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement("](" + fixed + ")"));
+            m.appendReplacement(out, Matcher.quoteReplacement("](" + fixed + ")"));
         }
         m.appendTail(out);
         return out.toString();
@@ -178,8 +186,7 @@ public final class MavenPomServer {
      * 160 property references (one per environment variable) otherwise bury the nine artifacts matching
      * {@code commons-}. {@code prefix} is that typed text ({@code ""} when unknown, which keeps everything).
      */
-    public static <T> List<T> filterCompletion(
-            String prefix, List<T> items, java.util.function.Function<T, String> labelOf) {
+    public static <T> List<T> filterCompletion(String prefix, List<T> items, Function<T, String> labelOf) {
         if (items == null || items.isEmpty() || prefix == null || prefix.isEmpty() || prefix.startsWith("$")) {
             return items == null ? List.of() : items;
         }
@@ -196,30 +203,29 @@ public final class MavenPomServer {
     static final String ENV_PREFIX = "${env.";
 
     /**
-     * {@code items} with each {@code ${env.*}} item's value hidden (review 4, D31): lemminx-maven offers every
+     * {@code items} with each {@code ${env.*}} item's value hidden: lemminx-maven offers every
      * environment variable of the server's process — Editora's own — as a property, documented "Default Value:
      * &lt;value&gt;", which put a token such as {@code GITHUB_TOKEN} on screen. The names stay; the documentation
      * says the value is hidden (so the doc popup asks the server for nothing) and the detail goes. The LSP item
      * behind each is changed in place.
      */
-    public static List<com.editora.completion.Completion> hideEnvironmentValues(
-            List<com.editora.completion.Completion> items) {
+    public static List<Completion> hideEnvironmentValues(List<Completion> items) {
         if (items == null || items.stream().noneMatch(c -> isEnvironmentProperty(c.label()))) {
             return items == null ? List.of() : items;
         }
-        String hidden = com.editora.i18n.Messages.tr("completion.maven.envValueHidden");
-        List<com.editora.completion.Completion> out = new ArrayList<>(items.size());
-        for (com.editora.completion.Completion c : items) {
+        String hidden = Messages.tr("completion.maven.envValueHidden");
+        List<Completion> out = new ArrayList<>(items.size());
+        for (Completion c : items) {
             if (!isEnvironmentProperty(c.label())) {
                 out.add(c);
                 continue;
             }
-            if (c.resolveToken() instanceof org.eclipse.lsp4j.CompletionItem item) {
+            if (c.resolveToken() instanceof CompletionItem item) {
                 item.setDocumentation(hidden);
                 item.setDetail(null);
                 item.setLabelDetails(null);
             }
-            out.add(new com.editora.completion.Completion(
+            out.add(new Completion(
                     c.label(),
                     c.insert(),
                     c.kind(),

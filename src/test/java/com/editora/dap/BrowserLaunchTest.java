@@ -1,5 +1,6 @@
 package com.editora.dap;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,7 +68,7 @@ class BrowserLaunchTest {
         assertEquals("launch", launch.get("request"));
         assertEquals("http://127.0.0.1:4711/abc123/pages/index.html", launch.get("url"));
         assertEquals(SITE.toString(), launch.get("webRoot"), "the served folder, not the project");
-        assertEquals(Map.of("/abc123/", SITE + java.io.File.separator), launch.get("pathMapping"));
+        assertEquals(Map.of("/abc123/", SITE + File.separator), launch.get("pathMapping"));
         assertEquals("/usr/bin/google-chrome", launch.get("runtimeExecutable"));
         assertEquals(List.of("--headless=new"), launch.get("runtimeArgs"));
         assertEquals(profile.toString(), launch.get("userDataDir"));

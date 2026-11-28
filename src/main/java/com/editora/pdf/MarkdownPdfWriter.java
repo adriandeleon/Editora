@@ -1,12 +1,14 @@
 package com.editora.pdf;
 
 import java.awt.Color;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -16,9 +18,13 @@ import java.util.Map;
 
 import com.editora.editor.highlight.TextMateHighlighter;
 import com.editora.editor.markdown.MarkdownDocInfo;
+import com.editora.editor.markdown.MarkdownHtmlExport;
 import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.markdown.MathImages;
 import com.editora.editor.markdown.PreviewImageLoader;
+import com.editora.markdown.MarkdownEmoji;
+import com.editora.markdown.MarkdownExportTree;
+import com.editora.markdown.MarkdownMarks;
 import com.editora.markdown.MarkdownMath;
 import com.editora.mermaid.Mermaid;
 import com.github.weisj.jsvg.SVGDocument;
@@ -59,6 +65,8 @@ import org.commonmark.node.Emphasis;
 import org.commonmark.node.FencedCodeBlock;
 import org.commonmark.node.HardLineBreak;
 import org.commonmark.node.Heading;
+import org.commonmark.node.HtmlBlock;
+import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
 import org.commonmark.node.IndentedCodeBlock;
 import org.commonmark.node.Link;
@@ -168,9 +176,9 @@ public final class MarkdownPdfWriter {
             throws IOException {
         // The preview's parse: math is recognised by the parser (when the feature is on), not searched for
         // in text the Markdown parser has already rewritten.
-        Node ast = com.editora.markdown.MarkdownExportTree.lower(
+        Node ast = MarkdownExportTree.lower(
                 MarkdownRenderer.parseForRender(markdown, MathImages.isEnabled()),
-                com.editora.editor.markdown.MarkdownHtmlExport.wikiPaths(baseDir));
+                MarkdownHtmlExport.wikiPaths(baseDir));
         return write(ast, baseDir, spec, meta, mmdcCommand, out, SystemFontFiles.get(), MathImages.isEnabled());
     }
 
@@ -283,7 +291,7 @@ public final class MarkdownPdfWriter {
                         text.append(c.getLiteral());
                     }
                 });
-                ids.put(heading, generator.generateId(text.toString().trim().toLowerCase(java.util.Locale.ROOT)));
+                ids.put(heading, generator.generateId(text.toString().trim().toLowerCase(Locale.ROOT)));
             }
         });
         return ids;
@@ -325,7 +333,7 @@ public final class MarkdownPdfWriter {
             // Find the cap c with sum(min(floor, c)) == total: walk the floors from the narrowest up, giving
             // each its full width while the rest could still get at least as much.
             float[] sorted = floor.clone();
-            java.util.Arrays.sort(sorted);
+            Arrays.sort(sorted);
             float left = total;
             float cap = total / n;
             for (int i = 0; i < n; i++) {
@@ -708,7 +716,7 @@ public final class MarkdownPdfWriter {
                     String decoded = URLDecoder.decode(fragment, StandardCharsets.UTF_8);
                     m = anchors.get(decoded);
                     if (m == null) {
-                        m = anchors.get(decoded.toLowerCase(java.util.Locale.ROOT));
+                        m = anchors.get(decoded.toLowerCase(Locale.ROOT));
                     }
                 } catch (IllegalArgumentException e) {
                     // a stray % in the fragment: no such heading
@@ -821,7 +829,7 @@ public final class MarkdownPdfWriter {
                 list(ol, left, true, ol.getMarkerStartNumber() == null ? 1 : ol.getMarkerStartNumber());
             } else if (n instanceof BlockQuote bq) {
                 quote(bq, left);
-            } else if (n instanceof com.editora.markdown.MarkdownExportTree.Indented descriptions) {
+            } else if (n instanceof MarkdownExportTree.Indented descriptions) {
                 for (Node child = descriptions.getFirstChild(); child != null; child = child.getNext()) {
                     block(child, left + 18f); // a definition, set in from its term
                 }
@@ -837,7 +845,7 @@ public final class MarkdownPdfWriter {
                 rule(left);
             } else if (n instanceof TableBlock t) {
                 table(t, left);
-            } else if (n instanceof org.commonmark.node.HtmlBlock hb) {
+            } else if (n instanceof HtmlBlock hb) {
                 // HTML comments are invisible; other raw HTML is shown as its source text. Both match the
                 // on-screen preview. (An HtmlBlock has no child nodes — its text is the literal.)
                 String shown = MarkdownDocInfo.htmlSourceShown(hb.getLiteral()); // "<!-- c --> text" keeps the text
@@ -1021,8 +1029,8 @@ public final class MarkdownPdfWriter {
             // The left bar runs from the top of the quote's first line to the bottom of its last, one
             // segment per page: newPage() strokes the segment for the page being left and restarts the bar.
             // An alert is a quote whose rule and title line carry its kind's colour.
-            Color alert = bq instanceof com.editora.markdown.MarkdownExportTree.AlertQuote a
-                    ? PdfTheme.hex("#" + com.editora.markdown.MarkdownExportTree.color(a.getKind()))
+            Color alert = bq instanceof MarkdownExportTree.AlertQuote a
+                    ? PdfTheme.hex("#" + MarkdownExportTree.color(a.getKind()))
                     : null;
             Bar bar = new Bar(left + 2f, boxTop(), alert == null ? PdfTheme.RULE : alert);
             bars.add(bar);
@@ -1291,8 +1299,8 @@ public final class MarkdownPdfWriter {
             // Pass 1: what each column would like, and the least it can take without breaking a word.
             float[] natural = new float[cols];
             float[] least = new float[cols];
-            java.util.Arrays.fill(natural, BODY);
-            java.util.Arrays.fill(least, BODY);
+            Arrays.fill(natural, BODY);
+            Arrays.fill(least, BODY);
             for (TableRow row : rows) {
                 int ci = 0;
                 for (Node cell = row.getFirstChild(); cell != null; cell = cell.getNext()) {
@@ -1534,10 +1542,10 @@ public final class MarkdownPdfWriter {
                 } else if (n instanceof MarkdownMath.Inline m) {
                     out.add(mathWord(m.getLatex(), m.isDisplay(), reg, size, color, underline));
                     pendingSpace = false;
-                } else if (n instanceof com.editora.markdown.MarkdownEmoji.Emoji emoji) {
+                } else if (n instanceof MarkdownEmoji.Emoji emoji) {
                     // The character itself: the glyph lookup finds it in the bundled Noto Emoji font.
                     addInlineText(emoji.getEmoji(), out, reg, size, color, underline);
-                } else if (n instanceof org.commonmark.node.HtmlInline html) {
+                } else if (n instanceof HtmlInline html) {
                     if (!MarkdownRenderer.isHtmlComment(html.getLiteral())) { // shown as source, like the preview
                         addWords(html.getLiteral(), out, mono, size - 0.5f, PdfTheme.hex("#0a3069"), underline);
                     }
@@ -1547,15 +1555,14 @@ public final class MarkdownPdfWriter {
                     for (int k = first; k < out.size(); k++) {
                         out.set(k, out.get(k).struck());
                     }
-                } else if (n instanceof com.editora.markdown.MarkdownMarks.Highlight) {
+                } else if (n instanceof MarkdownMarks.Highlight) {
                     int first = out.size();
                     inline(n, out, reg, bold, italic, size, color, underline);
                     for (int k = first; k < out.size(); k++) {
                         out.set(k, out.get(k).marked());
                     }
-                } else if (n instanceof com.editora.markdown.MarkdownMarks.Superscript
-                        || n instanceof com.editora.markdown.MarkdownMarks.Subscript) {
-                    boolean up = n instanceof com.editora.markdown.MarkdownMarks.Superscript;
+                } else if (n instanceof MarkdownMarks.Superscript || n instanceof MarkdownMarks.Subscript) {
+                    boolean up = n instanceof MarkdownMarks.Superscript;
                     int first = out.size();
                     inline(n, out, reg, bold, italic, size, color, underline);
                     for (int k = first; k < out.size(); k++) {
@@ -1910,7 +1917,7 @@ public final class MarkdownPdfWriter {
         byte @Nullable [] fetch(String url) {
             // The preview's guarded fetcher: internal-address block re-checked per redirect hop, UNC refusal,
             // regular files only, and a byte cap — exporting a document must not reach what previewing refuses.
-            return com.editora.editor.markdown.PreviewImageLoader.fetchForExport(url, baseDir);
+            return PreviewImageLoader.fetchForExport(url, baseDir);
         }
     }
 
@@ -1935,8 +1942,7 @@ public final class MarkdownPdfWriter {
     /** The declared width of an SVG in CSS pixels (its bitmap is oversampled), or 0 when it cannot be read. */
     private static float svgWidth(byte[] svg) {
         try {
-            SVGDocument doc =
-                    new SVGLoader().load(new java.io.ByteArrayInputStream(svg), null, LoaderContext.createDefault());
+            SVGDocument doc = new SVGLoader().load(new ByteArrayInputStream(svg), null, LoaderContext.createDefault());
             return doc == null ? 0f : doc.size().width;
         } catch (RuntimeException | LinkageError e) {
             return 0f;

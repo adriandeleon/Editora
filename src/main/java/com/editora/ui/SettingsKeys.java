@@ -6,8 +6,12 @@ import java.util.function.Predicate;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Cell;
+import javafx.scene.control.ComboBoxBase;
+import javafx.scene.control.IndexedCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
@@ -101,8 +105,8 @@ final class SettingsKeys {
         for (Node n = target instanceof Node node ? node : null; n != null; n = n.getParent()) {
             if (n instanceof CodeArea
                     || n.getStyleClass().contains("shortcut-capture")
-                    || (n instanceof javafx.scene.control.Cell<?> cell && cell.isEditing())
-                    || (n instanceof javafx.scene.control.ComboBoxBase<?> combo && combo.isShowing())) {
+                    || (n instanceof Cell<?> cell && cell.isEditing())
+                    || (n instanceof ComboBoxBase<?> combo && combo.isShowing())) {
                 return true;
             }
         }
@@ -114,13 +118,13 @@ final class SettingsKeys {
         if (index < 0) {
             return;
         }
-        if (sidebar.lookup(".virtual-flow") instanceof javafx.scene.control.skin.VirtualFlow<?> flow) {
+        if (sidebar.lookup(".virtual-flow") instanceof VirtualFlow<?> flow) {
             // The rows as the list will next draw them: an earlier reveal in this pulse (a command picks a page,
             // then a search picks another) has only asked to scroll, and the rows last drawn are not where the
             // list is going — this one would find its row "in view" there and leave the list at the other.
             sidebar.layout();
-            javafx.scene.control.IndexedCell<?> first = flow.getFirstVisibleCell();
-            javafx.scene.control.IndexedCell<?> last = flow.getLastVisibleCell();
+            IndexedCell<?> first = flow.getFirstVisibleCell();
+            IndexedCell<?> last = flow.getLastVisibleCell();
             if (first != null && last != null && index > first.getIndex() && index < last.getIndex()) {
                 return; // fully in view already
             }

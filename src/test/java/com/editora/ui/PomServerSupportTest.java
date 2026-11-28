@@ -2,8 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
+import com.editora.i18n.Messages;
+import com.editora.maven.MalformedPoms;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -11,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** {@link PomServerSupport}'s pure parts (review 2, A5 and E3). */
+/** {@link PomServerSupport}'s pure parts. */
 class PomServerSupportTest {
 
     @Test
@@ -89,30 +92,29 @@ class PomServerSupportTest {
     @Test
     void aRestartIsWorthItOnlyForPomsChangedSinceTheServerStartedAndNeverTwice() {
         Path a = Path.of("/w/a/pom.xml");
-        var changed = new com.editora.maven.MalformedPoms.Scan(List.of(), List.of(), java.util.Map.of(a, 2_000L));
+        var changed = new MalformedPoms.Scan(List.of(), List.of(), Map.of(a, 2_000L));
         assertTrue(PomServerSupport.restartable(changed, 1_000, null));
         assertFalse(PomServerSupport.restartable(changed, 2_000, null), "built after that change");
         assertFalse(PomServerSupport.restartable(changed, -1, null), "no server");
-        assertFalse(PomServerSupport.restartable(changed, 1_000, java.util.Map.of(a, 2_000L)), "the same files again");
-        assertTrue(PomServerSupport.restartable(changed, 1_000, java.util.Map.of(a, 1_500L)));
-        var named = new com.editora.maven.MalformedPoms.Scan(
+        assertFalse(PomServerSupport.restartable(changed, 1_000, Map.of(a, 2_000L)), "the same files again");
+        assertTrue(PomServerSupport.restartable(changed, 1_000, Map.of(a, 1_500L)));
+        var named = new MalformedPoms.Scan(
                 List.of(),
-                List.of(new com.editora.maven.MalformedPoms.Unbuildable(
-                        a, 3, com.editora.maven.MalformedPoms.Why.DUPLICATE, "dependencies", true)),
-                java.util.Map.of(a, 2_000L));
+                List.of(new MalformedPoms.Unbuildable(a, 3, MalformedPoms.Why.DUPLICATE, "dependencies", true)),
+                Map.of(a, 2_000L));
         assertFalse(PomServerSupport.restartable(named, 1_000, null), "a pom it cannot build is still there");
     }
 
     @Test
     void theCompletionOffStatusNamesTheLikelyPom() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
         Path root = Path.of("/w/reactor").toAbsolutePath();
-        var unknown = new com.editora.maven.MalformedPoms.Unbuildable(
-                root.resolve("odd/pom.xml"), 12, com.editora.maven.MalformedPoms.Why.UNKNOWN, "dependencie", false);
-        var dup = new com.editora.maven.MalformedPoms.Unbuildable(
-                root.resolve("dup/pom.xml"), 13, com.editora.maven.MalformedPoms.Why.DUPLICATE, "dependencies", true);
-        var dt = new com.editora.maven.MalformedPoms.Unbuildable(
-                root.resolve("dt/pom.xml"), 2, com.editora.maven.MalformedPoms.Why.ENTITIES, "DOCTYPE", false);
+        var unknown = new MalformedPoms.Unbuildable(
+                root.resolve("odd/pom.xml"), 12, MalformedPoms.Why.UNKNOWN, "dependencie", false);
+        var dup = new MalformedPoms.Unbuildable(
+                root.resolve("dup/pom.xml"), 13, MalformedPoms.Why.DUPLICATE, "dependencies", true);
+        var dt = new MalformedPoms.Unbuildable(
+                root.resolve("dt/pom.xml"), 2, MalformedPoms.Why.ENTITIES, "DOCTYPE", false);
         assertEquals(dup, PomServerSupport.likelyCulprit(List.of(unknown, dup)), "a pom with a parent first");
         assertEquals(dt, PomServerSupport.likelyCulprit(List.of(unknown, dup, dt)));
         assertNull(PomServerSupport.likelyCulprit(List.of()));
@@ -147,9 +149,9 @@ class PomServerSupportTest {
 
     @Test
     void theLeftOutStatusPluralizes() {
-        com.editora.i18n.Messages.init("en");
-        String one = com.editora.i18n.Messages.tr("status.maven.completionLeftOutMore", "a/pom.xml", 3, 1);
-        String two = com.editora.i18n.Messages.tr("status.maven.completionLeftOutMore", "a/pom.xml", 3, 2);
+        Messages.init("en");
+        String one = Messages.tr("status.maven.completionLeftOutMore", "a/pom.xml", 3, 1);
+        String two = Messages.tr("status.maven.completionLeftOutMore", "a/pom.xml", 3, 2);
         assertTrue(one.startsWith("Left out a/pom.xml"), one);
         assertTrue(one.contains("one more pom:"), one);
         assertTrue(two.contains("2 more poms:"), two);

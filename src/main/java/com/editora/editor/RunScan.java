@@ -2,14 +2,26 @@ package com.editora.editor;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
 import com.editora.http.HttpFile;
+import com.editora.run.ClojureRun;
 import com.editora.run.CompactSource;
+import com.editora.run.CompiledRunLine;
+import com.editora.run.ElixirRun;
+import com.editora.run.KotlinRun;
 import com.editora.run.MainMethodScanner;
 import com.editora.run.MakefileTargets;
+import com.editora.run.NodeRunPlan;
+import com.editora.run.PhpRunLines;
+import com.editora.run.RubyRunLines;
+import com.editora.run.ScalaRun;
+import com.editora.test.CppTests;
 import com.editora.test.JavaTestScanner;
+import com.editora.test.PytestScanner;
+import com.editora.test.ToolTestKind;
 import com.editora.text.ShellFiles;
 import org.jspecify.annotations.Nullable;
 
@@ -113,18 +125,16 @@ final class RunScan {
             runnable = line >= 0;
         } else if (in.eligible() && "scala".equals(language)) {
             // An @main def, an object extending App or with a main method, else a .sc script from the top.
-            line = com.editora.run.ScalaRun.runLine(in.name(), text);
+            line = ScalaRun.runLine(in.name(), text);
             runnable = line >= 0;
         } else if (in.eligible() && "clojure".equals(language)) {
             line = clojureRunLine(in.name(), text);
             runnable = line >= 0;
         } else if (in.eligible() && "kotlin".equals(language)) {
             // A script from line 0, a program at its top-level `fun main`; none for a Gradle build script.
-            line = com.editora.run.KotlinRun.runLine(in.name(), text);
+            line = KotlinRun.runLine(in.name(), text);
             runnable = line >= 0;
-        } else if (in.eligible()
-                && com.editora.run.NodeRunPlan.isNodeLanguage(language)
-                && com.editora.run.NodeRunPlan.runnableName(in.name())) {
+        } else if (in.eligible() && NodeRunPlan.isNodeLanguage(language) && NodeRunPlan.runnableName(in.name())) {
             // A Node script (.js/.mjs/.cjs/.ts/.mts/.cts, or a node/deno/bun/tsx shebang): run from the top. A test
             // file's ▶ runs its tests (node --test) — decided at launch, where the path is known.
             runnable = true;
@@ -134,12 +144,12 @@ final class RunScan {
                 && !(fileTests = cppTestLines(text)).isEmpty()) {
             // A GoogleTest, Catch2 or doctest file: a ▶ per test (its program run with that test's filter), and the
             // whole file's on its first line, or on its main when it has one.
-            line = com.editora.run.CompiledRunLine.runLine(language, in.name(), text);
+            line = CompiledRunLine.runLine(language, in.name(), text);
             runnable = true;
-        } else if (in.eligible() && com.editora.run.CompiledRunLine.supports(language)) {
+        } else if (in.eligible() && CompiledRunLine.supports(language)) {
             // A C, C++, Go, Rust or Dart file with a program's main: Run File builds it as Debug File does, then runs
             // it (a Dart file by dart run, or flutter run for a Flutter app's: DartRun).
-            line = com.editora.run.CompiledRunLine.runLine(language, in.name(), text);
+            line = CompiledRunLine.runLine(language, in.name(), text);
             runnable = line >= 0;
         } else if (in.eligible()
                 && "java".equals(language)
@@ -157,23 +167,23 @@ final class RunScan {
             classicJava = true;
         } else if (in.eligible() && "ruby".equals(language)) {
             // A script, a spec or test file, a Rails app's entry; a file of classes and methods has none.
-            line = com.editora.run.RubyRunLines.runLine(in.name() == null ? "" : in.name(), text);
+            line = RubyRunLines.runLine(in.name() == null ? "" : in.name(), text);
             runnable = line >= 0;
         } else if (in.eligible() && "elixir".equals(language)) {
             // A test file at its module, a script from the top; a module (.ex) has none.
-            line = com.editora.run.ElixirRun.runLine(in.name() == null ? "" : in.name(), text);
+            line = ElixirRun.runLine(in.name() == null ? "" : in.name(), text);
             runnable = line >= 0;
         } else if (in.eligible()
                 && "powershell".equals(language)
                 && in.name() != null
-                && in.name().toLowerCase(java.util.Locale.ROOT).endsWith(".ps1")) {
+                && in.name().toLowerCase(Locale.ROOT).endsWith(".ps1")) {
             // A .ps1 script runs from the top on pwsh; a module (.psm1) or data file (.psd1) has none.
             runnable = true;
             line = 0;
         } else if (in.eligible() && "php".equals(language)) {
             // A script, a web app's entry (index.php, artisan) from the top, a PHPUnit test file at its class; a file
             // of classes has none (PhpRunLines).
-            line = com.editora.run.PhpRunLines.runLine(in.name() == null ? "" : in.name(), text);
+            line = PhpRunLines.runLine(in.name() == null ? "" : in.name(), text);
             runnable = line >= 0;
         } else {
             runnable = false;
@@ -229,7 +239,7 @@ final class RunScan {
         if (name == null) {
             return 0;
         }
-        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        String lower = name.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".gradle") || lower.startsWith("jenkinsfile") || lower.endsWith(".jenkinsfile")) {
             return -1;
         }
@@ -248,10 +258,10 @@ final class RunScan {
      * {@code project.clj}, and ClojureScript, which no JVM runs.
      */
     static int clojureRunLine(@Nullable String name, String text) {
-        if (name != null && !com.editora.run.ClojureRun.runnable(name)) {
+        if (name != null && !ClojureRun.runnable(name)) {
             return -1;
         }
-        return Math.max(0, com.editora.run.ClojureRun.mainLine(text));
+        return Math.max(0, ClojureRun.mainLine(text));
     }
 
     /**
@@ -276,7 +286,7 @@ final class RunScan {
             return -1;
         }
         String[] lines = text.split("\n", -1);
-        String[] code = com.editora.test.PytestScanner.blank(text).split("\n", -1);
+        String[] code = PytestScanner.blank(text).split("\n", -1);
         for (int i = 0; i < lines.length && i < code.length; i++) {
             // The blanked line still starts with `if` only when the line is code, not text in a string.
             if (code[i].stripLeading().startsWith("if")
@@ -298,11 +308,11 @@ final class RunScan {
      * sits there. Empty for a file that includes no test framework, or has no tests.
      */
     static Map<Integer, JavaTestScanner.TestTarget> cppTestLines(String text) {
-        com.editora.test.ToolTestKind kind = com.editora.test.CppTests.framework(text);
+        ToolTestKind kind = CppTests.framework(text);
         if (kind == null) {
             return Map.of();
         }
-        List<com.editora.test.CppTests.Test> tests = com.editora.test.CppTests.scan(kind, text);
+        List<CppTests.Test> tests = CppTests.scan(kind, text);
         if (tests.isEmpty()) {
             return Map.of();
         }
@@ -310,7 +320,7 @@ final class RunScan {
         if (tests.get(0).line() > 0) {
             out.put(0, new JavaTestScanner.TestTarget(0, kind.name(), null, false)); // the whole file
         }
-        for (com.editora.test.CppTests.Test t : tests) {
+        for (CppTests.Test t : tests) {
             out.put(t.line(), new JavaTestScanner.TestTarget(t.line(), kind.name(), t.name(), false));
         }
         return out;
@@ -324,10 +334,10 @@ final class RunScan {
      * Empty for any other file, and for a test file with no tests (it runs as a script).
      */
     static Map<Integer, JavaTestScanner.TestTarget> pythonTestLines(@Nullable String name, String text) {
-        if (!com.editora.test.PytestScanner.isTestFile(name)) {
+        if (!PytestScanner.isTestFile(name)) {
             return Map.of();
         }
-        List<com.editora.test.PytestScanner.TestTarget> tests = com.editora.test.PytestScanner.scan(text);
+        List<PytestScanner.TestTarget> tests = PytestScanner.scan(text);
         if (tests.isEmpty()) {
             return Map.of();
         }
@@ -335,7 +345,7 @@ final class RunScan {
         if (tests.get(0).line() > 0) {
             out.put(0, new JavaTestScanner.TestTarget(0, "", null, false)); // the whole file
         }
-        for (com.editora.test.PytestScanner.TestTarget t : tests) {
+        for (PytestScanner.TestTarget t : tests) {
             String cls = t.className() == null ? "" : t.className();
             out.put(t.line(), new JavaTestScanner.TestTarget(t.line(), cls, t.functionName(), false));
         }

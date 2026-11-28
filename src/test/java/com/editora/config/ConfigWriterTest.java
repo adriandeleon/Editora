@@ -9,15 +9,19 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.editora.io.DelegatingFileOperations;
 import org.junit.jupiter.api.Test;
@@ -89,18 +93,18 @@ class ConfigWriterTest {
         public static void main(String[] args) throws Exception {
             ConfigWriter writer = new ConfigWriter();
             writer.flushTimeoutMillis = 20;
-            java.util.concurrent.CountDownLatch claimed = new java.util.concurrent.CountDownLatch(1);
+            CountDownLatch claimed = new CountDownLatch(1);
             writer.afterBatchClaimedForTest = () -> {
                 claimed.countDown();
                 try {
-                    new java.util.concurrent.CountDownLatch(1).await(30, java.util.concurrent.TimeUnit.SECONDS);
+                    new CountDownLatch(1).await(30, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
             };
             Runtime.getRuntime().addShutdownHook(new Thread(writer::flush, "test-config-flush"));
-            writer.enqueue(java.nio.file.Path.of(args[0]), bytes("pending"));
-            if (!claimed.await(5, java.util.concurrent.TimeUnit.SECONDS) || writer.shutdown()) {
+            writer.enqueue(Path.of(args[0]), bytes("pending"));
+            if (!claimed.await(5, TimeUnit.SECONDS) || writer.shutdown()) {
                 System.exit(2);
             }
             System.exit(0);
@@ -310,8 +314,7 @@ class ConfigWriterTest {
         ConfigWriter w = new ConfigWriter();
         w.shutdown();
         Path file = dir.resolve("late.json");
-        java.util.concurrent.atomic.AtomicReference<ConfigWriter.WriteOutcome> outcome =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<ConfigWriter.WriteOutcome> outcome = new AtomicReference<>();
         w.enqueue(file, () -> bytes("late"), outcome::set);
         assertEquals(ConfigWriter.WriteOutcome.FAILED, outcome.get());
         assertFalse(Files.exists(file));
@@ -341,8 +344,7 @@ class ConfigWriterTest {
             Future<Boolean> shutdown = caller.submit(writer::shutdown);
             io.awaitSecondSubmission();
 
-            java.util.concurrent.atomic.AtomicReference<ConfigWriter.WriteOutcome> lateOutcome =
-                    new java.util.concurrent.atomic.AtomicReference<>();
+            AtomicReference<ConfigWriter.WriteOutcome> lateOutcome = new AtomicReference<>();
             Path late = dir.resolve("late.json");
             writer.enqueue(late, () -> bytes("late"), lateOutcome::set);
             release.countDown();
@@ -368,17 +370,15 @@ class ConfigWriterTest {
         Path target = blocker.resolve("settings.json");
 
         ConfigWriter w = new ConfigWriter();
-        java.util.concurrent.atomic.AtomicReference<Path> failed = new java.util.concurrent.atomic.AtomicReference<>();
-        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        AtomicReference<Path> failed = new AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(1);
         w.setOnWriteError((f, e) -> {
             failed.set(f);
             latch.countDown();
         });
         w.enqueue(target, bytes("a = 1\n"));
 
-        assertTrue(
-                latch.await(5, java.util.concurrent.TimeUnit.SECONDS),
-                "the write-error handler must be invoked on a failed write");
+        assertTrue(latch.await(5, TimeUnit.SECONDS), "the write-error handler must be invoked on a failed write");
         assertEquals(target, failed.get());
         assertFalse(w.flush(), "a completed flush must report that one of its writes failed");
         w.shutdown();
@@ -389,14 +389,14 @@ class ConfigWriterTest {
         Path file = dir.resolve("settings.json");
         ConfigWriter writer = new ConfigWriter();
         writer.flushTimeoutMillis = 50;
-        java.util.concurrent.CountDownLatch claimed = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicBoolean first = new java.util.concurrent.atomic.AtomicBoolean(true);
+        CountDownLatch claimed = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean first = new AtomicBoolean(true);
         writer.afterBatchClaimedForTest = () -> {
             if (first.compareAndSet(true, false)) {
                 claimed.countDown();
                 try {
-                    release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    release.await(5, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -405,7 +405,7 @@ class ConfigWriterTest {
 
         try {
             writer.enqueue(file, bytes("old"));
-            assertTrue(claimed.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(claimed.await(5, TimeUnit.SECONDS));
             writer.enqueue(file, bytes("new"));
             assertFalse(writer.flush(), "the caller must know durability was not reached by the deadline");
             assertFalse(Files.exists(file), "flush must not bypass the active writer");
@@ -424,30 +424,30 @@ class ConfigWriterTest {
     void aSecondFlushAfterTimedOutShutdownRemainsBounded(@TempDir Path dir) throws Exception {
         ConfigWriter writer = new ConfigWriter();
         writer.flushTimeoutMillis = 20;
-        java.util.concurrent.CountDownLatch claimed = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch claimed = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         writer.afterBatchClaimedForTest = () -> {
             claimed.countDown();
             try {
-                release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                release.await(5, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
         };
 
-        java.util.concurrent.ExecutorService hook = java.util.concurrent.Executors.newSingleThreadExecutor();
+        ExecutorService hook = Executors.newSingleThreadExecutor();
         try {
             writer.enqueue(dir.resolve("index.json"), bytes("pending"));
-            assertTrue(claimed.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(claimed.await(5, TimeUnit.SECONDS));
             assertFalse(writer.shutdown());
 
             Path late = dir.resolve("late.json");
-            java.util.concurrent.Future<?> enqueue = hook.submit(() -> writer.enqueue(late, bytes("late")));
-            enqueue.get(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+            Future<?> enqueue = hook.submit(() -> writer.enqueue(late, bytes("late")));
+            enqueue.get(500, TimeUnit.MILLISECONDS);
             assertFalse(Files.exists(late), "shutdown must reject a late write instead of blocking to perform it");
 
-            java.util.concurrent.Future<Boolean> result = hook.submit(writer::flush);
-            assertFalse(result.get(500, java.util.concurrent.TimeUnit.MILLISECONDS));
+            Future<Boolean> result = hook.submit(writer::flush);
+            assertFalse(result.get(500, TimeUnit.MILLISECONDS));
         } finally {
             release.countDown();
             hook.shutdownNow();
@@ -466,21 +466,21 @@ class ConfigWriterTest {
                         dir.resolve("blocked.json").toString())
                 .start();
         try {
-            assertTrue(helper.waitFor(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(helper.waitFor(5, TimeUnit.SECONDS));
             assertEquals(0, helper.exitValue());
         } finally {
             helper.destroyForcibly();
         }
     }
 
-    // --- durability and retry (data-loss review C5, C7) -------------------------------------------------
+    // --- durability and retry -------------------------------------------------
 
     @Test
     void theTempFileIsForcedToDiskBeforeItIsRenamedIntoPlace(@TempDir Path dir) throws IOException {
         // A rename is atomic against a process crash only. After a power cut, a filesystem that does not
         // order data before the rename brings the new name back with no content: a zero-length settings.json.
         Path file = Files.writeString(dir.resolve("settings.json"), "previous");
-        List<String> order = new java.util.ArrayList<>();
+        List<String> order = new ArrayList<>();
         DelegatingFileOperations files = new DelegatingFileOperations() {
             @Override
             public void write(Path path, byte[] content) throws IOException {
@@ -515,7 +515,7 @@ class ConfigWriterTest {
         Files.writeString(blocked.resolve("in-the-way"), "x"); // a non-empty directory cannot be replaced
         Path other = dir.resolve("settings.json");
         ConfigWriter writer = new ConfigWriter();
-        List<Path> reported = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Path> reported = new CopyOnWriteArrayList<>();
         writer.setOnWriteError((file, failure) -> reported.add(file));
         try {
             writer.enqueue(blocked, bytes("recent"));
@@ -577,7 +577,7 @@ class ConfigWriterTest {
     void aSupplierWithNothingToWriteCountsAsWritten(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("settings.json");
         ConfigWriter writer = new ConfigWriter();
-        List<ConfigWriter.WriteOutcome> outcomes = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<ConfigWriter.WriteOutcome> outcomes = new CopyOnWriteArrayList<>();
         try {
             writer.enqueue(file, () -> null, outcomes::add);
             assertTrue(writer.flush());

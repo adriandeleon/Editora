@@ -1,7 +1,9 @@
 package com.editora.search;
 
+import java.nio.file.Path;
 import java.util.List;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -97,22 +99,17 @@ class RelatedFilesTest {
 
     @Test
     void aClassesTestGoesUnderTheMatchingSrcTestJava() {
-        java.nio.file.Path p = java.nio.file.Path.of("/w/app/core/src/main/java/com/acme/Shape.java");
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.nio.file.Path.of("/w/app/core/src/test/java/com/acme/ShapeTest.java"), RelatedFiles.testFor(p));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.nio.file.Path.of("/w/src/test/java/Main.java".replace("Main", "MainTest")),
-                RelatedFiles.testFor(java.nio.file.Path.of("/w/src/main/java/Main.java")),
+        Path p = Path.of("/w/app/core/src/main/java/com/acme/Shape.java");
+        Assertions.assertEquals(Path.of("/w/app/core/src/test/java/com/acme/ShapeTest.java"), RelatedFiles.testFor(p));
+        Assertions.assertEquals(
+                Path.of("/w/src/test/java/Main.java".replace("Main", "MainTest")),
+                RelatedFiles.testFor(Path.of("/w/src/main/java/Main.java")),
                 "the default package");
-        org.junit.jupiter.api.Assertions.assertNull(
-                RelatedFiles.testFor(java.nio.file.Path.of("/w/src/main/java/com/acme/ShapeTest.java")), "a test");
-        org.junit.jupiter.api.Assertions.assertNull(
-                RelatedFiles.testFor(java.nio.file.Path.of("/w/src/main/java/com/acme/package-info.java")));
-        org.junit.jupiter.api.Assertions.assertNull(
-                RelatedFiles.testFor(java.nio.file.Path.of("/w/notes/Shape.java")), "no Maven layout");
-        org.junit.jupiter.api.Assertions.assertNull(
-                RelatedFiles.testFor(java.nio.file.Path.of("/w/src/main/java/a.kt")));
-        org.junit.jupiter.api.Assertions.assertNull(RelatedFiles.testFor(null));
+        Assertions.assertNull(RelatedFiles.testFor(Path.of("/w/src/main/java/com/acme/ShapeTest.java")), "a test");
+        Assertions.assertNull(RelatedFiles.testFor(Path.of("/w/src/main/java/com/acme/package-info.java")));
+        Assertions.assertNull(RelatedFiles.testFor(Path.of("/w/notes/Shape.java")), "no Maven layout");
+        Assertions.assertNull(RelatedFiles.testFor(Path.of("/w/src/main/java/a.kt")));
+        Assertions.assertNull(RelatedFiles.testFor(null));
     }
 
     @Test

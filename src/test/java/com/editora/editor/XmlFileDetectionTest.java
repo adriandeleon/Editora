@@ -1,5 +1,6 @@
 package com.editora.editor;
 
+import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.editor.highlight.GrammarRegistry;
@@ -17,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * XML dialects reach the XML grammar, spell mode and language server (XML review A8, B8, C5, D5): a DTD, a RELAX NG
+ * XML dialects reach the XML grammar, spell mode and language server: a DTD, a RELAX NG
  * schema, an MSBuild project or a property list used to open as spell-checked plain text with no server.
  */
 class XmlFileDetectionTest {
@@ -58,14 +59,14 @@ class XmlFileDetectionTest {
     /** A Modula-2 {@code .mod} or a KiCad {@code .sch} is not XML: those extensions are XML only by their text (C13). */
     @Test
     void ambiguousExtensionsAreXmlOnlyWhenTheTextStartsWithATag() {
-        java.nio.file.Path mod = java.nio.file.Path.of("/src/Lib.mod");
+        Path mod = Path.of("/src/Lib.mod");
         assertEquals(
                 LanguageRegistry.PLAINTEXT,
                 LanguageRegistry.sniffedXmlLanguage(mod, "xml", () -> "DEFINITION MODULE Lib;\n"));
         assertEquals(
                 LanguageRegistry.PLAINTEXT,
                 LanguageRegistry.sniffedXmlLanguage(
-                        java.nio.file.Path.of("board.sch"), "xml", () -> "EESchema Schematic File Version 4\n"));
+                        Path.of("board.sch"), "xml", () -> "EESchema Schematic File Version 4\n"));
         assertNull(
                 LanguageRegistry.sniffedXmlLanguage(mod, "xml", () -> "\uFEFF\n  <!ENTITY a \"b\">"), "a DTD module");
         assertNull(LanguageRegistry.sniffedXmlLanguage(mod, "xml", () -> " \n"), "blank: the name decides");

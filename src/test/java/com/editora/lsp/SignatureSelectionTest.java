@@ -1,5 +1,6 @@
 package com.editora.lsp;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.eclipse.lsp4j.SignatureHelp;
@@ -11,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SignatureSelectionTest {
     private SignatureHelp help(String... labels) {
         return new SignatureHelp(
-                java.util.Arrays.stream(labels).map(SignatureInformation::new).toList(), 0, 0);
+                Arrays.stream(labels).map(SignatureInformation::new).toList(), 0, 0);
     }
 
     @Test

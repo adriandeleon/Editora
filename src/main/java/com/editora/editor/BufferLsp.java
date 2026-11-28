@@ -1,11 +1,17 @@
 package com.editora.editor;
 
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+
 import com.editora.editor.completion.CompletionEditTracker;
 import com.editora.editor.lsp.LspEditPlacement;
 import com.editora.editor.lsp.LspEditShift;
 import com.editora.editor.undo.CompletionUndoManager;
+import com.editora.text.HtmlElements;
 import com.editora.text.LspDiagnostic;
 import com.editora.text.LspTextEdit;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -33,7 +39,7 @@ final class BufferLsp {
      *  Rust, PHP, Ruby, C/C++, HTML, CSS, Kotlin, Lua, Dockerfile, SQL, Terraform, TOML, Typst, Astro). Hardcoded here
      *  so {@code editor} need not depend on the {@code lsp} package (kept in sync with
      *  {@code LspServerRegistry}). */
-    private static final java.util.Set<String> LSP_LANGUAGES = java.util.Set.of(
+    private static final Set<String> LSP_LANGUAGES = Set.of(
             "java",
             "javascript",
             "javascriptreact",
@@ -68,11 +74,10 @@ final class BufferLsp {
             "elixir");
     /** Whether this buffer's language has a language server. */
     boolean isLspLanguage() {
-        return LSP_LANGUAGES.contains(b.language)
-                || com.editora.text.HtmlElements.HANDLEBARS_LANGUAGE.equals(b.language);
+        return LSP_LANGUAGES.contains(b.language) || HtmlElements.HANDLEBARS_LANGUAGE.equals(b.language);
     }
     /** Injects the debounced didChange sink (text → controller → server); null disables change notices. */
-    void setLspChangeListener(java.util.function.Consumer<String> listener) {
+    void setLspChangeListener(Consumer<String> listener) {
         this.lspChangeListener = listener;
     }
     /**
@@ -106,7 +111,7 @@ final class BufferLsp {
         }
         return starts;
     }
-    /** A language whose server copes with this file despite the large-source tier (Python, review B10). */
+    /** A language whose server copes with this file despite the large-source tier (Python). */
     private boolean heavyFileLspAllowed;
 
     void setHeavyFileLspAllowed(boolean allowed) {
@@ -130,21 +135,21 @@ final class BufferLsp {
         b.minimap.setDiagnosticsEnabled(b.lspActive);
         if (!b.lspActive) {
             if (b.lspOverlay != null) {
-                b.lspOverlay.setDiagnostics(java.util.List.of());
+                b.lspOverlay.setDiagnostics(List.of());
             }
-            b.minimap.setDiagnostics(java.util.List.of());
+            b.minimap.setDiagnostics(List.of());
             if (b.diagnosticStripe != null) {
-                b.diagnosticStripe.setDiagnostics(java.util.List.of());
+                b.diagnosticStripe.setDiagnostics(List.of());
             }
         }
         b.updateDiagnosticStripe();
-        b.problemCounter.update(was != b.lspActive); // on or off a server: nothing checked yet (fifth review CV1)
+        b.problemCounter.update(was != b.lspActive); // on or off a server: nothing checked yet
         b.bulb.schedule();
         b.httpVariableMarks.update(); // an HTML page's own markup marks yield to its server's diagnostics (D5)
         if (!b.lspActive) b.setColorSwatches(null); // they came from the server
     }
     /** Pushes the latest diagnostics for this buffer into the overlay + minimap/scrollbar stripes. */
-    void setLspDiagnostics(java.util.List<LspDiagnostic> diagnostics) {
+    void setLspDiagnostics(List<LspDiagnostic> diagnostics) {
         if (b.lspActive || b.lspOverlay != null) {
             b.lspOverlay().setDiagnostics(diagnostics);
         }
@@ -161,11 +166,11 @@ final class BufferLsp {
      *  shifted lines until the server re-pushes (#417). A no-op cost beyond the repaint the edit already does. */
     void suppressStaleDiagnostics() {
         if (b.lspOverlay != null) {
-            b.lspOverlay.setDiagnostics(java.util.List.of());
+            b.lspOverlay.setDiagnostics(List.of());
         }
-        b.minimap.setDiagnostics(java.util.List.of());
+        b.minimap.setDiagnostics(List.of());
         if (b.diagnosticStripe != null) {
-            b.diagnosticStripe.setDiagnostics(java.util.List.of());
+            b.diagnosticStripe.setDiagnostics(List.of());
         }
     }
     /** The inclusive 0-based line range currently visible in the editor (for a viewport semantic-tokens
@@ -210,15 +215,14 @@ final class BufferLsp {
         b.bulb.schedule();
     }
     /** Capture the acceptance independently of future completions and track safe typing until resolve lands. */
-    java.util.function.Consumer<java.util.List<LspTextEdit>> trackCompletionAdditionalEdits() {
+    Consumer<List<LspTextEdit>> trackCompletionAdditionalEdits() {
         var shift = b.completionActions.pendingCompletionShift();
         int start = shift == null
                 ? b.area.getCaretPosition()
                 : LspEditPlacement.offset(b.area, shift.startLine(), shift.startCol());
         int end = start;
-        String line = b.area.getParagraph(
-                        b.area.offsetToPosition(start, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                                .getMajor())
+        String line = b.area.getParagraph(b.area.offsetToPosition(start, TwoDimensional.Bias.Forward)
+                        .getMajor())
                 .getText();
         int column = LspEditPlacement.position(b.area, start)[1];
         while (column < line.length() && Character.isJavaIdentifierPart(line.charAt(column++))) end++;
@@ -240,7 +244,7 @@ final class BufferLsp {
      * translated across the accept's own insertion, which moved everything below the caret after the server
      * computed them — see {@link LspEditShift}.
      */
-    void applyCompletionAdditionalEdits(java.util.List<LspTextEdit> edits) {
+    void applyCompletionAdditionalEdits(List<LspTextEdit> edits) {
         // Keep the caret where the accept left it. The import lands *above* the caret, and both apply paths
         // (replaceText, and MultiChangeBuilder.commit) leave the caret at the end of what they inserted — so
         // without this, accepting `List<Item` threw the caret onto the newly inserted `import` line (#834).
@@ -254,7 +258,7 @@ final class BufferLsp {
      * is skipped, not clamped — no valid edit begins there, so the server computed against a stale
      * revision, and clamping would apply the edit at a wrong place (#667). Inert when not editable.
      */
-    void applyLspEdits(java.util.List<LspTextEdit> edits) {
+    void applyLspEdits(List<LspTextEdit> edits) {
         applyLspEdits(edits, false);
     }
     /**
@@ -264,14 +268,14 @@ final class BufferLsp {
      * an edit dropped there is a half-applied refactoring reported as done; the lenient variant stays for
      * the single-buffer paths that have always skipped a stale edit.
      */
-    boolean applyLspEditsAtomically(java.util.List<LspTextEdit> edits) {
+    boolean applyLspEditsAtomically(List<LspTextEdit> edits) {
         if (edits == null || edits.isEmpty()) {
             return true;
         }
         return b.isEditable() && applyLspEditsNow(edits, false, true);
     }
     /** Whether {@link #applyLspEditsAtomically} would apply {@code edits}; changes nothing. */
-    boolean canPlaceLspEdits(java.util.List<LspTextEdit> edits) {
+    boolean canPlaceLspEdits(List<LspTextEdit> edits) {
         if (edits == null || edits.isEmpty()) {
             return true;
         }
@@ -283,12 +287,12 @@ final class BufferLsp {
      * addressed <em>before</em> the edits. Used by the auto-import path, where the inserted line sits above
      * the caret and would otherwise drag it away from what the user was typing (#834).
      */
-    private void applyLspEdits(java.util.List<LspTextEdit> edits, boolean preserveCaret) {
+    private void applyLspEdits(List<LspTextEdit> edits, boolean preserveCaret) {
         if (preserveCaret) b.snippetSession.withExternalEdits(() -> applyLspEditsNow(edits, true, false));
         else applyLspEditsNow(edits, false, false);
     }
     /** Returns whether the edits were placed; lenient mode always answers true. */
-    private boolean applyLspEditsNow(java.util.List<LspTextEdit> edits, boolean preserveCaret, boolean strict) {
+    private boolean applyLspEditsNow(List<LspTextEdit> edits, boolean preserveCaret, boolean strict) {
         if (edits == null || edits.isEmpty() || !b.isEditable()) {
             return !strict;
         }

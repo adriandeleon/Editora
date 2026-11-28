@@ -2,11 +2,15 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
+import com.editora.config.ConfigManager;
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspTestHooks;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -15,7 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A running bash-language-server hears about its settings (shell review C7): a change in Settings is pushed
+ * A running bash-language-server hears about its settings: a change in Settings is pushed
  * as {@code workspace/didChangeConfiguration}, and a project's {@code .editora/settings.json} {@code bashIde}
  * object is laid over the user's.
  */
@@ -55,7 +59,7 @@ class LspBashIdeFxTest {
         fx.run(() -> fx.coordinator.applyBashIde());
 
         Map<String, Object> section = lastPushedSection();
-        assertEquals(java.util.List.of("--severity=warning"), section.get("shellcheckArguments"));
+        assertEquals(List.of("--severity=warning"), section.get("shellcheckArguments"));
         assertEquals(2000, section.get("backgroundAnalysisMaxFiles"));
     }
 
@@ -85,7 +89,7 @@ class LspBashIdeFxTest {
 
     /**
      * A project's {@code bashIde} reaches the servers for its own folders only: a script opened from another
-     * repository is linted with the user's settings, not this project's ShellCheck excludes (Bash review A1).
+     * repository is linted with the user's settings, not this project's ShellCheck excludes.
      */
     @SuppressWarnings("unchecked")
     @Test
@@ -111,35 +115,34 @@ class LspBashIdeFxTest {
                 app.toRealPath(), fx.manager.sessionRoot(app.resolve("main.sh")).toRealPath());
         fx.host.settings.setBashShfmtCaseIndent(true); // a user change: both servers are told again
         fx.run(() -> fx.coordinator.applyBashIde());
-        assertEquals(java.util.List.of("--exclude=SC2086,SC2045"), pushedArguments(appServer));
-        assertEquals(java.util.List.of(), pushedArguments(fx.server()), "not this project's excludes");
+        assertEquals(List.of("--exclude=SC2086,SC2045"), pushedArguments(appServer));
+        assertEquals(List.of(), pushedArguments(fx.server()), "not this project's excludes");
         assertEquals("--exclude=SC2086,SC2045", fx.manager.bashIdeFor(app).shellcheckArguments());
         assertEquals("", fx.manager.bashIdeFor(other).shellcheckArguments(), "the other repository gets the user's");
-        assertEquals(
-                java.util.List.of(), fx.manager.bashIdeFor(other).toSection().get("shellcheckArguments"));
+        assertEquals(List.of(), fx.manager.bashIdeFor(other).toSection().get("shellcheckArguments"));
     }
 
     @SuppressWarnings("unchecked")
     private static Object pushedArguments(FakeLanguageServer server) {
         var last = FakeLanguageServer.last(server.configurations);
-        org.junit.jupiter.api.Assertions.assertNotNull(last, "the server was told its settings");
+        Assertions.assertNotNull(last, "the server was told its settings");
         Map<String, Object> settings = (Map<String, Object>) last.getSettings();
         return ((Map<String, Object>) settings.get("bashIde")).get("shellcheckArguments");
     }
 
     /**
      * Scripts outside any repository share one Bash server per window, which reads nothing in the background:
-     * before, every folder of loose scripts started its own node process (Bash review A9).
+     * before, every folder of loose scripts started its own node process.
      */
     @Test
     void looseScriptsShareOneServerThatSkipsBackgroundAnalysis() throws Exception {
         Path config = Files.createDirectories(root.resolve("config"));
-        fx.ops.configManager = new com.editora.config.ConfigManager(config);
+        fx.ops.configManager = new ConfigManager(config);
         fx.run(() -> fx.coordinator.applyBashIde()); // sets the loose root under the config folder
         // The folder is made off the FX thread (PERF-01): the root is set once it exists.
         SettingsRig.awaitFx("the loose root made", () -> fx.manager.looseRoot() != null);
         Path loose = fx.manager.looseRoot();
-        org.junit.jupiter.api.Assertions.assertNotNull(loose);
+        Assertions.assertNotNull(loose);
         Files.createDirectories(root.resolve("bin"));
         Files.createDirectories(root.resolve("etc"));
         fx.open("bin/a.sh", "#!/usr/bin/env bash\necho a\n");
@@ -153,7 +156,7 @@ class LspBashIdeFxTest {
     /** The Bash card names the rows the project overrides, and an explainshell endpoint it will not use (A10, B10). */
     @Test
     void theSettingsCardSaysWhatTheProjectOverrides() throws Exception {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
         Files.createDirectories(root.resolve(".editora"));
         Files.writeString(
                 root.resolve(".editora/settings.json"),
@@ -163,10 +166,9 @@ class LspBashIdeFxTest {
 
         String note = FxTestSupport.callOnFx(() -> SettingsBashRows.projectNote(fx.coordinator, "bash"));
 
-        org.junit.jupiter.api.Assertions.assertNotNull(note);
-        org.junit.jupiter.api.Assertions.assertTrue(note.contains("shellcheckArguments, shfmt.caseIndent"), note);
-        org.junit.jupiter.api.Assertions.assertTrue(note.contains("http://explain.example.com"), note);
-        org.junit.jupiter.api.Assertions.assertNull(
-                FxTestSupport.callOnFx(() -> SettingsBashRows.projectNote(fx.coordinator, "yaml")));
+        Assertions.assertNotNull(note);
+        Assertions.assertTrue(note.contains("shellcheckArguments, shfmt.caseIndent"), note);
+        Assertions.assertTrue(note.contains("http://explain.example.com"), note);
+        Assertions.assertNull(FxTestSupport.callOnFx(() -> SettingsBashRows.projectNote(fx.coordinator, "yaml")));
     }
 }

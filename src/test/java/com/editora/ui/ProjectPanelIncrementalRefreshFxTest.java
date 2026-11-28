@@ -6,12 +6,15 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.event.ActionEvent;
 import javafx.scene.control.TreeItem;
@@ -53,7 +56,7 @@ class ProjectPanelIncrementalRefreshFxTest {
     }
 
     private static <T> T await(Callable<T> probe) throws Exception {
-        List<T> value = new java.util.ArrayList<>(java.util.Collections.singletonList(null));
+        List<T> value = new ArrayList<>(Collections.singletonList(null));
         PulseChecks.until(
                 () -> {
                     value.set(0, FxTestSupport.callOnFx(probe::call));
@@ -149,8 +152,8 @@ class ProjectPanelIncrementalRefreshFxTest {
             Path tmp = Files.writeString(root.resolve(".open.txt.123.editora-tmp"), "v2");
             Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             // The watcher reports the rename as open.txt being created; wait for that tick to come and go.
-            await(() -> debounce.getStatus() == javafx.animation.Animation.Status.RUNNING ? true : null);
-            await(() -> debounce.getStatus() == javafx.animation.Animation.Status.STOPPED ? true : null);
+            await(() -> debounce.getStatus() == Animation.Status.RUNNING ? true : null);
+            await(() -> debounce.getStatus() == Animation.Status.STOPPED ? true : null);
 
             assertEquals(0, FxTestSupport.callOnFx(() -> panel.treeRefreshCountForTest));
             assertEquals(0, FxTestSupport.callOnFx(() -> panel.directoryListCountForTest));
@@ -274,7 +277,7 @@ class ProjectPanelIncrementalRefreshFxTest {
             FxTestSupport.runOnFx(() -> deliver(panel, root, List.of(new FsChange(log, FsKind.CHANGED))));
             assertEquals(1, external.get());
             PauseTransition throttle = FxTestSupport.field(panel, "externalThrottle");
-            assertEquals(javafx.animation.Animation.Status.RUNNING, FxTestSupport.callOnFx(throttle::getStatus));
+            assertEquals(Animation.Status.RUNNING, FxTestSupport.callOnFx(throttle::getStatus));
             FxTestSupport.runOnFx(() -> throttle.getOnFinished().handle(new ActionEvent()));
             assertEquals(2, external.get(), "the held-back notice is delivered once, not dropped");
 

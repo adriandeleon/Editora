@@ -1,7 +1,9 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -228,9 +230,9 @@ class ProjectMapActivityTest {
         // B4: .gitattributes marks gen/ generated and assets/lib/ vendored; B2: "gone" was moved away.
         Path root = temp.toRealPath();
         for (String folder : List.of("gen", "assets/lib", "src", "docs", "mixed")) {
-            java.nio.file.Files.createDirectories(root.resolve(folder));
+            Files.createDirectories(root.resolve(folder));
         }
-        java.nio.file.Files.writeString(
+        Files.writeString(
                 root.resolve(".gitattributes"),
                 "gen/** linguist-generated\n" + "assets/lib/** linguist-vendored\n*.pb.go linguist-generated\n");
         GitRecentChanges.Result result = folders(
@@ -266,7 +268,7 @@ class ProjectMapActivityTest {
     @Test
     void editedOwnerFilesAreReadAgainAndTheRowsFollow() {
         // B9: the owners were kept per root until a project switch.
-        Map<String, String> files = new java.util.HashMap<>(Map.of("pkg/OWNERS", "approvers:\n  - alice\n"));
+        Map<String, String> files = new HashMap<>(Map.of("pkg/OWNERS", "approvers:\n  - alice\n"));
         int[] changed = {0};
         ProjectMapActivity activity = new ProjectMapActivity(() -> changed[0]++, Runnable::run);
         activity.setSourcesForTest(null, root -> ProjectMapOwners.of(null, files::get), Runnable::run);

@@ -2,8 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.editora.lsp.JavaMembers;
 import com.editora.lsp.LspManager;
@@ -14,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * The type an anonymous class instantiates, as a type-hierarchy item, checked against the name written after its
  * {@code new}. In a {@code <>} anonymous creation jdtls resolves a type name to a same-named JDK type
  * ({@code java.util.stream.Sink}) or to the enclosing class, for Go to Definition too, so nothing it answers there is
- * opened unchecked (thirteenth review BK1, BL1, DK1, BK4). A simple name is asked where it is written, then where the
+ * opened unchecked. A simple name is asked where it is written, then where the
  * variable's declared type names it, then through the file's import; a qualified one ({@code Outer.Mid.Sink}) from its
  * first segment's type, the rest found in that type's outline (flat in a class file without sources) or a supertype's
  * (an inherited member type). Go to Super Method's, apart for {@link LspSuperMethods}' size.
@@ -126,7 +129,7 @@ final class InstantiatedType {
         }
         int start = JavaMembers.qualifiedName(text, s).getKey();
         boolean afterNew = code.substring(Math.max(0, start - 40), start).matches("(?s).*\\bnew\\s+");
-        boolean diamond = java.util.regex.Pattern.compile("\\s*<\\s*>\\s*\\([^{};]*\\)\\s*\\{")
+        boolean diamond = Pattern.compile("\\s*<\\s*>\\s*\\([^{};]*\\)\\s*\\{")
                 .matcher(code)
                 .region(e, Math.min(code.length(), e + 300))
                 .lookingAt();
@@ -166,7 +169,7 @@ final class InstantiatedType {
             List<MemberSpan> types = new ArrayList<>(JavaMembers.enclosing(members, at[0], at[1], text).stream()
                     .filter(m -> m.isType() && !m.isAnonymous())
                     .toList());
-            java.util.Collections.reverse(types); // the innermost first
+            Collections.reverse(types); // the innermost first
             inTypes(file, members, types, 0, otherwise);
         });
     }
@@ -246,7 +249,7 @@ final class InstantiatedType {
         lspManager.prepareTypeHierarchyAt(anchor, libraryUri, at[0], at[1], roots -> {
             LspManager.HierarchyNode root = roots.isEmpty() ? null : roots.get(0);
             if (root != null && itself(root)) {
-                // the anonymous class itself, as for `new pkg.Type<>()` (tenth review AO2): its supertype as written
+                // the anonymous class itself, as for `new pkg.Type<>()`: its supertype as written
                 lspManager.typeHierarchyChildren(anchor, root.raw(), true, supers -> {
                     LspManager.HierarchyNode named =
                             supers.stream().filter(this::names).findFirst().orElse(null);
@@ -385,8 +388,8 @@ final class InstantiatedType {
             return path.equals(written)
                     || detail.isEmpty()
                     || (above != null
-                            && java.util.regex.Pattern.compile("(?m)^\\s*import\\s+"
-                                            + java.util.regex.Pattern.quote(detail + "." + above + segments.get(0))
+                            && Pattern.compile("(?m)^\\s*import\\s+"
+                                            + Pattern.quote(detail + "." + above + segments.get(0))
                                             + "\\s*;")
                                     .matcher(code)
                                     .find())
@@ -394,8 +397,7 @@ final class InstantiatedType {
                             && written.substring(0, written.length() - path.length() - 1)
                                     .equals(detail));
         }
-        java.util.regex.Matcher pkg = java.util.regex.Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)\\s*;")
-                .matcher(code);
+        Matcher pkg = Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)\\s*;").matcher(code);
         String own = pkg.find() ? pkg.group(1) : "";
         return detail.isEmpty()
                 || detail.equals("java.lang")
@@ -404,16 +406,15 @@ final class InstantiatedType {
                         && detail.startsWith(own + ".")
                         && Character.isUpperCase(detail.charAt(own.length() + 1))) // a type of its package
                 || (!outer.isEmpty() && (outer.startsWith(detail) || detail.endsWith("." + outer)))
-                || java.util.regex.Pattern.compile(
-                                "(?m)^\\s*import\\s+(static\\s+)?" + java.util.regex.Pattern.quote(detail) + "\\.")
+                || Pattern.compile("(?m)^\\s*import\\s+(static\\s+)?" + Pattern.quote(detail) + "\\.")
                         .matcher(code)
                         .find();
     }
 
     /** The offset of the first segment's own name in the file's import of it ({@code Mid} of {@code import a.Pub13.Mid;}). */
     private int importedAt() {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^\\s*import\\s+[\\w$.\\s]*\\.\\s*("
-                        + java.util.regex.Pattern.quote(segments.get(0)) + ")\\s*;")
+        Matcher m = Pattern.compile(
+                        "(?m)^\\s*import\\s+[\\w$.\\s]*\\.\\s*(" + Pattern.quote(segments.get(0)) + ")\\s*;")
                 .matcher(code);
         return m.find() ? m.start(1) : -1;
     }
@@ -427,9 +428,9 @@ final class InstantiatedType {
                 Math.max(code.lastIndexOf(';', first), code.lastIndexOf('{', first)), code.lastIndexOf('}', first));
         StringBuilder name = new StringBuilder("\\b");
         for (int i = 0; i < segments.size(); i++) {
-            name.append(i == 0 ? "" : "\\s*\\.\\s*").append(java.util.regex.Pattern.quote(segments.get(i)));
+            name.append(i == 0 ? "" : "\\s*\\.\\s*").append(Pattern.quote(segments.get(i)));
         }
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(name + "\\b")
+        Matcher m = Pattern.compile(name + "\\b")
                 .matcher(code)
                 .region(Math.max(0, statement + 1), Math.max(Math.max(0, statement + 1), first));
         int found = -1;

@@ -3,8 +3,10 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javafx.scene.control.Button;
@@ -128,8 +130,8 @@ final class PrInlineReview {
         state.panes.put(path, pane);
         pane.setLineHook(new DiffViewerPane.LineHook() {
             @Override
-            public java.util.Set<Integer> marked(boolean left) {
-                java.util.Set<Integer> lines = new java.util.HashSet<>();
+            public Set<Integer> marked(boolean left) {
+                Set<Integer> lines = new HashSet<>();
                 for (PrThreads.Thread t : state.threads) {
                     if (t.line() > 0 && t.path().equals(path) && t.left() == left) {
                         lines.add(t.line());

@@ -3,10 +3,13 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
@@ -19,9 +22,11 @@ import javafx.scene.control.Tab;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitLog;
 import com.editora.git.GitService.CommitFile;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -84,7 +89,7 @@ class GitFileHistoryFxTest {
         }
 
         void run(String command) {
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(controller, "registry");
+            CommandRegistry registry = FxTestSupport.field(controller, "registry");
             assertTrue(registry.run(command), command);
         }
 
@@ -151,8 +156,7 @@ class GitFileHistoryFxTest {
             onFx(() -> {
                 Node node = FxTestSupport.field(panel, list);
                 node.requestFocus();
-                javafx.event.Event.fireEvent(
-                        node, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+                Event.fireEvent(node, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
             });
         }
 
@@ -160,14 +164,14 @@ class GitFileHistoryFxTest {
         Object awaitTab(Class<?> type) throws Exception {
             EditorArea area = FxTestSupport.field(controller, "editorArea");
             Object[] found = {null};
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     FxTestSupport.fxCondition(() -> {
                         Tab selected = area.selectedTab();
                         Object data = selected == null ? null : selected.getUserData();
                         found[0] = type.isInstance(data) ? data : null;
                         return found[0] != null;
                     }),
-                    java.time.Duration.ofSeconds(6));
+                    Duration.ofSeconds(6));
             if (found[0] != null) {
                 settle();
             }
@@ -396,7 +400,7 @@ class GitFileHistoryFxTest {
             window.fileHistory(repo.root.resolve("journal.txt"));
             window.select("rename to journal");
 
-            java.util.concurrent.Callable<ContextMenu> rowMenu = () -> FxTestSupport.callOnFx(() -> {
+            Callable<ContextMenu> rowMenu = () -> FxTestSupport.callOnFx(() -> {
                 ListView<GitLog.Entry> commits = FxTestSupport.field(window.panel, "commits");
                 GitLog.Entry row = commits.getSelectionModel().getSelectedItem();
                 commits.applyCss();
@@ -412,8 +416,8 @@ class GitFileHistoryFxTest {
                 return null;
             });
             // The cells are made by a layout pass; under a loaded machine the first look can come before it.
-            ContextMenu menu = FxTestSupport.awaitValue(
-                    rowMenu, "the selected row to have a cell", java.time.Duration.ofSeconds(5));
+            ContextMenu menu =
+                    FxTestSupport.awaitValue(rowMenu, "the selected row to have a cell", Duration.ofSeconds(5));
             List<String> labels =
                     menu.getItems().stream().map(MenuItem::getText).toList();
             assertEquals(
@@ -551,10 +555,10 @@ class GitFileHistoryFxTest {
 
             window.onFx(() -> window.windows.gitFileHistoryForPath(repo.root));
             // A folder is told apart off the FX thread (PERF-01): the answer lands a moment later.
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     FxTestSupport.unchecked(
                             () -> tr("status.git.history.noFile").equals(window.echo())),
-                    java.time.Duration.ofSeconds(3));
+                    Duration.ofSeconds(3));
             assertEquals(tr("status.git.history.noFile"), window.echo(), "a folder");
 
             window.onFx(() -> window.run("file.new"));

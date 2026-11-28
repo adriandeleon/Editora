@@ -9,8 +9,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.AppInfo;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -260,9 +262,7 @@ class McpJsonRpcToolsTest {
         JsonNode result = response.get("result");
         assertEquals("2024-11-05", result.get("protocolVersion").asText(), "the revision the client asked for");
         assertEquals("editora", result.get("serverInfo").get("name").asText());
-        assertEquals(
-                com.editora.AppInfo.VERSION,
-                result.get("serverInfo").get("version").asText());
+        assertEquals(AppInfo.VERSION, result.get("serverInfo").get("version").asText());
         assertTrue(result.get("capabilities").get("tools").isObject(), "tools are offered");
         assertTrue(result.at("/capabilities/resources/subscribe").asBoolean(), "and resources, which can be watched");
         assertTrue(result.get("capabilities").get("prompts").isObject(), "and prompts");
@@ -402,7 +402,7 @@ class McpJsonRpcToolsTest {
         for (JsonNode tool : tools) {
             String name = tool.get("name").asText();
             // The least a client can send: every required argument, as a string.
-            com.fasterxml.jackson.databind.node.ObjectNode arguments = mapper.createObjectNode();
+            ObjectNode arguments = mapper.createObjectNode();
             if (tool.get("inputSchema").has("required")) {
                 JsonNode props = tool.get("inputSchema").get("properties");
                 tool.get("inputSchema").get("required").forEach(required -> {
@@ -788,7 +788,7 @@ class McpJsonRpcToolsTest {
 
     private JsonNode rpc(String method, String paramsJson) throws Exception {
         int id = nextId++;
-        com.fasterxml.jackson.databind.node.ObjectNode request = mapper.createObjectNode();
+        ObjectNode request = mapper.createObjectNode();
         request.put("jsonrpc", "2.0");
         request.put("id", id);
         request.put("method", method);
@@ -801,7 +801,7 @@ class McpJsonRpcToolsTest {
     }
 
     private JsonNode call(String tool, String argumentsJson) throws Exception {
-        com.fasterxml.jackson.databind.node.ObjectNode params = mapper.createObjectNode();
+        ObjectNode params = mapper.createObjectNode();
         params.put("name", tool);
         if (argumentsJson != null) {
             params.set("arguments", mapper.readTree(argumentsJson));

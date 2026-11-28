@@ -1,9 +1,11 @@
 package com.editora.lsp;
 
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
@@ -22,7 +24,7 @@ class TypeScriptSessionHelpersTest {
                 new ResponseError(-32603, "Could not find a valid TypeScript installation.", null)));
         assertEquals(
                 "Could not find a valid TypeScript installation.", LanguageServerSession.responseErrorMessage(refused));
-        assertNull(LanguageServerSession.responseErrorMessage(new java.util.concurrent.TimeoutException()));
+        assertNull(LanguageServerSession.responseErrorMessage(new TimeoutException()));
         assertNull(LanguageServerSession.responseErrorMessage(null));
     }
 
@@ -38,9 +40,9 @@ class TypeScriptSessionHelpersTest {
 
     @Test
     void aFileWithNoRootOfItsOwnIsLoose() {
-        java.nio.file.Path home = java.nio.file.Path.of("/home/u");
+        Path home = Path.of("/home/u");
         List<String> markers = LspServerRegistry.rootMarkersForServer("typescript");
-        java.nio.file.Path loose = java.nio.file.Path.of("/nowhere-" + System.nanoTime(), "a", "x.js");
+        Path loose = Path.of("/nowhere-" + System.nanoTime(), "a", "x.js");
         assertTrue(RootResolver.isLoose(null, loose, markers, home));
         // Held by the project: not loose.
         assertEquals(false, RootResolver.isLoose(loose.getParent(), loose, markers, home));

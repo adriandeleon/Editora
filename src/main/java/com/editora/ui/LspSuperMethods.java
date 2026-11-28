@@ -1,10 +1,18 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.JavaMembers;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.MemberSpan;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -78,11 +86,10 @@ final class LspSuperMethods {
         });
     }
 
-    private void superAt(
-            SuperAsk ask, String text, int line, int column, int caret, List<com.editora.lsp.MemberSpan> members) {
-        List<com.editora.lsp.MemberSpan> chain = com.editora.lsp.JavaMembers.enclosing(members, line, column, text);
+    private void superAt(SuperAsk ask, String text, int line, int column, int caret, List<MemberSpan> members) {
+        List<MemberSpan> chain = JavaMembers.enclosing(members, line, column, text);
         if (caret > 0 && caret < text.length() && text.startsWith("->", caret - 1)) {
-            caret++; // the caret inside a lambda's "->": the lambda's (eleventh review EM7)
+            caret++; // the caret inside a lambda's "->": the lambda's
         }
         int at = chain.size() - 1;
         while (at >= 0 && !chain.get(at).isType() && !chain.get(at).isCallable()) {
@@ -92,40 +99,37 @@ final class LspSuperMethods {
             superMethods(ask, line, column, List.of());
             return;
         }
-        com.editora.lsp.MemberSpan member = chain.get(at);
-        com.editora.lsp.MemberSpan inner = chain.get(chain.size() - 1); // a field or constant around the caret
-        com.editora.lsp.MemberSpan scope = member.isCallable() ? member : inner != member ? inner : null;
+        MemberSpan member = chain.get(at);
+        MemberSpan inner = chain.get(chain.size() - 1); // a field or constant around the caret
+        MemberSpan scope = member.isCallable() ? member : inner != member ? inner : null;
         int base = scope != null
                 ? offsetOf(text, scope.startLine())
                 : member.isType() ? offsetOf(text, member.nameLine()) : -1;
-        int reference = base < 0 ? -1 : com.editora.lsp.JavaMembers.methodReference(text, caret);
-        if (reference >= base && base >= 0) { // String::length: its functional interface's method (tenth review BO3)
+        int reference = base < 0 ? -1 : JavaMembers.methodReference(text, caret);
+        if (reference >= base && base >= 0) { // String::length: its functional interface's method
             definitionAsSuper(ask, text, reference + 1);
             return;
         }
-        int parameters = base < 0 ? -1 : com.editora.lsp.JavaMembers.lambdaParameterArrow(text, base, caret);
+        int parameters = base < 0 ? -1 : JavaMembers.lambdaParameterArrow(text, base, caret);
         if (parameters >= 0) { // in a lambda's parameters, the lambda's (BO3)
             definitionAsSuper(ask, text, parameters);
             return;
         }
-        int arrow = scope == null
-                ? -1
-                : com.editora.lsp.JavaMembers.lambdaArrow(text, offsetOf(text, scope.startLine()), caret);
+        int arrow = scope == null ? -1 : JavaMembers.lambdaArrow(text, offsetOf(text, scope.startLine()), caret);
         if (arrow >= 0) { // a lambda's super method is its functional interface's method, as in IntelliJ
             definitionAsSuper(ask, text, arrow);
             return;
         }
-        int header = com.editora.lsp.JavaMembers.anonymousHeaderAt(text, caret);
+        int header = JavaMembers.anonymousHeaderAt(text, caret);
         if (header >= 0) { // an anonymous class's header anywhere: outlined, a call's argument, any segment of its name
             anonymousSuper(ask, text, new int[] {header, -1});
             return;
         }
         if (member.isType() && scope == null) {
             // in no member of the type: a static or instance initializer, which jdtls leaves out of the outline; an
-            // anonymous class's method or a lambda there is found in the text (ninth review BQ2)
-            int[] anonymous =
-                    com.editora.lsp.JavaMembers.anonymousMethod(text, offsetOf(text, member.startLine()), caret);
-            int lambda = com.editora.lsp.JavaMembers.lambdaArrow(text, offsetOf(text, member.nameLine()), caret);
+            // anonymous class's method or a lambda there is found in the text
+            int[] anonymous = JavaMembers.anonymousMethod(text, offsetOf(text, member.startLine()), caret);
+            int lambda = JavaMembers.lambdaArrow(text, offsetOf(text, member.nameLine()), caret);
             if (anonymous != null
                     && (anonymous[1] >= 0 || !member.isAnonymous()) // an outlined one: its supertypes, below
                     && Math.max(anonymous[0], anonymous[1]) > lambda) {
@@ -138,9 +142,8 @@ final class LspSuperMethods {
             }
         }
         if (member.isType() && scope != null && !scope.isCallable()) {
-            // a field's anonymous class no outline holds, as in a class file (tenth review BP2)
-            int[] anonymous =
-                    com.editora.lsp.JavaMembers.anonymousMethod(text, offsetOf(text, scope.startLine()), caret);
+            // a field's anonymous class no outline holds, as in a class file
+            int[] anonymous = JavaMembers.anonymousMethod(text, offsetOf(text, scope.startLine()), caret);
             if (anonymous != null) {
                 anonymousSuper(ask, text, anonymous);
                 return;
@@ -148,7 +151,7 @@ final class LspSuperMethods {
         }
         if (member.isType() && member.name().equals("{...}") && at > 0) {
             // an enum constant's own body: its class is the enum's, as IntelliJ goes there
-            com.editora.lsp.MemberSpan constant = chain.get(at - 1);
+            MemberSpan constant = chain.get(at - 1);
             for (int i = at - 1; i >= 0; i--) {
                 if (chain.get(i).isType()) {
                     nav.openTarget(
@@ -168,26 +171,26 @@ final class LspSuperMethods {
             superTypes(ask, text, member);
             return;
         }
-        com.editora.lsp.MemberSpan type = null;
+        MemberSpan type = null;
         for (int i = at - 1; i >= 0 && type == null; i--) {
             type = chain.get(i).isType() ? chain.get(i) : null;
         }
         int[] anonymous = ask.libraryUri() == null
                 ? null
-                : com.editora.lsp.JavaMembers.anonymousMethod(text, offsetOf(text, member.startLine()), caret);
+                : JavaMembers.anonymousMethod(text, offsetOf(text, member.startLine()), caret);
         if (anonymous != null) {
-            // a class file's outline has no anonymous classes: the method is found in the text (ninth review BP2)
+            // a class file's outline has no anonymous classes: the method is found in the text
             anonymousSuper(ask, text, anonymous);
             return;
         }
         if (member.kind().equals("constructor")) {
-            superConstructor(ask, text, member, type, chain, new java.util.HashSet<>());
+            superConstructor(ask, text, member, type, chain, new HashSet<>());
             return;
         }
-        java.util.Set<String> modifiers = com.editora.lsp.JavaMembers.modifiers(
+        Set<String> modifiers = JavaMembers.modifiers(
                 text, offsetOf(text, member.startLine()), offsetOf(text, member.nameLine()) + member.nameColumn());
         if (modifiers.contains("static") || modifiers.contains("private")) {
-            host.setStatus(tr("status.lsp.noSuperMethod")); // neither overrides anything (ninth review DP1)
+            host.setStatus(tr("status.lsp.noSuperMethod")); // neither overrides anything
             return;
         }
         superMethodsOf(
@@ -195,7 +198,7 @@ final class LspSuperMethods {
                 text,
                 member,
                 type,
-                com.editora.lsp.JavaMembers.annotated(
+                JavaMembers.annotated(
                         text,
                         offsetOf(text, member.startLine()),
                         offsetOf(text, member.nameLine()) + member.nameColumn(),
@@ -209,12 +212,8 @@ final class LspSuperMethods {
      * it is marked {@code @Override}: findLinks misses an inner class of a generic class.
      */
     private void superMethodsOf(
-            SuperAsk ask,
-            String text,
-            com.editora.lsp.MemberSpan method,
-            com.editora.lsp.@Nullable MemberSpan type,
-            boolean override) {
-        javafx.animation.PauseTransition slow = new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+            SuperAsk ask, String text, MemberSpan method, com.editora.lsp.@Nullable MemberSpan type, boolean override) {
+        PauseTransition slow = new PauseTransition(Duration.millis(300));
         slow.setOnFinished(e -> {
             if (ask.current().getAsBoolean()) {
                 host.setStatus(tr("status.lsp.superMethodSearching")); // a deep hierarchy takes a moment (BP5)
@@ -232,7 +231,7 @@ final class LspSuperMethods {
                         return;
                     }
                     // findLinks misses an inner class of a generic class: a method marked @Override has one, so the
-                    // hierarchy is walked before "none" is said (tenth review EO1)
+                    // hierarchy is walked before "none" is said
                     if (type == null
                             || !(type.kind().equals("interface")
                                     || type.isAnonymous()
@@ -259,7 +258,7 @@ final class LspSuperMethods {
     }
 
     /** One Go to Super Method request: the anchor file, the library tab's URI (or null), and whether it still counts. */
-    record SuperAsk(Path path, @Nullable String libraryUri, java.util.function.BooleanSupplier current) {}
+    record SuperAsk(Path path, @Nullable String libraryUri, BooleanSupplier current) {}
 
     /** A Go to Super Method target and its picker row: the type, or the type and method ({@code Shape.area}). */
     record SuperTarget(LspManager.Target target, String label) {}
@@ -290,11 +289,11 @@ final class LspSuperMethods {
     /**
      * The super method of an anonymous class's method no outline holds (in an initializer, or a class file), found in
      * {@code text} ({@code anonymous}: the offsets of the instantiated type's name and the method's): jdtls's
-     * {@code findLinks}, else the walk from the type it instantiates, as for one the outline holds (tenth review BO2).
+     * {@code findLinks}, else the walk from the type it instantiates, as for one the outline holds.
      */
     private void anonymousSuper(SuperAsk ask, String text, int[] anonymous) {
         if (anonymous[1] < 0) { // its header or a field: the anonymous class, whose super is the type it instantiates
-            int line = lineColumn(text, anonymous[0])[0]; // (twelfth review EL2, thirteenth review BK1, BK3)
+            int line = lineColumn(text, anonymous[0])[0]; //
             InstantiatedType.resolve(lspManager, ask, text, anonymous[0], line, line, root -> openSuperType(ask, root));
             return;
         }
@@ -354,31 +353,31 @@ final class LspSuperMethods {
 
     /**
      * A constructor's super constructor: the one its {@code super(...)} calls; through a {@code this(...)} call, the one
-     * the chained constructor reaches (ninth review BP3); else the superclass's no-argument constructor, else the
+     * the chained constructor reaches; else the superclass's no-argument constructor, else the
      * superclass itself, as IntelliJ does.
      */
     private void superConstructor(
             SuperAsk ask,
             String text,
-            com.editora.lsp.MemberSpan ctor,
+            MemberSpan ctor,
             com.editora.lsp.@Nullable MemberSpan type,
-            List<com.editora.lsp.MemberSpan> chain,
-            java.util.Set<Integer> seen) {
+            List<MemberSpan> chain,
+            Set<Integer> seen) {
         int from = offsetOf(text, ctor.startLine());
         int to = offsetOf(text, ctor.endLine() + 1);
-        int call = com.editora.lsp.JavaMembers.superCall(text, from, to);
+        int call = JavaMembers.superCall(text, from, to);
         if (call >= 0) {
             definitionAsSuper(ask, text, call);
             return;
         }
-        int chained = com.editora.lsp.JavaMembers.thisCall(text, from, to);
+        int chained = JavaMembers.thisCall(text, from, to);
         if (chained >= 0 && type != null && seen.add(ctor.nameLine())) {
             int[] at = lineColumn(text, chained);
             lspManager.definitionAt(ask.path(), ask.libraryUri(), at[0], at[1], targets -> {
                 if (!ask.current().getAsBoolean()) {
                     return;
                 }
-                com.editora.lsp.MemberSpan next = targets.isEmpty()
+                MemberSpan next = targets.isEmpty()
                         ? null
                         : type.children().stream()
                                 .filter(m -> m.kind().equals("constructor")
@@ -401,7 +400,7 @@ final class LspSuperMethods {
     }
 
     /** The superclass's no-argument constructor, else the superclass itself (none for {@code Object}). */
-    private void implicitSuperConstructor(SuperAsk ask, com.editora.lsp.MemberSpan type) {
+    private void implicitSuperConstructor(SuperAsk ask, MemberSpan type) {
         SuperMethodWalk.implicitSuperConstructor(lspManager, ask, type, t -> {
             if (t == null) {
                 host.setStatus(tr("status.lsp.noSuperMethod"));
@@ -412,10 +411,10 @@ final class LspSuperMethods {
     }
 
     /**
-     * A type's supertypes, the superclass first and each named by its type (eighth review BQ6). An anonymous class
+     * A type's supertypes, the superclass first and each named by its type. An anonymous class
      * goes to the type it instantiates.
      */
-    private void superTypes(SuperAsk ask, String text, com.editora.lsp.MemberSpan type) {
+    private void superTypes(SuperAsk ask, String text, MemberSpan type) {
         if (type.isAnonymous() && !type.name().equals("{...}")) { // the type it instantiates, checked (thirteenth BK1)
             int name = offsetOf(text, type.nameLine()) + type.nameColumn();
             InstantiatedType.resolve(
@@ -473,12 +472,12 @@ final class LspSuperMethods {
             host.setStatus(tr(emptyKey));
             return;
         }
-        host.setStatus(""); // "Looking for super methods…" is over, picker or not (tenth review DO3)
+        host.setStatus(""); // "Looking for super methods…" is over, picker or not
         if (targets.size() == 1) {
             nav.openTarget(ask.path(), targets.get(0).target());
             return;
         }
-        java.nio.file.Path base = ops.lspProjectRoot();
+        Path base = ops.lspProjectRoot();
         LspCoordinator.pickOne(
                 host,
                 tr(titleKey),

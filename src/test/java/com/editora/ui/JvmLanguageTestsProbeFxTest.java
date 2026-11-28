@@ -2,14 +2,23 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Comparator;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+
+import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,7 +42,7 @@ class JvmLanguageTestsProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     static final String BUILD = """
@@ -153,7 +162,7 @@ class JvmLanguageTestsProbeFxTest {
                                 && p.getParent() != null
                                 && p.getParent().getFileName().toString().equals("bin")
                                 && p.toString().contains("gradle-9."))
-                        .sorted(java.util.Comparator.reverseOrder())
+                        .sorted(Comparator.reverseOrder())
                         .findFirst()
                         .orElse(null);
             }
@@ -180,15 +189,14 @@ class JvmLanguageTestsProbeFxTest {
         final EditorBuffer buffer;
 
         /** Every line the status bar has said. */
-        final java.util.List<String> said = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> said = new CopyOnWriteArrayList<>();
 
         private Window(FxWindowFixture fx) throws Exception {
             this.fx = fx;
             MainController c = fx.controller;
-            FxTestSupport.runOnFx(
-                    () -> FxTestSupport.<javafx.scene.control.Label>field(FxTestSupport.field(c, "statusBar"), "echo")
-                            .textProperty()
-                            .addListener((o, was, now) -> said.add(String.valueOf(now))));
+            FxTestSupport.runOnFx(() -> FxTestSupport.<Label>field(FxTestSupport.field(c, "statusBar"), "echo")
+                    .textProperty()
+                    .addListener((o, was, now) -> said.add(String.valueOf(now))));
             debug = FxTestSupport.field(c, "debugCoordinator");
             dap = FxTestSupport.field(c, "dapManager");
             registry = FxTestSupport.field(c, "registry");
@@ -210,21 +218,20 @@ class JvmLanguageTestsProbeFxTest {
                     () -> call(() -> fx.controller.activeBuffer() != null
                             && file.equals(fx.controller.activeBuffer().getPath())),
                     "the test file in front",
-                    java.time.Duration.ofSeconds(30));
+                    Duration.ofSeconds(30));
             return new Window(fx);
         }
 
         String status() {
             return call(() -> {
                 StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-                return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo")
-                        .getText();
+                return FxTestSupport.<Label>field(bar, "echo").getText();
             });
         }
 
         String console() {
-            return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                    .getText());
+            return call(() ->
+                    FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
         }
 
         void run(String command) throws Exception {
@@ -233,8 +240,7 @@ class JvmLanguageTestsProbeFxTest {
 
         String evaluate(String expression) throws Exception {
             int frame = call(() -> debug.panel().selectedFrameId());
-            java.util.concurrent.atomic.AtomicReference<DapModels.EvalResult> r =
-                    new java.util.concurrent.atomic.AtomicReference<>();
+            AtomicReference<DapModels.EvalResult> r = new AtomicReference<>();
             FxTestSupport.runOnFx(() -> dap.evaluateFull(expression, frame, "watch", r::set));
             await(expression, 60, () -> r.get() != null);
             return r.get().result();
@@ -259,6 +265,6 @@ class JvmLanguageTestsProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 }

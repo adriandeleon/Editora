@@ -1,19 +1,34 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
+import javafx.application.Platform;
+import javafx.beans.value.ObservableBooleanValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Separator;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
@@ -24,9 +39,11 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 
+import atlantafx.base.theme.Styles;
 import com.editora.config.ConfigManager;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.process.BlockingTasks;
 import com.editora.vfs.RemoteConnection;
 import com.editora.vfs.SftpUri;
 import org.jspecify.annotations.Nullable;
@@ -44,16 +61,15 @@ final class RemoteSitesPane {
     private final ConfigManager config;
     private final Runnable apply;
     /** "Run commands on the remote host": the host section below a site only matters while it is on. */
-    private final javafx.beans.value.ObservableBooleanValue remoteExecution;
+    private final ObservableBooleanValue remoteExecution;
     /** Opens the Connect form pre-filled with a site (null: no button). */
-    private final java.util.function.Consumer<RemoteConnection> connect;
+    private final Consumer<RemoteConnection> connect;
 
     /**
      * Asks before a site is deleted: empty to keep it, else whether to also forget that commands may run on its
      * host ({@code askAboutHost}: that was agreed, and no other saved site uses the host). Replaceable by tests.
      */
-    java.util.function.BiFunction<RemoteConnection, Boolean, java.util.Optional<Boolean>> confirmDelete =
-            this::deleteDialog;
+    BiFunction<RemoteConnection, Boolean, Optional<Boolean>> confirmDelete = this::deleteDialog;
 
     /** Working copy of the saved SFTP connections, edited live. */
     private final ObservableList<RemoteConnection> items = FXCollections.observableArrayList();
@@ -70,7 +86,7 @@ final class RemoteSitesPane {
     /** Set while an edited site replaces its list entry; see {@link #commit}. */
     private boolean replacing;
     /** The uncommitted text in the form, asked for before the list is re-read. */
-    private java.util.function.Supplier<PendingFormEdit> formEdit = PendingFormEdit::none;
+    private Supplier<PendingFormEdit> formEdit = PendingFormEdit::none;
 
     private final TextField label = new TextField();
     private final TextField host = new TextField();
@@ -83,8 +99,8 @@ final class RemoteSitesPane {
     RemoteSitesPane(
             ConfigManager config,
             Runnable apply,
-            javafx.beans.value.ObservableBooleanValue remoteExecution,
-            java.util.function.Consumer<RemoteConnection> connect) {
+            ObservableBooleanValue remoteExecution,
+            Consumer<RemoteConnection> connect) {
         this.config = config;
         this.apply = apply;
         this.remoteExecution = remoteExecution;
@@ -109,10 +125,7 @@ final class RemoteSitesPane {
                 // A long label ends in "…" at the list's width (a cell sized to its text made the list scroll
                 // sideways), and the whole of it, with the address, is in the tooltip.
                 setPrefWidth(0);
-                setTooltip(
-                        empty || c == null
-                                ? null
-                                : com.editora.editor.ControlNames.tooltip(c.displayLabel() + "\n" + c.id()));
+                setTooltip(empty || c == null ? null : ControlNames.tooltip(c.displayLabel() + "\n" + c.id()));
             }
         });
 
@@ -140,11 +153,11 @@ final class RemoteSitesPane {
         keyBrowse.setOnAction(e -> {
             FileChooser fc = new FileChooser();
             fc.setTitle(tr("remote.keyPrompt"));
-            java.io.File ssh = new java.io.File(System.getProperty("user.home", ""), ".ssh");
+            File ssh = new File(System.getProperty("user.home", ""), ".ssh");
             if (ssh.isDirectory()) {
                 fc.setInitialDirectory(ssh); // where keys live
             }
-            java.io.File f = fc.showOpenDialog(keyBrowse.getScene().getWindow());
+            File f = fc.showOpenDialog(keyBrowse.getScene().getWindow());
             if (f != null) {
                 keyPath.setText(f.getAbsolutePath());
             }
@@ -173,7 +186,7 @@ final class RemoteSitesPane {
         // --- the selected site's host: may Editora run commands there, and with which tools ---
         CheckBox hostAllowed = new CheckBox(tr("settings.remote.host.allowed"));
         hostAllowed.setWrapText(true);
-        Map<String, TextField> toolFields = new java.util.LinkedHashMap<>();
+        Map<String, TextField> toolFields = new LinkedHashMap<>();
         // Each label above its field: beside them, the longer tool names widened the page past the smallest
         // Settings window, which then scrolled sideways.
         VBox toolsGrid = UiZoom.spacing(new VBox(), 2);
@@ -217,7 +230,7 @@ final class RemoteSitesPane {
             if (cur == null || loading) {
                 return;
             }
-            Map<String, String> named = new java.util.LinkedHashMap<>();
+            Map<String, String> named = new LinkedHashMap<>();
             toolFields.forEach((id, field) -> named.put(id, field.getText()));
             Map<String, String> previous = config.remoteTools(cur.id());
             Map<String, String> merged = HostTools.merge(previous, named, servers.getText());
@@ -333,7 +346,7 @@ final class RemoteSitesPane {
                                 ? ListRowCommands.buttonReason(connectButton, ListRowCommands.OPEN)
                                 : "row.unavailable.cannotConnectHere"),
                 ListRowCommands.copyRow(list, () -> ListRowCommands.selectedText(list, RemoteConnection::displayLabel)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, remove, null)));
         HBox connectRow = new HBox(connectButton);
         connectRow.setAlignment(Pos.CENTER_RIGHT);
@@ -397,8 +410,8 @@ final class RemoteSitesPane {
 
     /** Marks {@code field} red with {@code problemKey}'s text as its tooltip, or clears that. */
     private static void mark(TextField field, @Nullable String problemKey) {
-        field.pseudoClassStateChanged(atlantafx.base.theme.Styles.STATE_DANGER, problemKey != null);
-        field.setTooltip(problemKey == null ? null : com.editora.editor.ControlNames.tooltip(tr(problemKey)));
+        field.pseudoClassStateChanged(Styles.STATE_DANGER, problemKey != null);
+        field.setTooltip(problemKey == null ? null : ControlNames.tooltip(tr(problemKey)));
     }
 
     /**
@@ -406,20 +419,20 @@ final class RemoteSitesPane {
      * site names a file that cannot be read. The check touches the disk, so it runs off the FX thread.
      */
     private void checkKeyFile(RemoteConnection site) {
-        keyPath.pseudoClassStateChanged(atlantafx.base.theme.Styles.STATE_WARNING, false);
+        keyPath.pseudoClassStateChanged(Styles.STATE_WARNING, false);
         ControlNames.tip(keyPath, null);
         if (site.auth() != RemoteConnection.AuthMethod.KEY) {
             return;
         }
         String path = site.keyPath();
         // A thread of its own, not the common pool: the check reads the disk, which may be a slow mount.
-        java.util.concurrent.CompletableFuture.supplyAsync(
-                        () -> !path.isBlank() && java.nio.file.Files.isReadable(java.nio.file.Path.of(path)),
-                        com.editora.process.BlockingTasks.named("remote-site-key-check"))
+        CompletableFuture.supplyAsync(
+                        () -> !path.isBlank() && Files.isReadable(Path.of(path)),
+                        BlockingTasks.named("remote-site-key-check"))
                 .exceptionally(e -> false)
-                .thenAccept(readable -> javafx.application.Platform.runLater(() -> {
+                .thenAccept(readable -> Platform.runLater(() -> {
                     if (!readable && path.equals(keyPath.getText())) {
-                        keyPath.pseudoClassStateChanged(atlantafx.base.theme.Styles.STATE_WARNING, true);
+                        keyPath.pseudoClassStateChanged(Styles.STATE_WARNING, true);
                         ControlNames.tip(
                                 keyPath,
                                 path.isBlank()
@@ -439,7 +452,7 @@ final class RemoteSitesPane {
         boolean sharedHost =
                 items.stream().filter(c -> c.id().equals(site.id())).count() > 1;
         boolean askAboutHost = !sharedHost && config.remoteExecAllowed(site.id());
-        java.util.Optional<Boolean> answer = confirmDelete.apply(site, askAboutHost);
+        Optional<Boolean> answer = confirmDelete.apply(site, askAboutHost);
         if (answer.isEmpty()) {
             return;
         }
@@ -464,11 +477,11 @@ final class RemoteSitesPane {
         return tr("settings.remote.deleteForgetHost", host);
     }
 
-    private java.util.Optional<Boolean> deleteDialog(RemoteConnection site, boolean askAboutHost) {
+    private Optional<Boolean> deleteDialog(RemoteConnection site, boolean askAboutHost) {
         Confirm.Question words = deleteQuestion(site.displayLabel());
-        javafx.scene.control.ButtonType delete = Dialogs.action(words.action());
-        javafx.scene.control.Alert alert = Dialogs.styled(new javafx.scene.control.Alert(
-                javafx.scene.control.Alert.AlertType.CONFIRMATION, words.message(), delete, Dialogs.cancel()));
+        ButtonType delete = Dialogs.action(words.action());
+        Alert alert =
+                Dialogs.styled(new Alert(Alert.AlertType.CONFIRMATION, words.message(), delete, Dialogs.cancel()));
         alert.initOwner(list.getScene() == null ? null : list.getScene().getWindow());
         alert.setTitle(words.title());
         alert.setHeaderText(words.header());
@@ -485,7 +498,7 @@ final class RemoteSitesPane {
     }
 
     private void persist() {
-        config.setConnections(new java.util.ArrayList<>(items));
+        config.setConnections(new ArrayList<>(items));
         apply.run();
     }
 

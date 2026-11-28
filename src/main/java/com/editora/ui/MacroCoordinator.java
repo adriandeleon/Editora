@@ -2,12 +2,14 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 import javafx.event.EventHandler;
 import javafx.event.EventTarget;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -18,6 +20,7 @@ import javafx.scene.layout.VBox;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.MacroCapture;
+import com.editora.command.TextInputKeymap;
 import com.editora.config.ConfigManager;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
@@ -94,7 +97,7 @@ final class MacroCoordinator implements MacroCapture {
      * Whether work a step started still runs off the FX thread (the find bar's search): the next key step waits for
      * it, as it waits for a prompt or an overlay, so a replay lands where the live keys did (PERF-01, Pauta 6.2.0).
      */
-    java.util.function.BooleanSupplier workPending = () -> false;
+    BooleanSupplier workPending = () -> false;
 
     private final Ops ops;
     private final CommandRegistry registry;
@@ -433,7 +436,7 @@ final class MacroCoordinator implements MacroCapture {
         }
         TextField field = new TextField();
         field.setPrefColumnCount(32);
-        com.editora.command.TextInputKeymap.installShared(field);
+        TextInputKeymap.installShared(field);
         VBox body = UiZoom.spacing(new VBox(new Label(tr("palette.macro.namePrompt")), field), 6);
         // The name that was refused as "already exists": submitting it again is the answer "yes, replace".
         String[] confirmed = {null};
@@ -764,7 +767,7 @@ final class MacroCoordinator implements MacroCapture {
                 noBuffer = true;
                 return;
             }
-            if (target instanceof javafx.scene.control.Control control && control.getSkin() == null) {
+            if (target instanceof Control control && control.getSkin() == null) {
                 // A control shown this very turn has no skin yet — and so nothing that handles keys — until
                 // the next pulse. A person is never that fast; a replay is. Give it its skin now.
                 control.applyCss();

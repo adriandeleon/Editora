@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import javafx.application.Platform;
+
 import com.editora.perf.BlockingSites;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,7 +46,7 @@ class LaterLayoutsFxTest {
                 "{\"a\":[1,2]}",
                 true,
                 s -> {
-                    goodOnFx.complete(javafx.application.Platform.isFxApplicationThread());
+                    goodOnFx.complete(Platform.isFxApplicationThread());
                     good.complete(s);
                 },
                 why -> good.completeExceptionally(new AssertionError(why))));

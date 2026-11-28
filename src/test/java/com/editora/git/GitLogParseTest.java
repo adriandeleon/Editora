@@ -1,6 +1,7 @@
 package com.editora.git;
 
 import java.util.List;
+import java.util.Set;
 
 import com.editora.git.GitLog.Ref;
 import com.editora.git.GitLog.RefKind;
@@ -207,7 +208,7 @@ class GitLogParseTest {
         GitLog.Page history = GitLog.parse(out, 2);
         assertTrue(history.truncated());
 
-        GitLog.Page kept = history.keep(java.util.Set.of("2222222aaaaaaaaa"));
+        GitLog.Page kept = history.keep(Set.of("2222222aaaaaaaaa"));
         assertEquals(
                 List.of("older"),
                 kept.entries().stream().map(GitLog.Entry::subject).toList());
@@ -217,18 +218,17 @@ class GitLogParseTest {
         assertEquals(2, kept.drop(0).searchedCommits(), "dropping rows keeps the note");
 
         GitLog.Page whole = GitLog.parse(out, 5);
-        assertFalse(whole.keep(java.util.Set.of("2222222aaaaaaaaa")).searchCapped(), "the whole history was searched");
+        assertFalse(whole.keep(Set.of("2222222aaaaaaaaa")).searchCapped(), "the whole history was searched");
         assertTrue(
-                whole.keep(java.util.Set.of("2222222aaaaaaaaa"), true).searchCapped(),
+                whole.keep(Set.of("2222222aaaaaaaaa"), true).searchCapped(),
                 "…unless the search's own listing was cut");
         assertEquals(
                 2,
-                whole.keep(java.util.Set.of("1111111aaaaaaaaa", "2222222aaaaaaaaa"), true)
-                        .searchedCommits(),
+                whole.keep(Set.of("1111111aaaaaaaaa", "2222222aaaaaaaaa"), true).searchedCommits(),
                 "a cut search got no further than its oldest match: not the whole three-commit history");
         assertEquals(
                 1,
-                history.keep(java.util.Set.of("1111111aaaaaaaaa"), true).searchedCommits(),
+                history.keep(Set.of("1111111aaaaaaaaa"), true).searchedCommits(),
                 "both cut: the search's own cut is the nearer one");
         assertEquals(0, new GitLog.Page(List.of(), false).searchedCommits());
     }

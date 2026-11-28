@@ -2,12 +2,16 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javafx.application.Platform;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.stage.Window;
 
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.BeforeAll;
@@ -48,7 +52,7 @@ class ExternalChangeCheckOffThreadFxTest {
                     fx.controller, "addBuffer", new Class<?>[] {EditorBuffer.class, boolean.class}, loaded, true);
             return loaded;
         });
-        java.util.Set<EditorBuffer> pending = FxTestSupport.field(workflows, "verifyingExternalChange");
+        Set<EditorBuffer> pending = FxTestSupport.field(workflows, "verifyingExternalChange");
         SaveGuardsFxTest.awaitOnFx(async, "the tab-switch check to settle", pending::isEmpty);
         return buffer;
     }
@@ -128,22 +132,21 @@ class ExternalChangeCheckOffThreadFxTest {
             FxTestSupport.runOnFx(() -> {
                 Tab tab = (Tab)
                         FxTestSupport.call(fx.controller, "tabForBuffer", new Class<?>[] {EditorBuffer.class}, buffer);
-                javafx.scene.control.TabPane pane = FxTestSupport.field(fx.controller, "tabPane");
+                TabPane pane = FxTestSupport.field(fx.controller, "tabPane");
                 pane.getTabs().remove(tab);
             });
             workflows.beforeExternalStatForTest = null;
             release.countDown();
             async.awaitFx();
             SaveGuardsFxTest.awaitOnFx(async, "the check to settle", () -> {
-                java.util.Set<EditorBuffer> pending = FxTestSupport.field(workflows, "verifyingExternalChange");
+                Set<EditorBuffer> pending = FxTestSupport.field(workflows, "verifyingExternalChange");
                 return pending.isEmpty();
             });
 
             assertNull(buffer.getEditorConfigProps().maxLineLength(), "nothing is applied to a closed tab");
             assertTrue(
-                    javafx.stage.Window.getWindows().stream()
-                            .noneMatch(w -> w.getScene() != null
-                                    && w.getScene().getRoot() instanceof javafx.scene.control.DialogPane),
+                    Window.getWindows().stream()
+                            .noneMatch(w -> w.getScene() != null && w.getScene().getRoot() instanceof DialogPane),
                     "and nobody is asked about it");
         }
     }

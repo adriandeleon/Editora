@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
@@ -16,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A Python file whose tabs and spaces Python rejects says so in the status bar (review 2 A108). */
+/** A Python file whose tabs and spaces Python rejects says so in the status bar. */
 @Tag("fx")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StatusBarPythonIndentFxTest {
@@ -68,7 +71,7 @@ class StatusBarPythonIndentFxTest {
     @Test
     void aLargePythonFileIsScannedOffTheFxThread() throws Exception {
         String big = "def f():\n" + "    x = 1\n".repeat(40_000) + "\treturn 1\n";
-        java.util.List<Runnable> held = new java.util.ArrayList<>();
+        List<Runnable> held = new ArrayList<>();
         Object[] made = FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
             b.setLanguageOverride("python");
@@ -86,7 +89,7 @@ class StatusBarPythonIndentFxTest {
             assertFalse(indent.getText().contains("mixed"), "not scanned on the FX thread");
             assertFalse(held.isEmpty());
         });
-        java.util.List<Runnable> tasks = FxTestSupport.callOnFx(() -> java.util.List.copyOf(held));
+        List<Runnable> tasks = FxTestSupport.callOnFx(() -> List.copyOf(held));
         tasks.forEach(Runnable::run);
         FxTestSupport.drainFx();
         FxTestSupport.runOnFx(() -> {

@@ -1,9 +1,11 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -11,6 +13,8 @@ import java.util.stream.Stream;
 
 import javafx.scene.paint.Color;
 
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -60,7 +64,7 @@ final class UserThemes {
             editorThemes = Map.of();
             return;
         }
-        com.editora.perf.BlockingSites.enter("UserThemes.load");
+        BlockingSites.enter("UserThemes.load");
         controlThemes = scan(configDir.resolve("themes"), true);
         editorThemes = scan(configDir.resolve("editor-themes"), false);
     }
@@ -71,7 +75,7 @@ final class UserThemes {
      * lands the lists are the ones last read, so no theme disappears from a picker meanwhile.
      */
     static void reload(Path configDir, Runnable then) {
-        com.editora.perf.OffFx.run("themes-reload", () -> load(configDir), failure -> then.run());
+        OffFx.run("themes-reload", () -> load(configDir), failure -> then.run());
     }
 
     /** User AtlantaFX control themes (name → entry); the entry's stylesheet is the control CSS file. */
@@ -90,10 +94,8 @@ final class UserThemes {
             return out;
         }
         try (Stream<Path> files = Files.list(dir)) {
-            files.filter(p -> p.getFileName()
-                            .toString()
-                            .toLowerCase(java.util.Locale.ROOT)
-                            .endsWith(".css"))
+            files.filter(p ->
+                            p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".css"))
                     .sorted()
                     .forEach(p -> {
                         Entry e = parse(p, controlKind);
@@ -125,7 +127,7 @@ final class UserThemes {
         if (name.isBlank() || !looksLikeStylesheet(text)) {
             return null;
         }
-        java.net.URI uri = css.toUri();
+        URI uri = css.toUri();
         String url = uri.toString();
 
         // Background/foreground: prefer the AtlantaFX -color-* vars (control themes + adaptive-style editor

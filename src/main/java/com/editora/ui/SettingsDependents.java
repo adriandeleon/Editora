@@ -1,6 +1,8 @@
 package com.editora.ui;
 
 import javafx.beans.binding.Bindings;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableBooleanValue;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -30,9 +32,8 @@ final class SettingsDependents {
      * project cannot set ({@link ProjectScopeSettings}). A row's disable is bound here, so that reason cannot be
      * set on it directly.
      */
-    static javafx.beans.property.BooleanProperty lockOf(Node row) {
-        return (javafx.beans.property.BooleanProperty)
-                row.getProperties().computeIfAbsent(LOCK, k -> new javafx.beans.property.SimpleBooleanProperty(false));
+    static BooleanProperty lockOf(Node row) {
+        return (BooleanProperty) row.getProperties().computeIfAbsent(LOCK, k -> new SimpleBooleanProperty(false));
     }
 
     /**

@@ -4,14 +4,17 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -96,7 +99,7 @@ class ProjectMapLayoutFxTest {
             Object firstColumn = columnBoxForParent(surface, project);
             assertTrue(origin(firstColumn, "y") >= 0, "the first column starts in view, header included");
             assertTrue(origin(firstColumn, "y") < 60);
-            // The root is that column's title, not a column of its own (Map review E5).
+            // The root is that column's title, not a column of its own.
             assertNull(FxTestSupport.call(surface, "nodeBox", new Class<?>[] {Path.class}, project), "no root row");
             assertInView(surface, boxFor(surface, project.resolve("File00.java")), "the first row");
             assertTrue(edge(firstColumn, "x", "width") <= surface.getWidth());
@@ -605,8 +608,8 @@ class ProjectMapLayoutFxTest {
             int expandedInk = 0;
             for (Path folder : List.of(open, closed)) {
                 Object row = boxFor(surface, folder);
-                javafx.geometry.Rectangle2D zone = (javafx.geometry.Rectangle2D)
-                        FxTestSupport.call(surface, "chevronZone", new Class<?>[] {row.getClass()}, row);
+                Rectangle2D zone =
+                        (Rectangle2D) FxTestSupport.call(surface, "chevronZone", new Class<?>[] {row.getClass()}, row);
                 assertEquals(edge(row, "x", "width"), zone.getMaxX(), 0.001, "the zone ends with the row");
                 assertEquals(24.0, zone.getWidth(), 0.001);
                 assertEquals(size(row, "height"), zone.getHeight(), 0.001);
@@ -664,7 +667,7 @@ class ProjectMapLayoutFxTest {
             assertTrue(
                     letter[1] >= dot[1] && letter[0] > dot[0],
                     "the Git letter is at least as tall and has more ink than the unsaved dot: letter "
-                            + java.util.Arrays.toString(letter) + ", dot " + java.util.Arrays.toString(dot));
+                            + Arrays.toString(letter) + ", dot " + Arrays.toString(dot));
         });
     }
 
@@ -708,7 +711,7 @@ class ProjectMapLayoutFxTest {
                             assertWhole(node, where);
                         }
                         assertWhole(view.lookup(".project-map-options"), where);
-                        // The chips are 0.85em of the UI size (Map review B13), so the narrowest windows wrap them
+                        // The chips are 0.85em of the UI size, so the narrowest windows wrap them
                         // onto more lines; the block still never takes more than a quarter of the window.
                         assertTrue(filters.getBoundsInParent().getHeight() <= 700 / 4.0, where + ": the filter block");
                     } finally {
@@ -726,7 +729,7 @@ class ProjectMapLayoutFxTest {
             MenuButton options = (MenuButton) mapView.lookup(".project-map-options");
             List<String> items = options.getItems().stream()
                     .map(MenuItem::getText)
-                    .filter(java.util.Objects::nonNull)
+                    .filter(Objects::nonNull)
                     .toList();
             assertEquals(
                     List.of(
@@ -737,17 +740,17 @@ class ProjectMapLayoutFxTest {
                             tr("project.map.layout.compactRows"), // review 3 B15
                             tr("project.map.layout.hideIgnored"), // review 3 A11
                             tr("project.map.activity.showRecentChanges"), // Map explore position 3
-                            tr("project.map.deps.showOverlay"), // the dependency overlay (round 2)
-                            tr("project.map.debug.follow"), // follow the debugger (round 3)
+                            tr("project.map.deps.showOverlay"), // the dependency overlay
+                            tr("project.map.debug.follow"), // follow the debugger
                             tr("project.map.filter.hideOpenNotes"),
                             tr("project.map.navigation.followActiveFile"),
                             tr("project.map.flow.menu"), // the flow selector moved here (Map explore, 17)
                             tr("project.map.revealActiveFile"), // review 3, E9
-                            tr("project.map.overview.open"), // the Overview card (review 3 B4)
+                            tr("project.map.overview.open"), // the Overview card
                             tr("project.map.deps.projectMenu"), // the Dependencies card (gap 14)
                             tr("project.map.metrics.projectMenu"), // the Code Metrics card (gap 15)
-                            tr("project.map.changes.review"), // the Changes card (round 2)
-                            tr("project.map.openCards"), // the open cards' list (review 3, C10)
+                            tr("project.map.changes.review"), // the Changes card
+                            tr("project.map.openCards"), // the open cards' list
                             tr("project.map.collapseAll"), // Map explore, 13
                             tr("project.map.workingSets"), // named views (Map explore, views)
                             tr("project.map.trails"), // guided tours (Map explore, views)
@@ -939,7 +942,7 @@ class ProjectMapLayoutFxTest {
         }
         Path leaf = parent.resolve("AVeryLongLeafFileNameForTheBreadcrumb.java");
         entries.add(file(leaf, parent, 8));
-        // Wide enough for the 0.85em crumbs and 24 px navigation targets (Map review B13, B25) as 345 px was
+        // Wide enough for the 0.85em crumbs and 24 px navigation targets as 345 px was
         // for the 10 px ones.
         Region surface = show(420, 500);
         setField(mapView, "root", project);

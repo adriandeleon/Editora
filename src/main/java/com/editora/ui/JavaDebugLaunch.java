@@ -2,14 +2,33 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
+
+import com.editora.build.BuildTool;
 import com.editora.config.RunConfiguration;
 import com.editora.dap.DapManager;
+import com.editora.dap.JavaSourceRootFix;
+import com.editora.dap.LooseJavaLaunch;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRunner;
 import com.editora.run.BuildBeforeLaunch;
+import com.editora.run.JavaLaunchPlan;
+import com.editora.run.JdkToolchain;
+import com.editora.run.JvmScriptRun;
+import com.editora.run.KotlinBuild;
+import com.editora.run.KotlinRun;
+import com.editora.run.ProgramArgs;
+import com.editora.run.ScriptRunCommand;
+import com.editora.text.LspDiagnostic;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -31,10 +50,10 @@ final class JavaDebugLaunch {
     /**
      * {@code home}, or "" — PATH's java — when it names a JDK that is no longer there: the Debug console and the
      * status bar say so and where to choose another, where java-debug's raw "Cannot run program" stood beside an
-     * empty console (review 3, A206).
+     * empty console.
      */
     String presentJdk(String home) {
-        if (!com.editora.run.JdkToolchain.isGone(home)) {
+        if (!JdkToolchain.isGone(home)) {
             return home;
         }
         String said = tr("debug.console.defaultJdkMissing", home.strip());
@@ -50,13 +69,13 @@ final class JavaDebugLaunch {
         if (selected != null && !selected.isBlank()) {
             return selected;
         }
-        List<String> onPath = com.editora.process.ProcessRunner.resolveExecutable(List.of("java"));
-        return com.editora.dap.LooseJavaLaunch.launchJava(selected, onPath.isEmpty() ? null : onPath.get(0));
+        List<String> onPath = ProcessRunner.resolveExecutable(List.of("java"));
+        return LooseJavaLaunch.launchJava(selected, onPath.isEmpty() ? null : onPath.get(0));
     }
 
     /**
      * {@link #buildThenLaunch} for a Java file with no Maven or Gradle build — a loose file or a plain-folder
-     * project (review 2, A101). jdtls built that folder's classes once, at import, and nothing rebuilt them: every
+     * project. jdtls built that folder's classes once, at import, and nothing rebuilt them: every
      * later launch ran old code, and a file that did not compile ran as "Unresolved compilation problem". Its
      * source folder is corrected first (a packaged class in a folder jdtls guessed wrong would not build), then
      * jdtls builds it, and only a launch whose build succeeded may use jdtls's output
@@ -71,8 +90,8 @@ final class JavaDebugLaunch {
         DebugSession session = d.s();
         d.planOffFx( // the file's package clause is read off the FX thread (PERF-01)
                 "debug-loose-package",
-                () -> com.editora.dap.JavaSourceRootFix.declaredPackage(readQuietly(routing)),
-                a -> com.editora.dap.JavaSourceRootFix.correct(
+                () -> JavaSourceRootFix.declaredPackage(readQuietly(routing)),
+                a -> JavaSourceRootFix.correct(
                         d.lspManager,
                         routing,
                         a.value() == null ? "" : a.value(),
@@ -86,7 +105,7 @@ final class JavaDebugLaunch {
 
     /**
      * The build before {@code routing}'s launch has begun: the Debug window opens with "Building…", a Stop that cancels
-     * it and the spinner, and F5 there says the launch is still starting (review 3, C203, C204).
+     * it and the spinner, and F5 there says the launch is still starting.
      */
     private void showPreparing(Path routing) {
         boolean shown = d.s().pendingBuildFile != null && DebugCoordinator.samePath(d.s().pendingBuildFile, routing);
@@ -115,7 +134,7 @@ final class JavaDebugLaunch {
     /**
      * Every unsaved Java file of {@code project} (the launched file's folder tree without one), saved before a Java
      * launch: the program is compiled from what is on disk, and a breakpoint in an unsaved file would sit on lines
-     * the program does not have (review B3).
+     * the program does not have.
      */
     List<EditorBuffer> javaBuffers(Path launched, @Nullable Path project, boolean includeLaunched) {
         List<EditorBuffer> dirty = new ArrayList<>();
@@ -133,7 +152,7 @@ final class JavaDebugLaunch {
      * Builds {@code project} with jdtls ({@code java/buildWorkspace}, what VS Code's build before launch does)
      * and runs {@code launch} when it compiled. Editora runs jdtls with autobuild off, so nothing else writes
      * the class files a project launch runs: a fresh project ended in ClassNotFoundException and an edited one
-     * ran its old code under breakpoints placed on the new lines (review A2). Compile errors in the project are
+     * ran its old code under breakpoints placed on the new lines. Compile errors in the project are
      * listed in the Debug console (each a link to its line) and nothing is launched. A build that cannot run
      * launches anyway; the launch then checks the class files itself (missing: refused; older: a warning).
      */
@@ -160,7 +179,7 @@ final class JavaDebugLaunch {
                 showBuildErrors(routing, result.errors(), BUILD_ERROR_WAITS);
                 return;
             }
-            if (loose) { // without jdtls's output, javac compiles it from its declared source root (review 3, A201)
+            if (loose) { // without jdtls's output, javac compiles it from its declared source root
                 d.dap().setLooseClassesBuilt(next == JavaLaunchPrep.AfterBuild.LAUNCH_BUILT);
             }
             launch.run();
@@ -174,23 +193,22 @@ final class JavaDebugLaunch {
      * every Java file of the project was saved first) — and may still be on their way, so with none known yet
      * this looks again a few times before saying only that there are errors.
      */
-    private void showBuildErrors(Path routing, Map<Path, List<com.editora.text.LspDiagnostic>> published, int waits) {
+    private void showBuildErrors(Path routing, Map<Path, List<LspDiagnostic>> published, int waits) {
         if (!d.factsKnown(
                 "debug-build-errors-look",
                 () -> JavaProjectRoot.find(routing),
                 () -> showBuildErrors(routing, published, waits))) {
             return;
         }
-        Map<Path, List<com.editora.text.LspDiagnostic>> found = new java.util.TreeMap<>(d.lsp.problems());
+        Map<Path, List<LspDiagnostic>> found = new TreeMap<>(d.lsp.problems());
         found.putAll(published);
-        // Only this launch's project: the Problems window holds every open file's, of every language (review 2, A104).
+        // Only this launch's project: the Problems window holds every open file's, of every language.
         Path project = JavaLaunchPrep.projectOf(routing, JavaProjectRoot.find(routing), d.ops.projectRoot());
-        java.util.function.Predicate<Path> scope = JavaLaunchPrep.errorScope(routing, project);
+        Predicate<Path> scope = JavaLaunchPrep.errorScope(routing, project);
         int errors = JavaLaunchPrep.javaErrorCount(found, scope);
         List<String> importErrors = JavaLaunchPrep.importErrors(found, project);
         if (errors == 0 && importErrors.isEmpty() && waits > 0) {
-            javafx.animation.PauseTransition later =
-                    new javafx.animation.PauseTransition(javafx.util.Duration.millis(250));
+            PauseTransition later = new PauseTransition(Duration.millis(250));
             later.setOnFinished(e -> showBuildErrors(routing, published, waits - 1));
             later.play();
             return;
@@ -204,7 +222,7 @@ final class JavaDebugLaunch {
         if (errors > lines.size()) {
             d.panel().appendNotice(tr("debug.console.moreBuildErrors", errors - lines.size()));
         }
-        // A failed Maven/Gradle import is no compile error: it says so, and where its JDK is chosen (review 2, A103).
+        // A failed Maven/Gradle import is no compile error: it says so, and where its JDK is chosen.
         for (String message : importErrors) {
             d.panel().appendOutput(message + "\n", "stderr");
         }
@@ -265,20 +283,19 @@ final class JavaDebugLaunch {
             d.ops.debugDeployed(cfg); // the program runs on the host; the debugger attaches through a tunnel
             return;
         }
-        if (com.editora.run.ScriptRunCommand.isJvmScript(cfg.type())) {
+        if (ScriptRunCommand.isJvmScript(cfg.type())) {
             debugJvmScriptConfig(cfg);
             return;
         }
-        if (com.editora.run.ScriptRunCommand.NODE.equals(cfg.type())
-                || com.editora.run.ScriptRunCommand.NPM.equals(cfg.type())) {
+        if (ScriptRunCommand.NODE.equals(cfg.type()) || ScriptRunCommand.NPM.equals(cfg.type())) {
             d.node.debugNodeConfig(cfg); // planned as Run plans it (NodeRunPlan / the package manager)
             return;
         }
-        if (com.editora.run.ScriptRunCommand.isCompiled(cfg.type())) {
+        if (ScriptRunCommand.isCompiled(cfg.type())) {
             debugCompiledConfig(cfg); // built and launched as Debug File does its source file
             return;
         }
-        if (com.editora.run.ScriptRunCommand.isPython(cfg.type())) {
+        if (ScriptRunCommand.isPython(cfg.type())) {
             d.python.debugConfig(cfg); // a script or module, planned as Run plans it
             return;
         }
@@ -286,7 +303,7 @@ final class JavaDebugLaunch {
             // Script types run but do not debug yet. Say so plainly: falling through would resolve a Java
             // main class that a Python configuration does not have and report a confusing Java error.
             d.host.setStatus(
-                    com.editora.run.ScriptRunCommand.SHELL.equals(cfg.type())
+                    ScriptRunCommand.SHELL.equals(cfg.type())
                             ? tr("status.debug.shellNotDebuggable")
                             : tr("status.debug.configTypeUnsupported", tr("settings.runConfig.type." + cfg.type())));
             return;
@@ -305,7 +322,7 @@ final class JavaDebugLaunch {
         // Same reasoning as RunCoordinator.runConfig: a named configuration must not depend on which tab is
         // in front, only on a Java file being open somewhere in its project.
         Path routing = RunCoordinator.routingFor(d.host, cfg);
-        if (!d.debugEffectiveFor("java", routing)) { // a remote project is debugged on its host (review A9)
+        if (!d.debugEffectiveFor("java", routing)) { // a remote project is debugged on its host
             d.host.setStatus(d.unavailableMessage("java", routing));
             return;
         }
@@ -326,7 +343,7 @@ final class JavaDebugLaunch {
     private void debugJavaConfig(RunConfiguration cfg, Path routing, DebugPlanning.JavaRead read) {
         Path buildRoot = read.buildRoot();
         Path root = read.root();
-        com.editora.run.JavaLaunchPlan.Result planned = read.planned();
+        JavaLaunchPlan.Result planned = read.planned();
         if (root == null || planned == null) {
             d.host.setStatus(tr("status.debug.noProject"));
             return;
@@ -338,16 +355,16 @@ final class JavaDebugLaunch {
             return;
         }
         if (!d.savedOrThen(javaBuffers(routing, root, true), () -> debugJavaConfig(cfg, routing, read))) {
-            return; // every unsaved Java file of the project is written first (review B3)
+            return; // every unsaved Java file of the project is written first
         }
-        com.editora.run.JavaLaunchPlan plan = planned.plan();
+        JavaLaunchPlan plan = planned.plan();
         if (plan == null) { // not ok: the plan names its problem
-            if (planned.problem() instanceof com.editora.run.JavaLaunchPlan.Problem problem) {
+            if (planned.problem() instanceof JavaLaunchPlan.Problem problem) {
                 String quote = String.valueOf(problem.quote());
                 d.host.setStatus(
                         !problem.envFile().isEmpty()
                                 ? tr("status.run.envFileUnreadable", cfg.name(), problem.envFile())
-                                : problem.field() == com.editora.run.JavaLaunchPlan.Field.ENV
+                                : problem.field() == JavaLaunchPlan.Field.ENV
                                         ? tr("status.run.envUnclosedQuote", cfg.name(), quote)
                                         : tr("status.run.argsUnclosedQuote", quote));
             }
@@ -365,7 +382,7 @@ final class JavaDebugLaunch {
             d.host.setStatus(tr("status.run.busy"));
             return;
         }
-        // Restart reads the configuration again: an edit made since the first launch applies (review A14).
+        // Restart reads the configuration again: an edit made since the first launch applies.
         String name = cfg.name();
         d.s().relaunch = () -> debugConfig(d.currentConfiguration(name, cfg));
         boolean plainFolder = buildRoot == null;
@@ -388,16 +405,16 @@ final class JavaDebugLaunch {
                 d.dap().setProgramArgs(plan.args());
                 d.dap().setVmArgs(plan.vmArgs());
                 d.dap().setEnv(plan.environment());
-                // On a remote host the plan names the host's configured JDK, as Run uses it (review D9).
-                boolean onHost = !com.editora.process.ExecTargets.runsHere(routing);
+                // On a remote host the plan names the host's configured JDK, as Run uses it.
+                boolean onHost = !ExecTargets.runsHere(routing);
                 d.dap().setHostJavaExec(onHost ? plan.javaExecutable() : "");
                 String java = onHost ? "" : plainFolder ? looseJava(plan.javaExecutable()) : plan.javaExecutable();
                 d.withClosedBreakpoints(
                         () -> d.dap().startLaunchMainClass(routing, match, plan.cwd(), java, plainFolder));
             });
         };
-        // A before-launch step builds the project the user's way, in the project root (review A12); without
-        // one, jdtls builds it (review A2). A plain folder is built by jdtls after any step (review 2, A101).
+        // A before-launch step builds the project the user's way, in the project root; without
+        // one, jdtls builds it. A plain folder is built by jdtls after any step.
         boolean hasStep = cfg.beforeLaunch() != null && !cfg.beforeLaunch().isBlank();
         Path toolRoot = buildRoot != null ? buildRoot : root;
         d.beforeLaunch()
@@ -429,9 +446,9 @@ final class JavaDebugLaunch {
      * The build before a main-class launch in a Maven or Gradle project: with "Build before Run and Debug" on,
      * the build tool's compile ({@code test-compile} / {@code compileTestJava} for a class under
      * {@code src/test}) in the Debug console, through the executable the tasks tree uses, aborting the launch
-     * when it fails (review D2) — the tool is the authority on how the project compiles, where jdtls's own
+     * when it fails — the tool is the authority on how the project compiles, where jdtls's own
      * build knows nothing of annotation processors or generated sources; with the setting off, jdtls's
-     * workspace build as before (review A2). {@code source} decides the scope; {@code env} is the JDK's.
+     * workspace build as before. {@code source} decides the scope; {@code env} is the JDK's.
      */
     private void buildToolThenLaunch(
             @Nullable Path buildRoot, Path source, String label, Map<String, String> env, Runnable launch) {
@@ -442,9 +459,8 @@ final class JavaDebugLaunch {
                         () -> buildToolThenLaunch(buildRoot, source, label, env, launch))) {
             return;
         }
-        com.editora.build.BuildTool tool = buildRoot != null && com.editora.process.ExecTargets.runsHere(buildRoot)
-                ? BuildBeforeLaunch.toolAt(buildRoot)
-                : null;
+        BuildTool tool =
+                buildRoot != null && ExecTargets.runsHere(buildRoot) ? BuildBeforeLaunch.toolAt(buildRoot) : null;
         if (tool == null
                 || buildRoot == null
                 || !BuildBeforeLaunch.wanted(d.host.settings().isBuildBeforeRun(), "", tool)) {
@@ -500,7 +516,7 @@ final class JavaDebugLaunch {
             d.ops.editConfiguration(cfg.name());
             return;
         }
-        if (!com.editora.process.ExecTargets.runsHere(script)) {
+        if (!ExecTargets.runsHere(script)) {
             d.host.setStatus(tr("debug.error.remoteLanguage"));
             return;
         }
@@ -516,7 +532,7 @@ final class JavaDebugLaunch {
         if (DebugPlanning.envProblem(d.host, d.ops::editConfiguration, cfg, read.env(), read.envError())) {
             return;
         }
-        java.util.Map<String, String> env = read.env();
+        Map<String, String> env = read.env();
         if (d.beforeLaunchActive() || d.s().pendingBuild != null) {
             d.host.setStatus(tr("status.run.busy"));
             return;
@@ -527,17 +543,15 @@ final class JavaDebugLaunch {
             return;
         }
         String jdkHome = cfg.jdkHome().isBlank() ? d.host.projectScope().jdkHome(d.host.settings()) : cfg.jdkHome();
-        java.util.Map<String, String> launchEnv = new java.util.LinkedHashMap<>(
-                com.editora.run.JdkToolchain.environment(jdkHome, com.editora.process.ProcessRunner.augmentedPath()));
+        Map<String, String> launchEnv =
+                new LinkedHashMap<>(JdkToolchain.environment(jdkHome, ProcessRunner.augmentedPath()));
         launchEnv.putAll(env);
         // A Kotlin program is started by `java` itself: its VM arguments go on that command line.
-        boolean program = com.editora.run.ScriptRunCommand.KOTLIN.equals(cfg.type())
-                && com.editora.run.KotlinRun.shape(script.getFileName().toString())
-                        == com.editora.run.KotlinRun.Shape.PROGRAM;
-        java.util.Map<String, String> programEnv = launchEnv;
+        boolean program = ScriptRunCommand.KOTLIN.equals(cfg.type())
+                && KotlinRun.shape(script.getFileName().toString()) == KotlinRun.Shape.PROGRAM;
+        Map<String, String> programEnv = launchEnv;
         // A Clojure file runs in its project's folder unless the configuration names one.
-        Path folder =
-                cfg.workingDir().isBlank() && com.editora.run.ScriptRunCommand.CLOJURE.equals(cfg.type()) ? null : cwd;
+        Path folder = cfg.workingDir().isBlank() && ScriptRunCommand.CLOJURE.equals(cfg.type()) ? null : cwd;
         String name = cfg.name();
         d.s().relaunch = () -> debugConfig(d.currentConfiguration(name, cfg));
         d.beforeLaunch()
@@ -545,16 +559,15 @@ final class JavaDebugLaunch {
                         d.host,
                         cfg,
                         cwd,
-                        com.editora.run.JdkToolchain.environment(
-                                jdkHome, com.editora.process.ProcessRunner.augmentedPath()),
+                        JdkToolchain.environment(jdkHome, ProcessRunner.augmentedPath()),
                         d.beforeLaunchConsole(),
                         () -> {
                             d.ops.openToolWindow();
                             d.nameSession(cfg.name());
                             d.dap().setProgramArgs(args);
-                            if (program || com.editora.run.JvmScriptRun.takesJvmOptionsInArgv(cfg.type())) {
+                            if (program || JvmScriptRun.takesJvmOptionsInArgv(cfg.type())) {
                                 // `java` (a Kotlin program) and Scala CLI take VM arguments on their command line.
-                                d.dap().setVmArgs(com.editora.run.ProgramArgs.tokenize(cfg.vmArgs()));
+                                d.dap().setVmArgs(ProgramArgs.tokenize(cfg.vmArgs()));
                             } else {
                                 d.dap()
                                         .setVmArgs(cfg.vmArgs()
@@ -563,8 +576,7 @@ final class JavaDebugLaunch {
                             d.dap().setHostJavaExec("");
                             d.dap().setEnv(programEnv);
                             if (program) {
-                                debugKotlinProgram(
-                                        script, cwd, com.editora.run.JdkToolchain.javaExecutable(jdkHome), programEnv);
+                                debugKotlinProgram(script, cwd, JdkToolchain.javaExecutable(jdkHome), programEnv);
                             } else {
                                 d.withClosedBreakpoints(() -> d.dap().startJvmScript(script, cfg.type(), folder));
                             }
@@ -585,8 +597,7 @@ final class JavaDebugLaunch {
             return;
         }
         Path root = d.ops.projectRoot(); // its files are read off the FX thread (PERF-01)
-        boolean text = com.editora.run.ScriptRunCommand.GO.equals(cfg.type())
-                || com.editora.run.ScriptRunCommand.RUST.equals(cfg.type());
+        boolean text = ScriptRunCommand.GO.equals(cfg.type()) || ScriptRunCommand.RUST.equals(cfg.type());
         d.planOffFx("debug-config-plan", () -> DebugPlanning.readConfig(cfg, root, text, false), a -> {
             if (a.value() != null) {
                 debugCompiledConfig(cfg, args, a.value());
@@ -602,7 +613,7 @@ final class JavaDebugLaunch {
             d.ops.editConfiguration(cfg.name());
             return;
         }
-        if (!com.editora.process.ExecTargets.runsHere(source)) {
+        if (!ExecTargets.runsHere(source)) {
             d.host.setStatus(tr("debug.error.remoteLanguage"));
             return;
         }
@@ -619,8 +630,7 @@ final class JavaDebugLaunch {
         }
         // C and C++ share one adapter (CodeLLDB, or GDB), registered as C++'s.
         String type = cfg.type();
-        boolean nativeCode =
-                com.editora.run.ScriptRunCommand.C.equals(type) || com.editora.run.ScriptRunCommand.CPP.equals(type);
+        boolean nativeCode = ScriptRunCommand.C.equals(type) || ScriptRunCommand.CPP.equals(type);
         String language = nativeCode ? "cpp" : type;
         if (!d.debugEffectiveFor(language, source)) {
             d.host.setStatus(d.unavailableMessage(language, source));
@@ -629,7 +639,7 @@ final class JavaDebugLaunch {
         if (DebugPlanning.envProblem(d.host, d.ops::editConfiguration, cfg, read.env(), read.envError())) {
             return;
         }
-        java.util.Map<String, String> env = read.env();
+        Map<String, String> env = read.env();
         if (d.beforeLaunchActive() || d.s().pendingBuild != null) {
             d.host.setStatus(tr("status.run.busy"));
             return;
@@ -641,14 +651,14 @@ final class JavaDebugLaunch {
         Runnable launch = () -> {
             d.ops.openToolWindow();
             d.s().announceStart = true;
-            if (com.editora.run.ScriptRunCommand.GO.equals(type)) {
+            if (ScriptRunCommand.GO.equals(type)) {
                 d.debugGo(source, sourceText(source, read.text()), -1, args, extras);
-            } else if (com.editora.run.ScriptRunCommand.RUST.equals(type)) {
+            } else if (ScriptRunCommand.RUST.equals(type)) {
                 d.debugRust(source, sourceText(source, read.text()), -1, args, extras);
-            } else if (com.editora.run.ScriptRunCommand.DART.equals(type)) {
+            } else if (ScriptRunCommand.DART.equals(type)) {
                 d.dart.debug(source, args, extras.env(), extras.cwd(), true);
             } else {
-                d.debugNative(source, com.editora.run.ScriptRunCommand.CPP.equals(type), args, extras);
+                d.debugNative(source, ScriptRunCommand.CPP.equals(type), args, extras);
             }
             d.nameSession(name);
             // Restart reads the configuration again: an edit made since the first launch applies.
@@ -659,7 +669,7 @@ final class JavaDebugLaunch {
                         d.host,
                         cfg,
                         cwd,
-                        java.util.Map.of(),
+                        Map.of(),
                         d.beforeLaunchConsole(),
                         // after the step has ended: the build that follows is not refused as "still running"
                         () -> d.later(launch));
@@ -682,14 +692,14 @@ final class JavaDebugLaunch {
      * debugger's agent, in {@code cwd} (null: its folder), on {@code java}. The arguments, VM arguments and
      * environment are already set on the session.
      */
-    void debugKotlinProgram(Path source, @Nullable Path cwd, String java, java.util.Map<String, String> env) {
+    void debugKotlinProgram(Path source, @Nullable Path cwd, String java, Map<String, String> env) {
         Path config = d.host.configDir(); // the compiler, the source's hash and the jar cache: off the FX thread
         d.planOffFx("debug-kotlin-plan", () -> DebugPlanning.readKotlin(source, config), a -> {
             var read = a.value();
             if (a.failure() != null || read == null) {
                 d.host.setStatus(tr("debug.error.startFailed", a.why()));
             } else if (read.plan() == null) {
-                d.host.setStatus(tr(com.editora.run.JvmScriptRun.missingToolKey("kotlin")));
+                d.host.setStatus(tr(JvmScriptRun.missingToolKey("kotlin")));
             } else {
                 debugKotlinPlanned(source, cwd, java, env, read.plan());
             }
@@ -697,11 +707,7 @@ final class JavaDebugLaunch {
     }
 
     private void debugKotlinPlanned(
-            Path source,
-            @Nullable Path cwd,
-            String java,
-            java.util.Map<String, String> env,
-            com.editora.run.KotlinBuild.Plan plan) {
+            Path source, @Nullable Path cwd, String java, Map<String, String> env, KotlinBuild.Plan plan) {
         String javaExec = java == null || java.isBlank() ? "java" : java;
         Runnable start = () -> {
             d.ops.openToolWindow();
@@ -726,7 +732,7 @@ final class JavaDebugLaunch {
                         () -> d.planOffFx(
                                 "debug-kotlin-finish",
                                 () -> {
-                                    com.editora.run.KotlinBuild.finish(plan);
+                                    KotlinBuild.finish(plan);
                                     return plan;
                                 },
                                 a -> {
@@ -745,7 +751,7 @@ final class JavaDebugLaunch {
 
     private void startMainClassDebug(@Nullable EditorBuffer b, @Nullable String targetFqn) {
         if (b != null && b.getLanguage() != null && !"java".equals(b.getLanguage())) {
-            // Said first: "turn on LSP for Java" on a JavaScript file sent the user the wrong way (review D7).
+            // Said first: "turn on LSP for Java" on a JavaScript file sent the user the wrong way.
             d.host.setStatus(tr("status.debug.needJavaFile"));
             return;
         }
@@ -763,7 +769,7 @@ final class JavaDebugLaunch {
             return;
         }
         Path buildRoot = JavaProjectRoot.find(routing);
-        // A plain-folder project window has main classes too (review A16).
+        // A plain-folder project window has main classes too.
         Path root = JavaLaunchPrep.projectOf(routing, buildRoot, d.ops.projectRoot());
         if (root == null) {
             d.host.setStatus(tr("status.debug.noProject"));
@@ -782,10 +788,10 @@ final class JavaDebugLaunch {
                 if (opt == null) {
                     return;
                 }
-                // The configuration for this class is how the project runs it, as for Run ▶ (review D1).
+                // The configuration for this class is how the project runs it, as for Run ▶.
                 RunConfiguration configured = plainFolder || opt.className() == null
                         ? null
-                        : com.editora.run.JavaLaunchPlan.configurationFor(opt.className(), d.ops.runConfigurations());
+                        : JavaLaunchPlan.configurationFor(opt.className(), d.ops.runConfigurations());
                 if (configured != null) {
                     debugConfig(configured);
                     return;
@@ -806,7 +812,7 @@ final class JavaDebugLaunch {
                 Runnable go = () -> d.withClosedBreakpoints(
                         () -> d.dap().startLaunchMainClass(routing, opt, root, javaExec, plainFolder));
                 if (plainFolder) {
-                    looseBuildThenLaunch(routing, go); // built like a loose file (review 2, A101)
+                    looseBuildThenLaunch(routing, go); // built like a loose file
                 } else {
                     Path source =
                             opt.filePath() == null || opt.filePath().isBlank() ? routing : Path.of(opt.filePath());
@@ -841,8 +847,7 @@ final class JavaDebugLaunch {
         }
         try {
             // jdtls names the file as the machine it runs on does (a remote host's, a container's path).
-            return d.ops.programArgs(
-                    com.editora.process.ExecTargets.forPath(routing).toPath(opt.filePath()));
+            return d.ops.programArgs(ExecTargets.forPath(routing).toPath(opt.filePath()));
         } catch (RuntimeException e) {
             return "";
         }
@@ -850,7 +855,7 @@ final class JavaDebugLaunch {
 
     /** The default JDK for a loose file or Maven project; a saved configuration may override it. */
     String configuredJdkHome(@Nullable Path root, @Nullable RunConfiguration cfg) {
-        if (root != null && !com.editora.process.ExecTargets.runsHere(root)) {
+        if (root != null && !ExecTargets.runsHere(root)) {
             return ""; // a JDK setting names a folder on this machine; the jdtls where it runs resolves its own
         }
         // A Gradle (or any other) project runs on its build's own JDK, unless it names one itself (.sdkmanrc, its
@@ -860,22 +865,19 @@ final class JavaDebugLaunch {
                 && !d.host.projectScope().projectJdk()) {
             return "";
         }
-        return com.editora.run.JdkToolchain.effectiveHome(
+        return JdkToolchain.effectiveHome(
                 cfg == null ? "" : cfg.jdkHome(), d.host.projectScope().jdkHome(d.host.settings()));
     }
 
     private String configuredJavaExecutable(@Nullable Path root, @Nullable RunConfiguration cfg) {
-        String selected = com.editora.run.JdkToolchain.javaExecutable(presentJdk(configuredJdkHome(root, cfg)));
-        // No build tool (a plain folder): the Settings JDK, else PATH's java, as Run (review 2, B102).
+        String selected = JdkToolchain.javaExecutable(presentJdk(configuredJdkHome(root, cfg)));
+        // No build tool (a plain folder): the Settings JDK, else PATH's java, as Run.
         return root == null ? looseJava(selected) : selected;
     }
 
-    private java.util.Map<String, String> configuredJdkEnvironment(
-            @Nullable Path root, @Nullable RunConfiguration cfg) {
+    private Map<String, String> configuredJdkEnvironment(@Nullable Path root, @Nullable RunConfiguration cfg) {
         String home = configuredJdkHome(root, cfg);
-        return com.editora.run.JdkToolchain.environment(
-                com.editora.run.JdkToolchain.isGone(home) ? "" : home,
-                com.editora.process.ProcessRunner.augmentedPath());
+        return JdkToolchain.environment(JdkToolchain.isGone(home) ? "" : home, ProcessRunner.augmentedPath());
     }
 
     /** The simple class name of a fully-qualified main class (for the session label). */

@@ -1,10 +1,14 @@
 package com.editora.logviewer;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -63,7 +67,7 @@ class LogTailTest {
         Files.writeString(f, "first\n", StandardCharsets.UTF_8);
         long offset = Files.size(f);
 
-        Files.writeString(f, "second\n", StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.APPEND);
+        Files.writeString(f, "second\n", StandardCharsets.UTF_8, StandardOpenOption.APPEND);
         LogTail.Append a = LogTail.readAppended(f, offset);
         assertEquals("second\n", a.text());
         assertFalse(a.reset());
@@ -90,15 +94,15 @@ class LogTailTest {
     // --- a follow step never reads more than the viewer keeps ---------------------------------------------
 
     @Test
-    void aBurstLargerThanTheCapIsReadFromItsTailAtALineBoundary(
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        java.nio.file.Path log = dir.resolve("app.log");
+    void aBurstLargerThanTheCapIsReadFromItsTailAtALineBoundary(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws Exception {
+        Path log = dir.resolve("app.log");
         StringBuilder sb = new StringBuilder("first\n");
         for (int i = 0; i < 1000; i++) {
             sb.append("line ").append(i).append('\n');
         }
-        java.nio.file.Files.writeString(log, sb);
-        long size = java.nio.file.Files.size(log);
+        Files.writeString(log, sb);
+        long size = Files.size(log);
 
         LogTail.Append a = LogTail.readAppended(log, 6, 100); // everything after "first\n", at most 100 bytes
 
@@ -115,15 +119,14 @@ class LogTailTest {
     }
 
     @Test
-    void aRotationToALargeFileReadsItsTailNotAllOfIt(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path log = dir.resolve("app.log");
+    void aRotationToALargeFileReadsItsTailNotAllOfIt(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path log = dir.resolve("app.log");
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 1000; i++) {
             sb.append("rotated ").append(i).append('\n');
         }
-        java.nio.file.Files.writeString(log, sb);
-        long size = java.nio.file.Files.size(log);
+        Files.writeString(log, sb);
+        long size = Files.size(log);
 
         LogTail.Append a = LogTail.readAppended(log, size + 500, 64); // we were further along: it shrank
 
@@ -138,14 +141,13 @@ class LogTailTest {
     }
 
     @Test
-    void aCutReadStillHoldsBackAHalfWrittenCharacter(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path log = dir.resolve("app.log");
+    void aCutReadStillHoldsBackAHalfWrittenCharacter(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path log = dir.resolve("app.log");
         byte[] euro = "€".getBytes(StandardCharsets.UTF_8);
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         bytes.write("aaaaaaaaaaaaaaaaaaaaaaaa\nbb\ncc".getBytes(StandardCharsets.UTF_8));
         bytes.write(euro, 0, 2); // the writer is mid-character
-        java.nio.file.Files.write(log, bytes.toByteArray());
+        Files.write(log, bytes.toByteArray());
 
         LogTail.Append a = LogTail.readAppended(log, 0, 10);
 
@@ -156,14 +158,14 @@ class LogTailTest {
     @Test
     void appendedTextIsDecodedWithTheFilesCharset(@TempDir Path dir) throws IOException {
         Path file = dir.resolve("latin1.log");
-        Files.write(file, "INFO caf\u00e9 d\u00e9marr\u00e9\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
-        LogTail.Append a = LogTail.readAppended(file, 0, 1 << 20, java.nio.charset.StandardCharsets.ISO_8859_1, null);
+        Files.write(file, "INFO caf\u00e9 d\u00e9marr\u00e9\n".getBytes(StandardCharsets.ISO_8859_1));
+        LogTail.Append a = LogTail.readAppended(file, 0, 1 << 20, StandardCharsets.ISO_8859_1, null);
         assertEquals("INFO caf\u00e9 d\u00e9marr\u00e9\n", a.text());
 
         Path wide = dir.resolve("utf16.log");
-        byte[] bytes = "INFO utf16 \u20ac\n".getBytes(java.nio.charset.StandardCharsets.UTF_16LE);
-        Files.write(wide, java.util.Arrays.copyOf(bytes, bytes.length - 1)); // the last unit is half written
-        LogTail.Append half = LogTail.readAppended(wide, 0, 1 << 20, java.nio.charset.StandardCharsets.UTF_16LE, null);
+        byte[] bytes = "INFO utf16 \u20ac\n".getBytes(StandardCharsets.UTF_16LE);
+        Files.write(wide, Arrays.copyOf(bytes, bytes.length - 1)); // the last unit is half written
+        LogTail.Append half = LogTail.readAppended(wide, 0, 1 << 20, StandardCharsets.UTF_16LE, null);
         assertEquals("INFO utf16 \u20ac", half.text(), "the half-written code unit is left for the next read");
         assertEquals(bytes.length - 2, half.offset());
     }
@@ -171,7 +173,7 @@ class LogTailTest {
     @Test
     void aByteOrderMarkAtTheStartOfTheFileIsNotText(@TempDir Path dir) throws IOException {
         Path file = dir.resolve("bom.log");
-        Files.write(file, "\uFEFFINFO a\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Files.write(file, "\uFEFFINFO a\n".getBytes(StandardCharsets.UTF_8));
         assertEquals("INFO a\n", LogTail.readAppended(file, 99, 1 << 20).text(), "after a reset to the top");
     }
 
@@ -179,14 +181,14 @@ class LogTailTest {
     void aReplacedFileIsARotationEvenWhenItIsAlreadyLongerThanTheOldOffset(@TempDir Path dir) throws IOException {
         Path file = dir.resolve("r.log");
         Files.writeString(file, "old1\nold2\n");
-        LogTail.Append first = LogTail.readAppended(file, 0, 1 << 20, java.nio.charset.StandardCharsets.UTF_8, null);
-        org.junit.jupiter.api.Assumptions.assumeTrue(first.fileKey() != null, "no file identity on this platform");
+        LogTail.Append first = LogTail.readAppended(file, 0, 1 << 20, StandardCharsets.UTF_8, null);
+        Assumptions.assumeTrue(first.fileKey() != null, "no file identity on this platform");
 
         Files.move(file, dir.resolve("r.log.1")); // logrotate: rename the old file, create a new one
         Files.writeString(file, "new1\nnew2\nnew3\nnew4\n");
 
-        LogTail.Append next = LogTail.readAppended(
-                file, first.offset(), 1 << 20, java.nio.charset.StandardCharsets.UTF_8, first.fileKey());
+        LogTail.Append next =
+                LogTail.readAppended(file, first.offset(), 1 << 20, StandardCharsets.UTF_8, first.fileKey());
         assertTrue(next.reset(), "a different file under the same name, though not smaller than the offset");
         assertEquals("new1\nnew2\nnew3\nnew4\n", next.text(), "read from its first byte, not from the middle");
         assertEquals(Files.size(file), next.size());

@@ -2,13 +2,14 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
 /**
- * The Map's dependency overlay (Map code browser round 2): with the selection a file or a folder, which rows it uses
+ * The Map's dependency overlay: with the selection a file or a folder, which rows it uses
  * and which use it — each file, and every folder above it below the Map's folder that does not hold the selection —
  * from {@link ProjectMapDependencies}. Pure and immutable.
  */
@@ -42,7 +43,7 @@ final class MapDependencyOverlay {
 
     /**
      * What is around {@code subject} — a file, or a folder when {@code folder} — in the project at {@code root}; none
-     * for the root itself or a path outside it. Pure, and run off the FX thread (perf review S5): a top-level folder of
+     * for the root itself or a path outside it. Pure, and run off the FX thread: a top-level folder of
      * a large project walks every edge of every file in it. An interrupted thread (a newer selection superseded this
      * one) stops early with part of the answer, which nobody reads.
      */
@@ -97,7 +98,7 @@ final class MapDependencyOverlay {
         private record Key(Path root, Path subject, boolean folder) {}
 
         private @Nullable ProjectMapDependencies readFrom;
-        private final Map<Key, MapDependencyOverlay> known = new java.util.LinkedHashMap<>(KEPT * 2, 0.75f, true) {
+        private final Map<Key, MapDependencyOverlay> known = new LinkedHashMap<>(KEPT * 2, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<Key, MapDependencyOverlay> eldest) {
                 return size() > KEPT;

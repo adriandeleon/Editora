@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -8,6 +9,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
+import com.editora.testkit.Await;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.SemanticToken;
 import org.fxmisc.richtext.CodeArea;
@@ -115,13 +117,13 @@ class IncrementalHighlightFxTest {
 
     /** Waits until a pass covering every edit so far has been applied (nothing is owed any more). */
     private static void awaitHighlighted(EditorBuffer b) throws Exception {
-        if (com.editora.testkit.Await.holdsWithin(
+        if (Await.holdsWithin(
                 FxTestSupport.fxCondition(() ->
                         FxTestSupport.field(FxTestSupport.field(b, "highlighter"), "highlightLines") != null
                                 && "clean"
                                         .equals(String.valueOf(FxTestSupport.<Object>field(
                                                 FxTestSupport.field(b, "highlighter"), "highlightDirty")))),
-                java.time.Duration.ofSeconds(30))) {
+                Duration.ofSeconds(30))) {
             FxTestSupport.drainFx(); // the coalesced brace re-match the apply scheduled
             return;
         }
@@ -294,8 +296,7 @@ class IncrementalHighlightFxTest {
             return b;
         });
         // The caret's line is not laid out here (no scene), so the pair is looked for off the FX thread (PERF-01).
-        com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.unchecked(() -> !braceMatched(buffer).isEmpty()), java.time.Duration.ofSeconds(20));
+        Await.holdsWithin(FxTestSupport.unchecked(() -> !braceMatched(buffer).isEmpty()), Duration.ofSeconds(20));
         assertEquals(List.of(0, 10), braceMatched(buffer), "the pair spans three lines");
 
         // Typed right after the "(": the new character takes on its neighbour's style, the ")" moves one
@@ -316,8 +317,7 @@ class IncrementalHighlightFxTest {
         int close = FxTestSupport.callOnFx(() -> buffer.getArea().getText().lastIndexOf('}'));
         FxTestSupport.runOnFx(() -> buffer.getArea().moveTo(open + 1));
         // Past the near window the partner is looked for off the FX thread (PERF-01): it lands a moment later.
-        com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.unchecked(() -> !braceMatched(buffer).isEmpty()), java.time.Duration.ofSeconds(20));
+        Await.holdsWithin(FxTestSupport.unchecked(() -> !braceMatched(buffer).isEmpty()), Duration.ofSeconds(20));
         assertEquals(List.of(open, close), braceMatched(buffer), "the class braces, four hundred lines apart");
 
         // The pass for this edit restyles one line at the top; the closing brace at the bottom has moved.

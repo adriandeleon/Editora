@@ -1,17 +1,29 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.WeakHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.VBox;
 
+import com.editora.config.ProjectReviewFile;
 import com.editora.config.ReviewAuthor;
 import com.editora.config.ReviewComment;
 import com.editora.config.ReviewThread;
@@ -19,11 +31,14 @@ import com.editora.config.SharedConfig;
 import com.editora.config.TextAnchor;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.perf.OffFx;
+import com.editora.review.AgentPromptBlocks;
 import com.editora.review.ReviewAnchors;
 import com.editora.review.ReviewKeys;
 import com.editora.review.ReviewText;
 import com.editora.review.ReviewThreads;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -51,7 +66,7 @@ final class ReviewCoordinator {
         @Nullable
         EditorBuffer bufferForPath(Path file);
 
-        void installEmacsKeys(javafx.scene.control.TextInputControl control);
+        void installEmacsKeys(TextInputControl control);
 
         /** Whether the AI Agent panel can take a prompt (AI and the agent on). */
         boolean agentEnabled();
@@ -150,20 +165,20 @@ final class ReviewCoordinator {
         if (!project && repoKeys.isEmpty()) {
             return;
         }
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "review-place",
                 () -> {
                     if (!project) {
                         Place p = placeAmong(file, repoKeys);
                         return p == null ? null : new Found(p, null);
                     }
-                    Path root = com.editora.config.ProjectReviewFile.rootAbove(file);
+                    Path root = ProjectReviewFile.rootAbove(file);
                     String rel = root == null ? null : ReviewKeys.relativePath(root, file);
                     if (root == null || rel == null) {
                         return null;
                     }
                     Place p = new Place(root, ReviewKeys.repoKey(root), rel);
-                    return new Found(p, com.editora.config.ProjectReviewFile.read(root));
+                    return new Found(p, ProjectReviewFile.read(root));
                 },
                 found -> {
                     Found f = found.value();
@@ -183,12 +198,11 @@ final class ReviewCoordinator {
             then.run();
             return;
         }
-        com.editora.perf.OffFx.then(
-                "review-load", () -> com.editora.config.ProjectReviewFile.read(place.root()), read -> {
-                    List<ReviewThread> loaded = read.value();
-                    storage.loaded(place.repoKey(), place.root(), loaded == null ? List.of() : loaded);
-                    then.run();
-                });
+        OffFx.then("review-load", () -> ProjectReviewFile.read(place.root()), read -> {
+            List<ReviewThread> loaded = read.value();
+            storage.loaded(place.repoKey(), place.root(), loaded == null ? List.of() : loaded);
+            then.run();
+        });
     }
 
     /** {@code file}'s place in the repository among {@code repoKeys} that holds it (the deepest), or null. */
@@ -224,7 +238,7 @@ final class ReviewCoordinator {
                 activeBufferChanged();
             }
         }
-        Map<Integer, List<ReviewThread>> byLine = new java.util.TreeMap<>();
+        Map<Integer, List<ReviewThread>> byLine = new TreeMap<>();
         for (ReviewThread t : ReviewThreads.openOn(all, place.path())) {
             if (t.side() != ReviewThread.Side.NEW) {
                 continue;
@@ -236,7 +250,7 @@ final class ReviewCoordinator {
         byLine.forEach((line, onLine) -> {
             List<String> labels = ReviewText.labels(onLine);
             List<ReviewThread> sorted = onLine.stream()
-                    .sorted(java.util.Comparator.comparingInt(t -> t.severity() == null
+                    .sorted(Comparator.comparingInt(t -> t.severity() == null
                             ? Integer.MAX_VALUE
                             : t.severity().ordinal()))
                     .toList();
@@ -258,7 +272,7 @@ final class ReviewCoordinator {
         diffTargets.put(pane, target);
         pane.setReviewHook(new DiffViewerPane.ReviewHook() {
             @Override
-            public java.util.Set<Integer> commentedLines() {
+            public Set<Integer> commentedLines() {
                 return diffLines(pane);
             }
 
@@ -285,13 +299,13 @@ final class ReviewCoordinator {
     }
 
     /** The 0-based lines of a diff's local file after which an open thread ends. */
-    private java.util.Set<Integer> diffLines(DiffViewerPane pane) {
+    private Set<Integer> diffLines(DiffViewerPane pane) {
         Place place = diffPlaces.get(pane);
         String text = pane.editableBaselineText();
         if (place == null || text == null) {
-            return java.util.Set.of();
+            return Set.of();
         }
-        java.util.Set<Integer> lines = new java.util.HashSet<>();
+        Set<Integer> lines = new HashSet<>();
         for (ReviewThread t : ReviewThreads.openOn(storage.threads(place.repoKey()), place.path())) {
             if (t.side() == ReviewThread.Side.NEW) {
                 lines.add(ReviewAnchors.locate(t, text).endLine());
@@ -380,14 +394,12 @@ final class ReviewCoordinator {
             return;
         }
         CodeArea area = buffer.getFocusedArea();
-        int first = area.offsetToPosition(
-                        area.getSelection().getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+        int first = area.offsetToPosition(area.getSelection().getStart(), TwoDimensional.Bias.Forward)
                 .getMajor();
         int end = area.getSelection().getLength() == 0
                 ? area.getSelection().getEnd()
                 : Math.max(area.getSelection().getStart(), area.getSelection().getEnd() - 1);
-        int last = area.offsetToPosition(end, org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
-                .getMajor();
+        int last = area.offsetToPosition(end, TwoDimensional.Bias.Backward).getMajor();
         String text = buffer.getContent();
         TextAnchor anchor = ReviewAnchors.capture(text, first, last);
         ops.inRepositoryOf(file, root -> {
@@ -439,7 +451,7 @@ final class ReviewCoordinator {
         if (buffer == null) {
             return;
         }
-        java.util.NavigableSet<Integer> lines = buffer.reviewLensLines();
+        NavigableSet<Integer> lines = buffer.reviewLensLines();
         if (lines.isEmpty()) {
             host.setStatus(tr("status.review.none"));
             return;
@@ -526,7 +538,7 @@ final class ReviewCoordinator {
                 buffer.jumps().reveal(area, at.startLine(), false);
             }
             area.layout();
-            javafx.application.Platform.runLater(() -> showThread(buffer, threadId, pulses - 1));
+            Platform.runLater(() -> showThread(buffer, threadId, pulses - 1));
             return;
         }
         if (card == null) {
@@ -748,7 +760,7 @@ final class ReviewCoordinator {
         EditorBuffer now = ops.bufferForPath(file);
         if (now != null) {
             places.putIfAbsent(now, new Place(place.root(), place.repoKey(), t.path()));
-            javafx.application.Platform.runLater(() -> showThread(now, t.id())); // after the jump has laid out
+            Platform.runLater(() -> showThread(now, t.id())); // after the jump has laid out
         }
     }
 
@@ -804,7 +816,7 @@ final class ReviewCoordinator {
     /** {@code t} with its lines as they are in {@code text}, as a block for the agent's prompt. */
     static String threadBlock(Path file, ReviewThread t, String text) {
         ReviewAnchors.Located at = ReviewAnchors.locate(t, text);
-        return com.editora.review.AgentPromptBlocks.thread(
+        return AgentPromptBlocks.thread(
                 file.toString(), at.startLine() + 1, at.endLine() + 1, t, linesNow(t, at, text));
     }
 
@@ -847,19 +859,19 @@ final class ReviewCoordinator {
     }
 
     /** {@code t}'s file and its text now: the open buffer's, else read off the FX thread. */
-    private void withThreadText(Place place, ReviewThread t, java.util.function.BiConsumer<Path, String> then) {
+    private void withThreadText(Place place, ReviewThread t, BiConsumer<Path, String> then) {
         Path file = ReviewKeys.resolve(place.root(), t.path());
         EditorBuffer open = ops.bufferForPath(file);
         if (open != null) {
             then.accept(file, open.getContent());
             return;
         }
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "review-fix-text",
                 () -> {
                     try {
-                        return java.nio.file.Files.readString(file);
-                    } catch (java.io.IOException | java.io.UncheckedIOException e) {
+                        return Files.readString(file);
+                    } catch (IOException | UncheckedIOException e) {
                         return "";
                     }
                 },

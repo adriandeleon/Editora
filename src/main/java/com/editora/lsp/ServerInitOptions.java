@@ -1,9 +1,14 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.maven.MavenPluginGoals;
+import com.editora.process.ExecTarget;
+import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -18,10 +23,10 @@ final class ServerInitOptions {
     /**
      * lemminx-maven's {@code xml.maven} object: whether it may search Maven Central, and the local repository Editora
      * reads ({@code repo.local}, null = none sent), so the server keeps its {@code .lemminx-maven} store beside the
-     * repository Doctor shows rather than one it worked out differently (XML/pom review 4, A34). Pure.
+     * repository Doctor shows rather than one it worked out differently. Pure.
      */
     static Map<String, Object> mavenSection(boolean centralIndex, @Nullable String repoLocal) {
-        Map<String, Object> maven = new java.util.LinkedHashMap<>();
+        Map<String, Object> maven = new LinkedHashMap<>();
         maven.put("central", Map.of("skip", !centralIndex));
         if (repoLocal != null && !repoLocal.isBlank()) {
             maven.put("repo", Map.of("local", repoLocal));
@@ -32,7 +37,7 @@ final class ServerInitOptions {
     /** The local Maven repository as an absolute path, read from {@code settings.xml} under Editora's user.home. */
     static @Nullable String mavenRepoLocal() {
         try {
-            return com.editora.maven.MavenPluginGoals.localRepository(Path.of(System.getProperty("user.home", "")))
+            return MavenPluginGoals.localRepository(Path.of(System.getProperty("user.home", "")))
                     .toAbsolutePath()
                     .normalize()
                     .toString();
@@ -72,7 +77,7 @@ final class ServerInitOptions {
             boolean onTypeFormatting,
             @Nullable List<JavaRuntimes.Jdk> jdks,
             @Nullable String preferredHome) {
-        Map<String, Object> options = new java.util.HashMap<>();
+        Map<String, Object> options = new HashMap<>();
         options.put("settings", Map.of("java", javaSettings(onTypeFormatting, jdks, preferredHome)));
         return finishJavaInitOptions(options, debugBundles);
     }
@@ -93,7 +98,7 @@ final class ServerInitOptions {
     private static Map<String, Object> javaSettings(
             boolean onTypeFormatting, @Nullable List<JavaRuntimes.Jdk> jdks, @Nullable String preferredHome) {
         // The keys pushed after initialized, sent here too so the first import already runs with them.
-        Map<String, Object> java = new java.util.HashMap<>(LspServerSettings.javaSettings(onTypeFormatting));
+        Map<String, Object> java = new HashMap<>(LspServerSettings.javaSettings(onTypeFormatting));
         java.put("autobuild", Map.of("enabled", false));
         List<Map<String, Object>> runtimes =
                 // jdks given: a remote host's, whose sources are not on this machine's disk to look for
@@ -105,20 +110,20 @@ final class ServerInitOptions {
      * {@code java} (jdtls's {@code settings.java}) with {@code runtimes} as {@code configuration.runtimes}, Gradle
      * run on their default, and the Gradle daemons jdtls starts told to stop when idle ({@link
      * #GRADLE_DAEMON_ARGUMENTS}). Sent at start and in every later settings push, so a changed Default JDK reaches
-     * a running jdtls (Java debug review 2, B102). Pure.
+     * a running jdtls. Pure.
      */
     static Map<String, Object> withRuntimes(Map<String, Object> java, List<Map<String, Object>> runtimes) {
-        Map<String, Object> out = new java.util.HashMap<>(java);
+        Map<String, Object> out = new HashMap<>(java);
         if (runtimes.isEmpty()) {
             return out;
         }
-        Map<String, Object> configuration = new java.util.HashMap<>();
+        Map<String, Object> configuration = new HashMap<>();
         if (out.get("configuration") instanceof Map<?, ?> existing) {
             existing.forEach((k, v) -> configuration.put(String.valueOf(k), v));
         }
         configuration.put("runtimes", runtimes);
         out.put("configuration", Map.copyOf(configuration));
-        Map<String, Object> gradle = new java.util.HashMap<>();
+        Map<String, Object> gradle = new HashMap<>();
         gradle.put("arguments", GRADLE_DAEMON_ARGUMENTS);
         String gradleJdk = JavaRuntimes.defaultPath(runtimes);
         if (gradleJdk != null) {
@@ -159,7 +164,7 @@ final class ServerInitOptions {
      * every item in a completion list — pure waste on a per-keystroke path.
      */
     static Map<String, Object> javaExtendedClientCapabilities() {
-        Map<String, Object> caps = new java.util.LinkedHashMap<>();
+        Map<String, Object> caps = new LinkedHashMap<>();
         // Needs no client UI.
         caps.put("classFileContentsSupport", true); // we open jdt:// library source (#665)
         caps.put("resolveAdditionalTextEditsSupport", true); // we resolve on accept (#410/#445)
@@ -178,20 +183,20 @@ final class ServerInitOptions {
         // java/getRefactorEdit away.
         caps.put("extractInterfaceSupport", true);
         // Resolving "Add all missing imports" then asks about each ambiguous name (chooseImports), as Organize
-        // Imports does; without it Date was skipped silently (Java review D6).
+        // Imports does; without it Date was skipped silently.
         caps.put("advancedOrganizeImportsSupport", true);
         caps.put("advancedExtractRefactoringSupport", true);
         caps.put("moveRefactoringSupport", true);
         // jdtls 1.61+: a move with problems answers a confirmationToken instead of applying anyway; the
-        // coordinator shows the problems and resends with the token (review D11). Older servers ignore it.
+        // coordinator shows the problems and resends with the token. Older servers ignore it.
         caps.put("moveRefactoringConfirmationSupport", true);
         // Extract Method / Variable / Field at a bare caret: the action is offered and the client asks
-        // java/inferSelection which expression to extract (review D7). Introduce Parameter becomes the same
+        // java/inferSelection which expression to extract. Introduce Parameter becomes the same
         // client-driven command, whose edit is one java/getRefactorEdit away.
         caps.put("inferSelectionSupport", List.of("extractMethod", "extractVariable", "extractField"));
         caps.put("advancedIntroduceParameterRefactoringSupport", true);
         // jdtls asks through workspace/executeClientCommand which class an ambiguous name means (Organize
-        // Imports) and waits for the answer; LanguageServerSession.executeClientCommand gives it (review A3).
+        // Imports) and waits for the answer; LanguageServerSession.executeClientCommand gives it.
         caps.put("executeClientCommandSupport", true);
         return Map.copyOf(caps);
     }
@@ -267,14 +272,14 @@ final class ServerInitOptions {
         if (!LspServerRegistry.JAVA_SERVER_ID.equals(serverId) || !(options instanceof Map<?, ?> map) || root == null) {
             return options;
         }
-        com.editora.process.ExecTarget target = com.editora.process.ExecTargets.forPath(root);
+        ExecTarget target = ExecTargets.forPath(root);
         Map<String, Object> project = JavaProjectSettings.forRoot(
                 root, target.isLocal() ? null : WireUris.mapped(target)::toWire); // a container or WSL (DF2)
         Object settings = map.get("settings");
         if (project.isEmpty() || !(settings instanceof Map<?, ?> s) || !(s.get("java") instanceof Map<?, ?> java)) {
             return options;
         }
-        Map<String, Object> out = new java.util.HashMap<>((Map<String, Object>) map);
+        Map<String, Object> out = new HashMap<>((Map<String, Object>) map);
         out.put("settings", Map.of("java", JavaProjectSettings.merge((Map<String, Object>) java, project)));
         return Map.copyOf(out);
     }
@@ -301,7 +306,7 @@ final class ServerInitOptions {
      *       search.maven.org (its {@code RemoteCentralRepositorySearcher}; there is no index download since 0.5)
      *       as completion is typed, so coordinates come from the local {@code ~/.m2} repository only —
      *       network-conservative, matching how Git/LSP/update-check are gated — unless Settings → LSP "Search Maven
-     *       Central when completing pom.xml coordinates" is on ({@link LspManager#setMavenCentralIndex}, review C10, D13).
+     *       Central when completing pom.xml coordinates" is on ({@link LspManager#setMavenCentralIndex}).
      *       Sending any {@code xml.maven} object is also what activates the extension's POM awareness in the
      *       first place.</li>
      * </ul>
@@ -355,15 +360,15 @@ final class ServerInitOptions {
             case "groovy" -> Map.of("groovy.codenarc.enabled", false);
             // Pyright publishes its diagnostics: pulled ones it computes only for the open files unless the client
             // keeps a workspace/diagnostic request waiting, so Problems → Whole project listed nothing more
-            // (Python review 2, B105). Publishing is how it reports a whole project.
+            // . Publishing is how it reports a whole project.
             case "python" -> Map.of("disablePullDiagnostics", true);
             case "scala" -> metalsInitOptions();
             case ASTRO_SERVER_ID ->
                 astroTsdk == null ? null : Map.of("typescript", Map.of("tsdk", astroTsdk.toString()));
-            // lemminx's protocol extensions Editora carries out (XML review D6). The xml settings object is
+            // lemminx's protocol extensions Editora carries out. The xml settings object is
             // the Settings → LSP → XML section's (merge it in beside this key).
             case XmlServer.SERVER_ID -> Map.of("extendedClientCapabilities", XmlServer.extendedClientCapabilities());
-            // The pom server is lemminx with the Maven extension: the same protocol extensions (review 2, D15).
+            // The pom server is lemminx with the Maven extension: the same protocol extensions.
             case LspServerRegistry.MAVEN_POM_SERVER_ID ->
                 Map.of(
                         "extendedClientCapabilities",
@@ -384,7 +389,7 @@ final class ServerInitOptions {
      * ({@code debug-adapter-start}). {@code isHttpEnabled} off: no local web server for its doctor page.
      */
     static Map<String, Object> metalsInitOptions() {
-        Map<String, Object> options = new java.util.LinkedHashMap<>();
+        Map<String, Object> options = new LinkedHashMap<>();
         options.put("statusBarProvider", "on");
         options.put("icons", "vscode"); // the syntax MetalsStatusView reads (and strips)
         options.put("isHttpEnabled", false);
@@ -399,7 +404,7 @@ final class ServerInitOptions {
     /**
      * The Gradle arguments of jdtls's imports: a daemon it starts stops after ten idle minutes, not Gradle's three
      * hours. jdtls leaves its daemons running when it exits, so each Gradle project opened left a JVM behind long
-     * after Editora closed (Java debug review 2, lead note). Only the daemons these imports start are affected:
+     * after Editora closed (lead note). Only the daemons these imports start are affected:
      * Gradle reuses a daemon only when its settings match.
      */
     static final String GRADLE_DAEMON_ARGUMENTS = "-Dorg.gradle.daemon.idletimeout=600000";

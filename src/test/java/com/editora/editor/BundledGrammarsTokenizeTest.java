@@ -3,12 +3,16 @@ package com.editora.editor;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
@@ -185,7 +189,7 @@ class BundledGrammarsTokenizeTest {
     @Test
     void aTokenizerFailureIsReportedOncePerGrammar() {
         IGrammar real = GrammarRegistry.shared().forLanguageName("json");
-        IGrammar throwing = (IGrammar) java.lang.reflect.Proxy.newProxyInstance(
+        IGrammar throwing = (IGrammar) Proxy.newProxyInstance(
                 IGrammar.class.getClassLoader(), new Class<?>[] {IGrammar.class}, (proxy, method, args) -> {
                     if (method.getName().equals("tokenizeLine")) {
                         throw new IllegalStateException("invalid pattern in look-behind");
@@ -196,10 +200,10 @@ class BundledGrammarsTokenizeTest {
                     return method.invoke(real, args);
                 });
         TextMateHighlighter.reportedFailures().remove("source.test-broken");
-        List<java.util.logging.LogRecord> records = new ArrayList<>();
-        java.util.logging.Handler handler = new java.util.logging.Handler() {
+        List<LogRecord> records = new ArrayList<>();
+        Handler handler = new Handler() {
             @Override
-            public void publish(java.util.logging.LogRecord record) {
+            public void publish(LogRecord record) {
                 records.add(record);
             }
 
@@ -209,7 +213,7 @@ class BundledGrammarsTokenizeTest {
             @Override
             public void close() {}
         };
-        java.util.logging.Logger log = java.util.logging.Logger.getLogger(TextMateHighlighter.class.getName());
+        Logger log = Logger.getLogger(TextMateHighlighter.class.getName());
         log.addHandler(handler);
         boolean parent = log.getUseParentHandlers();
         log.setUseParentHandlers(false);

@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -12,6 +13,7 @@ import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -34,7 +36,7 @@ class ReturnValueProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** 0-based line 2 is {@code return total}. */
@@ -122,6 +124,6 @@ class ReturnValueProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 }

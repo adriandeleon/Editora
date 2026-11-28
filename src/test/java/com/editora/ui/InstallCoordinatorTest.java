@@ -1,9 +1,16 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
 import com.editora.config.Settings;
+import com.editora.install.InstallCatalog;
+import com.editora.install.XmlServerInstall;
+import com.editora.lsp.LspServerRegistry;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,12 +36,11 @@ class InstallCoordinatorTest {
             InstallCoordinator.applyServerCommand(s, id, cmd);
             assertEquals(cmd, reader.apply(s), id + ": installed command not persisted (missing case?)");
             // Each is a real binary archive (sanity: the recipe exists).
-            assertEquals(
-                    true, com.editora.install.InstallCatalog.archiveSpec(id).isPresent(), id + ": no archiveSpec");
+            assertEquals(true, InstallCatalog.archiveSpec(id).isPresent(), id + ": no archiveSpec");
         });
         // lemminx: Editora's own copy needs no setting — blank finds it, so Reset no longer disconnects it (XML A9);
-        // nor does the Java lemminx it falls back to where the native one cannot run: blank keeps it (review 2 A8), and
-        // a stored jar list would outlive a bundle update (review 3 A21). Another Java lemminx is the user's own.
+        // nor does the Java lemminx it falls back to where the native one cannot run: blank keeps it, and
+        // a stored jar list would outlive a bundle update. Another Java lemminx is the user's own.
         Settings xml = new Settings();
         xml.setXmlLspCommand("/old/path/lemminx-linux-x86_64");
         InstallCoordinator.applyServerCommand(xml, "xml", "/home/u/.editora/plugins/lsp/xml/lemminx");
@@ -50,7 +56,7 @@ class InstallCoordinatorTest {
         String users = "java -cp \"/opt/lemminx/*\" org.eclipse.lemminx.XMLServerLauncher";
         InstallCoordinator.applyServerCommand(xml, "xml", users);
         assertEquals(users, xml.getXmlLspCommand());
-        // The pom server's own bundle needs no setting either: blank runs it, so Reset keeps it (review 2, A3).
+        // The pom server's own bundle needs no setting either: blank runs it, so Reset keeps it.
         Settings pom = new Settings();
         InstallCoordinator.applyServerCommand(pom, "maven-pom", java);
         assertEquals("", pom.getMavenPomLspCommand());
@@ -65,33 +71,32 @@ class InstallCoordinatorTest {
 
     /**
      * Replacing the pom server's bundle stops XML too while XML runs the bundle's Java lemminx (the fallback where the
-     * native build cannot run): it kept running deleted jars, or started from a half-swapped folder (review 4, A35).
+     * native build cannot run): it kept running deleted jars, or started from a half-swapped folder.
      */
     @Test
-    void thePomBundleUpdateStopsXmlWhenXmlRunsOnTheBundle(@org.junit.jupiter.api.io.TempDir java.nio.file.Path config)
-            throws java.io.IOException {
-        java.nio.file.Path maven = java.nio.file.Files.createDirectories(
-                config.resolve(com.editora.install.InstallCatalog.LEMMINX_MAVEN_DIR));
-        for (String artifact : com.editora.install.XmlServerInstall.PLAIN_LEMMINX_ARTIFACTS) {
-            java.nio.file.Files.writeString(
+    void thePomBundleUpdateStopsXmlWhenXmlRunsOnTheBundle(@org.junit.jupiter.api.io.TempDir Path config)
+            throws IOException {
+        Path maven = Files.createDirectories(config.resolve(InstallCatalog.LEMMINX_MAVEN_DIR));
+        for (String artifact : XmlServerInstall.PLAIN_LEMMINX_ARTIFACTS) {
+            Files.writeString(
                     maven.resolve(artifact + "-"
-                            + (artifact.equals("jsoup") ? com.editora.install.InstallCatalog.JSOUP_VERSION : "1.0")
+                            + (artifact.equals("jsoup") ? InstallCatalog.JSOUP_VERSION : "1.0")
                             + ".jar"),
                     "");
         }
-        java.nio.file.Files.writeString(maven.resolve("lemminx-maven-0.12.0.jar"), "");
-        String step = com.editora.install.InstallCatalog.LEMMINX_MAVEN_STEP;
+        Files.writeString(maven.resolve("lemminx-maven-0.12.0.jar"), "");
+        String step = InstallCatalog.LEMMINX_MAVEN_STEP;
 
-        assertEquals(java.util.List.of("maven-pom"), InstallCoordinator.serversReplacedBy(step, "", config));
+        assertEquals(List.of("maven-pom"), InstallCoordinator.serversReplacedBy(step, "", config));
 
-        java.nio.file.Path xml = java.nio.file.Files.createDirectories(config.resolve("plugins/lsp/xml"));
-        java.nio.file.Files.writeString(xml.resolve("java-fallback.txt"), "GLIBC_2.34 not found");
-        assertEquals(java.util.List.of("maven-pom", "xml"), InstallCoordinator.serversReplacedBy(step, "", config));
+        Path xml = Files.createDirectories(config.resolve("plugins/lsp/xml"));
+        Files.writeString(xml.resolve("java-fallback.txt"), "GLIBC_2.34 not found");
+        assertEquals(List.of("maven-pom", "xml"), InstallCoordinator.serversReplacedBy(step, "", config));
         assertEquals(
-                java.util.List.of("maven-pom"),
+                List.of("maven-pom"),
                 InstallCoordinator.serversReplacedBy(step, "/usr/bin/lemminx", config),
                 "the user's own XML server runs nothing of the bundle");
-        assertEquals(java.util.List.of("java"), InstallCoordinator.serversReplacedBy("jdtls", "", config));
+        assertEquals(List.of("java"), InstallCoordinator.serversReplacedBy("jdtls", "", config));
     }
 
     /**
@@ -101,16 +106,13 @@ class InstallCoordinatorTest {
      */
     @Test
     void anInstalledBinaryUnderAPathWithASpaceIsStillOneArgumentToTheServerRegistry() {
-        java.nio.file.Path binary =
-                java.nio.file.Path.of("/Users/Jane Doe/.editora/plugins/lsp/terraform/terraform-ls");
+        Path binary = Path.of("/Users/Jane Doe/.editora/plugins/lsp/terraform/terraform-ls");
         Settings s = new Settings();
 
-        InstallCoordinator.applyServerCommand(
-                s, "terraform", com.editora.install.InstallCatalog.binaryCommand(binary, " serve"));
+        InstallCoordinator.applyServerCommand(s, "terraform", InstallCatalog.binaryCommand(binary, " serve"));
 
         assertEquals(
-                java.util.List.of(binary.toString(), "serve"),
-                com.editora.lsp.LspServerRegistry.commandFor(
-                        "terraform", Map.of("terraform", s.getTerraformLspCommand())));
+                List.of(binary.toString(), "serve"),
+                LspServerRegistry.commandFor("terraform", Map.of("terraform", s.getTerraformLspCommand())));
     }
 }

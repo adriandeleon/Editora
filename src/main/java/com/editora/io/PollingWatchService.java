@@ -3,6 +3,7 @@ package com.editora.io;
 import java.io.IOException;
 import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.Files;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
@@ -70,7 +71,7 @@ public final class PollingWatchService implements WatchService {
             throw new ClosedWatchServiceException();
         }
         if (!Files.isDirectory(dir)) {
-            throw new java.nio.file.NotDirectoryException(dir.toString());
+            throw new NotDirectoryException(dir.toString());
         }
         Key key = keys.computeIfAbsent(dir, d -> new Key(d, Set.of(kinds)));
         key.last = snapshot(dir);

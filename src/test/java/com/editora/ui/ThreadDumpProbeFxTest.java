@@ -4,15 +4,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.dap.DebugLanguages;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
+import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -36,7 +42,7 @@ class ThreadDumpProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static final Path HOME = Path.of(System.getProperty("user.home"));
@@ -100,8 +106,7 @@ class ThreadDumpProbeFxTest {
     void go(@TempDir Path dir) throws Exception {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         assumeTrue(DapManager.locateExternal(DebugLanguages.GO, "") != null, "needs Delve (dlv)");
-        String go = com.editora.process.ProcessRunner.resolveExecutable(List.of("go"))
-                .getFirst();
+        String go = ProcessRunner.resolveExecutable(List.of("go")).getFirst();
         assumeTrue(Path.of(go).isAbsolute(), "needs go on the PATH");
         Path root = Files.createDirectory(dir.resolve("pool")).toRealPath();
         Files.writeString(root.resolve("go.mod"), "module example.com/pool\n\ngo 1.22\n");
@@ -138,13 +143,7 @@ class ThreadDumpProbeFxTest {
      * {@code frame} — and the dump of the running program.
      */
     private static void probe(
-            Path dir,
-            Path file,
-            String language,
-            int line,
-            String worker,
-            String frame,
-            java.util.function.Consumer<com.editora.config.Settings> settings)
+            Path dir, Path file, String language, int line, String worker, String frame, Consumer<Settings> settings)
             throws Exception {
         FxWindowFixture fx = window(dir, file, settings);
         try {
@@ -213,9 +212,9 @@ class ThreadDumpProbeFxTest {
      * once it is back (and the FX thread has run what those queued) the adapter's earlier news has landed.
      */
     private static void roundTrip(DapManager dap) throws Exception {
-        java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch answered = new CountDownLatch(1);
         FxTestSupport.runOnFx(() -> dap.threads(threads -> answered.countDown()));
-        assertTrue(answered.await(30, java.util.concurrent.TimeUnit.SECONDS), "the adapter answered a threads request");
+        assertTrue(answered.await(30, TimeUnit.SECONDS), "the adapter answered a threads request");
         FxTestSupport.drainFx();
     }
 
@@ -243,8 +242,7 @@ class ThreadDumpProbeFxTest {
         FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run(command));
     }
 
-    private static FxWindowFixture window(
-            Path dir, Path file, java.util.function.Consumer<com.editora.config.Settings> settings) throws Exception {
+    private static FxWindowFixture window(Path dir, Path file, Consumer<Settings> settings) throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();

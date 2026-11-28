@@ -7,10 +7,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.AnimationTimer;
 import javafx.scene.Scene;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Region;
@@ -18,6 +21,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
+import com.editora.Os;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -200,7 +204,7 @@ class ProjectMapCanvasReview4FxTest {
             FxTestSupport.runOnFx(() -> h.view().revealPath(last));
             waitForFx(() -> idle(h) && last.equals(selected(h)));
             settle(h);
-            javafx.scene.canvas.Canvas overview = FxTestSupport.field(h.surface(), "overviewCanvas");
+            Canvas overview = FxTestSupport.field(h.surface(), "overviewCanvas");
             FxTestSupport.runOnFx(() -> {
                 FxTestSupport.invoke(h.surface(), "paintNow");
                 assertTrue(overview.isVisible(), "a 150-row column runs off-screen: the overview is shown");
@@ -264,8 +268,7 @@ class ProjectMapCanvasReview4FxTest {
         Path project = project();
         Path names = Files.createDirectory(project.resolve("names"));
         Path longName = Files.writeString(names.resolve("x".repeat(200) + ".txt"), "");
-        Files.writeString(
-                names.resolve(com.editora.Os.isWindows() ? "a&b'c'.txt" : "a&b<c>.txt"), ""); // no <> on Windows
+        Files.writeString(names.resolve(Os.isWindows() ? "a&b'c'.txt" : "a&b<c>.txt"), ""); // no <> on Windows
         Files.writeString(names.resolve("über Ω.txt"), "");
         Files.writeString(names.resolve("emoji😀.txt"), "");
         try (Harness h = open(project, 1000, 700)) {
@@ -310,8 +313,8 @@ class ProjectMapCanvasReview4FxTest {
     }
 
     private static void awaitPulses(int count) throws Exception {
-        java.util.concurrent.CountDownLatch pulses = new java.util.concurrent.CountDownLatch(count);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        CountDownLatch pulses = new CountDownLatch(count);
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 pulses.countDown();

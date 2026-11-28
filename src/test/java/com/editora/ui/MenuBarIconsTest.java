@@ -5,6 +5,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.layout.Region;
+import javafx.scene.shape.SVGPath;
+
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -72,23 +77,22 @@ class MenuBarIconsTest {
     }
 
     /** The path data of an icon node, wherever in the node it is kept. */
-    private static String shape(javafx.scene.Node icon) {
+    private static String shape(Node icon) {
         StringBuilder out = new StringBuilder();
         collect(icon, out);
         assertFalse(out.isEmpty(), "no path data found in " + icon);
         return out.toString();
     }
 
-    private static void collect(javafx.scene.Node node, StringBuilder out) {
-        if (node instanceof javafx.scene.shape.SVGPath path) {
+    private static void collect(Node node, StringBuilder out) {
+        if (node instanceof SVGPath path) {
             out.append(path.getContent());
         }
-        if (node instanceof javafx.scene.layout.Region region
-                && region.getShape() instanceof javafx.scene.shape.SVGPath path) {
+        if (node instanceof Region region && region.getShape() instanceof SVGPath path) {
             out.append(path.getContent());
         }
-        if (node instanceof javafx.scene.Parent parent) {
-            for (javafx.scene.Node child : parent.getChildrenUnmodifiable()) {
+        if (node instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
                 collect(child, out);
             }
         }

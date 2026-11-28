@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The markup check as diagnostics (HTML review D5) and the server's colours as swatches (D9). */
+/** The markup check as diagnostics and the server's colours as swatches (D9). */
 class HtmlMarkupLintTest {
 
     private static final LspDiagnostic CSS =

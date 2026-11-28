@@ -16,7 +16,7 @@ import org.fxmisc.richtext.Inlay;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The colour swatches drawn before a CSS colour literal (HTML review D9): an inlay — a decoration laid out between
+ * The colour swatches drawn before a CSS colour literal: an inlay — a decoration laid out between
  * the glyphs, never text — per colour the language server reported, merged into each line's other inlays.
  *
  * <p>An inlay carries a style class but no colour, so each colour gets a class of its own
@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * while colours are added (typing {@code #abc} one character at a time adds three), so it changes — and the
  * areas' CSS is re-applied — only when a colour it has never shown appears; past {@link #MAX_CLASSES} it is
  * rebuilt from the colours on screen. The sheet sits on the areas, not the buffer's root: a change of it
- * re-styled the whole buffer — gutter stripes, overlays, minimap, bars — as well (perf review E7).
+ * re-styled the whole buffer — gutter stripes, overlays, minimap, bars — as well.
  */
 public final class ColorSwatchInlays {
 

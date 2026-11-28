@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -152,7 +153,7 @@ class TodoPanelKeysFxTest {
         return (TreeView<Object>) FxTestSupport.<TreeView<?>>field(panel, "tree");
     }
 
-    private static void press(javafx.scene.Node target, KeyCode code, boolean ctrl) {
+    private static void press(Node target, KeyCode code, boolean ctrl) {
         Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, ctrl, false, false));
     }
 

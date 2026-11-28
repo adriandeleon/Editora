@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -10,6 +11,8 @@ import java.util.concurrent.TimeUnit;
 
 import javafx.application.Platform;
 
+import com.editora.i18n.Messages;
+import com.editora.testkit.Await;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -48,7 +51,7 @@ class PythonDebugLaunchFxTest {
 
     @BeforeAll
     static void bootToolkit() throws Exception {
-        com.editora.i18n.Messages.init("en"); // the adapter's errors are shown in the UI's language
+        Messages.init("en"); // the adapter's errors are shown in the UI's language
         FxToolkit.registerPrimaryStage();
     }
 
@@ -137,8 +140,7 @@ class PythonDebugLaunchFxTest {
     }
 
     private void awaitStop() throws Exception {
-        boolean ended = com.editora.testkit.Await.holdsWithin(
-                () -> !stops.isEmpty() || !errors.isEmpty(), java.time.Duration.ofSeconds(30));
+        boolean ended = Await.holdsWithin(() -> !stops.isEmpty() || !errors.isEmpty(), Duration.ofSeconds(30));
         assertTrue(errors.isEmpty(), errors.toString());
         assertTrue(ended, "never stopped; adapter was told " + (Files.exists(log) ? Files.readString(log) : "nothing"));
     }
@@ -339,7 +341,7 @@ class PythonDebugLaunchFxTest {
 
         debugTest(project, test, List.of());
 
-        com.editora.testkit.Await.holdsWithin(() -> !errors.isEmpty(), java.time.Duration.ofSeconds(30));
+        Await.holdsWithin(() -> !errors.isEmpty(), Duration.ofSeconds(30));
         assertEquals(1, errors.size(), errors.toString());
         assertTrue(
                 errors.get(0).contains("pytest is not installed for " + project.resolve(".venv/bin/python")),

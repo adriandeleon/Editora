@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import com.editora.config.migration.ConfigMigrations;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -229,7 +230,7 @@ record HistoryDelta(
     }
 
     static HistoryDelta fromBytes(byte[] bytes, ObjectMapper json) throws IOException {
-        return fromTree(json.readTree(com.editora.config.migration.ConfigMigrations.decodeText(bytes)), json);
+        return fromTree(json.readTree(ConfigMigrations.decodeText(bytes)), json);
     }
 
     private static Map<String, Map<String, List<HistoryRevision>>> rows(JsonNode node, ObjectMapper json)

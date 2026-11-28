@@ -5,13 +5,23 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import javax.imageio.ImageIO;
 
+import javafx.event.Event;
+import javafx.event.EventHandler;
+import javafx.event.EventType;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.ContextMenuEvent;
@@ -27,6 +37,7 @@ import javafx.stage.Stage;
 
 import com.editora.config.NoteScope;
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.editor.notes.NoteDraft;
 import com.editora.ui.ProjectMapPreview.Content;
 import org.junit.jupiter.api.BeforeAll;
@@ -82,7 +93,7 @@ class ProjectMapPreviewCardFxTest {
             }));
         }
 
-        void await(String what, java.util.function.BooleanSupplier condition) throws Exception {
+        void await(String what, BooleanSupplier condition) throws Exception {
             SaveGuardsFxTest.awaitOnFx(async, what, condition);
         }
 
@@ -122,9 +133,9 @@ class ProjectMapPreviewCardFxTest {
         boolean press(KeyCode code, boolean shift, boolean control) {
             // The card filters on the way down: a press it consumes never arrives at the text area's filter.
             boolean[] reached = new boolean[1];
-            javafx.event.EventHandler<KeyEvent> probe = e -> reached[0] = true;
+            EventHandler<KeyEvent> probe = e -> reached[0] = true;
             card.editor().addEventFilter(KeyEvent.KEY_PRESSED, probe);
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     card.editor(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, control, false, false));
             card.editor().removeEventFilter(KeyEvent.KEY_PRESSED, probe);
             return !reached[0];
@@ -137,7 +148,7 @@ class ProjectMapPreviewCardFxTest {
     }
 
     private static MouseEvent mouse(
-            javafx.event.EventType<MouseEvent> type, MouseButton button, double screenX, double screenY, boolean down) {
+            EventType<MouseEvent> type, MouseButton button, double screenX, double screenY, boolean down) {
         return new MouseEvent(
                 type, 0, 0, screenX, screenY, button, 1, false, false, false, false, down, false, false, true, false,
                 false, null);
@@ -177,7 +188,7 @@ class ProjectMapPreviewCardFxTest {
     @Test
     void anImageIsShownAsAnImageWithItsSizeAndZoomsWithTheButtons(@TempDir Path dir) throws Exception {
         Path picture = dir.resolve("logo.png");
-        javax.imageio.ImageIO.write(new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB), "png", picture.toFile());
+        ImageIO.write(new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB), "png", picture.toFile());
         try (Rig r = new Rig()) {
             FxTestSupport.runOnFx(() -> r.card.showFile(picture, Content.closed(null), null));
             ImageView view = FxTestSupport.field(r.card, "imageView");
@@ -215,7 +226,7 @@ class ProjectMapPreviewCardFxTest {
         Path broken = Files.writeString(dir.resolve("broken.png"), "this is not a PNG");
         try (Rig r = new Rig()) {
             FxTestSupport.runOnFx(() -> r.card.showFile(binary, Content.closed(null), null));
-            r.await("the binary file's facts", r.card::showsFileInfo); // no longer a text card (review C17)
+            r.await("the binary file's facts", r.card::showsFileInfo); // no longer a text card
             assertEquals("", FxTestSupport.callOnFx(() -> r.card.editor().getText()));
             assertEquals("", FxTestSupport.callOnFx(r::status));
 
@@ -317,7 +328,7 @@ class ProjectMapPreviewCardFxTest {
                 assertEquals(6, r.card.editor().getCaretPosition(), "a caret inside the edit lands where it began");
 
                 r.card.refresh(new Content("alpha b gamma, cut here", true));
-                // how much of the file the card holds (Map review 3, C2): the rest of the buffer is not known
+                // how much of the file the card holds: the rest of the buffer is not known
                 assertEquals(tr("project.map.preview.showingFirstLines", 1), r.status());
 
                 r.card.refresh(Content.closed(null)); // its tab was closed
@@ -392,8 +403,7 @@ class ProjectMapPreviewCardFxTest {
                 assertTrue(r.item("project.map.preview.copyAll").isDisable(), "nothing to copy from an empty card");
                 assertTrue(r.item("editmenu.selectAll").isDisable());
                 assertEquals(
-                        tr("row.unavailable.emptyView"),
-                        com.editora.editor.RowReasons.reasonOf(r.item("project.map.preview.copyAll")));
+                        tr("row.unavailable.emptyView"), RowReasons.reasonOf(r.item("project.map.preview.copyAll")));
                 assertNull(r.item("editmenu.addBookmark"), "and no line to mark");
 
                 r.card.refresh(new Content("first line\nsecond line\nthird\n", false));
@@ -402,8 +412,8 @@ class ProjectMapPreviewCardFxTest {
                 assertTrue(r.item("editmenu.addNote").isDisable(), "Personal Notes are switched off");
                 assertEquals(
                         tr("palette.disabled.featureOff", tr("command.view.toggleNotes")),
-                        com.editora.editor.RowReasons.reasonOf(r.item("editmenu.addNote")));
-                assertNull(com.editora.editor.RowReasons.reasonOf(r.item("project.map.preview.copyAll")));
+                        RowReasons.reasonOf(r.item("editmenu.addNote")));
+                assertNull(RowReasons.reasonOf(r.item("project.map.preview.copyAll")));
                 r.item("editmenu.addBookmark").fire();
                 assertEquals(List.of("a.txt:1"), marks);
 
@@ -447,7 +457,7 @@ class ProjectMapPreviewCardFxTest {
     void theMenuGroupsTheCodeQuestionsAndEnablesOnlyWhatTheFileCanAnswer(@TempDir Path dir) throws Exception {
         Path file = Files.writeString(dir.resolve("pom.xml"), "<project>\n  <groupId>x</groupId>\n</project>\n");
         try (Rig r = new Rig()) {
-            java.util.Set<MapCardLinks.Kind> answered = java.util.EnumSet.of(MapCardLinks.Kind.DEFINITION);
+            Set<MapCardLinks.Kind> answered = EnumSet.of(MapCardLinks.Kind.DEFINITION);
             boolean[] documents = {false};
             FxTestSupport.runOnFx(() -> {
                 r.card.setFollowActions(new ProjectMapPreview.FollowActions() {
@@ -496,12 +506,12 @@ class ProjectMapPreviewCardFxTest {
                 assertTrue(r.item("project.map.links.hover.show").isDisable(), "no documentation to show");
                 assertEquals(
                         tr("row.unavailable.languageCannotAnswer"),
-                        com.editora.editor.RowReasons.reasonOf(r.item("project.map.links.showReferences")));
+                        RowReasons.reasonOf(r.item("project.map.links.showReferences")));
                 assertEquals(
                         tr("row.unavailable.languageCannotAnswer"),
-                        com.editora.editor.RowReasons.reasonOf(r.item("project.map.preview.menu.hierarchy")),
+                        RowReasons.reasonOf(r.item("project.map.preview.menu.hierarchy")),
                         "a submenu none of whose rows fit says their shared reason");
-                javafx.scene.control.Menu inEditor = (javafx.scene.control.Menu) r.item("project.map.follow.inEditor");
+                Menu inEditor = (Menu) r.item("project.map.follow.inEditor");
                 assertFalse(inEditor.isDisable(), "the editor's Go to Definition fits");
                 assertEquals(
                         List.of(false, true, true, true, true),
@@ -510,14 +520,13 @@ class ProjectMapPreviewCardFxTest {
                 assertFalse(r.item("project.map.preview.menu.git").isDisable());
 
                 // A file whose server answers more: those items, and their submenus, come back.
-                answered.addAll(java.util.EnumSet.of(MapCardLinks.Kind.CALLERS, MapCardLinks.Kind.IMPLEMENTATIONS));
+                answered.addAll(EnumSet.of(MapCardLinks.Kind.CALLERS, MapCardLinks.Kind.IMPLEMENTATIONS));
                 documents[0] = true;
                 r.rebuildMenu(1);
-                javafx.scene.control.Menu hierarchy =
-                        (javafx.scene.control.Menu) r.item("project.map.preview.menu.hierarchy");
+                Menu hierarchy = (Menu) r.item("project.map.preview.menu.hierarchy");
                 assertFalse(hierarchy.isDisable());
                 List<String> enabled = hierarchy.getItems().stream()
-                        .filter(item -> !(item instanceof javafx.scene.control.SeparatorMenuItem) && !item.isDisable())
+                        .filter(item -> !(item instanceof SeparatorMenuItem) && !item.isDisable())
                         .map(MenuItem::getText)
                         .toList();
                 assertEquals(
@@ -546,12 +555,11 @@ class ProjectMapPreviewCardFxTest {
 
                 ContextMenuEvent request =
                         new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 300, 300, false, null);
-                javafx.event.Event.fireEvent(r.card.editor(), request); // through the window, as a real one is
+                Event.fireEvent(r.card.editor(), request); // through the window, as a real one is
                 assertTrue(r.menu().isShowing());
                 assertNotNull(r.item("project.map.preview.copyAll"));
 
-                javafx.event.Event.fireEvent(
-                        r.card.editor(), mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 10, 10, true));
+                Event.fireEvent(r.card.editor(), mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 10, 10, true));
                 assertFalse(r.menu().isShowing(), "a click in the text dismisses it too");
             });
         }
@@ -570,25 +578,21 @@ class ProjectMapPreviewCardFxTest {
                         (w, h, pw, ph) -> new ProjectMapPreview.Placement(100, 100, 700, 300));
                 Region bar = FxTestSupport.field(r.card, "titleBar");
 
-                javafx.event.Event.fireEvent(
-                        bar, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.SECONDARY, 500, 500, false));
-                javafx.event.Event.fireEvent(
-                        bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.SECONDARY, 600, 600, false));
+                Event.fireEvent(bar, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.SECONDARY, 500, 500, false));
+                Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.SECONDARY, 600, 600, false));
                 assertEquals(100, r.card.getLayoutX(), "a right-button drag moves nothing");
                 assertTrue(calls.contains("activate"), "but any press on the card brings it forward");
 
-                javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 500, 500, true));
-                javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 550, 530, true));
+                Event.fireEvent(bar, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 500, 500, true));
+                Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 550, 530, true));
                 assertEquals(150, r.card.getLayoutX());
                 assertEquals(130, r.card.getLayoutY());
 
                 // Like a column, the card goes wherever it is dragged: off the canvas in view, too.
-                javafx.event.Event.fireEvent(
-                        bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 5000, 5000, true));
+                Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 5000, 5000, true));
                 assertEquals(4600, r.card.getLayoutX());
                 assertEquals(4600, r.card.getLayoutY());
-                javafx.event.Event.fireEvent(
-                        bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, -5000, -5000, true));
+                Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, -5000, -5000, true));
                 assertEquals(-5400, r.card.getLayoutX());
                 assertEquals(-5400, r.card.getLayoutY());
                 assertEquals(700, r.card.getWidth(), "a card out of view keeps its size");
@@ -596,9 +600,8 @@ class ProjectMapPreviewCardFxTest {
 
                 // A press that starts on one of the bar's buttons is that button's click, not a drag.
                 double x = r.card.getLayoutX();
-                javafx.event.Event.fireEvent(
-                        r.button("open"), mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 0, 0, true));
-                javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 0, 0, false));
+                Event.fireEvent(r.button("open"), mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 0, 0, true));
+                Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 0, 0, false));
                 assertEquals(x, r.card.getLayoutX());
             });
         }
@@ -627,12 +630,11 @@ class ProjectMapPreviewCardFxTest {
 
                 // The title bar's drag consumes the press: the card must still come up, before it moves.
                 Region bar = FxTestSupport.field(r.card, "titleBar");
-                javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 500, 500, true));
+                Event.fireEvent(bar, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 500, 500, true));
                 assertSame(r.card, r.host.getChildren().getLast(), "a press on its title bar brings it up");
 
                 // The text area consumes the press as well.
-                javafx.event.Event.fireEvent(
-                        over[0].editor(), mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 0, 0, true));
+                Event.fireEvent(over[0].editor(), mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 0, 0, true));
                 assertSame(over[0], r.host.getChildren().getLast(), "a press in its text brings it up");
             });
         }
@@ -649,25 +651,20 @@ class ProjectMapPreviewCardFxTest {
                         (w, h, pw, ph) -> new ProjectMapPreview.Placement(100, 100, 700, 300));
                 Region grip = FxTestSupport.field(r.card, "resizeGrip");
 
-                javafx.event.Event.fireEvent(grip, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.SECONDARY, 0, 0, false));
-                javafx.event.Event.fireEvent(
-                        grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.SECONDARY, 90, 90, false));
+                Event.fireEvent(grip, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.SECONDARY, 0, 0, false));
+                Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.SECONDARY, 90, 90, false));
                 assertEquals(700, r.card.getWidth(), "only the primary button resizes");
 
-                javafx.event.Event.fireEvent(
-                        grip, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 500, 400, true));
-                javafx.event.Event.fireEvent(
-                        grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 600, 450, true));
+                Event.fireEvent(grip, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 500, 400, true));
+                Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 600, 450, true));
                 assertEquals(800, r.card.getWidth());
                 assertEquals(350, r.card.getHeight());
 
-                javafx.event.Event.fireEvent(
-                        grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, -900, -900, true));
+                Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, -900, -900, true));
                 assertEquals(ProjectMapPreview.MIN_WIDTH, r.card.getWidth());
                 assertEquals(ProjectMapPreview.MIN_HEIGHT, r.card.getHeight());
 
-                javafx.event.Event.fireEvent(
-                        grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 9000, 9000, true));
+                Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 9000, 9000, true));
                 assertEquals(
                         HOST_W - 2 * ProjectMapPreview.EDGE_MARGIN,
                         r.card.getWidth(),
@@ -684,10 +681,8 @@ class ProjectMapPreviewCardFxTest {
                 // Drawn at a map zoom, the card's size is unzoomed: the grip stays under the pointer, and the
                 // panel bounds the card as drawn.
                 r.card.setMapScale(0.5);
-                javafx.event.Event.fireEvent(
-                        grip, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 500, 400, true));
-                javafx.event.Event.fireEvent(
-                        grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 550, 450, true));
+                Event.fireEvent(grip, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 500, 400, true));
+                Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 550, 450, true));
                 assertEquals(width + 100, r.card.getWidth(), 0.001, "50 px at 50% is 100 px of card");
                 r.card.setMapScale(2);
                 r.card.constrainTo(500, 400);
@@ -721,20 +716,18 @@ class ProjectMapPreviewCardFxTest {
     @Test
     void aReadCutMidCharacterDropsTheHalfCharacterInsteadOfRejectingTheFile() {
         byte[] euro = "a€".getBytes(StandardCharsets.UTF_8); // 61 E2 82 AC
-        assertArrayEquals(
-                new byte[] {'a'}, ProjectMapPreview.trimIncompleteTail(java.util.Arrays.copyOf(euro, 2), null));
-        assertArrayEquals(
-                new byte[] {'a'}, ProjectMapPreview.trimIncompleteTail(java.util.Arrays.copyOf(euro, 3), null));
+        assertArrayEquals(new byte[] {'a'}, ProjectMapPreview.trimIncompleteTail(Arrays.copyOf(euro, 2), null));
+        assertArrayEquals(new byte[] {'a'}, ProjectMapPreview.trimIncompleteTail(Arrays.copyOf(euro, 3), null));
         assertSame(euro, ProjectMapPreview.trimIncompleteTail(euro, null), "a whole character is kept as it is");
         byte[] ascii = "plain".getBytes(StandardCharsets.UTF_8);
         assertSame(ascii, ProjectMapPreview.trimIncompleteTail(ascii, null));
         assertEquals(0, ProjectMapPreview.trimIncompleteTail(new byte[0], null).length);
         byte[] emoji = "😀".getBytes(StandardCharsets.UTF_8); // four bytes
-        assertEquals(0, ProjectMapPreview.trimIncompleteTail(java.util.Arrays.copyOf(emoji, 3), null).length);
+        assertEquals(0, ProjectMapPreview.trimIncompleteTail(Arrays.copyOf(emoji, 3), null).length);
         byte[] accent = "é".getBytes(StandardCharsets.UTF_8); // two bytes
-        assertEquals(0, ProjectMapPreview.trimIncompleteTail(java.util.Arrays.copyOf(accent, 1), null).length);
+        assertEquals(0, ProjectMapPreview.trimIncompleteTail(Arrays.copyOf(accent, 1), null).length);
 
-        assertEquals("a", ProjectMapPreview.decode(java.util.Arrays.copyOf(euro, 3), true, null));
+        assertEquals("a", ProjectMapPreview.decode(Arrays.copyOf(euro, 3), true, null));
         assertEquals(
                 "one\ntwo\n", ProjectMapPreview.decode("one\r\ntwo\r\n".getBytes(StandardCharsets.UTF_8), false, null));
     }
@@ -743,19 +736,17 @@ class ProjectMapPreviewCardFxTest {
     void aUtf16ReadCutMidUnitOrMidSurrogatePairIsTrimmedToWholeCharacters() {
         byte[] le = "a😀".getBytes(StandardCharsets.UTF_16LE); // 61 00 | 3D D8 | 00 DE
         assertArrayEquals(
-                java.util.Arrays.copyOf(le, 2),
-                ProjectMapPreview.trimIncompleteTail(java.util.Arrays.copyOf(le, 3), "utf-16le"),
+                Arrays.copyOf(le, 2),
+                ProjectMapPreview.trimIncompleteTail(Arrays.copyOf(le, 3), "utf-16le"),
                 "half a code unit");
         assertArrayEquals(
-                java.util.Arrays.copyOf(le, 2),
-                ProjectMapPreview.trimIncompleteTail(java.util.Arrays.copyOf(le, 4), "utf-16le"),
+                Arrays.copyOf(le, 2),
+                ProjectMapPreview.trimIncompleteTail(Arrays.copyOf(le, 4), "utf-16le"),
                 "a high surrogate without its low half");
         assertSame(le, ProjectMapPreview.trimIncompleteTail(le, "utf-16le"));
 
         byte[] be = "a😀".getBytes(StandardCharsets.UTF_16BE); // 00 61 | D8 3D | DE 00
-        assertArrayEquals(
-                java.util.Arrays.copyOf(be, 2),
-                ProjectMapPreview.trimIncompleteTail(java.util.Arrays.copyOf(be, 4), "utf-16be"));
+        assertArrayEquals(Arrays.copyOf(be, 2), ProjectMapPreview.trimIncompleteTail(Arrays.copyOf(be, 4), "utf-16be"));
         assertSame(be, ProjectMapPreview.trimIncompleteTail(be, "utf-16be"));
         assertEquals(0, ProjectMapPreview.trimIncompleteTail(new byte[] {0x61}, "utf-16le").length);
 

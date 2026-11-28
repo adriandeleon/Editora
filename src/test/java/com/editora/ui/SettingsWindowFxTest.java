@@ -2,8 +2,10 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.event.Event;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.AccessibleAttribute;
 import javafx.scene.AccessibleRole;
@@ -11,6 +13,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -18,9 +21,11 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 import atlantafx.base.controls.ToggleSwitch;
+import com.editora.config.Settings;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -68,10 +73,10 @@ class SettingsWindowFxTest {
             try {
                 sw.requestFocus();
                 assertTrue(sw.isFocusTraversable());
-                javafx.event.Event.fireEvent(sw, press(KeyCode.SPACE));
+                Event.fireEvent(sw, press(KeyCode.SPACE));
                 assertTrue(check.isSelected(), "Space turns the setting on");
                 assertEquals(Boolean.TRUE, sw.queryAccessibleAttribute(AccessibleAttribute.SELECTED));
-                javafx.event.Event.fireEvent(sw, press(KeyCode.ENTER));
+                Event.fireEvent(sw, press(KeyCode.ENTER));
                 assertFalse(check.isSelected(), "Enter turns it off again");
                 assertEquals(Boolean.FALSE, sw.queryAccessibleAttribute(AccessibleAttribute.SELECTED));
 
@@ -82,7 +87,7 @@ class SettingsWindowFxTest {
                 assertSame(sw, title.getLabelFor(), "the row title is the switch's label");
 
                 check.setDisable(true);
-                javafx.event.Event.fireEvent(sw, press(KeyCode.SPACE));
+                Event.fireEvent(sw, press(KeyCode.SPACE));
                 assertFalse(check.isSelected(), "a disabled switch ignores the keyboard");
             } finally {
                 stage.hide();
@@ -97,7 +102,7 @@ class SettingsWindowFxTest {
                 SettingsWindow window = FxTestSupport.field(fx.controller, "settingsWindow");
                 Stage owner = new Stage();
                 // A maximized owner shorter than the Settings window's design height.
-                Rectangle2D screen = javafx.stage.Screen.getPrimary().getVisualBounds();
+                Rectangle2D screen = Screen.getPrimary().getVisualBounds();
                 owner.setX(screen.getMinX());
                 owner.setY(screen.getMinY());
                 owner.setWidth(screen.getWidth());
@@ -110,7 +115,7 @@ class SettingsWindowFxTest {
 
                     // A1: every on/off row is the keyboard-operable switch, named after its row title.
                     Region content = (Region) stage.getScene().getRoot();
-                    java.util.Map<?, Region> pages = FxTestSupport.field(window, "pages");
+                    Map<?, Region> pages = FxTestSupport.field(window, "pages");
                     int switches = 0;
                     for (Region page : pages.values()) {
                         for (ToggleSwitch sw : all(page, ToggleSwitch.class, new ArrayList<>())) {
@@ -135,9 +140,9 @@ class SettingsWindowFxTest {
                     }
                     boolean before = fx.shared.getSettings().isShowMinimap();
                     minimapSwitch.requestFocus();
-                    javafx.event.Event.fireEvent(minimapSwitch, press(KeyCode.SPACE));
+                    Event.fireEvent(minimapSwitch, press(KeyCode.SPACE));
                     assertNotEquals(before, fx.shared.getSettings().isShowMinimap(), "Space flips the bound setting");
-                    javafx.event.Event.fireEvent(minimapSwitch, press(KeyCode.SPACE));
+                    Event.fireEvent(minimapSwitch, press(KeyCode.SPACE));
                     assertEquals(before, fx.shared.getSettings().isShowMinimap());
 
                     // A9: words in any order, the shown (localized) title, and a worded empty state.
@@ -164,7 +169,7 @@ class SettingsWindowFxTest {
                     AtomicInteger reloads = new AtomicInteger();
                     window.setOnKeymapChanged(reloads::incrementAndGet);
                     fx.shared.getSettings().setKeymap("emacs");
-                    com.editora.config.Settings.resetToDefaults(fx.shared.getSettings());
+                    Settings.resetToDefaults(fx.shared.getSettings());
                     FxTestSupport.invoke(window, "commitReset");
                     assertEquals(1, reloads.get(), "reset reloads the keymap");
                 } finally {
@@ -178,7 +183,7 @@ class SettingsWindowFxTest {
     @Test
     void rowsStackWideControlsAndMeasureWrappingOnesAtTheirCappedWidth() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.ComboBox<String> jdk = new javafx.scene.control.ComboBox<>();
+            ComboBox<String> jdk = new ComboBox<>();
             jdk.setPrefWidth(460);
             Node wide = SettingsWindow.settingRow(
                     "Default JDK",

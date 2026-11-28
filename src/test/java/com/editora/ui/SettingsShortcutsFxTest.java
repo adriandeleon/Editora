@@ -1,10 +1,12 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiPredicate;
 
 import javafx.application.Platform;
 import javafx.scene.Node;
@@ -86,7 +88,7 @@ class SettingsShortcutsFxTest {
      * goes to the list while that row is the one the arrow keys are on.
      */
     static void pressOnRow(SettingsWindow w, String commandId, KeyCode code) {
-        javafx.scene.control.ListView<SettingsWindow.Shortcut> list = SettingsRig.shortcutList(w);
+        ListView<SettingsWindow.Shortcut> list = SettingsRig.shortcutList(w);
         list.getSelectionModel().select(SettingsRig.shortcutIds(w).indexOf(commandId));
         press(list, code);
     }
@@ -263,7 +265,7 @@ class SettingsShortcutsFxTest {
                 actions.rebind("file.save", open);
                 assertNull(rawChord(fx, "file.open"), "precondition: File: Open lost its chord");
                 FxTestSupport.call(FxTestSupport.field(w, "keymapsPage"), "refreshShortcuts", new Class<?>[] {});
-                java.util.function.BiPredicate<String, String> answer = (title, body) -> asked.add(body);
+                BiPredicate<String, String> answer = (title, body) -> asked.add(body);
                 setField(w, "confirmLoss", answer);
                 pressOnRow(w, "file.open", KeyCode.ENTER);
             });
@@ -327,7 +329,7 @@ class SettingsShortcutsFxTest {
 
     static void setField(Object target, String name, Object value) {
         try {
-            java.lang.reflect.Field f = target.getClass().getDeclaredField(name);
+            Field f = target.getClass().getDeclaredField(name);
             f.setAccessible(true);
             f.set(target, value);
         } catch (ReflectiveOperationException e) {

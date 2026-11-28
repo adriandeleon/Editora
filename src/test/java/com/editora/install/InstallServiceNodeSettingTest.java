@@ -1,8 +1,10 @@
 package com.editora.install;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -85,9 +87,8 @@ class InstallServiceNodeSettingTest {
             assertTrue(result.ok(), result.message());
             assertEquals(1, ran.size(), ran.toString());
             // npm.cmd on Windows, as on PATH (nodeBin writes both)
-            boolean windows = System.getProperty("os.name", "")
-                    .toLowerCase(java.util.Locale.ROOT)
-                    .contains("win");
+            boolean windows =
+                    System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
             assertEquals(
                     bin.resolve(windows ? "npm.cmd" : "npm").toString(),
                     ran.get(0).get(0));
@@ -157,7 +158,7 @@ class InstallServiceNodeSettingTest {
                     id -> {});
             assertTrue(result.ok(), result.message());
             String line = Files.readString(seen).strip();
-            assertTrue(line.startsWith(npm + " install|" + bin + java.io.File.pathSeparator), line);
+            assertTrue(line.startsWith(npm + " install|" + bin + File.pathSeparator), line);
             assertTrue(Files.isExecutable(program), "npm put the server beside the chosen Node.js");
         } finally {
             service.shutdown();

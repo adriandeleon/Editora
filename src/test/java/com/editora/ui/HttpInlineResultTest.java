@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -12,6 +13,7 @@ import com.editora.http.HttpFile;
 import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import com.editora.http.HttpTests;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +27,7 @@ class HttpInlineResultTest {
 
     @BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static HttpResult status(int code, long ms) {
@@ -37,7 +39,7 @@ class HttpInlineResultTest {
     }
 
     private static HttpTests tests(boolean... passed) {
-        List<HttpTests.Test> list = new java.util.ArrayList<>();
+        List<HttpTests.Test> list = new ArrayList<>();
         for (int i = 0; i < passed.length; i++) {
             list.add(new HttpTests.Test("t" + i, passed[i], passed[i] ? null : "nope"));
         }

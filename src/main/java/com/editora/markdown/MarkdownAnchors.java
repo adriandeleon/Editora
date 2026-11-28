@@ -1,6 +1,8 @@
 package com.editora.markdown;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -22,8 +24,8 @@ public final class MarkdownAnchors {
     public record Anchor(String slug, String title, int level, int line) {}
 
     /** The anchor of every heading that has text, in document order (the table of contents' sequence). */
-    public static java.util.List<Anchor> anchors(String markdown) {
-        java.util.List<Anchor> out = new java.util.ArrayList<>();
+    public static List<Anchor> anchors(String markdown) {
+        List<Anchor> out = new ArrayList<>();
         if (markdown == null) {
             return out;
         }
@@ -48,7 +50,7 @@ public final class MarkdownAnchors {
             return -1;
         }
         String folded = wanted.toLowerCase(Locale.ROOT);
-        java.util.List<MarkdownOutline.Heading> headings = MarkdownOutline.headings(markdown);
+        List<MarkdownOutline.Heading> headings = MarkdownOutline.headings(markdown);
         // The anchor of the heading as written (what the table of contents has always linked to), then of
         // the text a reader sees — the anchor GitHub and the exports give a heading that contains markup.
         for (boolean plain : new boolean[] {false, true}) {

@@ -1,8 +1,13 @@
 package com.editora.ui;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.function.Consumer;
 
 import com.editora.command.Command;
+import com.editora.i18n.Messages;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -16,8 +21,8 @@ final class DiffGitButtonCommands {
     private DiffGitButtonCommands() {}
 
     /** Runs {@code then} on the only turn kept, or on the one picked from the turns kept (newest first). */
-    static void chooseTurn(MainController mc, String titleKey, java.util.function.Consumer<AgentChangeSets.Turn> then) {
-        java.util.List<AgentChangeSets.Turn> turns = mc.agentChanges.turns();
+    static void chooseTurn(MainController mc, String titleKey, Consumer<AgentChangeSets.Turn> then) {
+        List<AgentChangeSets.Turn> turns = mc.agentChanges.turns();
         if (turns.isEmpty()) {
             mc.setStatus(tr("status.agent.noChanges"));
             return;
@@ -39,8 +44,8 @@ final class DiffGitButtonCommands {
 
     /** A turn's detail line in the picker: how many files, and when it started. */
     static String turnDetail(AgentChangeSets.Turn t) {
-        String when = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-                .format(java.time.Instant.ofEpochMilli(t.startedAt()).atZone(java.time.ZoneId.systemDefault()));
+        String when = DateTimeFormatter.ofPattern("HH:mm")
+                .format(Instant.ofEpochMilli(t.startedAt()).atZone(ZoneId.systemDefault()));
         return tr("agent.changes.turnDetail", t.fileCount(), when);
     }
 
@@ -67,7 +72,7 @@ final class DiffGitButtonCommands {
                 () -> mc.diffCoordinator.withActiveDiff(pane -> {
                     String block = pane.currentChangePrompt();
                     if (block == null) {
-                        mc.setStatus(com.editora.i18n.Messages.tr("status.diff.noChange"));
+                        mc.setStatus(Messages.tr("status.diff.noChange"));
                     } else {
                         mc.agentCoordinator.addToPrompt(block);
                     }

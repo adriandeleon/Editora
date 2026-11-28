@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * contiguous chain of directories that each hold a {@code pom.xml}. {@link #describe} is the honest one: it
  * reads the {@code <modules>} of the ancestors' poms and names the topmost ancestor whose module chain really
  * reaches the folder — which also covers a {@code modules/} layout whose intermediate folder holds no pom
- * (review D5). Pure: the {@code pom.xml} presence check and the pom text are injected, so both are
+ *. Pure: the {@code pom.xml} presence check and the pom text are injected, so both are
  * unit-tested without a filesystem.
  */
 public final class MavenReactor {
@@ -261,7 +261,7 @@ public final class MavenReactor {
     }
 
     /**
-     * The module of a saved configuration (review D12): among {@link #modules the reactor's modules} from
+     * The module of a saved configuration: among {@link #modules the reactor's modules} from
      * {@code root}, the one whose pom's {@code artifactId} is {@code projectName}, else the one whose
      * {@code src/main/java} (or {@code src/test/java}) holds {@code mainClass}'s source file ({@code exists}
      * answers for a path); {@code null} when neither matches, so the caller keeps its own guess.

@@ -1,5 +1,11 @@
 package com.editora.markdown;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.IntUnaryOperator;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
@@ -41,7 +47,7 @@ public final class MarkdownLines {
      * really is a list item: the fence test reads everything above the line, and an editor should not build
      * its whole text on every Enter to learn that an ordinary line has no marker.
      */
-    public static int listMarkerLength(java.util.function.Supplier<String> text, int lineStart, String line) {
+    public static int listMarkerLength(Supplier<String> text, int lineStart, String line) {
         int marker = markerLength(line);
         if (marker == 0 || SPACED_RULE.matcher(line).matches() || insideFence(text.get(), lineStart)) {
             return 0;
@@ -96,7 +102,7 @@ public final class MarkdownLines {
      * {@link MarkdownTable}, {@link MarkdownHeading}, {@link MarkdownWiki}, {@link MarkdownToc}…) given that same
      * String looks a line's kind up rather than scanning the document.
      */
-    public static <T> T withKinds(String text, LineKinds kinds, java.util.function.Supplier<T> work) {
+    public static <T> T withKinds(String text, LineKinds kinds, Supplier<T> work) {
         return ScopedValue.where(KNOWN, new Known(text, kinds)).call(work::get);
     }
 
@@ -180,7 +186,7 @@ public final class MarkdownLines {
         int[] b = LineEdits.block(text, selStart, selEnd);
         return LineEdits.rewrite(text, b[0], b[1], selStart, selEnd, lines -> {
             boolean remove = all(lines, MarkdownLine::isOrdered);
-            java.util.Map<Integer, Long> next = new java.util.HashMap<>(); // indent width → next number
+            Map<Integer, Long> next = new HashMap<>(); // indent width → next number
             for (int i = 0; i < lines.length; i++) {
                 if (lines[i].isBlank()) {
                     continue;
@@ -220,7 +226,7 @@ public final class MarkdownLines {
             }
             for (int i = 0; i < lines.length; i++) {
                 if (remove && any) {
-                    java.util.regex.Matcher m = QUOTE_MARK.matcher(lines[i]);
+                    Matcher m = QUOTE_MARK.matcher(lines[i]);
                     lines[i] = m.find() ? m.group(1) + lines[i].substring(m.end()) : lines[i];
                 } else {
                     lines[i] = lines[i].isBlank() && lines.length > 1 ? ">" : "> " + lines[i];
@@ -294,7 +300,7 @@ public final class MarkdownLines {
     }
 
     /** Whether every non-blank line passes {@code test} (and there is at least one). */
-    private static boolean all(String[] lines, java.util.function.Predicate<MarkdownLine> test) {
+    private static boolean all(String[] lines, Predicate<MarkdownLine> test) {
         boolean any = false;
         for (String l : lines) {
             if (l.isBlank()) {
@@ -634,7 +640,7 @@ public final class MarkdownLines {
         String[] now = after.split("\n", -1);
         int from = first;
         int to = end;
-        java.util.function.IntUnaryOperator map = o -> {
+        IntUnaryOperator map = o -> {
             if (o < from) {
                 return o;
             }

@@ -1,8 +1,13 @@
 package com.editora.editor.markdown;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
+import javafx.application.Platform;
 import javafx.scene.image.WritableImage;
 
 import com.editora.editor.EditorBuffer;
@@ -34,7 +39,7 @@ class PreviewCacheBoundsFxTest {
 
     private static TypstImages.Cached document(int pages) {
         TypstImages.Loaded page = new TypstImages.Loaded(new WritableImage(8, 8), 8);
-        return new TypstImages.Cached(java.util.Collections.nCopies(pages, page), null, 0);
+        return new TypstImages.Cached(Collections.nCopies(pages, page), null, 0);
     }
 
     @Test
@@ -96,9 +101,9 @@ class PreviewCacheBoundsFxTest {
 
     @Test
     void disposingABufferReleasesItsPreviewSurfaces() throws Exception {
-        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
         Throwable[] failure = new Throwable[1];
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             try {
                 EditorBuffer buffer = new EditorBuffer();
                 String mermaid = PreviewSurfaces.mermaid(null, buffer);
@@ -116,7 +121,7 @@ class PreviewCacheBoundsFxTest {
                 done.countDown();
             }
         });
-        assertTrue(done.await(30, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(done.await(30, TimeUnit.SECONDS));
         if (failure[0] != null) {
             throw new AssertionError(failure[0]);
         }
@@ -130,6 +135,6 @@ class PreviewCacheBoundsFxTest {
         }
         failed.get("a"); // used again: no longer the eldest
         failed.put("d", 1L);
-        assertEquals(java.util.Set.of("a", "c", "d"), failed.keySet());
+        assertEquals(Set.of("a", "c", "d"), failed.keySet());
     }
 }

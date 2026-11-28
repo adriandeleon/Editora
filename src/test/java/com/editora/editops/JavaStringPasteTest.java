@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Text pasted into a Java string literal is escaped, as IntelliJ does (thirteenth review AK2). */
+/** Text pasted into a Java string literal is escaped, as IntelliJ does. */
 class JavaStringPasteTest {
 
     private static final String LINE = "    String s = \"\";\n";

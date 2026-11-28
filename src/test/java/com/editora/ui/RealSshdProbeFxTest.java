@@ -1,15 +1,24 @@
 package com.editora.ui;
 
+import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -18,12 +27,22 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import javafx.application.Platform;
 
+import com.editora.config.Deployment;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.deploy.Deployer;
+import com.editora.git.GitService;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.SymbolNode;
+import com.editora.lsp.WorkspaceEditMapper;
+import com.editora.maven.MavenClasspathResolver;
 import com.editora.process.ExecSpec;
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
@@ -31,12 +50,18 @@ import com.editora.process.PortForward;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.process.RemoteProcess;
+import com.editora.process.TerminalChannel;
+import com.editora.process.TerminalSpec;
+import com.editora.run.JavaRunCommand;
 import com.editora.run.RunService;
 import com.editora.search.RemoteFiles;
+import com.editora.terminal.ShellIntegration;
 import com.editora.testkit.Await;
 import com.editora.text.LspDiagnostic;
 import com.editora.vfs.RemoteConnection;
 import com.editora.vfs.RemoteFileSystems;
+import com.editora.vfs.SshEnvironment;
+import org.apache.sshd.client.SshClient;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -79,7 +104,7 @@ class RealSshdProbeFxTest {
      * first, which connects). The CI's terminal probe runs {@code terminal,shell integration,dropped connection}
      * on every pull request that touches the terminal, without the language servers the rest needs.
      */
-    private static final List<String> ONLY = java.util.Arrays.stream(
+    private static final List<String> ONLY = Arrays.stream(
                     System.getProperty("remote.probe.only", "").split(","))
             .map(String::strip)
             .filter(part -> !part.isEmpty())
@@ -103,7 +128,7 @@ class RealSshdProbeFxTest {
     }
 
     /** Collects what a terminal prints, on a virtual thread, into the returned buffer. */
-    private static StringBuffer pump(com.editora.process.TerminalChannel shell) {
+    private static StringBuffer pump(TerminalChannel shell) {
         StringBuffer seen = new StringBuffer();
         Thread.ofVirtual().start(() -> {
             byte[] buf = new byte[4096];
@@ -112,7 +137,7 @@ class RealSshdProbeFxTest {
                 while ((n = shell.output().read(buf)) > 0) {
                     seen.append(new String(buf, 0, n, StandardCharsets.UTF_8));
                 }
-            } catch (java.io.IOException ended) {
+            } catch (IOException ended) {
                 // closed
             }
         });
@@ -121,11 +146,11 @@ class RealSshdProbeFxTest {
 
     /** Waits for a terminal to print {@code needle}; the failure says what it printed instead. */
     private static void awaitOutput(StringBuffer seen, String needle) throws InterruptedException {
-        Await.holdsWithin(() -> seen.toString().contains(needle), java.time.Duration.ofSeconds(20));
+        Await.holdsWithin(() -> seen.toString().contains(needle), Duration.ofSeconds(20));
         check(seen.toString().contains(needle), "\"" + needle + "\" in the terminal's output: [" + seen + "]");
     }
 
-    private static void type(com.editora.process.TerminalChannel shell, String text) throws java.io.IOException {
+    private static void type(TerminalChannel shell, String text) throws IOException {
         shell.input().write(text.getBytes(StandardCharsets.UTF_8));
         shell.input().flush();
     }
@@ -135,7 +160,7 @@ class RealSshdProbeFxTest {
         try {
             // pgrep, not ProcessHandle: macOS does not give other processes' arguments to ProcessHandle.Info.
             return new ProcessBuilder("pgrep", "-f", "sleep " + arg).start().waitFor() == 0;
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return false;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -150,14 +175,14 @@ class RealSshdProbeFxTest {
     }
 
     private static void await(String what, long seconds, BooleanSupplier done) throws InterruptedException {
-        Await.until(done, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(done, what, Duration.ofSeconds(seconds));
     }
 
     /** Waits until jdtls outlines {@code file}: it has the file in a project (an invisible one for a loose file). */
     private static void awaitOutline(LspManager lsp, Path file) throws Exception {
         PulseChecks.until(
                 () -> {
-                    CompletableFuture<List<com.editora.lsp.SymbolNode>> got = new CompletableFuture<>();
+                    CompletableFuture<List<SymbolNode>> got = new CompletableFuture<>();
                     onFx(() -> lsp.documentSymbols(file, got::complete));
                     return !got.get(60, TimeUnit.SECONDS).isEmpty();
                 },
@@ -248,8 +273,7 @@ class RealSshdProbeFxTest {
         // Keep-alives every 3 s instead of 30, so a silent connection is given up on within seconds here.
         var clientField = RemoteFileSystems.class.getDeclaredField("client");
         clientField.setAccessible(true);
-        var keepAlive = RemoteFileSystems.class.getDeclaredMethod(
-                "keepAlive", org.apache.sshd.client.SshClient.class, Duration.class);
+        var keepAlive = RemoteFileSystems.class.getDeclaredMethod("keepAlive", SshClient.class, Duration.class);
         keepAlive.setAccessible(true);
         keepAlive.invoke(null, clientField.get(engine), Duration.ofSeconds(3));
         conn = new RemoteConnection(
@@ -342,7 +366,7 @@ class RealSshdProbeFxTest {
                 }
             }
             List<String> missing = new ArrayList<>();
-            java.util.Set<String> session = java.util.Set.of(
+            Set<String> session = Set.of(
                     "PWD",
                     "OLDPWD",
                     "SHLVL",
@@ -370,7 +394,7 @@ class RealSshdProbeFxTest {
             for (var e : theirs.entrySet()) {
                 String name = e.getKey();
                 boolean sessionOwn = session.contains(name)
-                        || java.util.stream.Stream.of("SSH_", "BASH_", "LC_", "HIST", "XDG_SESSION")
+                        || Stream.of("SSH_", "BASH_", "LC_", "HIST", "XDG_SESSION")
                                 .anyMatch(name::startsWith);
                 if (!sessionOwn && !ours.out().contains(name + "=" + e.getValue())) {
                     missing.add(name);
@@ -400,9 +424,9 @@ class RealSshdProbeFxTest {
                             "git init -q && git add . && git -c user.name=p -c user.email=p@x commit -qm init"));
             check(init.ok(), "git init: " + init.err());
             Files.writeString(app.resolve("README.md"), "hello\nchanged\n");
-            com.editora.git.GitService git = new com.editora.git.GitService();
+            GitService git = new GitService();
             check(git.gitAvailable(app), "git found on the host");
-            CompletableFuture<com.editora.git.GitService.RepoState> state = new CompletableFuture<>();
+            CompletableFuture<GitService.RepoState> state = new CompletableFuture<>();
             onFx(() -> git.status(app.resolve("README.md"), state::complete));
             var s = state.get(60, TimeUnit.SECONDS);
             check(s != null && s.status().repo(), "a repository");
@@ -416,7 +440,7 @@ class RealSshdProbeFxTest {
             // The repository above, cloned by the host into a new folder next to it: a URL only the host can
             // reach (its own path) and a destination named as the host names it.
             Path destination = work.resolve("cloned app");
-            com.editora.git.GitService git = new com.editora.git.GitService();
+            GitService git = new GitService();
             CompletableFuture<ProcessRunner.Result> cloned = new CompletableFuture<>();
             onFx(() -> git.clone(hostWork + "/my app", destination, cloned::complete));
             ProcessRunner.Result r = cloned.get(120, TimeUnit.SECONDS);
@@ -439,7 +463,7 @@ class RealSshdProbeFxTest {
                             "git -c user.name=p -c user.email=p@x commit -q --allow-empty -m second"
                                     + " && git rev-parse HEAD"));
             check(commit.ok(), "a second commit: " + commit.err());
-            com.editora.git.GitService git = new com.editora.git.GitService();
+            GitService git = new GitService();
             CompletableFuture<ProcessRunner.Result> fetched = new CompletableFuture<>();
             onFx(() -> git.autoFetch(clone, fetched::complete));
             ProcessRunner.Result r = fetched.get(120, TimeUnit.SECONDS);
@@ -545,7 +569,7 @@ class RealSshdProbeFxTest {
                 String refusal = null;
                 try {
                     held.add(longLived("sleep 120"));
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     refusal = e.getMessage();
                 }
                 check(refusal != null, "the sixth was refused");
@@ -575,11 +599,10 @@ class RealSshdProbeFxTest {
                             + "print(s.getsockname()[1], flush=True)\n"
                             + "c,_=s.accept(); c.recv(1024); c.sendall(b\"HTTP/1.0 200 OK\\r\\n\\r\\nhello from the host\"); c.close()'");
             try {
-                String line =
-                        new java.io.BufferedReader(new java.io.InputStreamReader(server.getInputStream())).readLine();
+                String line = new BufferedReader(new InputStreamReader(server.getInputStream())).readLine();
                 int hostPort = Integer.parseInt(line.strip());
                 try (PortForward forward = target().forwardLocal("127.0.0.1", hostPort)) {
-                    var http = (java.net.HttpURLConnection) URI.create("http://127.0.0.1:" + forward.localPort() + "/")
+                    var http = (HttpURLConnection) URI.create("http://127.0.0.1:" + forward.localPort() + "/")
                             .toURL()
                             .openConnection();
                     String body;
@@ -628,8 +651,8 @@ class RealSshdProbeFxTest {
             Path fresh = Files.writeString(app.resolve("fresh.txt"), "x");
             long now = System.currentTimeMillis();
             long mtime = Files.getLastModifiedTime(fresh).toMillis();
-            check(!com.editora.lsp.WorkspaceEditMapper.unchangedSince(fresh, mtime, now), "fresh is not unchanged");
-            check(com.editora.lsp.WorkspaceEditMapper.unchangedSince(fresh, mtime, now + 10_000), "10 s later it is");
+            check(!WorkspaceEditMapper.unchangedSince(fresh, mtime, now), "fresh is not unchanged");
+            check(WorkspaceEditMapper.unchangedSince(fresh, mtime, now + 10_000), "10 s later it is");
             return "latest local = " + (target().latestLocalTime(mtime) - mtime) + " ms from host time";
         });
 
@@ -641,10 +664,9 @@ class RealSshdProbeFxTest {
                 Files.createDirectories(p.getParent());
                 Files.writeString(p, f.equals("run.sh") ? "#!/bin/sh\necho \"deployed $(pwd -P)\"\n" : f);
             }
-            Files.setPosixFilePermissions(
-                    local.resolve("run.sh"), java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+            Files.setPosixFilePermissions(local.resolve("run.sh"), PosixFilePermissions.fromString("rwxr-xr-x"));
             Path home = target().homeDir();
-            com.editora.config.Deployment d = new com.editora.config.Deployment(
+            Deployment d = new Deployment(
                     "probe",
                     conn.host(),
                     conn.port(),
@@ -658,39 +680,37 @@ class RealSshdProbeFxTest {
                     false);
             Path remoteRoot = work.resolve("deployed app");
             Path manifest = local.resolveSibling(local.getFileName() + ".manifest");
-            java.util.function.Supplier<com.editora.deploy.Deployer.Outcome> deploy =
-                    () -> com.editora.deploy.Deployer.deploy(
-                            new com.editora.deploy.Deployer.Request(
-                                    local,
-                                    d,
-                                    remoteRoot,
-                                    target(),
-                                    home == null ? null : target().toTargetPath(home),
-                                    manifest,
-                                    () -> false),
-                            null,
-                            null);
-            com.editora.deploy.Deployer.Outcome first = deploy.get();
+            Supplier<Deployer.Outcome> deploy = () -> Deployer.deploy(
+                    new Deployer.Request(
+                            local,
+                            d,
+                            remoteRoot,
+                            target(),
+                            home == null ? null : target().toTargetPath(home),
+                            manifest,
+                            () -> false),
+                    null,
+                    null);
+            Deployer.Outcome first = deploy.get();
             check(first.ok(), "deployed: " + first.error() + " " + first.rootProblem());
             check(first.sent() == 5, "five files sent: " + first);
             check(Files.readString(remoteRoot.resolve(longName)).equals(longName), "a long, non-ASCII name arrives");
             check(
                     Files.getPosixFilePermissions(remoteRoot.resolve("run.sh"))
-                            .contains(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE),
+                            .contains(PosixFilePermission.OWNER_EXECUTE),
                     "the script stays executable");
-            com.editora.deploy.Deployer.Outcome again = deploy.get();
+            Deployer.Outcome again = deploy.get();
             check(again.ok() && again.sent() == 0 && again.unchanged() == 5, "the host's listing matches: " + again);
             Files.delete(local.resolve("gone.txt"));
             Files.writeString(remoteRoot.resolve("host.log"), "the host's own");
-            com.editora.deploy.Deployer.Outcome removed = deploy.get();
+            Deployer.Outcome removed = deploy.get();
             check(removed.ok() && removed.deleted() == 1, "removed one: " + removed);
             check(!Files.exists(remoteRoot.resolve("gone.txt")), "gone from the host");
             check(Files.exists(remoteRoot.resolve("host.log")), "the host's own file stays");
             ProcessRunner.Result ran = ProcessRunner.run(remoteRoot, Duration.ofSeconds(30), List.of("./run.sh"));
             check(ran.ok() && ran.out().contains("deployed "), "the copy runs on the host: " + ran.out() + ran.err());
             try (var walk = Files.walk(local)) { // the local stand-in project and its manifest
-                walk.sorted(java.util.Comparator.reverseOrder())
-                        .forEach(p -> p.toFile().delete());
+                walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
             }
             Files.deleteIfExists(manifest);
             return first.bytes() + " bytes in the first deploy";
@@ -789,7 +809,7 @@ class RealSshdProbeFxTest {
                 check(info.ok(), "resolved: " + info.error());
                 String out = runOnHost(
                         app,
-                        com.editora.run.JavaRunCommand.build(
+                        JavaRunCommand.build(
                                 RunCoordinator.hostJava("", info.javaExec()),
                                 info.modulePaths(),
                                 info.classPaths(),
@@ -826,14 +846,13 @@ class RealSshdProbeFxTest {
             Files.writeString(
                     proj.resolve("Hello.java"),
                     "package demo;\npublic class Hello {\n  public static void main(String[] a) {\n    System.out.println(\"hello from maven \" + a.length);\n  }\n}\n");
-            List<String> cp = com.editora.maven.MavenClasspathResolver.resolve(root, "");
+            List<String> cp = MavenClasspathResolver.resolve(root, "");
             check(cp != null && !cp.isEmpty(), "Maven gave a classpath on the host: " + cp);
             check(
                     cp.get(0).startsWith("/") && cp.get(0).endsWith("/target/classes"),
                     "named as the host names it: " + cp);
-            String out = runOnHost(
-                    root,
-                    com.editora.run.JavaRunCommand.build("java", List.of(), cp, "demo.Hello", List.of(), List.of("x")));
+            String out =
+                    runOnHost(root, JavaRunCommand.build("java", List.of(), cp, "demo.Hello", List.of(), List.of("x")));
             check(out.contains("hello from maven 1"), "ran: " + out);
             try (var left = Files.list(root.resolve("target"))) {
                 check(
@@ -893,8 +912,7 @@ class RealSshdProbeFxTest {
         });
 
         step("a terminal on the host: a real tty, its size, and a resize", () -> {
-            com.editora.process.TerminalChannel shell =
-                    target().startTerminal(new com.editora.process.TerminalSpec(app, 100, 30));
+            TerminalChannel shell = target().startTerminal(new TerminalSpec(app, 100, 30));
             try {
                 StringBuffer seen = pump(shell);
                 type(shell, "stty size; tty; echo $TERM $TERM_PROGRAM; pwd -P\n");
@@ -915,7 +933,7 @@ class RealSshdProbeFxTest {
         });
 
         step("a program in a terminal on the host: a tty, its variables and its exit code", () -> {
-            com.editora.process.TerminalChannel shell = target().startTerminal(com.editora.process.TerminalSpec.program(
+            TerminalChannel shell = target().startTerminal(TerminalSpec.program(
                     app,
                     80,
                     24,
@@ -936,16 +954,14 @@ class RealSshdProbeFxTest {
         });
 
         step("shell integration on the host: folder and prompt marks, and the close check", () -> {
-            String integration = com.editora.terminal.ShellIntegration.installOn(target().cache());
-            com.editora.process.TerminalChannel shell =
-                    target().startTerminal(new com.editora.process.TerminalSpec(app, 80, 24, integration));
+            String integration = ShellIntegration.installOn(target().cache());
+            TerminalChannel shell = target().startTerminal(new TerminalSpec(app, 80, 24, integration));
             try {
                 StringBuffer seen = pump(shell);
                 // Split so the echo of what was typed does not match: only the output reads "login=/…".
                 type(shell, "echo log\"\"in=$SHELL\n");
                 await("the account's shell", 20, () -> seen.toString().contains("login=/"));
-                java.util.regex.Matcher login =
-                        java.util.regex.Pattern.compile("login=\\S*/(\\S+)").matcher(seen.toString());
+                Matcher login = Pattern.compile("login=\\S*/(\\S+)").matcher(seen.toString());
                 String name = login.find() ? login.group(1) : "?";
                 await("the shell's pid line", 20, () -> shell.pid() > 0);
                 check(!seen.toString().contains("EDITORA "), "the pid line is not shown");
@@ -959,7 +975,7 @@ class RealSshdProbeFxTest {
                 await(
                         "an OSC 7 for / after the cd",
                         20,
-                        () -> java.util.regex.Pattern.compile("\u001b]7;file://[^/\u0007]*/\u0007")
+                        () -> Pattern.compile("\u001b]7;file://[^/\u0007]*/\u0007")
                                 .matcher(seen.toString())
                                 .find());
                 type(shell, "sleep 6011\n");
@@ -1003,8 +1019,7 @@ class RealSshdProbeFxTest {
             Process p = longLived("sleep 600");
             long pgid = ((RemoteProcess) p).remotePid();
             // A terminal running a foreground program: the hang-up must end it, and the terminal must say why.
-            com.editora.process.TerminalChannel shell =
-                    target().startTerminal(new com.editora.process.TerminalSpec(app, 80, 24));
+            TerminalChannel shell = target().startTerminal(new TerminalSpec(app, 80, 24));
             type(shell, "exec sleep 6007\n");
             await("the terminal's sleep up", 10, () -> sleeping("6007"));
             await("the sleep up", 10, () -> {
@@ -1044,7 +1059,7 @@ class RealSshdProbeFxTest {
             // An engine whose ~/.ssh is that folder (the default keys are read from its SshEnvironment).
             RemoteFileSystems main = engine;
             main.disconnect(conn.id());
-            engine = new RemoteFileSystems((h, p, type, fp) -> true, null, com.editora.vfs.SshEnvironment.at(ssh));
+            engine = new RemoteFileSystems((h, p, type, fp) -> true, null, SshEnvironment.at(ssh));
             try {
                 connect(new RemoteConnection(
                         conn.host(),

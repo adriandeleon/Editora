@@ -1,10 +1,13 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 
 import javafx.animation.PauseTransition;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -19,6 +22,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.UiZoom;
 import com.editora.lsp.LspManager.WorkspaceSymbolMatch;
 import com.editora.search.FuzzyMatch;
@@ -77,12 +81,12 @@ final class WorkspaceSymbolPopup {
         query.textProperty().addListener((o, a, b) -> debounce.playFromStart());
         query.addEventFilter(KeyEvent.KEY_PRESSED, this::onQueryKey);
         // Emacs caret movement + basic editing (registered after onQueryKey so its list navigation wins).
-        com.editora.command.TextInputKeymap.installShared(query);
+        TextInputKeymap.installShared(query);
 
         list.setItems(rows);
         UiZoom.follow(list, () -> list.setFixedCellSize(UiZoom.px(CELL_HEIGHT)));
         list.setCellFactory(v -> new SymbolCell());
-        rows.addListener((javafx.collections.ListChangeListener<WorkspaceSymbolMatch>) c -> resizeList());
+        rows.addListener((ListChangeListener<WorkspaceSymbolMatch>) c -> resizeList());
 
         status.getStyleClass().add("fif-status");
         Label title = new Label(tr("lsp.workspaceSymbols.title"));
@@ -178,12 +182,12 @@ final class WorkspaceSymbolPopup {
             return matches;
         }
         record Scored(WorkspaceSymbolMatch match, int score, int index) {}
-        List<Scored> scored = new java.util.ArrayList<>(matches.size());
+        List<Scored> scored = new ArrayList<>(matches.size());
         for (int i = 0; i < matches.size(); i++) {
             int score = SymbolRanking.score(matches.get(i), query); // exact name first, nested library last (EN2)
             scored.add(new Scored(matches.get(i), score == FuzzyMatch.NO_SCORE ? Integer.MIN_VALUE : score, i));
         }
-        scored.sort(java.util.Comparator.comparingInt((Scored s) -> s.score())
+        scored.sort(Comparator.comparingInt((Scored s) -> s.score())
                 .reversed()
                 .thenComparing((Scored s) -> s.match().isLibrary())
                 .thenComparing(Scored::match, SymbolRanking.TIE_BREAK)

@@ -4,6 +4,8 @@ import java.util.concurrent.Callable;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import javafx.application.Platform;
+
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -79,14 +81,14 @@ public final class OffFx {
     public static void onFx(Runnable r) {
         boolean fx;
         try {
-            fx = javafx.application.Platform.isFxApplicationThread();
+            fx = Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             fx = false;
         }
         if (fx) {
             r.run();
         } else {
-            javafx.application.Platform.runLater(r);
+            Platform.runLater(r);
         }
     }
 

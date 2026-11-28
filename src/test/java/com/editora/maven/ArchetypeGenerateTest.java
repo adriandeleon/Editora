@@ -1,7 +1,9 @@
 package com.editora.maven;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -98,7 +100,7 @@ class ArchetypeGenerateTest {
 
     @Test
     void archetypePropertiesAreAppendedAfterTheCoordinates() {
-        java.util.Map<String, String> properties = new java.util.LinkedHashMap<>();
+        Map<String, String> properties = new LinkedHashMap<>();
         properties.put("javafx-version", "21");
         properties.put("add-debug-configuration", " Y ");
         properties.put("empty", "");

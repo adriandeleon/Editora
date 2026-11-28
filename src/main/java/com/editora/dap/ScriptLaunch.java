@@ -4,7 +4,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * How a Ruby, PHP, Bash or Lua script is debugged, as VS Code's rdbg, PHP Debug, Bash Debug and Local Lua Debugger
@@ -47,8 +52,8 @@ public final class ScriptLaunch {
     }
 
     /** Shells whose scripts are not Bash: bashdb cannot run them. */
-    private static final java.util.Set<String> OTHER_SHELLS =
-            java.util.Set.of("zsh", "fish", "ksh", "mksh", "csh", "tcsh", "dash", "pwsh", "nu", "xonsh", "elvish");
+    private static final Set<String> OTHER_SHELLS =
+            Set.of("zsh", "fish", "ksh", "mksh", "csh", "tcsh", "dash", "pwsh", "nu", "xonsh", "elvish");
 
     /**
      * Whether a shell file ({@code file}, its text {@code text}) is a Bash script bashdb can debug: its
@@ -57,7 +62,7 @@ public final class ScriptLaunch {
      */
     public static boolean isBashScript(@org.jspecify.annotations.Nullable Path file, String text) {
         Path leaf = file == null ? null : file.getFileName();
-        String name = leaf == null ? "" : leaf.toString().toLowerCase(java.util.Locale.ROOT);
+        String name = leaf == null ? "" : leaf.toString().toLowerCase(Locale.ROOT);
         int dot = name.lastIndexOf('.');
         if (dot >= 0 && OTHER_SHELLS.contains(name.substring(dot + 1))) {
             return false;
@@ -75,12 +80,11 @@ public final class ScriptLaunch {
         return shell.equals("bash") || shell.equals("sh");
     }
 
-    private static final java.util.regex.Pattern BASH_VARIABLE =
-            java.util.regex.Pattern.compile("\\s*\\$(?:\\{(\\w+)\\}|(\\w+))\\s*");
+    private static final Pattern BASH_VARIABLE = Pattern.compile("\\s*\\$(?:\\{(\\w+)\\}|(\\w+))\\s*");
 
     /** A Bash variable written {@code $name} or {@code ${name}}, named bare; any other expression as it is. */
     public static String bashName(String expression) {
-        java.util.regex.Matcher m = BASH_VARIABLE.matcher(expression == null ? "" : expression);
+        Matcher m = BASH_VARIABLE.matcher(expression == null ? "" : expression);
         if (!m.matches()) {
             return expression;
         }
@@ -110,7 +114,7 @@ public final class ScriptLaunch {
      * them. What the request already names (a launch.json's own) is kept.
      */
     public static Map<String, Object> withBashTools(
-            Map<String, Object> launch, Path adapter, java.util.function.UnaryOperator<String> resolve) {
+            Map<String, Object> launch, Path adapter, UnaryOperator<String> resolve) {
         Map<String, Object> out = new LinkedHashMap<>(launch);
         Path out1 = adapter.toAbsolutePath().getParent();
         Path extension = out1 == null ? null : out1.getParent();
@@ -161,7 +165,7 @@ public final class ScriptLaunch {
      */
     @SuppressWarnings("unchecked")
     public static Map<String, Object> withLuaRuntime(
-            Map<String, Object> launch, Path adapter, java.util.function.UnaryOperator<String> resolve) {
+            Map<String, Object> launch, Path adapter, UnaryOperator<String> resolve) {
         Map<String, Object> out = new LinkedHashMap<>(launch);
         Path scripts = adapter.toAbsolutePath().getParent();
         Path extension = scripts == null ? null : scripts.getParent();

@@ -6,9 +6,11 @@ import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.PauseTransition;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.Region;
 
+import com.editora.config.Settings;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -64,10 +66,10 @@ class ProjectMapSymbolIndexFxTest {
         Files.writeString(
                 src.resolve("Caller.java"), "package demo;\n\nclass Caller {\n    int addAll() { return 0; }\n}\n");
         Files.writeString(root.resolve("README.md"), "add things\n");
-        com.editora.config.Settings settings = new com.editora.config.Settings();
+        Settings settings = new Settings();
         CoordinatorHostStub host = new CoordinatorHostStub() {
             @Override
-            public com.editora.config.Settings settings() {
+            public Settings settings() {
                 return settings;
             }
 
@@ -128,8 +130,7 @@ class ProjectMapSymbolIndexFxTest {
     private static void search(ProjectPanel panel, String query) throws Exception {
         FxTestSupport.runOnFx(() -> {
             FxTestSupport.<TextField>field(panel, "mapFilterField").setText(query);
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
             FxTestSupport.invoke(panel, "searchMap");
         });
     }

@@ -1,6 +1,7 @@
 package com.editora.diff;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -351,7 +352,7 @@ public final class DiffEngine {
                 j--;
             }
         }
-        java.util.Collections.reverse(alignment);
+        Collections.reverse(alignment);
         i = 0;
         j = 0;
         for (byte step : alignment) {

@@ -5,6 +5,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import com.editora.markdown.MarkdownMath;
 import com.editora.markdown.MarkdownToc;
@@ -14,6 +15,7 @@ import org.commonmark.node.Code;
 import org.commonmark.node.HardLineBreak;
 import org.commonmark.node.Heading;
 import org.commonmark.node.Node;
+import org.commonmark.node.Paragraph;
 import org.commonmark.node.SoftLineBreak;
 import org.commonmark.node.Text;
 import org.jspecify.annotations.Nullable;
@@ -115,7 +117,7 @@ public final class MarkdownDocInfo {
         if (block instanceof MarkdownMath.Block math) {
             return math.isClosed() ? math.getLatex() : null;
         }
-        if (block instanceof org.commonmark.node.Paragraph p
+        if (block instanceof Paragraph p
                 && p.getFirstChild() instanceof MarkdownMath.Inline m
                 && m.getNext() == null
                 && m.isDisplay()) {
@@ -124,8 +126,7 @@ public final class MarkdownDocInfo {
         return null;
     }
 
-    private static final java.util.regex.Pattern HTML_COMMENT =
-            java.util.regex.Pattern.compile("<!--.*?(?:-->|\\z)", java.util.regex.Pattern.DOTALL);
+    private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?(?:-->|\\z)", Pattern.DOTALL);
 
     /**
      * A raw-HTML block as the exports that show HTML as its source write it: without its comments, which are

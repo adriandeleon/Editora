@@ -1,6 +1,7 @@
 package com.editora.editops;
 
 import java.math.BigInteger;
+import java.util.Locale;
 
 import org.jspecify.annotations.Nullable;
 
@@ -104,8 +105,8 @@ public final class NumberAtCaret {
                 value = BigInteger.ZERO; // a hex literal has no sign
             }
             String hex = value.toString(16);
-            boolean upper = !digits.equals(digits.toLowerCase(java.util.Locale.ROOT));
-            hex = upper ? hex.toUpperCase(java.util.Locale.ROOT) : hex;
+            boolean upper = !digits.equals(digits.toLowerCase(Locale.ROOT));
+            hex = upper ? hex.toUpperCase(Locale.ROOT) : hex;
             return number.substring(0, 2) + pad(hex, digits.length());
         }
         boolean negative = number.startsWith("-");

@@ -1,9 +1,15 @@
 package com.editora.editor.debug;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import javafx.application.Platform;
+
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.testfx.api.FxToolkit;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,13 +20,13 @@ class BreakpointManagerIdsFxTest {
 
     @BeforeAll
     static void boot() throws Exception {
-        org.testfx.api.FxToolkit.registerPrimaryStage();
+        FxToolkit.registerPrimaryStage();
     }
 
     @Test
     void aBreakpointShiftLooksAtTriggersOnlyInAFileWithATrigger() throws Exception {
-        java.util.concurrent.CompletableFuture<Void> done = new java.util.concurrent.CompletableFuture<>();
-        javafx.application.Platform.runLater(() -> {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        Platform.runLater(() -> {
             try {
                 CodeArea area = new CodeArea("a()\nb()\nc()\n");
                 BreakpointManager bps = new BreakpointManager(area);
@@ -34,6 +40,6 @@ class BreakpointManagerIdsFxTest {
                 done.completeExceptionally(t);
             }
         });
-        done.get(30, java.util.concurrent.TimeUnit.SECONDS);
+        done.get(30, TimeUnit.SECONDS);
     }
 }

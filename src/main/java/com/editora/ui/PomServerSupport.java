@@ -1,7 +1,11 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +20,8 @@ import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.maven.MalformedPoms;
+import com.editora.perf.OffFx;
+import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -23,7 +29,7 @@ import static com.editora.i18n.Messages.tr;
 /**
  * What the window does around the Maven pom server beyond starting it: where it may run ({@link
  * #pomServerRunsFor}), and keeping its coordinate completion alive when a pom elsewhere in its workspace is malformed
- * (review 2, E3; review 3, E21–E25). lemminx-maven answers the first {@code groupId}/{@code artifactId}/{@code
+ * (E21–E25). lemminx-maven answers the first {@code groupId}/{@code artifactId}/{@code
  * version} completion, then only {@code <!--} and {@code <![CDATA[} for every pom while its workspace holds a pom
  * whose text <em>on disk</em> was not well-formed XML when it first built it: it keeps the failed build's null project,
  * and every coordinate completion throws on it (lemminx-maven 0.12.0, {@code getCurrentWorkspaceProjects}). Nothing
@@ -32,7 +38,7 @@ import static com.editora.i18n.Messages.tr;
  * <p>The proof is the server's own log ({@code xml.logs.client}): a coordinate answer it logged that failure for
  * has the root walked as lemminx-maven walks it ({@link MalformedPoms}, off the FX thread, at most once every few
  * seconds per root), the malformed poms are taken out of the server's workspace and the completion is asked again.
- * An empty answer with no failure logged is an honest no-match, delivered at once (review 4, E33). A pom left out
+ * An empty answer with no failure logged is an honest no-match, delivered at once. A pom left out
  * and well-formed on disk again (saved here, or fixed by a checkout) restarts that root's Maven server alone:
  * lemminx-maven cannot take a pom back in the same session.
  *
@@ -40,7 +46,7 @@ import static com.editora.i18n.Messages.tr;
  * unresolvable parent) and whose strict re-read fails (a duplicated or unknown tag, a DOCTYPE with entities). A
  * failure with nothing malformed left to leave out restarts the root only when one of its poms changed on disk since
  * that server started, and never twice for the same files; otherwise it is said once per root, naming the likely
- * pom when {@link MalformedPoms#unbuildable} finds one (review 4, E31).
+ * pom when {@link MalformedPoms#unbuildable} finds one.
  */
 final class PomServerSupport {
 
@@ -139,7 +145,7 @@ final class PomServerSupport {
     private final Map<Path, Map<Path, Long>> restartedFor = new HashMap<>();
 
     /** The roots told that Maven completion is off, until their server restarts. */
-    private final Set<Path> saidOff = new java.util.HashSet<>();
+    private final Set<Path> saidOff = new HashSet<>();
 
     PomServerSupport(
             Consumer<String> status,
@@ -208,8 +214,7 @@ final class PomServerSupport {
      */
     static MalformedPoms.@Nullable Unbuildable likelyCulprit(List<MalformedPoms.Unbuildable> unbuildable) {
         return unbuildable.stream()
-                .min(java.util.Comparator.comparingInt(
-                        u -> u.why() == MalformedPoms.Why.ENTITIES ? 0 : u.hasParent() ? 1 : 2))
+                .min(Comparator.comparingInt(u -> u.why() == MalformedPoms.Why.ENTITIES ? 0 : u.hasParent() ? 1 : 2))
                 .orElse(null);
     }
 
@@ -263,10 +268,10 @@ final class PomServerSupport {
         lastCheck.put(root, now);
         long started = maven.startedMillis(file);
         Map<Path, Long> lastRestart = restartedFor.get(root);
-        com.editora.perf.OffFx.start("pom-wellformed", () -> {
+        OffFx.start("pom-wellformed", () -> {
             MalformedPoms.Scan scan = failed ? MalformedPoms.scan(root) : null;
             List<Path> back = out.stream()
-                    .filter(p -> java.nio.file.Files.isRegularFile(p) && MalformedPoms.check(p, null) == null)
+                    .filter(p -> Files.isRegularFile(p) && MalformedPoms.check(p, null) == null)
                     .toList();
             Act act = decide(
                     failed,
@@ -363,7 +368,7 @@ final class PomServerSupport {
     /**
      * Files changed on disk (the project watcher's or the server root's own watcher's batch): when one is a pom left
      * out of a Maven server's workspace and well-formed now (a checkout, another editor), restarts that root's server
-     * (review 3, E24; review 4, E32). A pom changed under a root whose completion was said to be off restarts it when
+     *. A pom changed under a root whose completion was said to be off restarts it when
      * a restart may help ({@link #restartable}: the pom it could not build fixed), without waiting for a completion.
      * FX thread; the files are read off it.
      */
@@ -384,7 +389,7 @@ final class PomServerSupport {
         offByRoot.forEach((root, pom) -> {
             long started = maven.startedMillis(pom);
             Map<Path, Long> lastRestart = restartedFor.get(root);
-            com.editora.perf.OffFx.start("pom-wellformed", () -> {
+            OffFx.start("pom-wellformed", () -> {
                 MalformedPoms.Scan scan = MalformedPoms.scan(root);
                 if (scan.malformed().isEmpty() && restartable(scan, started, lastRestart)) {
                     Platform.runLater(() -> {
@@ -396,8 +401,8 @@ final class PomServerSupport {
                 }
             });
         });
-        leftOutByRoot.forEach((root, pom) -> com.editora.perf.OffFx.start("pom-wellformed", () -> {
-            if (java.nio.file.Files.isRegularFile(pom) && MalformedPoms.check(pom, null) == null) {
+        leftOutByRoot.forEach((root, pom) -> OffFx.start("pom-wellformed", () -> {
+            if (Files.isRegularFile(pom) && MalformedPoms.check(pom, null) == null) {
                 Platform.runLater(() -> {
                     if (holds(maven.leftOut(pom), pom)) { // not restarted meanwhile
                         restart(root, tr("status.maven.pomBack", displayPath(root, pom)));
@@ -408,11 +413,11 @@ final class PomServerSupport {
     }
 
     /**
-     * Restarts the Maven server on {@code root} alone (review 3, E23: not every root's) and opens that root's poms on
+     * Restarts the Maven server on {@code root} alone (E23: not every root's) and opens that root's poms on
      * a fresh one at once, then says {@code message}: after the save's own status and the server's "Starting…".
      */
     void restart(Path root, String message) {
-        List<EditorBuffer> poms = new java.util.ArrayList<>();
+        List<EditorBuffer> poms = new ArrayList<>();
         forEachBuffer.accept(b -> {
             Path p = lspPath.apply(b);
             if (p != null && root.equals(maven.root(p))) {
@@ -462,13 +467,12 @@ final class PomServerSupport {
      * Whether the Maven pom server may serve {@code file}: always here; on a remote host (SSH, WSL, a container) only
      * with a command that host can run — {@code lsp.maven-pom} in its tools, or a bare command loading nothing from
      * this machine. The local {@code java -cp "<config>/plugins/lsp/maven/*"} ran there with a classpath that exists
-     * only here and crash-looped (review 2, A5); without one the host's plain lemminx serves the pom.
+     * only here and crash-looped; without one the host's plain lemminx serves the pom.
      */
     static boolean pomServerRunsFor(@Nullable Path file, @Nullable String localCommand) {
-        String pom = com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID;
-        return com.editora.process.ExecTargets.runsHere(file)
-                || !com.editora.lsp.LspServerRegistry.remoteCommandFor(
-                                pom, localCommand, com.editora.process.ExecTargets.remoteTool(file, "lsp." + pom))
+        String pom = LspServerRegistry.MAVEN_POM_SERVER_ID;
+        return ExecTargets.runsHere(file)
+                || !LspServerRegistry.remoteCommandFor(pom, localCommand, ExecTargets.remoteTool(file, "lsp." + pom))
                         .isEmpty();
     }
 }

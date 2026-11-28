@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javafx.application.Platform;
@@ -15,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Keyboard focus follows the tab the user chose: a click on a tab's header, or Window ▸ Next Tab, left it on the tab
  * pane or the breadcrumbs, so the first keys went nowhere, the arrows switched tabs, and the bulb was not asked again
- * (eighth review AQ2). Closing the focused tab or splitting it off left it on the toolbar's first button, where a
+ *. Closing the focused tab or splitting it off left it on the toolbar's first button, where a
  * Space opened a new buffer, and a right- or middle-click on a header left it on the tab strip (ninth review AP1,
  * AP2). A tab opened in the background or restored takes no focus.
  */
@@ -63,7 +64,7 @@ final class TabFocus {
                         focus(buffer);
                     } else if (buffer == null && editorLeft) {
                         // the Welcome tab, Doctor or a viewer is left: its page, not the toolbar's New button, where
-                        // a Space opened a new buffer (tenth review AP1)
+                        // a Space opened a new buffer
                         Tab tab = area.selectedTab();
                         Node page = tab == null ? null : tab.getContent();
                         if (page != null && !within(owner, page)) {
@@ -107,9 +108,9 @@ final class TabFocus {
     /**
      * Puts keyboard focus in a just-selected tab: its buffer's editor, or a page tab's page (Doctor, Welcome, an
      * image). Deselecting the editor hid its focused CodeArea, and JavaFX had moved focus to the toolbar's New button,
-     * where Space opened a buffer (twelfth review AL1).
+     * where Space opened a buffer.
      */
-    static void focusTab(@Nullable Tab tab, java.util.function.Function<Tab, @Nullable EditorBuffer> bufferOf) {
+    static void focusTab(@Nullable Tab tab, Function<Tab, @Nullable EditorBuffer> bufferOf) {
         if (tab == null) {
             return;
         }
@@ -123,7 +124,7 @@ final class TabFocus {
 
     /**
      * Selects {@code tab} and puts the focus in it: re-selecting a tab already open (View ▸ Doctor, an image opened
-     * again) left the focus where JavaFX moved it, on the toolbar's New button (thirteenth review AK1).
+     * again) left the focus where JavaFX moved it, on the toolbar's New button.
      */
     static void select(EditorArea area, Tab tab) {
         area.select(tab);

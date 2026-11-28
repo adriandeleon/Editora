@@ -14,14 +14,17 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.animation.AnimationTimer;
+import javafx.event.Event;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 
 import com.editora.config.InstanceLockTestHooks;
+import com.editora.config.SharedConfig;
 import com.editora.io.SaveBackups;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -195,8 +198,7 @@ class SaveBackupRecoveryPromptFxTest {
             FxTestSupport.runOnFx(() -> {
                 answered.add(prompt);
                 Window window = prompt.getScene().getWindow(); // its close button, or Esc
-                javafx.event.Event.fireEvent(
-                        window, new javafx.stage.WindowEvent(window, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST));
+                Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
             });
             async.awaitFx();
             assertTrue(FxTestSupport.callOnFx(() -> showingPrompts().isEmpty()), "the dialog closed");
@@ -341,8 +343,7 @@ class SaveBackupRecoveryPromptFxTest {
         Path config = Files.createTempDirectory(dir, "config");
         try (AsyncTestScope async = new AsyncTestScope();
                 var first = InstanceLockTestHooks.otherProcessIsPrimary(config)) {
-            FxWindowFixture fx =
-                    async.own(FxWindowFixture.create(config, com.editora.config.SharedConfig::claimInstance));
+            FxWindowFixture fx = async.own(FxWindowFixture.create(config, SharedConfig::claimInstance));
             assertFalse(fx.shared.isPrimaryInstance(), "precondition");
             Path torn = Files.writeString(dir.resolve("torn.txt"), "being written by the other editor");
             Path settled = Files.writeString(dir.resolve("fine.txt"), "same\n");

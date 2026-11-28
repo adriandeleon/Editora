@@ -1,5 +1,8 @@
 package com.editora.editor.structured;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import javafx.scene.Node;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
@@ -37,13 +40,13 @@ public final class XmlTree {
      * A flat, fully-expanded, depth-indented list of every node's rendered row — the whole DOM tree as
      * standalone {@code TextFlow}s (not a virtualized {@code TreeView}), for snapshot-to-PDF export.
      */
-    public static java.util.List<Node> printableRows(XmlNode root) {
+    public static List<Node> printableRows(XmlNode root) {
         return printableRows(root, Integer.MAX_VALUE);
     }
 
     /** The first {@code max} rows of {@link #printableRows(XmlNode)} — a capped export builds no more. */
-    public static java.util.List<Node> printableRows(XmlNode root, int max) {
-        java.util.List<Node> rows = new java.util.ArrayList<>();
+    public static List<Node> printableRows(XmlNode root, int max) {
+        List<Node> rows = new ArrayList<>();
         appendRows(root, 0, rows, max);
         return rows;
     }
@@ -57,7 +60,7 @@ public final class XmlTree {
         return count;
     }
 
-    private static void appendRows(XmlNode n, int depth, java.util.List<Node> rows, int max) {
+    private static void appendRows(XmlNode n, int depth, List<Node> rows, int max) {
         if (rows.size() >= max) {
             return;
         }

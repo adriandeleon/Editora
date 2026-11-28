@@ -8,6 +8,7 @@ import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.markdown.MathImages;
 import com.editora.markdown.CsvTableDocument;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
@@ -83,7 +84,7 @@ class MarkdownPdfTableTest {
 
     private static String fontsOf(PDDocument doc) throws Exception {
         StringBuilder sb = new StringBuilder();
-        for (org.apache.pdfbox.cos.COSName name : doc.getPage(0).getResources().getFontNames()) {
+        for (COSName name : doc.getPage(0).getResources().getFontNames()) {
             sb.append(doc.getPage(0).getResources().getFont(name).getName()).append(' ');
         }
         return sb.toString();

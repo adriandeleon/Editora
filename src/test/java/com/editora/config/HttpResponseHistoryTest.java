@@ -3,6 +3,7 @@ package com.editora.config;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -133,7 +134,7 @@ class HttpResponseHistoryTest {
         HttpResponseHistory.Response removedHere = at(10, "http://h/old", "old");
         HttpResponseHistory.Response mine = at(40, "http://h/a2", "a2");
         HttpResponseHistory.Stored base = stored(theirs, at(20, "http://h/a", "a"), removedHere);
-        java.util.Set<String> seen = java.util.Set.of(
+        Set<String> seen = Set.of(
                 HttpResponseHistory.entryKey(at(20, "http://h/a", "a")), HttpResponseHistory.entryKey(removedHere));
         HttpResponseHistory.Stored merged =
                 HttpResponseHistory.merge(base, stored(mine, at(20, "http://h/a", "a")), seen);
@@ -146,10 +147,10 @@ class HttpResponseHistoryTest {
     void aMergeKeepsABodyThisWindowDroppedForMemoryAndHonoursAClear() {
         HttpResponseHistory.Stored base = stored(at(20, "http://h/a", "full body"), at(5, "http://h/x", "x"));
         HttpResponseHistory.Stored mine = stored(at(20, "http://h/a", ""));
-        HttpResponseHistory.Stored merged = HttpResponseHistory.merge(base, mine, java.util.Set.of());
+        HttpResponseHistory.Stored merged = HttpResponseHistory.merge(base, mine, Set.of());
         assertEquals("full body", merged.responses.get(0).body(), "not blanked on disk");
         mine.clearedAt = 10;
-        merged = HttpResponseHistory.merge(base, mine, java.util.Set.of());
+        merged = HttpResponseHistory.merge(base, mine, Set.of());
         assertEquals(
                 List.of("http://h/a"),
                 merged.responses.stream().map(HttpResponseHistory.Response::url).toList());
@@ -158,7 +159,7 @@ class HttpResponseHistoryTest {
         // A run started in the Clear's own millisecond came after the Clear: it is kept.
         HttpResponseHistory.Stored sameMilli = stored(at(10, "http://h/next", "n"));
         sameMilli.clearedAt = 10;
-        merged = HttpResponseHistory.merge(base, sameMilli, java.util.Set.of());
+        merged = HttpResponseHistory.merge(base, sameMilli, Set.of());
         assertEquals(
                 List.of("http://h/a", "http://h/next"),
                 merged.responses.stream().map(HttpResponseHistory.Response::url).toList());
@@ -207,7 +208,7 @@ class HttpResponseHistoryTest {
         assertNotEquals(HttpResponseHistory.entryKey(one), HttpResponseHistory.entryKey(two));
         assertEquals(
                 2,
-                HttpResponseHistory.merge(stored(), stored(one, two), java.util.Set.of())
+                HttpResponseHistory.merge(stored(), stored(one, two), Set.of())
                         .responses
                         .size());
     }

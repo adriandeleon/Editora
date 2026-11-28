@@ -1,9 +1,13 @@
 package com.editora.ui;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.git.BlameParser.BlameLine;
+import com.editora.git.GitLog;
 import org.junit.jupiter.api.Test;
 
 import static com.editora.i18n.Messages.tr;
@@ -39,7 +43,7 @@ class GitHistoryUiEdgeCasesTest {
 
     /** 50 blamed lines on commit "a", except {@code owned} on {@code hash} (each with its own path). */
     private static List<BlameLine> blame(String hash, int... owned) {
-        java.util.ArrayList<BlameLine> out = new java.util.ArrayList<>();
+        ArrayList<BlameLine> out = new ArrayList<>();
         for (int i = 0; i < 50; i++) {
             out.add(line("a", "f.txt", "f.txt"));
         }
@@ -149,18 +153,18 @@ class GitHistoryUiEdgeCasesTest {
     @Test
     void theDetailsAndTooltipOfAFutureCommitSayInTheFutureNotTheDateTwice() {
         long now = 1_800_000_000L;
-        var future = new com.editora.git.GitLog.Entry("h", "h", "s", "Ada", now + 86_400, "2027-01-15", List.of());
+        var future = new GitLog.Entry("h", "h", "s", "Ada", now + 86_400, "2027-01-15", List.of());
         assertEquals("2027-01-15 (" + tr("blame.future") + ")", GitLogPanel.tooltipDate(future, now));
         assertEquals(
                 GitLogPanel.absoluteDate(now + 86_400) + " (" + tr("blame.future") + ")",
                 GitLogPanel.detailsDate(future, now));
-        var undated = new com.editora.git.GitLog.Entry("h", "h", "s", "Ada", 0, "2027-01-15", List.of());
+        var undated = new GitLog.Entry("h", "h", "s", "Ada", 0, "2027-01-15", List.of());
         assertEquals("2027-01-15", GitLogPanel.tooltipDate(undated, now));
         assertEquals("2027-01-15", GitLogPanel.detailsDate(undated, now));
         // R4-H4: the zone is given as its offset ("+01:00"), not a short name that is ambiguous (CST) or localized.
-        String offset = java.time.ZoneId.systemDefault()
+        String offset = ZoneId.systemDefault()
                 .getRules()
-                .getOffset(java.time.Instant.ofEpochSecond(now))
+                .getOffset(Instant.ofEpochSecond(now))
                 .getId()
                 .replace("Z", "+00:00");
         assertTrue(GitLogPanel.absoluteDate(now).endsWith(" " + offset), GitLogPanel.absoluteDate(now));

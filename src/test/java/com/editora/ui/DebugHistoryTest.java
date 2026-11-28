@@ -1,11 +1,13 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 
 import com.editora.dap.DapModels;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -148,7 +150,7 @@ class DebugHistoryTest {
         }
         DebugHistory.Stop newest = last;
         // Each Variables cell of an old stop asks this: 100 of them used to take minutes on such a history.
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> {
+        Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
             for (int cell = 0; cell < 100; cell++) {
                 assertTrue(h.changed(newest, 0, TOTAL, "1"));
                 assertFalse(h.changed(newest, 0, TOTAL, "0"));

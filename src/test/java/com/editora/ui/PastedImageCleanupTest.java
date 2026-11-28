@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import com.editora.i18n.Messages;
 import com.editora.io.Trash;
@@ -52,7 +53,7 @@ class PastedImageCleanupTest {
 
     /** The three steps in a row, as the window runs them across its threads. */
     private static PastedImageCleanup.Outcome run(
-            Path doc, String text, Set<Path> created, java.util.function.Predicate<Path> usedElsewhere, Trash.Bin bin) {
+            Path doc, String text, Set<Path> created, Predicate<Path> usedElsewhere, Trash.Bin bin) {
         List<Path> candidates = PastedImageCleanup.candidates(doc, text, created, usedElsewhere);
         List<Path> unused = PastedImageCleanup.unusedOnDisk(doc, candidates, () -> false);
         PastedImageCleanup.Outcome outcome = PastedImageCleanup.trash(unused, bin, () -> false);

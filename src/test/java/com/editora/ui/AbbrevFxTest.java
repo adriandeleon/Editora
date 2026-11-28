@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.command.CommandRegistry;
@@ -34,7 +35,7 @@ class AbbrevFxTest {
         fx = FxWindowFixture.create();
         registry = FxTestSupport.field(fx.controller, "registry");
         settings = fx.shared.getSettings();
-        FxTestSupport.runOnFx(() -> fx.shared.setAbbreviations(new java.util.ArrayList<>(
+        FxTestSupport.runOnFx(() -> fx.shared.setAbbreviations(new ArrayList<>(
                 List.of(new Abbreviation("btw", "by the way"), new Abbreviation("afaik", "as far as I know")))));
     }
 
@@ -119,7 +120,7 @@ class AbbrevFxTest {
     @Test
     void anAbbreviationWithADashExpandsAsTyped() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            List<Abbreviation> list = new java.util.ArrayList<>(fx.shared.getAbbreviations());
+            List<Abbreviation> list = new ArrayList<>(fx.shared.getAbbreviations());
             list.add(new Abbreviation(" adl-fn ", "Adrian De Leon")); // as a Settings field can hold it
             fx.shared.setAbbreviations(list);
         });

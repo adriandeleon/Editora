@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The plain XML server's start backstop (XML/pom review 3, A21): a command that would load lemminx-maven — which
+ * The plain XML server's start backstop: a command that would load lemminx-maven — which
  * resolves an untrusted pom and runs its plugins — is recognised whether it names the jar or a folder holding it.
  */
 class LemminxMavenGuardTest {

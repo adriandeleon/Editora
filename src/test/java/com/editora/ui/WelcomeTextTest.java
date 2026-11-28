@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -29,8 +30,7 @@ class WelcomeTextTest {
     @Test
     void aFileUnderHomeStartsWithATilde() {
         assertEquals(
-                "~" + java.io.File.separator + "notes",
-                WelcomeText.folderText(Path.of("/home/ana/notes/todo.md"), null, HOME));
+                "~" + File.separator + "notes", WelcomeText.folderText(Path.of("/home/ana/notes/todo.md"), null, HOME));
         assertEquals("~", WelcomeText.folderText(Path.of("/home/ana/todo.md"), null, HOME));
         // A sibling whose name merely starts with the home path is not under it.
         assertEquals(

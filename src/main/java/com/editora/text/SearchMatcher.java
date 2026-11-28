@@ -1,6 +1,7 @@
 package com.editora.text;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -223,7 +224,7 @@ public final class SearchMatcher {
             }
             if (2 * size == data.length) {
                 long grown = Math.min(2L * capacity, 2L * data.length);
-                data = java.util.Arrays.copyOf(data, (int) Math.min(grown, Integer.MAX_VALUE - 8));
+                data = Arrays.copyOf(data, (int) Math.min(grown, Integer.MAX_VALUE - 8));
             }
             data[2 * size] = start;
             data[2 * size + 1] = end;

@@ -2,9 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.install.InstallCatalog;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
@@ -36,7 +38,7 @@ class GroovyServerProbeFxTest {
                 var s = fx.shared.getSettings();
                 s.setLspSupport(true);
                 s.setGroovyLspEnabled(true);
-                s.setGroovyLspCommand(com.editora.install.InstallCatalog.jvmJarCommand(Path.of(jar)));
+                s.setGroovyLspCommand(InstallCatalog.jvmJarCommand(Path.of(jar)));
                 s.setMavenJdkHome(System.getProperty("java.home"));
             });
             FxTestSupport.runOnFx(() -> c.openAndNavigate(script, 1));
@@ -50,7 +52,7 @@ class GroovyServerProbeFxTest {
                         return all.isEmpty() ? null : all;
                     },
                     "diagnostics from gls",
-                    java.time.Duration.ofSeconds(90));
+                    Duration.ofSeconds(90));
             System.out.println("gls problems: " + here);
         }
     }

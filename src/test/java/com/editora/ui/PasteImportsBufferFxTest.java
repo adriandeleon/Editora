@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
@@ -33,8 +34,7 @@ class PasteImportsBufferFxTest {
     private static final String SRC = "class A {\n    void m() {\n    }\n}\n";
 
     /** A java-ish buffer with the paste requester stubbed; returns [buffer, captured, validHolder]. */
-    private EditorBuffer buffer(
-            AtomicReference<Captured> captured, AtomicReference<java.util.function.BooleanSupplier> valid)
+    private EditorBuffer buffer(AtomicReference<Captured> captured, AtomicReference<BooleanSupplier> valid)
             throws Exception {
         return FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
@@ -53,7 +53,7 @@ class PasteImportsBufferFxTest {
     @Test
     void reportsThePostPasteSpanAsPositionsAndText() throws Exception {
         var captured = new AtomicReference<Captured>();
-        var valid = new AtomicReference<java.util.function.BooleanSupplier>();
+        var valid = new AtomicReference<BooleanSupplier>();
         EditorBuffer b = buffer(captured, valid);
 
         FxTestSupport.runOnFx(() -> {
@@ -77,7 +77,7 @@ class PasteImportsBufferFxTest {
     @Test
     void stillValidFlipsFalseOnceTheUserKeepsTyping() throws Exception {
         var captured = new AtomicReference<Captured>();
-        var valid = new AtomicReference<java.util.function.BooleanSupplier>();
+        var valid = new AtomicReference<BooleanSupplier>();
         EditorBuffer b = buffer(captured, valid);
 
         FxTestSupport.runOnFx(() -> {
@@ -98,7 +98,7 @@ class PasteImportsBufferFxTest {
     @Test
     void typingAfterThePasteKeepsItValid() throws Exception {
         var captured = new AtomicReference<Captured>();
-        var valid = new AtomicReference<java.util.function.BooleanSupplier>();
+        var valid = new AtomicReference<BooleanSupplier>();
         EditorBuffer b = buffer(captured, valid);
 
         FxTestSupport.runOnFx(() -> {
@@ -122,7 +122,7 @@ class PasteImportsBufferFxTest {
     @Test
     void theGatesKeepItSilent() throws Exception {
         var captured = new AtomicReference<Captured>();
-        var valid = new AtomicReference<java.util.function.BooleanSupplier>();
+        var valid = new AtomicReference<BooleanSupplier>();
         EditorBuffer b = buffer(captured, valid);
 
         FxTestSupport.runOnFx(() -> {

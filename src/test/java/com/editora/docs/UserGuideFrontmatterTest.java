@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -51,7 +52,7 @@ class UserGuideFrontmatterTest {
         if (end < 0) {
             return List.of(name + ": front matter is not closed");
         }
-        Set<String> seen = new java.util.HashSet<>();
+        Set<String> seen = new HashSet<>();
         for (String line : lines.subList(1, end + 1)) {
             var m = KEY_VALUE.matcher(line);
             if (!m.matches()) {

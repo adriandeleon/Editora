@@ -1,18 +1,28 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.LaunchJson;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -63,7 +73,7 @@ class DelveRemoteProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** Delve's path; skips the test unless it was opted into and Go and Delve are here. */
@@ -91,7 +101,7 @@ class DelveRemoteProbeFxTest {
         boolean printed(String text) {
             try {
                 return Files.readString(log).contains(text);
-            } catch (java.io.IOException e) {
+            } catch (IOException e) {
                 return false;
             }
         }
@@ -104,8 +114,8 @@ class DelveRemoteProbeFxTest {
 
     /** {@code dlv debug --headless} on a free port of this machine, building and holding the module in {@code there}. */
     private static Server headless(String dlv, Path there, int port, boolean multiclient) throws Exception {
-        List<String> argv = new java.util.ArrayList<>(
-                List.of(dlv, "debug", "--headless", "--listen=127.0.0.1:" + port, "--api-version=2"));
+        List<String> argv =
+                new ArrayList<>(List.of(dlv, "debug", "--headless", "--listen=127.0.0.1:" + port, "--api-version=2"));
         if (multiclient) {
             argv.add("--accept-multiclient");
         }
@@ -116,14 +126,14 @@ class DelveRemoteProbeFxTest {
                 .redirectErrorStream(true)
                 .redirectOutput(log.toFile());
         String goBin = String.valueOf(Path.of(go()).getParent());
-        pb.environment().merge("PATH", goBin, (old, add) -> add + java.io.File.pathSeparator + old);
+        pb.environment().merge("PATH", goBin, (old, add) -> add + File.pathSeparator + old);
         Server server = new Server(pb.start(), log);
         await("Delve listening", 180, () -> server.printed("API server listening"));
         return server;
     }
 
-    private static int freePort() throws java.io.IOException {
-        try (var socket = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+    private static int freePort() throws IOException {
+        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             return socket.getLocalPort();
         }
     }
@@ -240,8 +250,8 @@ class DelveRemoteProbeFxTest {
     }
 
     private static String console(DebugCoordinator debug) {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                .getText());
+        return call(
+                () -> FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
     }
 
     private static void awaitRow(DebugCoordinator debug, String name, String value) throws InterruptedException {
@@ -249,13 +259,12 @@ class DelveRemoteProbeFxTest {
                 name + " = " + value,
                 60,
                 () -> call(() -> {
-                    javafx.scene.control.TreeView<DebugPanel.VarRow> tree =
-                            FxTestSupport.field(debug.panel(), "variables");
+                    TreeView<DebugPanel.VarRow> tree = FxTestSupport.field(debug.panel(), "variables");
                     return tree.getRoot() != null && find(tree.getRoot(), name, value);
                 }));
     }
 
-    private static boolean find(javafx.scene.control.TreeItem<DebugPanel.VarRow> item, String name, String value) {
+    private static boolean find(TreeItem<DebugPanel.VarRow> item, String name, String value) {
         DebugPanel.VarRow row = item.getValue();
         if (row != null && name.equals(row.name()) && value.equals(row.value())) {
             return true;

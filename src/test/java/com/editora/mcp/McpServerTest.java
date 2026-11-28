@@ -6,10 +6,19 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongFunction;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,11 +36,11 @@ class McpServerTest {
         volatile String lastExecuted;
         volatile String lastEdit;
         /** The open file's change stamp: a test bumps it to "edit" the buffer. */
-        final java.util.concurrent.atomic.AtomicLong stamp = new java.util.concurrent.atomic.AtomicLong();
+        final AtomicLong stamp = new AtomicLong();
 
         @Override
-        public java.util.Map<String, Long> bufferStamps() {
-            return java.util.Map.of("/tmp/a.java", stamp.get());
+        public Map<String, Long> bufferStamps() {
+            return Map.of("/tmp/a.java", stamp.get());
         }
 
         @Override
@@ -227,7 +236,7 @@ class McpServerTest {
      * readable. Elsewhere this codebase already writes secrets 0600.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS)
     void theEndpointFileIsNotReadableByOtherUsers(@TempDir Path dir) throws Exception {
         McpServer s = new McpServer(new FakeBridge(), dir);
         s.start();
@@ -237,15 +246,11 @@ class McpServerTest {
             assertTrue(Files.readString(endpoint).contains(s.token()), "…and it does contain the token");
             var perms = Files.getPosixFilePermissions(endpoint);
             assertEquals(
-                    java.util.Set.of(
-                            java.nio.file.attribute.PosixFilePermission.OWNER_READ,
-                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE),
+                    Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
                     perms,
-                    "a file holding a bearer token must be owner-only, was: "
-                            + java.nio.file.attribute.PosixFilePermissions.toString(perms));
+                    "a file holding a bearer token must be owner-only, was: " + PosixFilePermissions.toString(perms));
             assertFalse(
-                    Files.getPosixFilePermissions(dir)
-                            .contains(java.nio.file.attribute.PosixFilePermission.OTHERS_EXECUTE),
+                    Files.getPosixFilePermissions(dir).contains(PosixFilePermission.OTHERS_EXECUTE),
                     "the config dir must not be traversable by others either");
         } finally {
             s.stop();
@@ -270,8 +275,7 @@ class McpServerTest {
     @Test
     void isStaleEndpointReapsDeadOrReusedPidsButKeepsALiveMatch() {
         // A live process whose recorded start matches → not stale (a concurrent Editora instance).
-        java.util.function.LongFunction<java.util.Optional<Long>> live =
-                pid -> pid == 100 ? java.util.Optional.of(5000L) : java.util.Optional.empty();
+        LongFunction<Optional<Long>> live = pid -> pid == 100 ? Optional.of(5000L) : Optional.empty();
         assertFalse(McpServer.isStaleEndpoint(100L, 5000L, live), "live pid + matching start → keep");
         // The pid is alive but its start time differs → the PID was reused → stale.
         assertTrue(McpServer.isStaleEndpoint(100L, 4000L, live), "reused pid → reap");
@@ -297,7 +301,7 @@ class McpServerTest {
         Long start = ProcessHandle.current()
                 .info()
                 .startInstant()
-                .map(java.time.Instant::toEpochMilli)
+                .map(Instant::toEpochMilli)
                 .orElse(null);
         String json = start == null
                 ? "{\"token\":\"t\",\"pid\":" + pid + "}"

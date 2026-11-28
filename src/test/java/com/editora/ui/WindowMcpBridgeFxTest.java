@@ -7,15 +7,19 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.scene.control.ButtonBar;
 
+import com.editora.Os;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.AtomicFileWrite;
 import com.editora.mcp.McpBridge;
+import com.editora.process.ElevatedSave;
 import com.editora.testkit.Await;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Assumptions;
@@ -394,7 +398,7 @@ class WindowMcpBridgeFxTest {
             assertFalse(FxTestSupport.callOnFx(() -> window.workflows.hasPendingSave(buffer)), "nothing left pending");
 
             // The disk recovers: the same call now saves the same text.
-            window.workflows.setDocumentWriter(com.editora.io.AtomicFileWrite::writeIf);
+            window.workflows.setDocumentWriter(AtomicFileWrite::writeIf);
             assertNull(window.mcp.saveBuffer(file.toString()));
             assertEquals("v1\nv2\n", Files.readString(file));
             assertFalse(FxTestSupport.callOnFx(buffer::isDirty));
@@ -442,8 +446,7 @@ class WindowMcpBridgeFxTest {
     @Test
     void aFileThatNeedsElevationIsNotSavedAndNoPrivilegedWriteIsStarted() throws Exception {
         Assumptions.assumeTrue(
-                com.editora.process.ElevatedSave.supportedOnOs(com.editora.Os.current()),
-                "elevated save is not offered on this platform");
+                ElevatedSave.supportedOnOs(Os.current()), "elevated save is not offered on this platform");
         Assumptions.assumeTrue(
                 work.getFileSystem().supportedFileAttributeViews().contains("posix"));
         try (AsyncTestScope async = new AsyncTestScope()) {
@@ -780,7 +783,7 @@ class WindowMcpBridgeFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

@@ -1,8 +1,12 @@
 package com.editora.ui;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -18,6 +22,7 @@ import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.layout.HBox;
 
+import com.editora.editor.RowReasons;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -128,7 +133,7 @@ class ProjectPanelGitFolderMenuFxTest {
     void aFileOfAnotherRepositoryKeepsItsStatusDependentGitActions(@TempDir Path folder) throws Exception {
         Path file = Files.writeString(folder.resolve("inner.txt"), "x");
         AtomicReference<GitPathScope> scope = new AtomicReference<>(GitPathScope.ACTIVE);
-        ProjectPanel.FileActions actions = (ProjectPanel.FileActions) java.lang.reflect.Proxy.newProxyInstance(
+        ProjectPanel.FileActions actions = (ProjectPanel.FileActions) Proxy.newProxyInstance(
                 getClass().getClassLoader(),
                 new Class<?>[] {ProjectPanel.FileActions.class},
                 (proxy, method, args) -> switch (method.getName()) {
@@ -158,23 +163,20 @@ class ProjectPanelGitFolderMenuFxTest {
         assertFalse(git.isDisable());
         assertTrue(revert.isDisable(), "active repository, no change recorded for the file: nothing to revert");
         assertTrue(ignore.isDisable());
-        assertEquals(
-                tr("row.unavailable.nothingToRevert"),
-                com.editora.editor.RowReasons.reasonOf(revert),
-                "and says why (KBD-04)");
-        assertEquals(tr("row.unavailable.notUntracked"), com.editora.editor.RowReasons.reasonOf(ignore));
+        assertEquals(tr("row.unavailable.nothingToRevert"), RowReasons.reasonOf(revert), "and says why (KBD-04)");
+        assertEquals(tr("row.unavailable.notUntracked"), RowReasons.reasonOf(ignore));
 
         scope.set(GitPathScope.OTHER);
         FxTestSupport.runOnFx(() -> context.getOnShowing().handle(null));
         assertFalse(git.isDisable());
         assertFalse(revert.isDisable(), "its status is unknown here; the action asks git and reports");
         assertFalse(ignore.isDisable());
-        assertNull(com.editora.editor.RowReasons.reasonOf(revert), "a row that can run says nothing");
+        assertNull(RowReasons.reasonOf(revert), "a row that can run says nothing");
 
         scope.set(GitPathScope.NONE);
         FxTestSupport.runOnFx(() -> context.getOnShowing().handle(null));
         assertTrue(git.isDisable(), "no repository at all: the submenu is greyed");
-        assertEquals(tr("row.unavailable.notInRepo"), com.editora.editor.RowReasons.reasonOf(git));
+        assertEquals(tr("row.unavailable.notInRepo"), RowReasons.reasonOf(git));
     }
 
     private static MenuItem item(Menu menu, String key) {
@@ -388,7 +390,7 @@ class ProjectPanelGitFolderMenuFxTest {
     }
 
     private static TreeItem<Path> awaitChild(ProjectPanel panel, Path path) throws Exception {
-        java.util.List<TreeItem<Path>> match = new java.util.ArrayList<>(java.util.Collections.singletonList(null));
+        List<TreeItem<Path>> match = new ArrayList<>(Collections.singletonList(null));
         PulseChecks.untilOnFx(
                 () -> {
                     TreeView<Path> tree = FxTestSupport.field(panel, "tree");

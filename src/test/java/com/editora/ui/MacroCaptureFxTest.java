@@ -2,10 +2,14 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import javafx.event.EventTarget;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.TextField;
+import javafx.scene.input.InputMethodEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
@@ -40,7 +44,7 @@ class MacroCaptureFxTest {
 
     /** Mirrors KeyDispatcher.IS_MAC — the Alt-consume that gates what this hook can see is per-OS. */
     private static final boolean IS_MAC =
-            System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
+            System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
 
     @BeforeAll
     void setUp() throws Exception {
@@ -109,7 +113,7 @@ class MacroCaptureFxTest {
         List<String> ran = new ArrayList<>();
         registry.register(Command.of("test.bound", "Bound", () -> ran.add("test.bound")));
         KeymapManager keymap = new KeymapManager();
-        keymap.applyOverrides(java.util.Map.of("f9", "test.bound"));
+        keymap.applyOverrides(Map.of("f9", "test.bound"));
         KeyDispatcher d = new KeyDispatcher(registry, keymap, s -> {});
         d.install(scene);
         Log log = new Log(b);
@@ -117,11 +121,11 @@ class MacroCaptureFxTest {
         return new Rig(d, b, field, log, ran);
     }
 
-    private static void press(javafx.scene.Node target, KeyCode code) {
+    private static void press(Node target, KeyCode code) {
         fire(target, code, false, false, false);
     }
 
-    private static void type(javafx.scene.Node target, String ch) {
+    private static void type(Node target, String ch) {
         target.fireEvent(new KeyEvent(KeyEvent.KEY_TYPED, ch, "", KeyCode.UNDEFINED, false, false, false, false));
     }
 
@@ -218,12 +222,10 @@ class MacroCaptureFxTest {
         FxTestSupport.runOnFx(() -> {
             r.buffer()
                     .getArea()
-                    .fireEvent(new javafx.scene.input.InputMethodEvent(
-                            javafx.scene.input.InputMethodEvent.INPUT_METHOD_TEXT_CHANGED, List.of(), "日本", 0));
+                    .fireEvent(new InputMethodEvent(InputMethodEvent.INPUT_METHOD_TEXT_CHANGED, List.of(), "日本", 0));
             r.buffer()
                     .getArea()
-                    .fireEvent(new javafx.scene.input.InputMethodEvent(
-                            javafx.scene.input.InputMethodEvent.INPUT_METHOD_TEXT_CHANGED, List.of(), "", 0));
+                    .fireEvent(new InputMethodEvent(InputMethodEvent.INPUT_METHOD_TEXT_CHANGED, List.of(), "", 0));
         });
         assertEquals(List.of("txt:日本"), r.captured(), "the commit, not the empty composition update");
     }
@@ -282,7 +284,7 @@ class MacroCaptureFxTest {
         assertFalse(r.buffer().getArea().getText().contains("q"));
     }
 
-    private static void fire(javafx.scene.Node target, KeyCode code, boolean shift, boolean ctrl, boolean alt) {
+    private static void fire(Node target, KeyCode code, boolean shift, boolean ctrl, boolean alt) {
         target.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, ctrl, alt, false));
     }
 }

@@ -1,22 +1,35 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import javafx.util.StringConverter;
 
 import com.editora.config.ProjectSettings;
 import com.editora.config.ProjectSettingsFile;
@@ -51,13 +64,12 @@ final class ProjectScopeSettings {
     private final BooleanSupplier loading;
     private final Runnable reloadControls;
     private final Runnable trust;
-    private final Supplier<javafx.stage.Window> owner;
+    private final Supplier<Window> owner;
     private final Map<String, Scoped> scoped = new LinkedHashMap<>();
-    private final Map<Node, Object> lockedFrom = new java.util.IdentityHashMap<>();
+    private final Map<Node, Object> lockedFrom = new IdentityHashMap<>();
 
     /** The rows of the scopable settings, as of the last {@link #refresh}. */
-    private final java.util.Set<Node> scopedRowNodes =
-            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<Node> scopedRowNodes = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /**
      * Whether this marks {@code row} itself: a scopable row while the window edits the project (its marker and
@@ -69,7 +81,7 @@ final class ProjectScopeSettings {
     }
 
     /** On the bar while the window edits the project: the bar is tinted, so the mode is seen before it is read. */
-    private static final javafx.css.PseudoClass PROJECT = javafx.css.PseudoClass.getPseudoClass("project");
+    private static final PseudoClass PROJECT = PseudoClass.getPseudoClass("project");
 
     private final ToggleGroup group = new ToggleGroup();
     private final ToggleButton userButton = new ToggleButton(tr("settings.scope.user"));
@@ -94,7 +106,7 @@ final class ProjectScopeSettings {
             BooleanSupplier loading,
             Runnable reloadControls,
             Runnable trust,
-            Supplier<javafx.stage.Window> owner) {
+            Supplier<Window> owner) {
         this.scope = scope;
         this.applied = applied;
         this.loading = loading;
@@ -127,8 +139,8 @@ final class ProjectScopeSettings {
         bar.setAlignment(Pos.CENTER_LEFT);
         UiZoom.padding(bar, 8, 16, 4, 16);
         // The note wraps; the label and the buttons keep their width (a long note squeezed them to "...").
-        for (javafx.scene.layout.Region r : List.of(label, userButton, projectButton, trustButton)) {
-            r.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+        for (Region r : List.of(label, userButton, projectButton, trustButton)) {
+            r.setMinWidth(Region.USE_PREF_SIZE);
         }
         bar.getStyleClass().add("settings-scope-bar");
         SettingsSearch.setShown(bar, false);
@@ -153,16 +165,16 @@ final class ProjectScopeSettings {
     }
 
     /** Keys with no user setting: their rows can be changed only in Project mode. */
-    private final java.util.Set<String> projectOnly = new java.util.HashSet<>();
+    private final Set<String> projectOnly = new HashSet<>();
 
     /**
      * The control of a save rule that exists only per project: Not set / On / Off, greyed out in User mode,
      * written to the project file in Project mode.
      */
-    javafx.scene.control.ComboBox<String> projectOnlyCombo(String key) {
-        javafx.scene.control.ComboBox<String> combo = new javafx.scene.control.ComboBox<>();
+    ComboBox<String> projectOnlyCombo(String key) {
+        ComboBox<String> combo = new ComboBox<>();
         combo.getItems().setAll("", "true", "false");
-        combo.setConverter(new javafx.util.StringConverter<>() {
+        combo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String v) {
                 return v == null || v.isEmpty()
@@ -329,9 +341,9 @@ final class ProjectScopeSettings {
         String named = projectName.get();
         String name = root == null ? "" : named == null || named.isBlank() ? folderName(root) : named;
         projectButton.setText(root == null ? tr("settings.scope.project") : tr("settings.scope.projectNamed", name));
-        projectButton.setTooltip(root == null ? null : com.editora.editor.ControlNames.tooltip(root.toString()));
+        projectButton.setTooltip(root == null ? null : ControlNames.tooltip(root.toString()));
         bar.pseudoClassStateChanged(PROJECT, project);
-        if (owner.get() instanceof javafx.stage.Stage stage) {
+        if (owner.get() instanceof Stage stage) {
             stage.setTitle(project ? tr("settings.window.projectTitle", name) : tr("settings.window.title"));
         }
         note.setText(
@@ -342,8 +354,8 @@ final class ProjectScopeSettings {
                                         + (untrustedValues ? " " + tr("settings.scope.untrusted") : "")
                                 : untrustedValues ? tr("settings.scope.untrusted") : "");
         SettingsSearch.setShown(trustButton, root != null && untrustedValues);
-        java.util.Set<Node> scopedRows = new java.util.HashSet<>();
-        java.util.Set<Node> projectOnlyRows = new java.util.HashSet<>();
+        Set<Node> scopedRows = new HashSet<>();
+        Set<Node> projectOnlyRows = new HashSet<>();
         scoped.forEach((key, s) -> {
             Node row = rowOf(s.control());
             if (row == null) {
@@ -390,9 +402,8 @@ final class ProjectScopeSettings {
 
     /** Says, after the change that caused it, that a project file could not be written. */
     private void error(String message) {
-        javafx.application.Platform.runLater(() -> {
-            javafx.scene.control.Alert failed = Dialogs.styled(new javafx.scene.control.Alert(
-                    javafx.scene.control.Alert.AlertType.ERROR, message, javafx.scene.control.ButtonType.OK));
+        Platform.runLater(() -> {
+            Alert failed = Dialogs.styled(new Alert(Alert.AlertType.ERROR, message, ButtonType.OK));
             failed.initOwner(owner.get());
             failed.setHeaderText(null);
             Dialogs.showAndWait(failed);
@@ -414,7 +425,7 @@ final class ProjectScopeSettings {
 
     /** The registered row (one of the window's rows) that holds {@code control}, or null. */
     private @Nullable Node rowOf(@Nullable Node control) {
-        java.util.Set<Node> all = new java.util.HashSet<>(rows.get());
+        Set<Node> all = new HashSet<>(rows.get());
         for (Node n = control; n != null; n = n.getParent()) {
             if (all.contains(n)) {
                 return n;

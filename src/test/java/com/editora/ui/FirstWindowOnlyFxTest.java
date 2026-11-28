@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,8 +14,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Tooltip;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -96,7 +99,7 @@ class FirstWindowOnlyFxTest {
             FxTestSupport.awaitFxCondition(
                     () -> FxTestSupport.call(fx.controller, "activeBuffer", new Class<?>[0]) != null,
                     "the file to open",
-                    java.time.Duration.ofSeconds(10));
+                    Duration.ofSeconds(10));
             for (int i = 0; i < 3; i++) {
                 FxTestSupport.runOnFx(() -> {});
             }
@@ -230,7 +233,7 @@ class FirstWindowOnlyFxTest {
                 }
                 return;
             }
-            if (o instanceof javafx.scene.control.Dialog<?>) {
+            if (o instanceof Dialog<?>) {
                 report("dialog " + type.getName(), path);
                 return;
             }
@@ -267,7 +270,7 @@ class FirstWindowOnlyFxTest {
                             || f.getType() == String.class) {
                         continue;
                     }
-                    if (o instanceof MainController && f.isAnnotationPresent(javafx.fxml.FXML.class)) {
+                    if (o instanceof MainController && f.isAnnotationPresent(FXML.class)) {
                         continue; // declared in the window's FXML: the window's own, placed or not
                     }
                     try {

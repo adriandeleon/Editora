@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * The banners on an XML file in a real window (XML review A5, A6, A17/C12, C13): with language servers off the
+ * The banners on an XML file in a real window: with language servers off the
  * first XML file offers to turn them on, once; with them on and lemminx missing the banner says what the server
  * adds and what Install downloads, and "Not now" holds for every XML file of the window; it is not offered while
  * the XML server is switched off; and a configured XML command that is missing leads to Settings, not to an

@@ -1,6 +1,8 @@
 package com.editora.ui;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import com.editora.command.Command;
 
@@ -43,18 +45,17 @@ final class GitRowCommands {
      * Registers {@code id}: {@code action} on the visible Commit window's selection, or {@code statusKey} when it did
      * nothing. Never on a hidden selection: with the window closed, Discard would act on rows nobody can see.
      */
-    private static void commit(
-            MainController mc, String id, String statusKey, java.util.function.Predicate<GitPanel> action) {
+    private static void commit(MainController mc, String id, String statusKey, Predicate<GitPanel> action) {
         register(mc, id, statusKey, () -> mc.toolWindows.isOpen(mc.commitToolWindow) && action.test(mc.gitPanel()));
     }
 
     /** Registers {@code id}: {@code picker} of the active repository's stashes; Git must be on. */
-    private static void stash(MainController mc, String id, java.util.function.Consumer<GitStashCoordinator> picker) {
+    private static void stash(MainController mc, String id, Consumer<GitStashCoordinator> picker) {
         mc.registry.register(Command.of(id, () -> mc.git.ifEnabled(() -> picker.accept(mc.git.stashes()))));
     }
 
     /** Registers {@code id}: {@code action} on the visible Git Log's selected file; never on a hidden selection. */
-    private static void log(MainController mc, String id, java.util.function.Predicate<GitLogPanel> action) {
+    private static void log(MainController mc, String id, Predicate<GitLogPanel> action) {
         register(
                 mc,
                 id,

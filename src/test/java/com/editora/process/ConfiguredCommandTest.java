@@ -2,8 +2,11 @@ package com.editora.process;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
+import com.editora.perf.BlockingSites;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,9 +44,9 @@ class ConfiguredCommandTest {
     /** PERF-01: a value whose tokens are itself needs no look at the disk; the others are looked at once. */
     @Test
     void theDiskIsAskedOnlyWhenTheAnswerDecidesAndThenOnce(@TempDir Path dir) throws Exception {
-        java.util.List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> heard = new CopyOnWriteArrayList<>();
         Thread self = Thread.currentThread(); // what other tests' threads look up is theirs
-        com.editora.perf.BlockingSites.listenForTest((site, thread) -> {
+        BlockingSites.listenForTest((site, thread) -> {
             if (thread == self) {
                 heard.add(site);
             }
@@ -63,13 +66,13 @@ class ConfiguredCommandTest {
             assertEquals(1, heard.size());
 
             String missing = dir.resolve("No Such").resolve("tool").toString();
-            ConfiguredCommand.prepare(java.util.Arrays.asList(null, " ", "rg", missing));
+            ConfiguredCommand.prepare(Arrays.asList(null, " ", "rg", missing));
             assertEquals(2, heard.size(), "prepared: only the value that needs it");
             assertFalse(ConfiguredCommand.isFileKept(missing));
             assertEquals(2, heard.size(), "and then known");
             assertTrue(ConfiguredCommand.argv(missing).size() > 1, "not a file: its tokens");
         } finally {
-            com.editora.perf.BlockingSites.listenForTest(null);
+            BlockingSites.listenForTest(null);
         }
     }
 }

@@ -1,15 +1,21 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.Objects;
+import java.util.function.Supplier;
 
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
+import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.vfs.Vfs;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -34,10 +40,7 @@ final class WindowPanels {
      * below is for the two whose keys do not follow the id.
      */
     static ToolWindow toolWindow(
-            String id,
-            ToolWindow.Side side,
-            java.util.function.Supplier<javafx.scene.Node> icon,
-            java.util.function.Supplier<? extends Region> content) {
+            String id, ToolWindow.Side side, Supplier<Node> icon, Supplier<? extends Region> content) {
         return toolWindow(id, "toolwindow." + id, side, icon, content, "tool." + id);
     }
 
@@ -45,8 +48,8 @@ final class WindowPanels {
             String id,
             String titleKey,
             ToolWindow.Side side,
-            java.util.function.Supplier<javafx.scene.Node> icon,
-            java.util.function.Supplier<? extends Region> content,
+            Supplier<Node> icon,
+            Supplier<? extends Region> content,
             String commandId) {
         return new ToolWindow(id, tr(titleKey), side, icon, content, commandId);
     }
@@ -154,7 +157,7 @@ final class WindowPanels {
         panel.setRememberedMapState(mc.config::getWorkspaceState, mc.config::save, mc::requestSave);
         panel.setOpenFiles(() -> mc.editorArea.tabs().stream()
                 .map(MainController::tabPath)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .toList());
         panel.setPrompt(mc::promptText); // in-scene rename prompt
         panel.setPromptIn(host -> (title, label, initial, onAccept) ->
@@ -176,7 +179,7 @@ final class WindowPanels {
         // Editora already had focus: re-evaluate the working-tree-anchored surfaces the focus-regain handler
         // also refreshes — Git status + the Commit stripe, build-tool markers, and open diffs (#529).
         panel.setOnExternalChanges((changes, complete) -> {
-            com.editora.config.PathKeys.invalidateCanonicalCache(); // files moved on disk under us (#680)
+            PathKeys.invalidateCanonicalCache(); // files moved on disk under us (#680)
             mc.indexCoordinator.onExternalChanges(changes, complete);
             mc.previews.lint().onExternalChanges(changes); // a changed .markdownlint* re-lints open buffers
             mc.lspCoordinator.projectFilesChanged(changes, complete); // a jkit.toml or .sdkmanrc edited elsewhere
@@ -189,8 +192,8 @@ final class WindowPanels {
         });
         panel.setFsChangeSink(mc.lspCoordinator::watchedFilesChanged); // didChangeWatchedFiles: no stale models (#677)
         panel.setMapGit(mc.git.service()); // the Map's recent changes, on the service's own activity lane
-        panel.setOnReveal((p, dir) -> mc.revealInFileManager(p, dir, com.editora.vfs.Vfs.isLocal(p)));
-        panel.setOnOpenTerminal((p, dir) -> mc.tabActions.openTerminalAt(p, dir, com.editora.vfs.Vfs.isLocal(p)));
+        panel.setOnReveal((p, dir) -> mc.revealInFileManager(p, dir, Vfs.isLocal(p)));
+        panel.setOnOpenTerminal((p, dir) -> mc.tabActions.openTerminalAt(p, dir, Vfs.isLocal(p)));
         panel.setFileActions(ProjectTreeFileActions.of(mc, mc::localHistoryEnabled));
         panel.setMarkerActions(new ProjectTreeMarkerActions(mc.bookmarkCoordinator, mc.notesCoordinator));
         panel.setCardGutterSource(MapCardGutterMarks.of(mc)); // breakpoints, bookmarks, ▶ and bars on Map cards
@@ -249,10 +252,9 @@ final class WindowPanels {
      * tab header up by style class through the whole subtree, and the breadcrumb is added at the bottom, so
      * the top edge it measures from is unchanged.
      */
-    javafx.scene.Node editorFooter() {
+    Node editorFooter() {
         mc.editorEmptyState = new EditorEmptyState(mc.registry, mc.keymap, mc::projectsEnabled);
-        BorderPane withBreadcrumb =
-                new BorderPane(new javafx.scene.layout.StackPane(mc.editorArea.node(), mc.editorEmptyState.node()));
+        BorderPane withBreadcrumb = new BorderPane(new StackPane(mc.editorArea.node(), mc.editorEmptyState.node()));
         withBreadcrumb.setBottom(mc.breadcrumb);
         return withBreadcrumb;
     }
@@ -262,7 +264,7 @@ final class WindowPanels {
         label.getStyleClass().add("tool-window-placeholder");
         label.setWrapText(true);
         StackPane wrapper = new StackPane(label);
-        wrapper.setAlignment(javafx.geometry.Pos.CENTER);
+        wrapper.setAlignment(Pos.CENTER);
         return wrapper;
     }
 

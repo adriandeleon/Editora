@@ -3,28 +3,39 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
+import javafx.application.Platform;
 import javafx.scene.control.ButtonBar;
 
 import com.editora.completion.CompletionResult;
 import com.editora.completion.CompletionSource;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editorconfig.EditorConfigProperties;
 import com.editora.lsp.FakeLanguageServer;
+import com.editora.lsp.JdtlsSmartSemicolon;
+import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import com.editora.lsp.WorkspaceEditHazards;
 import com.editora.lsp.WorkspaceEditJournal;
+import com.editora.text.LspDiagnostic;
 import com.editora.text.LspTextEdit;
 import com.google.gson.JsonParser;
 import org.eclipse.lsp4j.CodeLens;
+import org.eclipse.lsp4j.CodeLensOptions;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionOptions;
+import org.eclipse.lsp4j.DocumentOnTypeFormattingOptions;
 import org.eclipse.lsp4j.ExecuteCommandOptions;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
@@ -264,8 +275,7 @@ class LspCoordinatorHooksFxTest {
     @Test
     void tabAndTypedCharactersAreFormattedByTheServerAgainstTheTextOnScreen() throws Exception {
         fx.capabilities.setDocumentRangeFormattingProvider(true);
-        fx.capabilities.setDocumentOnTypeFormattingProvider(
-                new org.eclipse.lsp4j.DocumentOnTypeFormattingOptions(";", List.of("}")));
+        fx.capabilities.setDocumentOnTypeFormattingProvider(new DocumentOnTypeFormattingOptions(";", List.of("}")));
         HookedBuffer buffer = wired("A.java");
         fx.server().formattingResponse = List.of(new TextEdit(range(1, 0, 4), "\t"));
         fx.server().onTypeFormattingResponse = List.of(new TextEdit(range(1, 0, 4), "  "));
@@ -274,8 +284,7 @@ class LspCoordinatorHooksFxTest {
 
         fx.run(() -> {
             // a one-line re-indent never carries the save rules: no final newline mid-typing (D3)
-            buffer.setEditorConfigProps(new com.editora.editorconfig.EditorConfigProperties(
-                    null, null, null, null, null, true, true, null));
+            buffer.setEditorConfigProps(new EditorConfigProperties(null, null, null, null, null, true, true, null));
             buffer.setContent("class A {\n    void go() { }\n}\n"); // typed, not yet sent
             buffer.rangeFormatter.format(1, 0, 1, 18, formatted::set);
         });
@@ -304,8 +313,8 @@ class LspCoordinatorHooksFxTest {
 
     @Test
     void smartSemicolonAndPasteImportsGoToAServerThatAdvertisesThem() throws Exception {
-        fx.capabilities.setExecuteCommandProvider(new ExecuteCommandOptions(
-                List.of(com.editora.lsp.JdtlsSmartSemicolon.COMMAND, "java.edit.handlePasteEvent")));
+        fx.capabilities.setExecuteCommandProvider(
+                new ExecuteCommandOptions(List.of(JdtlsSmartSemicolon.COMMAND, "java.edit.handlePasteEvent")));
         HookedBuffer buffer = wired("A.java");
         var semicolon = new AtomicReference<int[]>();
         fx.server().executeCommandHandler = params -> params.getCommand().equals("java.edit.handlePasteEvent")
@@ -328,17 +337,16 @@ class LspCoordinatorHooksFxTest {
     void aNetZeroEditRestoresTheDiagnosticsItCleared() throws Exception {
         // Written on the FX thread and read here, while the typing-pause timer may still add to it (about a
         // quarter second after the edit): a plain ArrayList threw ConcurrentModificationException mid-read.
-        List<List<com.editora.text.LspDiagnostic>> shown = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<List<LspDiagnostic>> shown = new CopyOnWriteArrayList<>();
         HookedBuffer buffer = fx.open("A.java", SOURCE, FxTestSupport.callOnFx(() -> new HookedBuffer() {
             @Override
-            public void setLspDiagnostics(List<com.editora.text.LspDiagnostic> diagnostics) {
+            public void setLspDiagnostics(List<LspDiagnostic> diagnostics) {
                 shown.add(diagnostics);
                 super.setLspDiagnostics(diagnostics);
             }
         }));
         FxTestSupport.runOnFx(() -> fx.coordinator.wireBuffer(buffer));
-        var diagnostic = new com.editora.text.LspDiagnostic(
-                1, 9, 1, 11, com.editora.text.LspDiagnostic.Severity.ERROR, "x", null, null);
+        var diagnostic = new LspDiagnostic(1, 9, 1, 11, LspDiagnostic.Severity.ERROR, "x", null, null);
         FxTestSupport.runOnFx(() -> fx.coordinator.onDiagnostics(buffer.getPath(), List.of(diagnostic)));
         shown.clear();
 
@@ -358,17 +366,16 @@ class LspCoordinatorHooksFxTest {
      */
     @Test
     void aRequestsOwnSyncIsNotTakenForANetZeroEdit() throws Exception {
-        List<List<com.editora.text.LspDiagnostic>> shown = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<List<LspDiagnostic>> shown = new CopyOnWriteArrayList<>();
         HookedBuffer buffer = fx.open("C.java", SOURCE, FxTestSupport.callOnFx(() -> new HookedBuffer() {
             @Override
-            public void setLspDiagnostics(List<com.editora.text.LspDiagnostic> diagnostics) {
+            public void setLspDiagnostics(List<LspDiagnostic> diagnostics) {
                 shown.add(diagnostics);
                 super.setLspDiagnostics(diagnostics);
             }
         }));
         FxTestSupport.runOnFx(() -> fx.coordinator.wireBuffer(buffer));
-        var diagnostic = new com.editora.text.LspDiagnostic(
-                1, 9, 1, 11, com.editora.text.LspDiagnostic.Severity.ERROR, "x", null, null);
+        var diagnostic = new LspDiagnostic(1, 9, 1, 11, LspDiagnostic.Severity.ERROR, "x", null, null);
         FxTestSupport.runOnFx(() -> fx.coordinator.onDiagnostics(buffer.getPath(), List.of(diagnostic)));
         int sentBefore = fx.server().changed.size();
         shown.clear();
@@ -386,14 +393,14 @@ class LspCoordinatorHooksFxTest {
     /**
      * Holding Ctrl/Cmd and moving across code asks for a definition per word: the answer for a word the mouse has
      * left is never used, so asking about the next one cancels it rather than leaving a slow server to compute it
-     * (perf review 2026-11-23 L6).
+     *.
      */
     @Test
     void aCtrlHoverProbeForTheNextWordCancelsTheLast() throws Exception {
         HookedBuffer buffer = wired("D.java");
         FakeLanguageServer server = fx.server();
         server.holdDefinitions = true;
-        List<Boolean> answers = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Boolean> answers = new CopyOnWriteArrayList<>();
 
         fx.run(() -> buffer.definitionProbe.probe(0, 6, answers::add)); // "A"
         fx.run(() -> buffer.definitionProbe.probe(1, 9, answers::add)); // "go"
@@ -405,30 +412,29 @@ class LspCoordinatorHooksFxTest {
         fx.run(() -> buffer.definitionProbe.probe(1, 9, answers::add)); // the same word again: the same question
         assertEquals(2, server.definitions.size(), "an identical probe joins the one on its way");
         @SuppressWarnings("unchecked")
-        var second = (java.util.concurrent.CompletableFuture<Object>) server.held.get(1);
-        second.complete(org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(
-                List.of(new Location(buffer.getPath().toUri().toString(), range(1, 9, 11)))));
+        var second = (CompletableFuture<Object>) server.held.get(1);
+        second.complete(
+                Either.forLeft(List.of(new Location(buffer.getPath().toUri().toString(), range(1, 9, 11)))));
         fx.settle();
         assertEquals(List.of(true), answers, "only the current word's answer arrives");
     }
 
     /** The marks put back include the faded tags ("os is not accessed"), which the Problems list leaves out:
-     *  restoring the Problems list un-faded every unused import (Python review 2, C105). */
+     *  restoring the Problems list un-faded every unused import. */
     @Test
     void aNetZeroEditPutsBackTheFadedTagsToo() throws Exception {
-        List<List<com.editora.text.LspDiagnostic>> shown = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<List<LspDiagnostic>> shown = new CopyOnWriteArrayList<>();
         HookedBuffer buffer = fx.open("B.java", SOURCE, FxTestSupport.callOnFx(() -> new HookedBuffer() {
             @Override
-            public void setLspDiagnostics(List<com.editora.text.LspDiagnostic> diagnostics) {
+            public void setLspDiagnostics(List<LspDiagnostic> diagnostics) {
                 shown.add(diagnostics);
                 super.setLspDiagnostics(diagnostics);
             }
         }));
         FxTestSupport.runOnFx(() -> fx.coordinator.wireBuffer(buffer));
-        var error = new com.editora.text.LspDiagnostic(
-                1, 9, 1, 11, com.editora.text.LspDiagnostic.Severity.ERROR, "x", null, null);
-        var unused = new com.editora.text.LspDiagnostic(
-                0, 7, 0, 9, com.editora.text.LspDiagnostic.Severity.HINT, "not accessed", null, "Pyright", null, true);
+        var error = new LspDiagnostic(1, 9, 1, 11, LspDiagnostic.Severity.ERROR, "x", null, null);
+        var unused =
+                new LspDiagnostic(0, 7, 0, 9, LspDiagnostic.Severity.HINT, "not accessed", null, "Pyright", null, true);
         FxTestSupport.runOnFx(() -> fx.coordinator.onDiagnostics(buffer.getPath(), List.of(error, unused)));
         shown.clear();
 
@@ -477,7 +483,7 @@ class LspCoordinatorHooksFxTest {
 
     @Test
     void aClickOnALineWithSeveralLensesAsksWhichOne() throws Exception {
-        fx.capabilities.setCodeLensProvider(new org.eclipse.lsp4j.CodeLensOptions(false));
+        fx.capabilities.setCodeLensProvider(new CodeLensOptions(false));
         fx.capabilities.setImplementationProvider(Either.forLeft(true));
         fx.host.settings.setCodeLens(true);
         HookedBuffer buffer = wired("A.java");
@@ -526,10 +532,10 @@ class LspCoordinatorHooksFxTest {
 
     // --- refresh requests from the server ------------------------------------------------------------
 
-    /** lemminx's {@code workspace/codeLens/refresh} re-requests the lenses on screen (XML review 2 B2). */
+    /** lemminx's {@code workspace/codeLens/refresh} re-requests the lenses on screen. */
     @Test
     void aCodeLensRefreshReRequestsTheActiveTabsLenses() throws Exception {
-        fx.capabilities.setCodeLensProvider(new org.eclipse.lsp4j.CodeLensOptions(false));
+        fx.capabilities.setCodeLensProvider(new CodeLensOptions(false));
         fx.host.settings.setCodeLens(true);
         HookedBuffer buffer = wired("A.java");
         fx.server().codeLensResponse = List.of(lens(1, "1 reference", "java.show.references"));
@@ -616,7 +622,7 @@ class LspCoordinatorHooksFxTest {
                 count(server.inlayHints.stream().map(p -> p.getTextDocument().getUri()), b));
     }
 
-    private static int count(java.util.stream.Stream<String> uris, String uri) {
+    private static int count(Stream<String> uris, String uri) {
         return (int) uris.filter(uri::equals).count();
     }
 
@@ -683,12 +689,12 @@ class LspCoordinatorHooksFxTest {
         // why (HN dry-run audit, 2026-11-27; before, it started without the folder's TypeScript).
         String explained = tr("lsp.trust.withheldNotice", tr("install.lang.astro"));
         var told = new CountDownLatch(1);
-        var settings = new com.editora.config.Settings();
+        var settings = new Settings();
         settings.setAstroLspCommand(root.resolve("absent/astro-ls") + " --stdio");
         EditorBuffer buffer = FxTestSupport.callOnFx(EditorBuffer::new);
         var host = new CoordinatorHostStub() {
             @Override
-            public com.editora.config.Settings settings() {
+            public Settings settings() {
                 return settings;
             }
 
@@ -709,9 +715,9 @@ class LspCoordinatorHooksFxTest {
                 }
             }
         };
-        var real = new com.editora.lsp.LspManager((f, d) -> {}, (t, m) -> {});
+        var real = new LspManager((f, d) -> {}, (t, m) -> {});
         try {
-            real.configure(true, java.util.Map.of("astro", settings.getAstroLspCommand()));
+            real.configure(true, Map.of("astro", settings.getAstroLspCommand()));
             FxTestSupport.runOnFx(() -> {
                 LspCoordinator coordinator = new LspCoordinator(host, real, new LspOpsStub());
                 coordinator.setServerAvailableForTest("astro", true);
@@ -744,7 +750,7 @@ class LspCoordinatorHooksFxTest {
         Dialogs.answerWith(dialog -> {
             Dialogs.answerWith(null); // the next dialog only
             Asked said = new Asked(dialog.header(), dialog.content());
-            javafx.application.Platform.runLater(() -> asked.complete(said));
+            Platform.runLater(() -> asked.complete(said));
             Dialogs.Answer chosen = dialog.answer(answer);
             if (chosen == null) {
                 throw new AssertionError("no " + answer + " answer in the dialog: " + dialog);

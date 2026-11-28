@@ -1,19 +1,29 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.FirefoxLaunch;
 import com.editora.dap.LaunchJson;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
 import com.editora.web.Browsers;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -55,7 +65,7 @@ class FirefoxDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** Firefox's program; the test skipped without it, the adapter or the opt-in. */
@@ -64,9 +74,7 @@ class FirefoxDebugProbeFxTest {
         String exe = Browsers.executable(FirefoxLaunch.TYPE);
         assumeTrue(exe != null, "needs Firefox");
         assumeTrue(
-                com.editora.dap.DapManager.locateExternal(
-                                DebugLanguages.FIREFOX, System.getProperty("firefoxdebug.path", ""))
-                        != null,
+                DapManager.locateExternal(DebugLanguages.FIREFOX, System.getProperty("firefoxdebug.path", "")) != null,
                 "needs vscode-firefox-debug");
         warmUp(exe);
         return exe;
@@ -103,19 +111,19 @@ class FirefoxDebugProbeFxTest {
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .start();
             try {
-                if (!firefox.waitFor(90, java.util.concurrent.TimeUnit.SECONDS)) {
+                if (!firefox.waitFor(90, TimeUnit.SECONDS)) {
                     System.err.println("FirefoxDebugProbeFxTest: the warm-up Firefox did not quit in 90 s");
                 }
             } finally {
                 firefox.descendants().forEach(ProcessHandle::destroyForcibly);
                 firefox.destroyForcibly();
-                firefox.waitFor(30, java.util.concurrent.TimeUnit.SECONDS);
+                firefox.waitFor(30, TimeUnit.SECONDS);
                 try (var paths = Files.walk(dir)) {
-                    paths.sorted(java.util.Comparator.reverseOrder())
+                    paths.sorted(Comparator.reverseOrder())
                             .forEach(p -> p.toFile().delete());
                 }
             }
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             System.err.println("FirefoxDebugProbeFxTest: no warm-up Firefox: " + e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -131,7 +139,7 @@ class FirefoxDebugProbeFxTest {
         seed.getSettings().setFirefoxDebugPath(System.getProperty("firefoxdebug.path", ""));
         assertTrue(seed.saveSettings());
         seed.shutdown();
-        List<MainController.OpenTarget> targets = java.util.Arrays.stream(open)
+        List<MainController.OpenTarget> targets = Arrays.stream(open)
                 .map(p -> new MainController.OpenTarget(p, 0, 0))
                 .toList();
         return FxWindowFixture.create(configDir, false, false, false, targets, true, c -> {});
@@ -168,8 +176,7 @@ class FirefoxDebugProbeFxTest {
             FxTestSupport.runOnFx(() -> js.toggleBreakpoint(SCRIPT_LINE));
             FxTestSupport.runOnFx(() -> c.fileWorkflows.openPath(site.page()));
             await("the page in front", 30, () -> call(() -> c.activeBuffer() == html));
-            FxTestSupport.runOnFx(() ->
-                    ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             awaitStop(c, dap, debug, SCRIPT_LINE, "app.js", log);
             assertEquals("Firefox: index.html", call(() -> (String) FxTestSupport.field(debug.panel(), "sessionFile")));
             FxTestSupport.runOnFx(dap::stop);
@@ -255,8 +262,8 @@ class FirefoxDebugProbeFxTest {
             await("Firefox's debugger server", 60, () -> !portFree(port));
             EditorBuffer js = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> js.toggleBreakpoint(SCRIPT_LINE));
-            FxTestSupport.runOnFx(() -> ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry"))
-                    .run("debug.attachBrowser"));
+            FxTestSupport.runOnFx(
+                    () -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.attachBrowser"));
             await("the prompt", 30, () -> call(() -> OverlayDriver.showing(c)));
             FxTestSupport.runOnFx(() -> OverlayDriver.answer(c, "127.0.0.1:" + port));
             awaitStop(c, dap, debug, SCRIPT_LINE, "app.js", null);
@@ -265,20 +272,20 @@ class FirefoxDebugProbeFxTest {
         } finally {
             fx.dispose();
             firefox.destroyForcibly();
-            firefox.waitFor(30, java.util.concurrent.TimeUnit.SECONDS);
+            firefox.waitFor(30, TimeUnit.SECONDS);
         }
     }
 
-    private static int freePort() throws java.io.IOException {
-        try (var socket = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+    private static int freePort() throws IOException {
+        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             return socket.getLocalPort();
         }
     }
 
     private static boolean portFree(int port) {
-        try (var socket = new java.net.ServerSocket(port, 1, java.net.InetAddress.getLoopbackAddress())) {
+        try (var socket = new ServerSocket(port, 1, InetAddress.getLoopbackAddress())) {
             return true;
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return false;
         }
     }
@@ -296,7 +303,7 @@ class FirefoxDebugProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
     /**
@@ -321,8 +328,8 @@ class FirefoxDebugProbeFxTest {
                     : debug.panel().callStack().get(0).name() + " at "
                             + debug.panel().callStack().get(0).file() + ":"
                             + (debug.panel().callStack().get(0).line() + 1));
-            String console = call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                    .getText());
+            String console = call(() ->
+                    FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
             String status = call(() -> {
                 MessageLog messages = FxTestSupport.field(FxTestSupport.field(c, "statusBar"), "messageLog");
                 return String.join(
@@ -341,7 +348,7 @@ class FirefoxDebugProbeFxTest {
                 try {
                     List<String> lines = Files.readAllLines(log);
                     adapter = String.join("\n", lines.subList(Math.max(0, lines.size() - 150), lines.size()));
-                } catch (java.io.IOException io) {
+                } catch (IOException io) {
                     adapter = "(adapter log unreadable: " + io + ")";
                 }
             }

@@ -123,7 +123,7 @@ class DocumentSymbolMapperTest {
 
     /**
      * bash-language-server's outline is flat and lists every assignment. A function's locals now sit under the
-     * function, and a variable assigned twice in one scope is listed once (shell review C11).
+     * function, and a variable assigned twice in one scope is listed once.
      */
     @Test
     void aFlatShellOutlineIsNestedByRangeAndReassignmentsAreListedOnce() {
@@ -147,7 +147,7 @@ class DocumentSymbolMapperTest {
 
     /**
      * vscode-html-language-server answers flat too, and sibling elements share a name and a kind: every link of a
-     * nav, both {@code meta}s and the second {@code script} with its function stay (HTML review B4/C5).
+     * nav, both {@code meta}s and the second {@code script} with its function stay.
      */
     @Test
     void aFlatHtmlOutlineKeepsRepeatedSiblingElementsAndWhatTheyHold() {

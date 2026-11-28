@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import javafx.scene.control.Tab;
@@ -256,7 +257,7 @@ final class EditorSettingsHost implements EditorSettingsCoordinator.Host {
     }
 
     @Override
-    public java.util.Map<String, String> invertBindings() {
+    public Map<String, String> invertBindings() {
         return mc.invertBindings();
     }
 

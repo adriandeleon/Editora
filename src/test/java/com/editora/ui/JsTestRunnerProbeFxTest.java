@@ -2,8 +2,10 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
@@ -12,6 +14,8 @@ import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
+import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -36,7 +40,7 @@ class JsTestRunnerProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** The first test's check is 0-based line 3, the second's line 7; the caret goes to line 6. */
@@ -95,7 +99,7 @@ class JsTestRunnerProbeFxTest {
         assumeTrue(DebugAdapterLocator.locateJsDebugServer("", home).isPresent(), "needs vscode-js-debug");
         Path project = Files.createDirectory(dir.resolve(runner + "-app")).toRealPath();
         Files.writeString(project.resolve("package.json"), "{ \"name\": \"probe\", \"private\": true }\n");
-        Process npm = new ProcessBuilder(com.editora.process.ProcessRunner.resolveExecutable(
+        Process npm = new ProcessBuilder(ProcessRunner.resolveExecutable(
                         List.of("npm", "install", "--prefer-offline", "--no-audit", "--no-fund", "-D", runner)))
                 .directory(project.toFile())
                 .redirectErrorStream(true)
@@ -153,8 +157,7 @@ class JsTestRunnerProbeFxTest {
 
         String evaluate(String expression) throws Exception {
             int frame = call(() -> debug.panel().selectedFrameId());
-            java.util.concurrent.atomic.AtomicReference<DapModels.EvalResult> r =
-                    new java.util.concurrent.atomic.AtomicReference<>();
+            AtomicReference<DapModels.EvalResult> r = new AtomicReference<>();
             FxTestSupport.runOnFx(() -> dap.evaluateFull(expression, frame, "watch", r::set));
             await(expression, 60, () -> r.get() != null);
             return r.get().result();
@@ -179,6 +182,6 @@ class JsTestRunnerProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 }

@@ -1,9 +1,17 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
+import com.editora.editops.CaretPlans;
+import com.editora.editops.CompleteStatement;
 import com.editora.editops.IndentWindow;
+import com.editora.editops.LineCommands;
 import com.editora.editops.MultiTab;
+import com.editora.editops.SelectOccurrences;
 import com.editora.text.SearchMatcher;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
@@ -68,7 +76,7 @@ final class BufferCarets {
     }
 
     /** Runs {@code op} on {@link #activeCarets()} when it has extra carets; false → the single-caret path. */
-    private boolean withExtras(java.util.function.Consumer<MultiCarets> op) {
+    private boolean withExtras(Consumer<MultiCarets> op) {
         MultiCarets m = activeCarets();
         if (m == null || !m.hasExtras()) {
             return false;
@@ -117,7 +125,7 @@ final class BufferCarets {
             return 0;
         }
         CodeArea a = b.focusedArea != null ? b.focusedArea : b.area;
-        int primaryIdx = com.editora.editops.SelectOccurrences.primaryIndex(ranges, anchorStart);
+        int primaryIdx = SelectOccurrences.primaryIndex(ranges, anchorStart);
         int[] primary = ranges.get(primaryIdx);
         MultiCarets carets = activeCarets();
         if (carets == null) { // multi-caret unavailable → just select the primary occurrence
@@ -154,7 +162,7 @@ final class BufferCarets {
      * unchanged; {@code placed} then hears the number of carets placed (0 when there's nothing to match). A press
      * while one search is out does nothing.
      */
-    void selectAllOccurrences(java.util.function.IntConsumer placed) {
+    void selectAllOccurrences(IntConsumer placed) {
         CodeArea a = b.focusedArea != null ? b.focusedArea : b.area;
         String language = b.language;
         CaretLook.then(
@@ -171,7 +179,7 @@ final class BufferCarets {
                         query = text.substring(start, end);
                         anchor = start;
                     } else {
-                        int[] w = com.editora.editops.SelectOccurrences.wordAt(text, at.caret(), language);
+                        int[] w = SelectOccurrences.wordAt(text, at.caret(), language);
                         if (w == null) {
                             return new Occurrences(List.of(), 0);
                         }
@@ -189,7 +197,7 @@ final class BufferCarets {
      * VS Code's Add Cursors to Line Ends (true: a bare caret at the end of each selected line), for every
      * selection there is. Returns the number of carets placed; 0 when nothing is selected.
      */
-    void splitSelectionIntoLines(boolean atLineEnds, java.util.function.IntConsumer placed) {
+    void splitSelectionIntoLines(boolean atLineEnds, IntConsumer placed) {
         MultiCarets carets = activeCarets();
         CodeArea a = b.getFocusedArea();
         if (carets == null) {
@@ -204,16 +212,16 @@ final class BufferCarets {
                 SPLIT_SITE,
                 a,
                 at -> {
-                    java.util.TreeMap<Long, int[]> ranges = new java.util.TreeMap<>(); // in document order, none twice
+                    TreeMap<Long, int[]> ranges = new TreeMap<>(); // in document order, none twice
                     for (int[] sel : selections) {
                         List<int[]> parts = atLineEnds
-                                ? com.editora.editops.CaretPlans.caretsAtLineEnds(at.text(), sel[0], sel[1])
-                                : com.editora.editops.CaretPlans.splitIntoLines(at.text(), sel[0], sel[1]);
+                                ? CaretPlans.caretsAtLineEnds(at.text(), sel[0], sel[1])
+                                : CaretPlans.splitIntoLines(at.text(), sel[0], sel[1]);
                         for (int[] r : parts) {
                             ranges.put(((long) r[0] << 32) | r[1], r);
                         }
                     }
-                    return new java.util.ArrayList<>(ranges.values());
+                    return new ArrayList<>(ranges.values());
                 },
                 ranges -> placed.accept(ranges.isEmpty() ? 0 : placeOccurrenceCarets(ranges, anchorStart)));
     }
@@ -222,7 +230,7 @@ final class BufferCarets {
     static final String SPLIT_SITE = "BufferCarets.splitIntoLines";
 
     /** Moves the newest selection to the next occurrence (VS Code Ctrl+K Ctrl+D); false when it cannot. */
-    void skipOccurrence(java.util.function.Consumer<Boolean> moved) {
+    void skipOccurrence(Consumer<Boolean> moved) {
         MultiCarets carets = activeCarets();
         if (carets == null) {
             moved.accept(false);
@@ -257,13 +265,13 @@ final class BufferCarets {
         }
         return atEachCaret((text, s, e) -> switch (command) {
             case INSERT_BELOW ->
-                com.editora.editops.LineCommands.insertBelow(
+                LineCommands.insertBelow(
                         text, s, e, at -> IndentWindow.enterEdit(IndentKeys.doc(a), at, b.language, b.indentUnit()));
-            case INSERT_ABOVE -> com.editora.editops.LineCommands.insertAbove(text, s, e);
-            case DELETE -> com.editora.editops.LineCommands.deleteLines(text, s, e);
-            case SELECT -> com.editora.editops.LineCommands.selectLine(text, s, e);
+            case INSERT_ABOVE -> LineCommands.insertAbove(text, s, e);
+            case DELETE -> LineCommands.deleteLines(text, s, e);
+            case SELECT -> LineCommands.selectLine(text, s, e);
             case INDENT, OUTDENT ->
-                com.editora.editops.LineCommands.indentLines(
+                LineCommands.indentLines(
                         text,
                         s,
                         e,
@@ -281,12 +289,12 @@ final class BufferCarets {
         if (!a.isEditable()) {
             return false;
         }
-        com.editora.editops.CompleteStatement.Style style = com.editora.editops.CompleteStatement.styleFor(b.language);
+        CompleteStatement.Style style = CompleteStatement.styleFor(b.language);
         if (style == null) {
             return lineCommand(EditorBuffer.LineCommand.INSERT_BELOW);
         }
         String unit = b.indentUnit();
-        return atEachCaret((text, s, e) -> com.editora.editops.CompleteStatement.edit(
+        return atEachCaret((text, s, e) -> CompleteStatement.edit(
                 text, s, e, style, unit, at -> IndentWindow.enterEdit(IndentKeys.doc(a), at, b.language, unit)));
     }
 

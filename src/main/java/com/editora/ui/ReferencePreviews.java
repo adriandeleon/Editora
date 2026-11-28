@@ -1,7 +1,11 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 import com.editora.lsp.LspManager;
 import org.jspecify.annotations.Nullable;
@@ -21,10 +25,9 @@ final class ReferencePreviews {
      * edits), or {@code null} for a file with no open tab (closed files show just the line number — no disk I/O
      * on the FX thread). Pure; unit-tested.
      */
-    static List<String> previewLines(
-            List<LspManager.Target> targets, java.util.function.Function<Path, @Nullable String> contentOf) {
-        java.util.Map<Path, String[]> byFile = new java.util.HashMap<>();
-        List<String> out = new java.util.ArrayList<>(targets.size());
+    static List<String> previewLines(List<LspManager.Target> targets, Function<Path, @Nullable String> contentOf) {
+        Map<Path, String[]> byFile = new HashMap<>();
+        List<String> out = new ArrayList<>(targets.size());
         for (LspManager.Target t : targets) {
             String[] lines = byFile.computeIfAbsent(t.file(), f -> {
                 String content = contentOf.apply(f);

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 
 import javafx.application.Platform;
+import javafx.scene.control.MenuItem;
 import javafx.stage.Window;
 
 import com.editora.dap.DapManager;
@@ -14,6 +15,8 @@ import com.editora.dap.DapModels;
 import com.editora.dap.StepFilter;
 import com.editora.dap.StepFilters;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -82,10 +85,10 @@ final class StepFilterCommands {
     }
 
     /** The call stack's Don't Step Into This… for {@code frame}. */
-    javafx.scene.control.MenuItem menuItem(DapModels.StackFrameInfo frame) {
-        javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(tr("debugpanel.dontStepInto"));
+    MenuItem menuItem(DapModels.StackFrameInfo frame) {
+        MenuItem item = new MenuItem(tr("debugpanel.dontStepInto"));
         item.setOnAction(e -> dontStepInto(frame));
-        return com.editora.editor.MenuChords.tag(item, "debug.dontStepIntoFrame");
+        return MenuChords.tag(item, "debug.dontStepIntoFrame");
     }
 
     /**
@@ -105,7 +108,7 @@ final class StepFilterCommands {
         EditorBuffer open = f.file() == null ? null : ops.bufferForPath(f.file());
         String openText = open == null ? null : open.getArea().getText();
         Path onDisk = f.file();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "StepFilterCommands.source",
                 () -> StepFilters.sourcePackage(openText != null ? openText : read(onDisk)),
                 pkg -> add(new StepFilter(true, language, StepFilters.suggest(language, f.name(), file, pkg.or("")))));

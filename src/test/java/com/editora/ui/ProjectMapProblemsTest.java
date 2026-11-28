@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The problems the Project Map marks: counted per file, added up into folders, stepped through (round 2). */
+/** The problems the Project Map marks: counted per file, added up into folders, stepped through. */
 class ProjectMapProblemsTest {
 
     private final Path root = Path.of("/work/app").toAbsolutePath();

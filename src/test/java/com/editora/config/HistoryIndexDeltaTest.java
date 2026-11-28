@@ -12,6 +12,7 @@ import java.util.function.LongSupplier;
 
 import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -345,8 +346,7 @@ class HistoryIndexDeltaTest {
         assertTrue(Files.exists(copy), "its bytes were kept");
         compact(b);
         assertEquals("only in the delta", blobs().get(onlyInDelta.sha256()), "the copy keeps its bodies");
-        HistoryDelta now =
-                HistoryDelta.fromBytes(Files.readAllBytes(delta()), new com.fasterxml.jackson.databind.ObjectMapper());
+        HistoryDelta now = HistoryDelta.fromBytes(Files.readAllBytes(delta()), new ObjectMapper());
         assertTrue(now.isEmpty(), "the delta was replaced");
 
         drop(b, base);
@@ -393,8 +393,7 @@ class HistoryIndexDeltaTest {
 
         String index = Files.readString(index());
         assertTrue(index.contains(delta.sha256()) && index.contains(queued.sha256()), "an older build sees both");
-        HistoryDelta left =
-                HistoryDelta.fromBytes(Files.readAllBytes(delta()), new com.fasterxml.jackson.databind.ObjectMapper());
+        HistoryDelta left = HistoryDelta.fromBytes(Files.readAllBytes(delta()), new ObjectMapper());
         assertTrue(left.isEmpty(), "the delta was folded in");
     }
 }

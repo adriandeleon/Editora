@@ -12,6 +12,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.editora.process.ProcessRunner;
+import com.editora.run.PythonInterpreters;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -91,12 +92,12 @@ public final class PythonFormatter {
 
     /** {@link #find} on this machine: the real file system and Editora's augmented PATH. */
     public static Optional<Found> findLocal(@Nullable Path venv) {
-        boolean windows = com.editora.run.PythonInterpreters.isWindows();
+        boolean windows = PythonInterpreters.isWindows();
         return find(
                 venv,
                 windows,
                 p -> Files.isRegularFile(p) && Files.isExecutable(p),
-                com.editora.run.PythonInterpreters::onAugmentedPath);
+                PythonInterpreters::onAugmentedPath);
     }
 
     /** Formats {@code text} (the buffer's, unsaved edits included) as {@code file}. Forks: off the FX thread. */

@@ -1,11 +1,19 @@
 package com.editora.editor.markdown;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
+import javafx.application.Platform;
+import javafx.event.EventType;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -14,14 +22,18 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
+import javafx.scene.shape.Path;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 
+import com.editora.command.KeymapManager;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.EditorFx;
 import com.editora.editor.markdown.PreviewSelection.Pos;
+import com.editora.perf.OffFx;
 import com.editora.testkit.Await;
+import com.editora.ui.OffFxInPlace;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -35,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Text selection in the rendered Markdown preview: the model, the mouse, the keys, copy, and what it must not
  *  disturb (block reuse, Find marks, links, task boxes, the cost of scrolling). */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(com.editora.ui.OffFxInPlace.class)
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class)
 class PreviewSelectionFxTest {
 
     private static final String DOC = "# Heading one\n\n"
@@ -80,7 +92,7 @@ class PreviewSelectionFxTest {
      *  pulse's layout moved is drawn too. Never reads a position before it is settled. */
     private void settle() throws Exception {
         for (int i = 0; i < 2; i++) {
-            java.util.concurrent.CountDownLatch pulsed = new java.util.concurrent.CountDownLatch(1);
+            CountDownLatch pulsed = new CountDownLatch(1);
             EditorFx.onFx(() -> {
                 stage.getScene().getRoot().applyCss();
                 stage.getScene().getRoot().layout();
@@ -90,9 +102,9 @@ class PreviewSelectionFxTest {
                     pulsed.countDown();
                 };
                 stage.getScene().addPostLayoutPulseListener(once[0]);
-                javafx.application.Platform.requestNextPulse();
+                Platform.requestNextPulse();
             });
-            assertTrue(pulsed.await(20, java.util.concurrent.TimeUnit.SECONDS), "no pulse ran");
+            assertTrue(pulsed.await(20, TimeUnit.SECONDS), "no pulse ran");
             EditorFx.drain();
         }
     }
@@ -143,13 +155,13 @@ class PreviewSelectionFxTest {
     /** The scene point where the character at {@code p} starts (the middle of its line's height). */
     private static double[] pointOf(Pos p) {
         TextFlow flow = (TextFlow) p.leaf();
-        javafx.scene.shape.Path caret = new javafx.scene.shape.Path(flow.caretShape(p.offset(), true));
-        javafx.geometry.Bounds b = flow.localToScene(caret.getBoundsInLocal());
+        Path caret = new Path(flow.caretShape(p.offset(), true));
+        Bounds b = flow.localToScene(caret.getBoundsInLocal());
         return new double[] {b.getMinX() + 1, (b.getMinY() + b.getMaxY()) / 2};
     }
 
     private static MouseEvent mouse(
-            javafx.event.EventType<MouseEvent> type,
+            EventType<MouseEvent> type,
             Node target,
             double x,
             double y,
@@ -157,7 +169,7 @@ class PreviewSelectionFxTest {
             boolean shift,
             boolean shortcut,
             boolean still) {
-        boolean mac = com.editora.command.KeymapManager.isMac();
+        boolean mac = KeymapManager.isMac();
         return new MouseEvent(
                 type,
                 x,
@@ -192,9 +204,8 @@ class PreviewSelectionFxTest {
     }
 
     private void key(KeyCode code, boolean shift, boolean shortcut) {
-        boolean mac = com.editora.command.KeymapManager.isMac();
-        javafx.scene.control.ScrollPane scroll =
-                (javafx.scene.control.ScrollPane) EditorFx.styled(pane.node(), "markdown-preview-pane");
+        boolean mac = KeymapManager.isMac();
+        ScrollPane scroll = (ScrollPane) EditorFx.styled(pane.node(), "markdown-preview-pane");
         scroll.fireEvent(
                 new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, shortcut && !mac, false, shortcut && mac));
     }
@@ -242,14 +253,14 @@ class PreviewSelectionFxTest {
         EditorFx.onFx(() -> {
             assertEquals(1, sel().paintedShapes());
             Node layer = EditorFx.styled(pane.node(), "md-selection-layer");
-            Node shape = ((javafx.scene.Parent) layer)
+            Node shape = ((Parent) layer)
                     .getChildrenUnmodifiable().stream()
                             .filter(Node::isVisible)
                             .findFirst()
                             .orElseThrow();
-            javafx.geometry.Bounds drawn = shape.localToScene(shape.getBoundsInLocal());
+            Bounds drawn = shape.localToScene(shape.getBoundsInLocal());
             Text first = run("First paragraph with ");
-            javafx.geometry.Bounds text = first.localToScene(first.getBoundsInLocal());
+            Bounds text = first.localToScene(first.getBoundsInLocal());
             assertEquals(text.getMinX(), drawn.getMinX(), 2.0, "it starts where the text starts");
             assertTrue(drawn.getMinY() >= text.getMinY() - 3 && drawn.getMaxY() <= text.getMaxY() + 3, "on its line");
             assertTrue(drawn.getWidth() > 10 && drawn.getWidth() < text.getWidth(), "five characters, not the run");
@@ -295,21 +306,21 @@ class PreviewSelectionFxTest {
 
     @Test
     void wordBoundaries() {
-        assertEquals("[4, 9]", java.util.Arrays.toString(PreviewSelection.wordAt("the quick fox", 6)));
-        assertEquals("[4, 9]", java.util.Arrays.toString(PreviewSelection.wordAt("the quick fox", 4)));
-        assertEquals("[3, 4]", java.util.Arrays.toString(PreviewSelection.wordAt("the quick fox", 3)), "a space");
-        assertEquals("[10, 13]", java.util.Arrays.toString(PreviewSelection.wordAt("the quick fox", 13)), "at the end");
-        assertEquals("[0, 5]", java.util.Arrays.toString(PreviewSelection.wordAt("don't.", 2)));
-        assertEquals("[0, 7]", java.util.Arrays.toString(PreviewSelection.wordAt("snake_1 x", 0)));
-        assertEquals("[0, 0]", java.util.Arrays.toString(PreviewSelection.wordAt("", 0)));
+        assertEquals("[4, 9]", Arrays.toString(PreviewSelection.wordAt("the quick fox", 6)));
+        assertEquals("[4, 9]", Arrays.toString(PreviewSelection.wordAt("the quick fox", 4)));
+        assertEquals("[3, 4]", Arrays.toString(PreviewSelection.wordAt("the quick fox", 3)), "a space");
+        assertEquals("[10, 13]", Arrays.toString(PreviewSelection.wordAt("the quick fox", 13)), "at the end");
+        assertEquals("[0, 5]", Arrays.toString(PreviewSelection.wordAt("don't.", 2)));
+        assertEquals("[0, 7]", Arrays.toString(PreviewSelection.wordAt("snake_1 x", 0)));
+        assertEquals("[0, 0]", Arrays.toString(PreviewSelection.wordAt("", 0)));
     }
 
     @Test
     void shiftArrowsExtendEscapeClearsAndTheChordsBelongToThePreviewOnlyWhileSomethingIsSelected() throws Exception {
         open(DOC);
-        javafx.scene.control.ScrollPane[] scroll = new javafx.scene.control.ScrollPane[1];
+        ScrollPane[] scroll = new ScrollPane[1];
         EditorFx.onFx(() -> {
-            scroll[0] = (javafx.scene.control.ScrollPane) EditorFx.styled(pane.node(), "markdown-preview-pane");
+            scroll[0] = (ScrollPane) EditorFx.styled(pane.node(), "markdown-preview-pane");
             assertNull(scroll[0].getProperties().get("editora.ownsKeys"), "nothing selected: the keys are the app's");
             sel().select(pos("First paragraph", 0), pos("First paragraph", 5));
             assertEquals(Boolean.TRUE, scroll[0].getProperties().get("editora.ownsKeys"));
@@ -461,12 +472,12 @@ class PreviewSelectionFxTest {
             assertEquals("First paragraph with bold words", sel().text());
             // Find cuts runs into pieces; the selection is in the flow's text, which is the same text.
             // The preview's text is searched off the FX thread (PERF-01): run in place here, it lands at once.
-            com.editora.perf.OffFx.runnerForTest((name, task) -> task.run());
+            OffFx.runnerForTest((name, task) -> task.run());
             int[] found = {-1};
             try {
                 pane.preview().find().search("paragraph", false, false, false, n -> found[0] = n);
             } finally {
-                com.editora.perf.OffFx.runnerForTest(null);
+                OffFx.runnerForTest(null);
             }
             assertEquals(2, found[0]);
             assertEquals("First paragraph with bold words", sel().text());
@@ -479,7 +490,7 @@ class PreviewSelectionFxTest {
 
             // A link is followed by a click that does not move, and not by the end of a drag.
             Text link = run("link");
-            javafx.geometry.Bounds b = link.localToScene(link.getBoundsInLocal());
+            Bounds b = link.localToScene(link.getBoundsInLocal());
             link.fireEvent(
                     mouse(MouseEvent.MOUSE_PRESSED, link, b.getMinX() + 2, b.getMinY() + 4, 1, false, false, true));
             link.fireEvent(
@@ -497,7 +508,7 @@ class PreviewSelectionFxTest {
             // A press on a task box is the box's: it ticks the source and selects nothing.
             sel().clear();
             CheckBox box = (CheckBox) EditorFx.styled(pane.node(), "md-task");
-            javafx.geometry.Bounds cb = box.localToScene(box.getBoundsInLocal());
+            Bounds cb = box.localToScene(box.getBoundsInLocal());
             box.fireEvent(
                     mouse(MouseEvent.MOUSE_PRESSED, box, cb.getMinX() + 3, cb.getMinY() + 3, 1, false, false, true));
             assertNull(sel().anchor(), "the press was left to the box");

@@ -2,7 +2,10 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.ConcurrentModificationException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import javafx.application.Platform;
@@ -15,6 +18,7 @@ import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspTestHooks;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
+import com.editora.text.FoldRegions;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.MarkupContent;
@@ -122,7 +126,7 @@ class HandlersLspOffFxThreadFxTest {
         awaitHeard(LspTestHooks.ENCODE_SITE);
         // A command with arguments the caller keeps: frozen as sent, encoded on the writer like the rest.
         boolean[] answered = {false};
-        java.util.Map<String, Object> arg = new java.util.HashMap<>(java.util.Map.of("k", "v"));
+        Map<String, Object> arg = new HashMap<>(Map.of("k", "v"));
         Path file = root.resolve("A.java");
         FxTestSupport.runOnFx(() -> fx.manager.executeCommand(
                 file, "editora.test", new ArrayList<>(List.of(arg)), (r, e) -> answered[0] = true));
@@ -152,7 +156,7 @@ class HandlersLspOffFxThreadFxTest {
         try {
             List<DidChangeTextDocumentParams> copy = new ArrayList<>(server.changed);
             return copy.isEmpty() ? null : copy.get(copy.size() - 1);
-        } catch (java.util.ConcurrentModificationException racing) {
+        } catch (ConcurrentModificationException racing) {
             return null;
         }
     }
@@ -227,7 +231,7 @@ class HandlersLspOffFxThreadFxTest {
         SettingsRig.awaitFx("the comments folded", () -> count[0] >= 0);
         assertEquals(1, count[0], "the one block comment");
         awaitHeard(FoldManager.KIND_SCAN_SITE);
-        FxTestSupport.runOnFx(() -> b.setLspFoldingRegions(List.of(new com.editora.text.FoldRegions.Region(3, 10))));
+        FxTestSupport.runOnFx(() -> b.setLspFoldingRegions(List.of(new FoldRegions.Region(3, 10))));
         SettingsRig.awaitFx(
                 "the server's regions applied",
                 () -> folds.regions().stream().anyMatch(r -> r.startLine() == 3 && r.endLine() == 10));

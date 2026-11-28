@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.scene.control.ListView;
+
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import org.junit.jupiter.api.BeforeAll;
@@ -79,7 +81,7 @@ class DebugPanelReStopFxTest {
             panel.setState(DapManager.State.SUSPENDED);
             panel.setCallStack(stack(2, 1));
             panel.setCallStack(stack(7, 2));
-            javafx.scene.control.ListView<DapModels.StackFrameInfo> list = FxTestSupport.field(panel, "stack");
+            ListView<DapModels.StackFrameInfo> list = FxTestSupport.field(panel, "stack");
             list.getSelectionModel().select(1); // the user picks the caller frame
             return calls;
         });

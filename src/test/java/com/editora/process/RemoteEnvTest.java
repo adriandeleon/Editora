@@ -1,5 +1,6 @@
 package com.editora.process;
 
+import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -113,7 +114,7 @@ class RemoteEnvTest {
 
     @Test
     void theProfileIsKeptWithinTheLimitsOfACommandLine() {
-        Map<String, String> login = new java.util.HashMap<>();
+        Map<String, String> login = new HashMap<>();
         login.put("HUGE", "x".repeat(RemoteEnv.MAX_VALUE + 1));
         for (int i = 0; i < RemoteEnv.MAX_VARIABLES + 50; i++) {
             login.put("V" + i, "v");

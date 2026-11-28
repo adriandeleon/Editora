@@ -1,6 +1,7 @@
 package com.editora.sync;
 
 import java.net.URI;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -79,7 +80,7 @@ public final class SyncAccount {
 
     /** The account remembered for {@code url} in the clone; blank when there is none or it is not usable. */
     public static String stored(QuietGit git, String url) {
-        if (!java.nio.file.Files.isDirectory(git.dir().resolve(".git"))) {
+        if (!Files.isDirectory(git.dir().resolve(".git"))) {
             return "";
         }
         var origin = git.run("config", "--local", "--get", "remote.origin.url");
@@ -112,7 +113,7 @@ public final class SyncAccount {
             boolean verify,
             boolean search) {
         String host = httpsHost(url);
-        if (host.isEmpty() || !java.nio.file.Files.isDirectory(git.dir().resolve(".git"))) {
+        if (host.isEmpty() || !Files.isDirectory(git.dir().resolve(".git"))) {
             return "";
         }
         String stored = stored(git, url);

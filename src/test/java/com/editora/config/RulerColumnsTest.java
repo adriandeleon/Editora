@@ -1,5 +1,6 @@
 package com.editora.config;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -31,8 +32,7 @@ class RulerColumnsTest {
 
     @Test
     void columnsAreCleanedSortedAndUnique() {
-        assertEquals(
-                List.of(1, 80, 1000), RulerColumns.clean(java.util.Arrays.asList(80, null, 0, -3, 1001, 1000, 80, 1)));
+        assertEquals(List.of(1, 80, 1000), RulerColumns.clean(Arrays.asList(80, null, 0, -3, 1001, 1000, 80, 1)));
     }
 
     @Test

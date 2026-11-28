@@ -1,5 +1,6 @@
 package com.editora.editor.http;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntFunction;
 
@@ -72,7 +73,7 @@ public final class HttpRunMark {
 
     /** The lines after {@code line} up to the first blank one, a {@code ###} separator or the end. Pure. */
     static List<String> blockAfter(int line, IntFunction<String> textOf) {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         for (int k = 1; k <= BLOCK_LINES; k++) {
             String t = textOf.apply(line + k);
             if (t == null || t.isBlank() || t.startsWith("###")) {

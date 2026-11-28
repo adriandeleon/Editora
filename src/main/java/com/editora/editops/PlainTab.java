@@ -1,5 +1,7 @@
 package com.editora.editops;
 
+import java.util.Set;
+
 /**
  * Tab / Shift-Tab for the buffers {@link Indenter#smartTab} declines: prose, plain text and every language
  * without an indentation style of its own ({@link Indenter.Style#PLAIN}). Those have no context to
@@ -19,7 +21,7 @@ public final class PlainTab {
      * and a TSV file separates its columns with them. Tab stays a real tab there whatever the indent style
      * says, as it always was.
      */
-    private static final java.util.Set<String> TAB_IS_SYNTAX = java.util.Set.of("makefile", "csv");
+    private static final Set<String> TAB_IS_SYNTAX = Set.of("makefile", "csv");
 
     private PlainTab() {}
 

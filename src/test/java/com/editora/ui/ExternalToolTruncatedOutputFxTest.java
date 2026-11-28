@@ -9,6 +9,7 @@ import com.editora.externaltool.ExternalTool;
 import com.editora.externaltool.ToolInvocation;
 import com.editora.process.ProcessRunner;
 import com.editora.run.StackTraceLinks;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -157,8 +158,7 @@ class ExternalToolTruncatedOutputFxTest {
                 assertEquals(List.of(message), host.errors, "the reason is reported");
                 assertEquals(1, ops.consoleOpened, "and what was captured goes to the console");
                 String console = FxTestSupport.callOnFx(
-                        () -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(c.panel(), "output")
-                                .getText());
+                        () -> FxTestSupport.<CodeArea>field(c.panel(), "output").getText());
                 assertTrue(console.contains("only the first part") && console.contains(message), console);
             } finally {
                 FxTestSupport.runOnFx(document::dispose);

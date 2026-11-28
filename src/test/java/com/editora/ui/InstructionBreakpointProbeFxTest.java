@@ -4,15 +4,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -71,7 +76,7 @@ class InstructionBreakpointProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     @Test
@@ -102,8 +107,7 @@ class InstructionBreakpointProbeFxTest {
         probe(dir, file, "go", GO_ADD, s -> {});
     }
 
-    private static void probe(
-            Path dir, Path file, String language, int line, Consumer<com.editora.config.Settings> settings)
+    private static void probe(Path dir, Path file, String language, int line, Consumer<Settings> settings)
             throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
@@ -151,19 +155,13 @@ class InstructionBreakpointProbeFxTest {
             assertEquals(List.of(address), call(dap::instructionBreakpoints));
 
             // A condition on it: the stop waits for the third time round the loop.
-            java.util.concurrent.CompletableFuture<List<DapModels.InstructionBreakpoint>> conditioned =
-                    new java.util.concurrent.CompletableFuture<>();
+            CompletableFuture<List<DapModels.InstructionBreakpoint>> conditioned = new CompletableFuture<>();
             FxTestSupport.runOnFx(() -> dap.setInstructionBreakpoints(
                     List.of(address),
-                    java.util.Map.of(address, new DapModels.InstructionConditions("i == 3", "")),
+                    Map.of(address, new DapModels.InstructionConditions("i == 3", "")),
                     conditioned::complete,
                     why -> conditioned.completeExceptionally(new AssertionError(why))));
-            assertTrue(
-                    conditioned
-                            .get(30, java.util.concurrent.TimeUnit.SECONDS)
-                            .getFirst()
-                            .verified(),
-                    "the adapter takes the condition");
+            assertTrue(conditioned.get(30, TimeUnit.SECONDS).getFirst().verified(), "the adapter takes the condition");
 
             // The line breakpoint goes: Continue stops at the instruction, the third time round.
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(line));
@@ -176,11 +174,10 @@ class InstructionBreakpointProbeFxTest {
                     DebugDisassemblyView.parseAddress(address),
                     DebugDisassemblyView.parseAddress(stoppedAt),
                     "stopped at the instruction breakpoint");
-            java.util.concurrent.CompletableFuture<DapModels.EvalResult> i =
-                    new java.util.concurrent.CompletableFuture<>();
+            CompletableFuture<DapModels.EvalResult> i = new CompletableFuture<>();
             int frame = call(() -> debug.panel().selectedFrameId());
             FxTestSupport.runOnFx(() -> dap.evaluateFull("i", frame, "watch", i::complete));
-            assertEquals("3", i.get(30, java.util.concurrent.TimeUnit.SECONDS).result(), "its condition held");
+            assertEquals("3", i.get(30, TimeUnit.SECONDS).result(), "its condition held");
             await(
                     "the Disassembly view shown at it",
                     30,

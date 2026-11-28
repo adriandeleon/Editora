@@ -2,8 +2,19 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import com.editora.git.GitService;
+import com.editora.perf.Looked;
+import com.editora.process.ProcessRunner;
+import com.editora.search.DependencyDirs;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -46,8 +57,8 @@ public enum GitPathScope {
      * {@link #nearestRepository} of a local path: looked at off the FX thread as a file is read ({@link #lookAt}),
      * answered from memory when a tab's or the Project tree's menu is built (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.Looked<Path, Path> NEAREST =
-            new com.editora.perf.Looked<>("GitPathScope.nearestRepository", GitPathScope::nearestNow, null);
+    private static final Looked<Path, Path> NEAREST =
+            new Looked<>("GitPathScope.nearestRepository", GitPathScope::nearestNow, null);
 
     private static @Nullable Path nearestNow(Path path) {
         try {
@@ -66,48 +77,46 @@ public enum GitPathScope {
     static void lookAt(@Nullable Path path) {
         if (path != null && Vfs.isLocal(path)) {
             Path repo = nearestRepository(path);
-            com.editora.git.GitService.lookAt(path, repo);
+            GitService.lookAt(path, repo);
         }
     }
 
     /** What a remote project's host said about it: the folders holding a {@code .git}, relative to its root. */
-    private record RemoteRepositories(String root, java.util.Set<String> folders, long scannedNanos) {}
+    private record RemoteRepositories(String root, Set<String> folders, long scannedNanos) {}
 
     /** By the root's storable name ({@code sftp://user@host:port/path}), which outlives a reconnect. */
-    private static final java.util.Map<String, RemoteRepositories> REMOTE =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, RemoteRepositories> REMOTE = new ConcurrentHashMap<>();
 
-    private static final java.util.Set<String> SCANNING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<String> SCANNING = ConcurrentHashMap.newKeySet();
 
     /** A remote project is asked again at most this often when nothing says it changed. */
-    static final java.time.Duration RESCAN_AFTER = java.time.Duration.ofMinutes(1);
+    static final Duration RESCAN_AFTER = Duration.ofMinutes(1);
 
     /** How deep below the root a repository is looked for, and what is not looked in. */
     static final int SCAN_DEPTH = 8;
 
-    static final java.util.List<String> SCAN_SKIPS = java.util.List.copyOf(
-            com.editora.search.DependencyDirs.with(".venv", "venv", "__pycache__", ".cache", ".gradle"));
+    static final List<String> SCAN_SKIPS =
+            List.copyOf(DependencyDirs.with(".venv", "venv", "__pycache__", ".cache", ".gradle"));
 
     /**
      * The command that lists a remote root's {@code .git} entries, run in the root: {@code ./a/b/.git} for a
      * repository at {@code a/b}, {@code ./.git} for the root itself. A {@code .git} is not descended into.
      */
-    static java.util.List<String> scanArgv() {
-        java.util.List<String> argv =
-                new java.util.ArrayList<>(java.util.List.of("find", ".", "-maxdepth", String.valueOf(SCAN_DEPTH), "("));
+    static List<String> scanArgv() {
+        List<String> argv = new ArrayList<>(List.of("find", ".", "-maxdepth", String.valueOf(SCAN_DEPTH), "("));
         for (int i = 0; i < SCAN_SKIPS.size(); i++) {
             if (i > 0) {
                 argv.add("-o");
             }
-            argv.addAll(java.util.List.of("-name", SCAN_SKIPS.get(i)));
+            argv.addAll(List.of("-name", SCAN_SKIPS.get(i)));
         }
-        argv.addAll(java.util.List.of(")", "-prune", "-o", "-name", ".git", "-print", "-prune"));
+        argv.addAll(List.of(")", "-prune", "-o", "-name", ".git", "-print", "-prune"));
         return argv;
     }
 
     /** The repository folders, relative to the root ({@code ""} for the root), in {@link #scanArgv}'s output. Pure. */
-    static java.util.Set<String> parseScan(String output) {
-        java.util.Set<String> folders = new java.util.HashSet<>();
+    static Set<String> parseScan(String output) {
+        Set<String> folders = new HashSet<>();
         for (String line : output.split("\n")) {
             String entry = line.strip();
             if (!entry.equals("./.git") && !entry.endsWith("/.git")) {
@@ -117,7 +126,7 @@ public enum GitPathScope {
             folder = folder.equals("./") ? "" : folder.substring(2, folder.length() - 1);
             folders.add(folder);
         }
-        return java.util.Set.copyOf(folders);
+        return Set.copyOf(folders);
     }
 
     /**
@@ -139,8 +148,7 @@ public enum GitPathScope {
         }
         Thread.ofVirtual().name("remote-repositories").start(() -> {
             try {
-                com.editora.process.ProcessRunner.Result r =
-                        com.editora.process.ProcessRunner.run(root, java.time.Duration.ofSeconds(30), scanArgv());
+                ProcessRunner.Result r = ProcessRunner.run(root, Duration.ofSeconds(30), scanArgv());
                 if (r.exit() != -1) { // -1: not run (no commands on that host); a permission error still lists
                     REMOTE.put(key, new RemoteRepositories(key, parseScan(r.out()), System.nanoTime()));
                 }
@@ -188,8 +196,7 @@ public enum GitPathScope {
      * answer for a path nothing has looked at yet: with no {@code .git} known, a file of a nested repository is
      * taken for one of the active repository, and staged or reverted there.
      */
-    static void whenKnown(
-            @Nullable Path path, @Nullable Path activeRoot, java.util.function.Consumer<GitPathScope> then) {
+    static void whenKnown(@Nullable Path path, @Nullable Path activeRoot, Consumer<GitPathScope> then) {
         if (path == null || !Vfs.isLocal(path)) {
             then.accept(of(path, activeRoot));
             return;

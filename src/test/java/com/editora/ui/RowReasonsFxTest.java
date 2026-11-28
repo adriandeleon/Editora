@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.css.PseudoClass;
+import javafx.event.ActionEvent;
 import javafx.event.Event;
 import javafx.geometry.Bounds;
 import javafx.geometry.Side;
@@ -171,8 +173,8 @@ class RowReasonsFxTest {
             assertTrue(String.valueOf(row.queryAccessibleAttribute(AccessibleAttribute.TEXT))
                     .contains(tr(WHY)));
             assertEquals(old.getOpacity(), row.getOpacity(), "grayed exactly as a disabled row is");
-            assertTrue(row.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("disabled")));
-            assertTrue(old.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("disabled")));
+            assertTrue(row.getPseudoClassStates().contains(PseudoClass.getPseudoClass("disabled")));
+            assertTrue(old.getPseudoClassStates().contains(PseudoClass.getPseudoClass("disabled")));
             assertFalse(row.isDisabled(), "the row's node still takes the pointer and the keyboard");
             assertNull(RowReasons.tooltipOf(plain), "a row disabled without a reason says nothing");
         });
@@ -251,7 +253,7 @@ class RowReasonsFxTest {
         AtomicInteger runs = new AtomicInteger();
         AtomicInteger handled = new AtomicInteger();
         MenuItem delete = counting(new MenuItem("Delete"), runs);
-        delete.addEventHandler(javafx.event.ActionEvent.ACTION, e -> handled.incrementAndGet());
+        delete.addEventHandler(ActionEvent.ACTION, e -> handled.incrementAndGet());
         KeyCombination chord = new KeyCodeCombination(KeyCode.K, KeyCombination.SHORTCUT_DOWN);
         FxTestSupport.runOnFx(() -> {
             delete.setAccelerator(chord);

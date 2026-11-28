@@ -77,7 +77,7 @@ class JavaRunCommandTest {
     }
 
     /**
-     * Regression (r/JavaFX dry run, 2026-11-27): Run on a Maven JavaFX app's {@code main} put the JavaFX jars on
+     * Regression: Run on a Maven JavaFX app's {@code main} put the JavaFX jars on
      * {@code -cp}, and an {@code Application} subclass stopped with "JavaFX runtime components are missing".
      */
     @Test

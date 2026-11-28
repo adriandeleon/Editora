@@ -3,24 +3,59 @@ package com.editora.editor.markdown;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
+import java.util.regex.Pattern;
 
+import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import javafx.beans.property.ReadOnlyIntegerWrapper;
+import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
+import com.editora.editor.MenuChords;
+import com.editora.i18n.Messages;
+import com.editora.perf.OffFx;
+import org.commonmark.ext.footnotes.FootnoteDefinition;
+import org.commonmark.ext.footnotes.FootnoteReference;
 import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.CustomNode;
 import org.commonmark.node.Heading;
 import org.commonmark.node.HtmlBlock;
 import org.commonmark.node.HtmlInline;
 import org.commonmark.node.Image;
 import org.commonmark.node.LinkReferenceDefinition;
 import org.commonmark.node.SourceSpan;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -50,11 +85,11 @@ import org.jspecify.annotations.Nullable;
  */
 public final class MarkdownPreview {
 
-    private static final java.util.concurrent.atomic.AtomicLong SURFACES = new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong SURFACES = new AtomicLong();
 
     /**
      * This preview's Mermaid surface: a fence's key is this plus its source line, so a newer render of a fence
-     * being typed in drops the one still queued for it (perf review P1).
+     * being typed in drops the one still queued for it.
      */
     private final String diagramSurface = "md-preview-" + SURFACES.incrementAndGet() + ":";
 
@@ -183,14 +218,14 @@ public final class MarkdownPreview {
 
     /** The thin bar beside the block that holds the editor's caret line (Split); unmanaged, so it moves
      *  nothing. */
-    private final javafx.scene.layout.Region caretMarker = new javafx.scene.layout.Region();
+    private final Region caretMarker = new Region();
 
     private @Nullable Node markedBlock;
     private int markedLine = -1;
-    private java.util.function.IntConsumer jumpToSource = line -> {};
+    private IntConsumer jumpToSource = line -> {};
 
     /** Who puts the editor's caret on a source line when a block is double-clicked here. */
-    public void onJumpToSource(java.util.function.IntConsumer jump) {
+    public void onJumpToSource(IntConsumer jump) {
         this.jumpToSource = jump == null ? line -> {} : jump;
     }
 
@@ -228,8 +263,8 @@ public final class MarkdownPreview {
         boolean show = block != null && block.getParent() == column;
         caretMarker.setVisible(show);
         if (block != null && show) {
-            javafx.geometry.Bounds b = block.getBoundsInParent();
-            javafx.geometry.Bounds c = column.getBoundsInParent();
+            Bounds b = block.getBoundsInParent();
+            Bounds c = column.getBoundsInParent();
             caretMarker.resizeRelocate(
                     c.getMinX() + column.getInsets().getLeft() - 12, c.getMinY() + b.getMinY(), 3, b.getHeight());
         }
@@ -240,7 +275,7 @@ public final class MarkdownPreview {
         Node block = blockRootOf(target);
         Entry e = block == null ? null : entryOf(block);
         if (block != null && e != null && e.startLine >= 0) {
-            javafx.geometry.Bounds b = block.localToScene(block.getBoundsInLocal());
+            Bounds b = block.localToScene(block.getBoundsInLocal());
             double frac = b.getHeight() <= 0 ? 0 : (sceneY - b.getMinY()) / b.getHeight();
             int lines = e.endLine - e.startLine + 1;
             return e.startLine + (int) Math.max(0, Math.min(lines - 1, Math.floor(frac * lines)));
@@ -342,15 +377,14 @@ public final class MarkdownPreview {
     }
 
     /** Shown instead of a blank pane when the document renders to nothing (an empty file, only comments). */
-    private final javafx.scene.control.Label emptyNote =
-            new javafx.scene.control.Label(com.editora.i18n.Messages.tr("markdown.preview.empty"));
+    private final Label emptyNote = new Label(Messages.tr("markdown.preview.empty"));
 
     public MarkdownPreview() {
         emptyNote.getStyleClass().add("md-preview-empty");
         emptyNote.setVisible(false);
         emptyNote.setManaged(false);
         emptyNote.setMouseTransparent(true);
-        StackPane.setAlignment(emptyNote, javafx.geometry.Pos.TOP_CENTER);
+        StackPane.setAlignment(emptyNote, Pos.TOP_CENTER);
         root.getChildren().add(emptyNote);
         caretMarker.getStyleClass().add("md-caret-marker");
         caretMarker.setManaged(false);
@@ -369,8 +403,8 @@ public final class MarkdownPreview {
         // A double click puts the editor's caret on the line the block came from — where it is not on text
         // (there it selects the word), or with the shortcut key held anywhere. Not on a link, a task box or a
         // <details> summary: those have their own click.
-        column.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED, e -> {
-            if (e.getClickCount() != 2 || e.getButton() != javafx.scene.input.MouseButton.PRIMARY) {
+        column.addEventHandler(MouseEvent.MOUSE_CLICKED, e -> {
+            if (e.getClickCount() != 2 || e.getButton() != MouseButton.PRIMARY) {
                 return;
             }
             if (!e.isShortcutDown() && selection.onText(e)) {
@@ -378,7 +412,7 @@ public final class MarkdownPreview {
             }
             Node target = e.getPickResult() == null ? null : e.getPickResult().getIntersectedNode();
             for (Node n = target; n != null && n != column; n = n.getParent()) {
-                if (n instanceof javafx.scene.control.ButtonBase
+                if (n instanceof ButtonBase
                         || n.getOnMouseClicked() != null
                         || (n.hasProperties() && n.getProperties().containsKey(MarkdownRenderer.LINK_KEY))) {
                     return;
@@ -394,7 +428,7 @@ public final class MarkdownPreview {
             // The height changes in the middle of a layout pass: re-anchor once that pass is over.
             if (holdsAnchor() && !reanchorQueued) {
                 reanchorQueued = true;
-                javafx.application.Platform.runLater(() -> {
+                Platform.runLater(() -> {
                     reanchorQueued = false;
                     if (holdsAnchor()) {
                         setScrollY(yOfLine(anchorLine));
@@ -426,7 +460,7 @@ public final class MarkdownPreview {
             return;
         }
         reflowQueued = true;
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             reflowQueued = false;
             ScrollPane p = pane;
             if (p == null || p.getContent() != root) {
@@ -543,24 +577,22 @@ public final class MarkdownPreview {
             if (!show) {
                 return;
             }
-            javafx.scene.control.Label says =
-                    new javafx.scene.control.Label(com.editora.i18n.Messages.tr("markdown.remoteImages.blocked"));
+            Label says = new Label(Messages.tr("markdown.remoteImages.blocked"));
             says.setWrapText(true);
             says.setMinWidth(0);
-            javafx.scene.layout.HBox.setHgrow(says, javafx.scene.layout.Priority.ALWAYS);
+            HBox.setHgrow(says, Priority.ALWAYS);
             says.setMaxWidth(Double.MAX_VALUE);
-            javafx.scene.control.Button load =
-                    new javafx.scene.control.Button(com.editora.i18n.Messages.tr("markdown.remoteImages.load"));
+            Button load = new Button(Messages.tr("markdown.remoteImages.load"));
             load.getStyleClass().add("small");
-            load.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            load.setMinWidth(Region.USE_PREF_SIZE);
             load.setOnAction(e -> grantRemote(true));
-            remoteBar = new javafx.scene.layout.HBox(10, says, load);
-            com.editora.editor.MenuChords.offerButton(remoteBar, "markdown.loadRemoteImages", load);
+            remoteBar = new HBox(10, says, load);
+            MenuChords.offerButton(remoteBar, "markdown.loadRemoteImages", load);
             remoteBar.getStyleClass().add("md-remote-bar");
-            remoteBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-            remoteBar.setMaxHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+            remoteBar.setAlignment(Pos.CENTER_LEFT);
+            remoteBar.setMaxHeight(Region.USE_PREF_SIZE);
             remoteBar.maxWidthProperty().bind(column.widthProperty());
-            StackPane.setAlignment(remoteBar, javafx.geometry.Pos.TOP_CENTER);
+            StackPane.setAlignment(remoteBar, Pos.TOP_CENTER);
             // The document starts below the bar instead of under it.
             remoteBar.heightProperty().addListener((o, was, now) -> padForRemoteBar());
             root.getChildren().add(remoteBar);
@@ -573,9 +605,7 @@ public final class MarkdownPreview {
     private void padForRemoteBar() {
         StackPane.setMargin(
                 column,
-                remoteBar != null && remoteBar.isVisible()
-                        ? new javafx.geometry.Insets(remoteBar.getHeight() + 6, 0, 0, 0)
-                        : null);
+                remoteBar != null && remoteBar.isVisible() ? new Insets(remoteBar.getHeight() + 6, 0, 0, 0) : null);
     }
 
     private final PreviewSelection selection = new PreviewSelection(this, column, root);
@@ -636,19 +666,19 @@ public final class MarkdownPreview {
             lines = whole == null ? null : sourceLinesOf(whole[0], whole[1]);
         }
         if (!all && (lines == null || source == null)) {
-            javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+            ClipboardContent cc = new ClipboardContent();
             cc.putString(picked);
             cc.putHtml(PreviewSelectionHtml.of(selection.parts()));
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+            Clipboard.getSystemClipboard().setContent(cc);
             return true;
         }
-        String whole = java.util.Objects.requireNonNull(source); // all, or lines found in it: shown
+        String whole = Objects.requireNonNull(source); // all, or lines found in it: shown
         int[] range = lines;
         String nodesText = picked;
         boolean math = MathImages.isEnabled();
-        java.nio.file.Path base = shownBaseDir;
+        Path base = shownBaseDir;
         record Copied(String text, @Nullable String html) {}
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 COPY_SITE,
                 () -> {
                     String markdown;
@@ -660,7 +690,7 @@ public final class MarkdownPreview {
                         String[] split = whole.split("\\R", -1);
                         markdown = String.join(
                                 "\n",
-                                java.util.Arrays.copyOfRange(
+                                Arrays.copyOfRange(
                                         split, Math.min(split.length, range[0]), Math.min(split.length, range[1] + 1)));
                         text = nodesText == null ? "" : nodesText;
                     }
@@ -671,12 +701,12 @@ public final class MarkdownPreview {
                     if (copied == null) {
                         return;
                     }
-                    javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+                    ClipboardContent cc = new ClipboardContent();
                     cc.putString(copied.text());
                     if (copied.html() != null) {
                         cc.putHtml(copied.html());
                     }
-                    javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+                    Clipboard.getSystemClipboard().setContent(cc);
                 });
         return true;
     }
@@ -714,10 +744,9 @@ public final class MarkdownPreview {
     }
 
     /** Counts the renders shown; observable, so whoever waits for a render need not poll. */
-    private final javafx.beans.property.ReadOnlyIntegerWrapper shows =
-            new javafx.beans.property.ReadOnlyIntegerWrapper();
+    private final ReadOnlyIntegerWrapper shows = new ReadOnlyIntegerWrapper();
 
-    javafx.beans.property.ReadOnlyIntegerProperty showsProperty() {
+    ReadOnlyIntegerProperty showsProperty() {
         return shows.getReadOnlyProperty();
     }
 
@@ -742,9 +771,9 @@ public final class MarkdownPreview {
         this.pane = scrollPane;
         column.attach(scrollPane);
         selection.attach(scrollPane);
-        scrollPane.addEventFilter(javafx.scene.input.ScrollEvent.ANY, e -> anchorUntil = 0);
-        scrollPane.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> anchorUntil = 0);
-        scrollPane.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> anchorUntil = 0);
+        scrollPane.addEventFilter(ScrollEvent.ANY, e -> anchorUntil = 0);
+        scrollPane.addEventFilter(KeyEvent.KEY_PRESSED, e -> anchorUntil = 0);
+        scrollPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> anchorUntil = 0);
     }
 
     private void showEmptyNote(boolean empty) {
@@ -771,25 +800,25 @@ public final class MarkdownPreview {
     // --- planning (pure, off the FX thread) -----------------------------------------------------
 
     /** An {@code <img … src="http…">} of the HTML subset. */
-    private static final java.util.regex.Pattern REMOTE_IMG = java.util.regex.Pattern.compile(
-            "<img\\b[^>]*\\bsrc\\s*=\\s*[\"']?\\s*https?://", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final Pattern REMOTE_IMG =
+            Pattern.compile("<img\\b[^>]*\\bsrc\\s*=\\s*[\"']?\\s*https?://", Pattern.CASE_INSENSITIVE);
 
     /** Whether the document names an {@code http(s)} image — Markdown's or the HTML subset's. Pure. */
     static boolean namesRemoteImage(org.commonmark.node.Node ast) {
         boolean[] found = new boolean[1];
-        ast.accept(new org.commonmark.node.AbstractVisitor() {
+        ast.accept(new AbstractVisitor() {
             @Override
             public void visit(org.commonmark.node.Image image) {
                 found[0] |= PreviewImageLoader.isRemote(image.getDestination());
             }
 
             @Override
-            public void visit(org.commonmark.node.HtmlInline html) {
+            public void visit(HtmlInline html) {
                 found[0] |= REMOTE_IMG.matcher(html.getLiteral()).find();
             }
 
             @Override
-            public void visit(org.commonmark.node.HtmlBlock html) {
+            public void visit(HtmlBlock html) {
                 found[0] |= REMOTE_IMG.matcher(html.getLiteral()).find();
             }
         });
@@ -814,7 +843,7 @@ public final class MarkdownPreview {
         Map<Heading, String> slugs = MarkdownDocInfo.headingAnchors(ast);
         Map<String, Integer> footnotes = MarkdownRenderer.footnoteNumbers(ast);
         String definitionsAndNotes = definitions + '\u0003' + footnotes;
-        java.util.Set<String> referred = new java.util.HashSet<>();
+        Set<String> referred = new HashSet<>();
         List<Unit> units = new ArrayList<>();
         for (org.commonmark.node.Node n = ast.getFirstChild(); n != null; ) {
             org.commonmark.node.Node last = MarkdownRenderer.groupEnd(n, false);
@@ -833,7 +862,7 @@ public final class MarkdownPreview {
                         + dependencies(n, last, text, definitionsAndNotes, baseDir);
             }
             String slug = n instanceof Heading h ? slugs.get(h) : null;
-            if (n instanceof org.commonmark.ext.footnotes.FootnoteDefinition def) {
+            if (n instanceof FootnoteDefinition def) {
                 slug = MarkdownRenderer.footnoteAnchor(def.getLabel()); // where a reference to it scrolls to
             }
             units.add(new Unit(n, last, key, start, end, slug, firstReferences(n, last, referred)));
@@ -881,12 +910,12 @@ public final class MarkdownPreview {
      * refer to — where a definition's "back" link scrolls. {@code referred} collects the labels seen so far.
      */
     private static List<String> firstReferences(
-            org.commonmark.node.Node first, org.commonmark.node.Node last, java.util.Set<String> referred) {
+            org.commonmark.node.Node first, org.commonmark.node.Node last, Set<String> referred) {
         List<String> out = new ArrayList<>();
         AbstractVisitor v = new AbstractVisitor() {
             @Override
-            public void visit(org.commonmark.node.CustomNode node) {
-                if (node instanceof org.commonmark.ext.footnotes.FootnoteReference ref
+            public void visit(CustomNode node) {
+                if (node instanceof FootnoteReference ref
                         && referred.add(MarkdownRenderer.footnoteKey(ref.getLabel()))) {
                     out.add(MarkdownRenderer.footnoteBackAnchor(ref.getLabel()));
                 }
@@ -1045,7 +1074,7 @@ public final class MarkdownPreview {
                 pool.computeIfAbsent(e.key, k -> new ArrayDeque<>()).add(e);
             }
         }
-        Map<Entry, Entry> moved = new java.util.IdentityHashMap<>();
+        Map<Entry, Entry> moved = new IdentityHashMap<>();
         List<Entry> now = new ArrayList<>(n);
         int reused = 0;
         int linedCount = 0;
@@ -1096,7 +1125,7 @@ public final class MarkdownPreview {
             pane.setContent(root);
             if (line < 0) {
                 ScrollPane scrolled = pane;
-                javafx.application.Platform.runLater(() -> scrolled.setVvalue(v)); // new content: same place
+                Platform.runLater(() -> scrolled.setVvalue(v)); // new content: same place
             }
             root.applyCss(); // only the column's own style: its blocks are styled one by one as they enter
         }
@@ -1142,10 +1171,10 @@ public final class MarkdownPreview {
         return node;
     }
 
-    private java.util.function.IntPredicate taskToggle = line -> false;
+    private IntPredicate taskToggle = line -> false;
 
     /** Who toggles the task item on a source line when its box is ticked here; false = the source refused. */
-    public void onTaskToggle(java.util.function.IntPredicate toggle) {
+    public void onTaskToggle(IntPredicate toggle) {
         this.taskToggle = toggle == null ? line -> false : toggle;
     }
 
@@ -1154,7 +1183,7 @@ public final class MarkdownPreview {
      * rebuilt (text typed above it): the line is its block's line now, plus how far into the block the item
      * was when the block was built.
      */
-    private boolean taskClicked(javafx.scene.control.CheckBox box) {
+    private boolean taskClicked(CheckBox box) {
         if (!(box.getProperties().get(MarkdownRenderer.TASK_LINE) instanceof Integer builtLine)) {
             return false;
         }
@@ -1175,7 +1204,7 @@ public final class MarkdownPreview {
      * Ticks or unticks the task item on {@code line} of {@code area}: one character replaced, so one undo
      * step. False when that line is not a task item (the text has changed since the preview was rendered).
      */
-    public static boolean toggleTask(org.fxmisc.richtext.CodeArea area, int line) {
+    public static boolean toggleTask(CodeArea area, int line) {
         if (line < 0 || line >= area.getParagraphs().size()) {
             return false;
         }

@@ -6,8 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.process.ExecSpec;
@@ -16,6 +18,7 @@ import com.editora.process.LauncherProcess;
 import com.editora.process.PortForward;
 import com.editora.process.PortRelays;
 import com.editora.process.PosixShell;
+import com.editora.process.ProcessRunner;
 import com.editora.process.RelayPortForward;
 import com.editora.process.RemoteEnv;
 import com.editora.process.TerminalChannel;
@@ -130,9 +133,8 @@ public final class WslExecTarget implements ExecTarget {
     }
 
     private static ProcessBuilder client(List<String> argv) {
-        ProcessBuilder pb = new ProcessBuilder(com.editora.process.ProcessRunner.resolveExecutable(argv));
-        com.editora.process.ProcessRunner.applyUserEnv(
-                pb); // the launcher's; the distribution's own comes from the script
+        ProcessBuilder pb = new ProcessBuilder(ProcessRunner.resolveExecutable(argv));
+        ProcessRunner.applyUserEnv(pb); // the launcher's; the distribution's own comes from the script
         return pb;
     }
 
@@ -155,8 +157,8 @@ public final class WslExecTarget implements ExecTarget {
         String cwd = spec.workingDir() == null ? null : toTargetPath(spec.workingDir());
         List<String> argv = argv(List.of("/bin/sh", "-c", PosixShell.terminalScript(cwd, true, spec)));
         return PtyChannel.start(
-                com.editora.process.ProcessRunner.resolveExecutable(argv),
-                com.editora.process.ProcessRunner.applyUserEnv(new java.util.HashMap<>(System.getenv()), Map.of()),
+                ProcessRunner.resolveExecutable(argv),
+                ProcessRunner.applyUserEnv(new HashMap<>(System.getenv()), Map.of()),
                 spec.columns(),
                 spec.rows(),
                 this::hangUp,
@@ -172,7 +174,7 @@ public final class WslExecTarget implements ExecTarget {
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
             kill.getOutputStream().close();
-            if (!kill.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!kill.waitFor(5, TimeUnit.SECONDS)) {
                 kill.destroyForcibly();
             }
         } catch (IOException e) {
@@ -299,7 +301,7 @@ public final class WslExecTarget implements ExecTarget {
     /** The distribution's name for {@code path}: inside it, or a drive under {@code /mnt}; else as it is. */
     @Override
     public String toTargetPath(@Nullable Path path) {
-        String windows = java.util.Objects.requireNonNull(path, "path").toString();
+        String windows = Objects.requireNonNull(path, "path").toString();
         String linux = WslPaths.toLinux(windows, distro);
         return linux != null ? linux : windows;
     }

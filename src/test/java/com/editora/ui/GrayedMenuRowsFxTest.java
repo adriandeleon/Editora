@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +22,7 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.stage.WindowEvent;
@@ -84,7 +86,7 @@ class GrayedMenuRowsFxTest {
     @SuppressWarnings("unchecked")
     private static List<MenuItem> markdownRows(EditorBuffer b, Runnable insertImage) {
         try {
-            java.lang.reflect.Method items = Class.forName("com.editora.editor.markdown.MarkdownMenus")
+            Method items = Class.forName("com.editora.editor.markdown.MarkdownMenus")
                     .getDeclaredMethod("items", EditorBuffer.class, Runnable.class);
             items.setAccessible(true);
             return (List<MenuItem>) items.invoke(null, b, insertImage);
@@ -97,7 +99,7 @@ class GrayedMenuRowsFxTest {
     @SuppressWarnings("unchecked")
     private static List<MenuItem> markdownRows(EditorBuffer b) {
         try {
-            java.lang.reflect.Method items = Class.forName("com.editora.editor.markdown.MarkdownMenus")
+            Method items = Class.forName("com.editora.editor.markdown.MarkdownMenus")
                     .getDeclaredMethod("items", EditorBuffer.class);
             items.setAccessible(true);
             return (List<MenuItem>) items.invoke(null, b);
@@ -109,7 +111,7 @@ class GrayedMenuRowsFxTest {
     /** The words a Markdown row shows for command title {@code key}: the title without its category. */
     private static String markdownLabel(String key) {
         try {
-            java.lang.reflect.Method label =
+            Method label =
                     Class.forName("com.editora.editor.markdown.MarkdownMenus").getDeclaredMethod("label", String.class);
             label.setAccessible(true);
             return (String) label.invoke(null, tr(key));
@@ -379,7 +381,7 @@ class GrayedMenuRowsFxTest {
         try {
             FxTestSupport.runOnFx(() -> {
                 stage[0] = new Stage();
-                stage[0].setScene(new Scene(new StackPane(new javafx.scene.layout.VBox(field, password)), 300, 200));
+                stage[0].setScene(new Scene(new StackPane(new VBox(field, password)), 300, 200));
                 stage[0].show();
                 clipboard(null);
             });

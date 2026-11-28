@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -38,7 +39,7 @@ public final class DictionaryWords {
 
     private static final Set<String> BUILDING = ConcurrentHashMap.newKeySet();
     /** onReady callbacks waiting for an in-flight build (fired once, on the FX thread, when it lands). */
-    private static final Map<String, java.util.List<Runnable>> PENDING = new ConcurrentHashMap<>();
+    private static final Map<String, List<Runnable>> PENDING = new ConcurrentHashMap<>();
 
     private static final ExecutorService BUILDER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "completion-dictionary-builder");
@@ -71,8 +72,7 @@ public final class DictionaryWords {
             return;
         }
         if (onReady != null) {
-            PENDING.computeIfAbsent(langId, k -> new java.util.concurrent.CopyOnWriteArrayList<>())
-                    .add(onReady);
+            PENDING.computeIfAbsent(langId, k -> new CopyOnWriteArrayList<>()).add(onReady);
         }
         if (!BUILDING.add(langId)) {
             return; // a build is already in flight; the callback (if any) was queued above
@@ -87,7 +87,7 @@ public final class DictionaryWords {
                 // Leave uncached; a later ensureLoaded() can retry. Never crash the app over a dictionary.
             } finally {
                 BUILDING.remove(langId);
-                java.util.List<Runnable> waiting = PENDING.remove(langId);
+                List<Runnable> waiting = PENDING.remove(langId);
                 if (waiting != null && CACHE.containsKey(langId)) {
                     Platform.runLater(() -> waiting.forEach(Runnable::run));
                 }
@@ -115,7 +115,7 @@ public final class DictionaryWords {
         return new LoadHold() {
             @Override
             public int waiting() {
-                java.util.List<Runnable> waiting = PENDING.get(langId);
+                List<Runnable> waiting = PENDING.get(langId);
                 return waiting == null ? 0 : waiting.size();
             }
 
@@ -125,7 +125,7 @@ public final class DictionaryWords {
                     CACHE.put(langId, kept);
                 }
                 BUILDING.remove(langId);
-                java.util.List<Runnable> waiting = PENDING.remove(langId);
+                List<Runnable> waiting = PENDING.remove(langId);
                 if (waiting != null && kept != null) {
                     waiting.forEach(Platform::runLater);
                 }

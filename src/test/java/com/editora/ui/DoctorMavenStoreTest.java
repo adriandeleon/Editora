@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Doctor's lemminx-maven artifact store row looks where lemminx-maven puts the store: {@code .lemminx-maven} beside the
- * local repository, which settings.xml can move (XML/pom review 3, A22/D21).
+ * local repository, which settings.xml can move.
  */
 class DoctorMavenStoreTest {
 

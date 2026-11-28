@@ -1,15 +1,23 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import javafx.geometry.Orientation;
 import javafx.scene.control.Tab;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.stage.Stage;
 
+import com.editora.AppInfo;
+import com.editora.PautaConformance;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
+import com.editora.dap.DapManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.snippet.SnippetManager;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
 import org.jspecify.annotations.Nullable;
 
@@ -95,7 +103,7 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
-    public com.editora.snippet.SnippetManager snippets() {
+    public SnippetManager snippets() {
         return mc.snippets;
     }
 
@@ -250,7 +258,7 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
-    public com.editora.dap.DapManager dapManager() {
+    public DapManager dapManager() {
         return mc.focusedDap();
     }
 
@@ -905,7 +913,7 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
-    public void withMultiCaret(java.util.function.Consumer<EditorBuffer> action) {
+    public void withMultiCaret(Consumer<EditorBuffer> action) {
         mc.withMultiCaret(action);
     }
 
@@ -961,20 +969,20 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
 
     @Override
     public void openPautaRules() {
-        mc.openExternalUrl(com.editora.AppInfo.pautaUrl());
+        mc.openExternalUrl(AppInfo.pautaUrl());
     }
 
     @Override
     public void openPautaDocs() {
-        mc.openExternalUrl(com.editora.AppInfo.pautaDocsUrl());
+        mc.openExternalUrl(AppInfo.pautaDocsUrl());
     }
 
     @Override
     public void copyPautaConformance() {
-        javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
-        content.putString(PautaWindow.markdown(com.editora.PautaConformance.exceptions()));
-        javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
-        mc.setStatus(com.editora.i18n.Messages.tr("status.pautaCopied"));
+        ClipboardContent content = new ClipboardContent();
+        content.putString(PautaWindow.markdown(PautaConformance.exceptions()));
+        Clipboard.getSystemClipboard().setContent(content);
+        mc.setStatus(Messages.tr("status.pautaCopied"));
     }
 
     @Override

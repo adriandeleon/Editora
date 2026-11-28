@@ -206,7 +206,7 @@ public final class BuildActionsPopup {
      * As {@link #show(Window, BuildActionsProvider)}, reading and writing {@code toggles} — the coordinator's
      * set for the root the popup acts on, the same one the tasks tree shows. The popup used to start every
      * open with no profile checked, so a profile ticked in the tool window was dropped from a run started
-     * here (review B8).
+     * here.
      */
     public void show(Window owner, BuildActionsProvider provider, Set<String> toggles) {
         prepare(provider, toggles);

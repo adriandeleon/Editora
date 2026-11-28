@@ -1,8 +1,10 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -18,6 +20,7 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -31,6 +34,7 @@ import com.editora.config.ConfigManager;
 import com.editora.config.RunCompound;
 import com.editora.config.RunConfiguration;
 import com.editora.editor.UiZoom;
+import com.editora.run.RunConfigDefaults;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -55,7 +59,7 @@ final class DebugCompoundsWindow {
     private final CheckBox stopAll = new CheckBox(tr("debug.compound.stopAll"));
 
     /** Whether each configuration is ticked in the compound shown. */
-    private final java.util.Map<String, BooleanProperty> ticked = new java.util.LinkedHashMap<>();
+    private final Map<String, BooleanProperty> ticked = new LinkedHashMap<>();
 
     private boolean built;
 
@@ -195,7 +199,7 @@ final class DebugCompoundsWindow {
                 list,
                 ListRowCommands.buttonRow(list, ListRowCommands.OPEN, debugButton, null),
                 ListRowCommands.copyRow(list, () -> ListRowCommands.selectedText(list, RunCompound::name)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, remove, null)));
         ListRowCommands.install(
                 members,
@@ -224,7 +228,7 @@ final class DebugCompoundsWindow {
         UiZoom.prefSize(root, WIDTH, HEIGHT);
         Scene scene = new Scene(root, UiZoom.px(WIDTH), UiZoom.px(HEIGHT));
         scene.getStylesheets()
-                .add(com.editora.editor.UiZoom.sheet(DebugCompoundsWindow.class
+                .add(UiZoom.sheet(DebugCompoundsWindow.class
                         .getResource("/com/editora/styles/app.css")
                         .toExternalForm()));
         stage.setScene(scene);
@@ -243,8 +247,8 @@ final class DebugCompoundsWindow {
     /** A new compound, named so that it does not clash, selected for its form to be filled in. */
     private void add() {
         List<String> taken = items.stream().map(RunCompound::name).toList();
-        RunCompound value = new RunCompound(
-                com.editora.run.RunConfigDefaults.uniqueName(tr("debug.compound.newName"), taken), List.of(), false);
+        RunCompound value =
+                new RunCompound(RunConfigDefaults.uniqueName(tr("debug.compound.newName"), taken), List.of(), false);
         items.add(value);
         persist();
         list.getSelectionModel().select(value);

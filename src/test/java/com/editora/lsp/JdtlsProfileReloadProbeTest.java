@@ -2,11 +2,19 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
+import javafx.application.Platform;
+
+import com.editora.testkit.Await;
+import com.editora.text.LspTextEdit;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -44,10 +52,10 @@ class JdtlsProfileReloadProbeTest {
     }
 
     private static String format(LspManager m, Path file) throws Exception {
-        var edits = new CompletableFuture<List<com.editora.text.LspTextEdit>>();
-        javafx.application.Platform.runLater(() -> m.formatDocument(file, 4, true, edits::complete));
+        var edits = new CompletableFuture<List<LspTextEdit>>();
+        Platform.runLater(() -> m.formatDocument(file, 4, true, edits::complete));
         String text = APP;
-        List<com.editora.text.LspTextEdit> list = new java.util.ArrayList<>(edits.get(60, TimeUnit.SECONDS));
+        List<LspTextEdit> list = new ArrayList<>(edits.get(60, TimeUnit.SECONDS));
         list.sort(
                 (x, y) -> x.startLine() != y.startLine() ? y.startLine() - x.startLine() : y.startCol() - x.startCol());
         for (var e : list) {
@@ -97,7 +105,7 @@ class JdtlsProfileReloadProbeTest {
             String before = askUntil(
                     () -> m.isRunning("java", project) ? format(m, app) : "",
                     f -> f.contains("go()\n    {"),
-                    java.time.Duration.ofSeconds(120));
+                    Duration.ofSeconds(120));
             System.out.println("PROBE before = " + before.replace("\n", "\\n"));
             assertTrue(before.contains("go()\n    {"), "the profile's next-line brace");
 
@@ -107,21 +115,19 @@ class JdtlsProfileReloadProbeTest {
             Files.writeString(style, profile("end_of_line"));
             m.projectStyleChanged(style); // what saving it in Editora does; the folder watcher then says it changed
             m.notifyWatchedFiles(List.of(new LspManager.WatchedFile(style, LspManager.WatchedKind.CHANGED)));
-            String after = askUntil(() -> format(m, app), f -> f.contains("go() {"), java.time.Duration.ofSeconds(10));
+            String after = askUntil(() -> format(m, app), f -> f.contains("go() {"), Duration.ofSeconds(10));
             System.out.println("PROBE after = " + after.replace("\n", "\\n"));
             assertTrue(after.contains("go() {"), "the edited profile, no restart");
 
-            // back to next-line, then the profile removed: jdtls's defaults come back (fourth review DN4)
+            // back to next-line, then the profile removed: jdtls's defaults come back
             Files.writeString(style, profile("next_line"));
             m.projectStyleChanged(style);
-            String again =
-                    askUntil(() -> format(m, app), f -> f.contains("go()\n    {"), java.time.Duration.ofSeconds(10));
+            String again = askUntil(() -> format(m, app), f -> f.contains("go()\n    {"), Duration.ofSeconds(10));
             assertTrue(again.contains("go()\n    {"), "next-line again: " + again);
             Files.delete(style);
             m.projectStyleChanged(style);
             m.notifyWatchedFiles(List.of(new LspManager.WatchedFile(style, LspManager.WatchedKind.DELETED)));
-            String removed =
-                    askUntil(() -> format(m, app), f -> f.contains("go() {"), java.time.Duration.ofSeconds(10));
+            String removed = askUntil(() -> format(m, app), f -> f.contains("go() {"), Duration.ofSeconds(10));
             System.out.println("PROBE removed = " + removed.replace("\n", "\\n"));
             assertTrue(removed.contains("go() {"), "the removed profile no longer formats, no restart");
         } finally {
@@ -130,13 +136,10 @@ class JdtlsProfileReloadProbeTest {
     }
 
     /** Asks {@code ask} again until {@code done} holds or {@code within} passes; returns the last answer. */
-    private static String askUntil(
-            java.util.concurrent.Callable<String> ask,
-            java.util.function.Predicate<String> done,
-            java.time.Duration within)
+    private static String askUntil(Callable<String> ask, Predicate<String> done, Duration within)
             throws InterruptedException {
         String[] last = {""};
-        com.editora.testkit.Await.holdsWithin(
+        Await.holdsWithin(
                 () -> {
                     try {
                         last[0] = ask.call();

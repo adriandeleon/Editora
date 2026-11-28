@@ -1,10 +1,13 @@
 package com.editora.ui;
 
+import java.util.function.Consumer;
+
 import javafx.scene.control.Tab;
 import javafx.stage.Stage;
 
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
+import com.editora.config.PathDisplay;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.editor.EditorBuffer;
@@ -75,7 +78,7 @@ final class TemplateHost implements TemplateCoordinator.Host {
 
     @Override
     public String homeCollapsed(String full) {
-        return com.editora.config.PathDisplay.collapseHome(full);
+        return PathDisplay.collapseHome(full);
     }
 
     @Override
@@ -109,7 +112,7 @@ final class TemplateHost implements TemplateCoordinator.Host {
     }
 
     @Override
-    public void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
+    public void promptText(String title, String label, String initial, Consumer<String> onAccept) {
         mc.promptText(title, label, initial, onAccept);
     }
 }

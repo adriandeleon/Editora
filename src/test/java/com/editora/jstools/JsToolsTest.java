@@ -2,6 +2,7 @@ package com.editora.jstools;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -14,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Which ESLint, Prettier and Biome a JS/TS file has, and who formats it (JS review F). */
+/** Which ESLint, Prettier and Biome a JS/TS file has, and who formats it. */
 class JsToolsTest {
 
     private static final Path PROJECT = Path.of("/w/app").toAbsolutePath();
@@ -113,7 +114,7 @@ class JsToolsTest {
         var bin = JsTools.tool(JsTools.Kind.ESLINT, FILE, lookup()).orElseThrow();
         assertFalse(bin.viaNode());
         assertEquals(PROJECT.resolve("node_modules/.bin/eslint"), bin.script());
-        assertEquals(java.util.List.of(bin.script().toString()), bin.command(java.util.List.of("/n/node")));
+        assertEquals(List.of(bin.script().toString()), bin.command(List.of("/n/node")));
         assertTrue(JsTools.tool(JsTools.Kind.ESLINT, FILE, lookup(true)).isEmpty(), "never a .cmd shim");
 
         file("node_modules/eslint/bin/eslint.js");
@@ -121,8 +122,8 @@ class JsToolsTest {
         assertTrue(script.viaNode());
         assertEquals(PROJECT, script.root());
         assertEquals(
-                java.util.List.of("/n/node", "--no-warnings", script.script().toString()),
-                script.command(java.util.List.of("/n/node", "--no-warnings")));
+                List.of("/n/node", "--no-warnings", script.script().toString()),
+                script.command(List.of("/n/node", "--no-warnings")));
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 import com.editora.config.HistoryRevision;
 import org.jspecify.annotations.Nullable;
@@ -89,9 +90,7 @@ public final class HistoryMoves {
      *
      * @return how many entries moved
      */
-    public static int rekey(
-            Map<String, Map<String, List<HistoryRevision>>> byProject,
-            java.util.function.UnaryOperator<String> newKeyOf) {
+    public static int rekey(Map<String, Map<String, List<HistoryRevision>>> byProject, UnaryOperator<String> newKeyOf) {
         if (byProject == null || newKeyOf == null) {
             return 0;
         }

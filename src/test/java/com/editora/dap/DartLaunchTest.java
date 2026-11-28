@@ -3,6 +3,7 @@ package com.editora.dap;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +58,7 @@ class DartLaunchTest {
         assertEquals(DapServerRegistry.Kind.EXTERNAL, dart.kind());
         assertEquals(
                 List.of("dart", "debug_adapter"),
-                java.util.Objects.requireNonNull(dart.external()).command());
+                Objects.requireNonNull(dart.external()).command());
         assertEquals(ExternalAdapter.Transport.STDIO, dart.external().transport());
         assertSame(dart, DebugLanguages.forLanguage("dart"));
         assertTrue(DebugLanguages.all().contains(dart));
@@ -65,8 +66,7 @@ class DartLaunchTest {
         assertEquals("Unhandled", ExceptionFilterCatalog.uncaughtFilter("dart"));
         assertEquals(
                 List.of("flutter", "debug_adapter"),
-                java.util.Objects.requireNonNull(DebugLanguages.FLUTTER.external())
-                        .command());
+                Objects.requireNonNull(DebugLanguages.FLUTTER.external()).command());
         assertSame(DebugLanguages.FLUTTER, DebugLanguages.byId("flutter"));
         assertFalse(DebugLanguages.all().contains(DebugLanguages.FLUTTER), "not a language of its own");
         assertNull(DebugLanguages.forLanguage("flutter"));

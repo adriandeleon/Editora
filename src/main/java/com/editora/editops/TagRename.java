@@ -1,5 +1,7 @@
 package com.editora.editops;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import com.editora.text.HtmlElements;
@@ -164,7 +166,7 @@ public final class TagRename {
     private static @Nullable Mirror findPair(
             String text, int targetNameStart, boolean targetIsClose, String oldName, String newName, boolean html) {
         record Ev(boolean open, int nameStart, int nameEnd) {}
-        java.util.List<Ev> events = new java.util.ArrayList<>();
+        List<Ev> events = new ArrayList<>();
         int targetIndex = -1;
         int n = text.length();
         int i = 0;

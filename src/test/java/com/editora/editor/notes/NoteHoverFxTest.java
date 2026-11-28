@@ -19,6 +19,7 @@ import com.editora.config.NoteScope;
 import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
 import com.editora.editor.EditorFx;
+import com.editora.ui.OffFxInPlace;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -35,8 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * with the indicators off does nothing, hovering it shows its body and moving off or leaving the area hides it.
  */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(
-        com.editora.ui.OffFxInPlace.class) // work moved off FX (PERF-01) lands at once
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class) // work moved off FX (PERF-01) lands at once
 class NoteHoverFxTest {
 
     private static final String TEXT = "alpha beta gamma\ndelta epsilon\n";

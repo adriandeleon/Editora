@@ -2,28 +2,41 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import javafx.event.ActionEvent;
+import javafx.event.EventType;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Region;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
+import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
+import com.editora.dap.ConsoleEvaluation;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.ControlNames;
+import com.editora.run.StackTraceLinks;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -131,14 +144,14 @@ class DebugPanelWatchesFxTest {
         }
 
         @Override
-        public void evaluate(String expression, int frameId, Consumer<com.editora.dap.ConsoleEvaluation> cb) {
+        public void evaluate(String expression, int frameId, Consumer<ConsoleEvaluation> cb) {
             calls.add("evaluate " + expression + " @" + frameId);
             cb.accept(
                     expression.startsWith("null")
                             ? null
                             : expression.startsWith("boom")
-                                    ? com.editora.dap.ConsoleEvaluation.failure(expression)
-                                    : com.editora.dap.ConsoleEvaluation.value("val(" + expression + ")"));
+                                    ? ConsoleEvaluation.failure(expression)
+                                    : ConsoleEvaluation.value("val(" + expression + ")"));
         }
 
         @Override
@@ -246,7 +259,7 @@ class DebugPanelWatchesFxTest {
         tree().fireEvent(click(MouseEvent.MOUSE_CLICKED, MouseButton.PRIMARY, 2));
     }
 
-    private static MouseEvent click(javafx.event.EventType<MouseEvent> type, MouseButton button, int clicks) {
+    private static MouseEvent click(EventType<MouseEvent> type, MouseButton button, int clicks) {
         return new MouseEvent(
                 type, 5, 5, 5, 5, button, clicks, false, false, false, false, true, false, false, false, false, true,
                 null);
@@ -256,7 +269,7 @@ class DebugPanelWatchesFxTest {
     private List<MenuItem> menuFor(TreeItem<DebugPanel.VarRow> item) {
         tree().getSelectionModel().select(item);
         ContextMenu menu = tree().getContextMenu();
-        menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+        menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
         return List.copyOf(menu.getItems());
     }
 
@@ -270,8 +283,7 @@ class DebugPanelWatchesFxTest {
     void watchesAreListedWhileIdleAndEvaluatedOnceTheProgramStops() throws Exception {
         adapter.watchResults.put("broken(", DapModels.EvalResult.failure("Cannot evaluate: broken("));
         adapter.watchResults.put("items", new DapModels.EvalResult("int[250]", ARRAY, "int[]", 1, 250));
-        FxTestSupport.runOnFx(
-                () -> panel.setWatches(java.util.Arrays.asList("count * 2", null, "  ", "broken(", "items")));
+        FxTestSupport.runOnFx(() -> panel.setWatches(Arrays.asList("count * 2", null, "  ", "broken(", "items")));
 
         assertEquals(List.of("count * 2", "broken(", "items"), FxTestSupport.callOnFx(panel::getWatches));
         assertEquals(
@@ -342,7 +354,7 @@ class DebugPanelWatchesFxTest {
         FxTestSupport.runOnFx(() -> {
             List<MenuItem> menu = menuFor(row(tr("debugpanel.watches"), "count * 3"));
             assertEquals(
-                    java.util.Arrays.asList(
+                    Arrays.asList(
                             tr("debugpanel.editWatch"),
                             tr("debugpanel.removeWatch"),
                             tr("debugpanel.pauseWatch"),
@@ -471,7 +483,7 @@ class DebugPanelWatchesFxTest {
             stopWithLocals();
 
             assertEquals(
-                    java.util.Arrays.asList(
+                    Arrays.asList(
                             tr("debugpanel.addWatch"),
                             null,
                             tr("debugpanel.hexValues"),
@@ -480,7 +492,7 @@ class DebugPanelWatchesFxTest {
                     "a scope: only Add, the number format and Mute Type Renderers");
             List<MenuItem> onVariable = menuFor(row("Locals", "count"));
             assertEquals(
-                    java.util.Arrays.asList(
+                    Arrays.asList(
                             tr("debugpanel.setValue"),
                             tr("debugpanel.copyValue"),
                             tr("debugpanel.copyName"),
@@ -509,9 +521,9 @@ class DebugPanelWatchesFxTest {
 
             tree().getSelectionModel().clearSelection();
             ContextMenu menu = tree().getContextMenu();
-            menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+            menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
             assertEquals(
-                    java.util.Arrays.asList(
+                    Arrays.asList(
                             tr("debugpanel.addWatch"),
                             null,
                             tr("debugpanel.hexValues"),
@@ -740,7 +752,7 @@ class DebugPanelWatchesFxTest {
     void theEvaluateFieldEvaluatesWhilePausedAndSaysOnceWhyItCannotWhileRunning() throws Exception {
         TextField eval = FxTestSupport.field(panel, "evalInput");
         CodeArea console = FxTestSupport.field(panel, "console");
-        Runnable enter = () -> eval.fireEvent(new javafx.event.ActionEvent());
+        Runnable enter = () -> eval.fireEvent(new ActionEvent());
 
         FxTestSupport.runOnFx(() -> {
             stopWithLocals();
@@ -784,9 +796,9 @@ class DebugPanelWatchesFxTest {
             panel.setProgramInput(true);
             assertEquals(tr("debugpanel.inputPrompt"), eval.getPromptText());
             eval.setText("Ada");
-            eval.fireEvent(new javafx.event.ActionEvent());
+            eval.fireEvent(new ActionEvent());
             eval.setText("");
-            eval.fireEvent(new javafx.event.ActionEvent());
+            eval.fireEvent(new ActionEvent());
             eval.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.D, true, true, false, false));
             eval.fireEvent(ctrlD);
         });
@@ -807,8 +819,7 @@ class DebugPanelWatchesFxTest {
                     .findFirst()
                     .orElseThrow()
                     .fire();
-            assertEquals(
-                    "Ada", javafx.scene.input.Clipboard.getSystemClipboard().getString());
+            assertEquals("Ada", Clipboard.getSystemClipboard().getString());
             promptAnswer = null; // just look at what the prompt was opened with
             onName.stream()
                     .filter(m -> tr("debugpanel.addToWatches", "name").equals(m.getText()))
@@ -827,9 +838,9 @@ class DebugPanelWatchesFxTest {
      */
     @Test
     void aRealRightClickOnARowOpensItsMenu() throws Exception {
-        javafx.stage.Stage stage = FxTestSupport.callOnFx(() -> {
-            javafx.stage.Stage s = new javafx.stage.Stage();
-            s.setScene(new javafx.scene.Scene(panel, 1100, 360));
+        Stage stage = FxTestSupport.callOnFx(() -> {
+            Stage s = new Stage();
+            s.setScene(new Scene(panel, 1100, 360));
             s.show();
             stopWithLocals();
             return s;
@@ -840,8 +851,8 @@ class DebugPanelWatchesFxTest {
                 FxTestSupport.runOnFx(() -> {
                     tree().getSelectionModel().select(row("Locals", "name"));
                     var b = tree().localToScreen(tree().getBoundsInLocal());
-                    tree().fireEvent(new javafx.scene.input.ContextMenuEvent(
-                            javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                    tree().fireEvent(new ContextMenuEvent(
+                            ContextMenuEvent.CONTEXT_MENU_REQUESTED,
                             40,
                             40,
                             b.getMinX() + 40,
@@ -902,7 +913,7 @@ class DebugPanelWatchesFxTest {
                             new DapModels.ThreadInfo(3, "Thread [Signal Dispatcher]"),
                             new DapModels.ThreadInfo(9, "Thread [worker-1]")),
                     1);
-            javafx.scene.control.ComboBox<DapModels.ThreadInfo> threads = FxTestSupport.field(panel, "threads");
+            ComboBox<DapModels.ThreadInfo> threads = FxTestSupport.field(panel, "threads");
             assertEquals(
                     List.of(1, 9),
                     threads.getItems().stream().map(DapModels.ThreadInfo::id).toList());
@@ -940,8 +951,7 @@ class DebugPanelWatchesFxTest {
                     0,
                     true));
             assertEquals("nosuch + 1 = Cannot evaluate because of compilation error(s)", text(failed));
-            assertEquals(
-                    javafx.scene.layout.Region.USE_PREF_SIZE, failed.getMinWidth(), "never wrapped into the row below");
+            assertEquals(Region.USE_PREF_SIZE, failed.getMinWidth(), "never wrapped into the row below");
             TextFlow idle = render(new DebugPanel.VarRow("names.size()", "", "", 0, 0, DebugPanel.Kind.WATCH));
             assertEquals("names.size()", text(idle));
         });
@@ -951,14 +961,14 @@ class DebugPanelWatchesFxTest {
     @Test
     void theStateLineKeepsTheExitCodeUntilTheNextSession() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.Label state = FxTestSupport.field(panel, "status");
+            Label state = FxTestSupport.field(panel, "status");
             panel.setState(DapManager.State.RUNNING);
             panel.setExitCode(1);
             panel.setState(DapManager.State.INACTIVE);
             assertEquals(tr("debugpanel.state.exited", 1), state.getText());
             ListView<?> stack = FxTestSupport.field(panel, "stack");
             assertEquals( // review 2 C110: how to go again, not how to set a first breakpoint
-                    tr("debugpanel.endedHint"), ((javafx.scene.control.Label) stack.getPlaceholder()).getText());
+                    tr("debugpanel.endedHint"), ((Label) stack.getPlaceholder()).getText());
             panel.setState(DapManager.State.STARTING);
             assertEquals(tr("debugpanel.state.starting"), state.getText());
         });
@@ -972,7 +982,7 @@ class DebugPanelWatchesFxTest {
             TextField eval = FxTestSupport.field(panel, "evalInput");
             for (String expr : List.of("count", "boom")) {
                 eval.setText(expr);
-                eval.fireEvent(new javafx.event.ActionEvent());
+                eval.fireEvent(new ActionEvent());
             }
             eval.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.UP, false, false, false, false));
             assertEquals("boom", eval.getText());
@@ -1012,28 +1022,26 @@ class DebugPanelWatchesFxTest {
                     stepOver.getAccessibleText(),
                     "a screen reader says what the tooltip shows");
             ListView<?> stack = FxTestSupport.field(panel, "stack");
-            assertEquals(
-                    tr("debugpanel.emptyHintChord", "F5"),
-                    ((javafx.scene.control.Label) stack.getPlaceholder()).getText());
+            assertEquals(tr("debugpanel.emptyHintChord", "F5"), ((Label) stack.getPlaceholder()).getText());
             Button start = FxTestSupport.field(panel, "start");
             assertTrue(ControlNames.tipText(start).startsWith(DebugPanelText.bareTitle(tr("command.debug.start"))));
             panel.setState(DapManager.State.SUSPENDED);
             assertTrue(
                     ControlNames.tipText(start).startsWith(DebugPanelText.bareTitle(tr("command.debug.continue"))),
                     "paused, the green button is Continue");
-            assertEquals("", ((javafx.scene.control.Label) stack.getPlaceholder()).getText());
+            assertEquals("", ((Label) stack.getPlaceholder()).getText());
         });
     }
 
     /** Review C21 / C9: a stack-trace line opens on one click; Tab leaves the console for the evaluate field. */
     @Test
     void oneClickOnAStackTraceLineOpensItAndTabLeavesTheConsole() throws Exception {
-        List<com.editora.run.StackTraceLinks.Link> opened = new ArrayList<>();
-        javafx.stage.Stage stage = FxTestSupport.callOnFx(() -> {
+        List<StackTraceLinks.Link> opened = new ArrayList<>();
+        Stage stage = FxTestSupport.callOnFx(() -> {
             panel.setOnLink(opened::add);
             panel.setState(DapManager.State.RUNNING);
-            javafx.stage.Stage s = new javafx.stage.Stage();
-            s.setScene(new javafx.scene.Scene(panel, 1100, 360));
+            Stage s = new Stage();
+            s.setScene(new Scene(panel, 1100, 360));
             s.show();
             panel.appendNotice("Exception in thread \"main\" java.lang.IllegalStateException: boom");
             panel.appendNotice("\tat Main.main(Main.java:22)");

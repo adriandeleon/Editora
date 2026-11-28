@@ -1,9 +1,15 @@
 package com.editora.dap.jvm;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -51,7 +57,7 @@ public final class JvmSourceMap {
                 return Path.of(classSourcePath)
                         .normalize()
                         .equals(file.toAbsolutePath().normalize());
-            } catch (java.nio.file.InvalidPathException e) {
+            } catch (InvalidPathException e) {
                 return false;
             }
         }
@@ -97,11 +103,11 @@ public final class JvmSourceMap {
     }
 
     /** {@code package a.b.c} at the start of a line, the name ending the statement (Kotlin's needs no {@code ;}). */
-    private static final java.util.regex.Pattern PACKAGE =
-            java.util.regex.Pattern.compile("^\\s*package\\s+([A-Za-z_$][\\w$]*(?:\\s*\\.\\s*[A-Za-z_$][\\w$]*)*)");
+    private static final Pattern PACKAGE =
+            Pattern.compile("^\\s*package\\s+([A-Za-z_$][\\w$]*(?:\\s*\\.\\s*[A-Za-z_$][\\w$]*)*)");
 
     /** The first lines of a file's code that end its header: no {@code package} line comes after one of them. */
-    private static final java.util.regex.Pattern DECLARATION = java.util.regex.Pattern.compile(
+    private static final Pattern DECLARATION = Pattern.compile(
             "^\\s*(?:import|class|interface|object|enum|record|fun|val|var|def|trait|abstract|public|private"
                     + "|internal|data|sealed|open|final)\\b");
 
@@ -135,7 +141,7 @@ public final class JvmSourceMap {
                 }
                 code = code.substring(end + 2).strip();
             }
-            java.util.regex.Matcher m = PACKAGE.matcher(code);
+            Matcher m = PACKAGE.matcher(code);
             if (m.find()) {
                 return m.group(1).replaceAll("\\s+", "");
             }
@@ -153,9 +159,9 @@ public final class JvmSourceMap {
     public static @Nullable Path resolve(
             @Nullable String classSourcePath,
             List<Path> knownFiles,
-            java.util.function.Function<Path, String> packageOf,
+            Function<Path, String> packageOf,
             List<Path> roots,
-            java.util.function.Predicate<Path> exists) {
+            Predicate<Path> exists) {
         return resolve(classSourcePath, knownFiles, packageOf, roots, exists, "");
     }
 
@@ -166,9 +172,9 @@ public final class JvmSourceMap {
     public static @Nullable Path resolve(
             @Nullable String classSourcePath,
             List<Path> knownFiles,
-            java.util.function.Function<Path, String> packageOf,
+            Function<Path, String> packageOf,
             List<Path> roots,
-            java.util.function.Predicate<Path> exists,
+            Predicate<Path> exists,
             String language) {
         if (classSourcePath != null && knownFiles != null && packageOf != null) {
             for (Path known : knownFiles) {
@@ -213,10 +219,7 @@ public final class JvmSourceMap {
      * of {@code roots} where {@code exists} finds it; null when it is nowhere — the frame then shows no source.
      */
     public static @Nullable Path resolve(
-            @Nullable String classSourcePath,
-            List<Path> knownFiles,
-            List<Path> roots,
-            java.util.function.Predicate<Path> exists) {
+            @Nullable String classSourcePath, List<Path> knownFiles, List<Path> roots, Predicate<Path> exists) {
         return resolve(classSourcePath, knownFiles, roots, exists, "");
     }
 
@@ -229,7 +232,7 @@ public final class JvmSourceMap {
             @Nullable String classSourcePath,
             List<Path> knownFiles,
             List<Path> roots,
-            java.util.function.Predicate<Path> exists,
+            Predicate<Path> exists,
             String language) {
         if (classSourcePath == null || classSourcePath.isBlank()) {
             return null;
@@ -383,12 +386,10 @@ public final class JvmSourceMap {
     }
 
     /** A Kotlin lambda compiled to a method: {@code main$lambda$0}, also {@code main$lambda$0$1} when nested. */
-    private static final java.util.regex.Pattern KOTLIN_LAMBDA_METHOD =
-            java.util.regex.Pattern.compile("^(.+?)\\$lambda(?:\\$\\d+)+$");
+    private static final Pattern KOTLIN_LAMBDA_METHOD = Pattern.compile("^(.+?)\\$lambda(?:\\$\\d+)+$");
 
     /** A Kotlin lambda compiled to a class of its own: {@code HelloKt$main$1}, its body {@code invoke}. */
-    private static final java.util.regex.Pattern KOTLIN_LAMBDA_CLASS =
-            java.util.regex.Pattern.compile("^([^$]+)\\$([^$]+)\\$\\d+$");
+    private static final Pattern KOTLIN_LAMBDA_CLASS = Pattern.compile("^([^$]+)\\$([^$]+)\\$\\d+$");
 
     /**
      * As {@link #frameName(String, String)}, knowing the file the class says it came from ({@code sourceName}):
@@ -433,12 +434,12 @@ public final class JvmSourceMap {
         String base = sourceName.substring(0, sourceName.lastIndexOf('.'));
         String fileClass = kotlinFacadePrefix(base) + "Kt";
         String lambda = null;
-        java.util.regex.Matcher inner = KOTLIN_LAMBDA_CLASS.matcher(simple);
+        Matcher inner = KOTLIN_LAMBDA_CLASS.matcher(simple);
         if (("invoke".equals(method) || "invokeSuspend".equals(method)) && inner.matches()) {
             simple = inner.group(1);
             lambda = inner.group(2);
         } else {
-            java.util.regex.Matcher m = KOTLIN_LAMBDA_METHOD.matcher(method);
+            Matcher m = KOTLIN_LAMBDA_METHOD.matcher(method);
             if (m.matches()) {
                 lambda = m.group(1);
             }
@@ -456,8 +457,7 @@ public final class JvmSourceMap {
     }
 
     /** A character kotlinc turns into {@code _} in a file facade's name. */
-    private static final java.util.regex.Pattern NOT_KOTLIN_NAME_CHAR =
-            java.util.regex.Pattern.compile("[^\\p{L}\\p{Digit}]");
+    private static final Pattern NOT_KOTLIN_NAME_CHAR = Pattern.compile("[^\\p{L}\\p{Digit}]");
 
     /**
      * The start of the class kotlinc names a file's facade ({@code <prefix>Kt}) after, as its
@@ -471,13 +471,13 @@ public final class JvmSourceMap {
         }
         String sanitized = NOT_KOTLIN_NAME_CHAR.matcher(fileBase).replaceAll("_");
         return Character.isJavaIdentifierStart(sanitized.charAt(0))
-                ? sanitized.substring(0, 1).toUpperCase(java.util.Locale.ENGLISH) + sanitized.substring(1)
+                ? sanitized.substring(0, 1).toUpperCase(Locale.ENGLISH) + sanitized.substring(1)
                 : "_" + sanitized;
     }
 
     /** The methods through which Clojure calls a function's body. */
-    private static final java.util.Set<String> CLOJURE_FN_METHODS =
-            java.util.Set.of("invoke", "invokeStatic", "doInvoke", "invokePrim", "applyTo");
+    private static final Set<String> CLOJURE_FN_METHODS =
+            Set.of("invoke", "invokeStatic", "doInvoke", "invokePrim", "applyTo");
 
     /** Clojure's munged names for the characters a JVM name cannot hold ({@code clojure.lang.Compiler.CHAR_MAP}). */
     private static final List<String[]> MUNGED = List.of(

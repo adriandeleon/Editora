@@ -1,6 +1,13 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import javafx.scene.control.Tab;
+
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.OffFx;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -18,15 +25,13 @@ final class TerminalOpsHost implements TerminalCoordinator.Ops {
 
     @Override
     public java.nio.file.@Nullable Path workingDirectory() {
-        java.nio.file.Path root = mc.windowProjectRoot();
+        Path root = mc.windowProjectRoot();
         if (root != null) {
             return root; // a remote project's root: its terminals run on the host
         }
         EditorBuffer b = mc.activeBuffer();
-        java.nio.file.Path file = b == null ? null : b.getPath();
-        return file != null && com.editora.vfs.Vfs.isLocal(file)
-                ? file.toAbsolutePath().getParent()
-                : null;
+        Path file = b == null ? null : b.getPath();
+        return file != null && Vfs.isLocal(file) ? file.toAbsolutePath().getParent() : null;
     }
 
     @Override
@@ -50,14 +55,14 @@ final class TerminalOpsHost implements TerminalCoordinator.Ops {
     }
 
     @Override
-    public java.nio.file.Path configDir() {
+    public Path configDir() {
         return mc.config.getConfigDir();
     }
 
     @Override
-    public void openLink(java.nio.file.Path file, int line, int column) {
+    public void openLink(Path file, int line, int column) {
         // Folder or file: looked at off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then("TerminalOpsHost.openLink", () -> java.nio.file.Files.isDirectory(file), folder -> {
+        OffFx.then("TerminalOpsHost.openLink", () -> Files.isDirectory(file), folder -> {
             if (Boolean.TRUE.equals(folder.value())) {
                 mc.openAndNavigate(file, -1); // reveals it in the Project tree
             } else {
@@ -72,13 +77,13 @@ final class TerminalOpsHost implements TerminalCoordinator.Ops {
     }
 
     @Override
-    public void closeEditorTab(javafx.scene.control.Tab tab) {
+    public void closeEditorTab(Tab tab) {
         mc.editorArea.remove(tab);
     }
 
     @Override
     public @Nullable TerminalEditorTab selectedEditorTerminal() {
-        javafx.scene.control.Tab tab = mc.editorArea.selectedTab();
+        Tab tab = mc.editorArea.selectedTab();
         return tab != null && tab.getUserData() instanceof TerminalEditorTab terminal ? terminal : null;
     }
 }

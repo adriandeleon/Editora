@@ -1,6 +1,11 @@
 package com.editora.lsp;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,18 +13,26 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.google.gson.JsonElement;
+import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.DocumentLink;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.TextDocumentEdit;
+import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What Editora does differently for the plain XML server, lemminx (XML review A7, A8, A10, B5, B10, D6, B15): the
+ * What Editora does differently for the plain XML server, lemminx: the
  * language id a DTD or stylesheet opens under, the one root every loose XML file shares, the protocol extensions
  * Editora declares ({@code extendedClientCapabilities}), the client commands lemminx may ask for, and Go to
  * Definition's XML fallbacks — lemminx's {@code definition} answers an element with its own other tag, while its
@@ -36,7 +49,7 @@ public final class XmlServer {
 
     /**
      * Lines up to which an XML file in the large-source tier keeps lemminx: it validated and outlined a 60,000-line
-     * document in under a second with no measurable typing lag (XML review A10). Large-file mode (200,000 lines or
+     * document in under a second with no measurable typing lag. Large-file mode (200,000 lines or
      * 16 MB) applies first.
      */
     public static final int HEAVY_FILE_LINE_LIMIT = 100_000;
@@ -73,11 +86,11 @@ public final class XmlServer {
     /**
      * The diagnostic lemminx reports on a document without a grammar, at the root element's name {@code range}: sent
      * as a code-action context, it brings lemminx's generate-a-grammar fixes even while "Files without a grammar" is
-     * Nothing and the real one is never reported (XML review 2 C8).
+     * Nothing and the real one is never reported.
      */
-    public static org.eclipse.lsp4j.Diagnostic noGrammarDiagnostic(Range range) {
-        var d = new org.eclipse.lsp4j.Diagnostic(range, "No grammar constraints (DTD or XML Schema).");
-        d.setSeverity(org.eclipse.lsp4j.DiagnosticSeverity.Hint);
+    public static Diagnostic noGrammarDiagnostic(Range range) {
+        var d = new Diagnostic(range, "No grammar constraints (DTD or XML Schema).");
+        d.setSeverity(DiagnosticSeverity.Hint);
         d.setSource("xml");
         d.setCode(XmlGrammarBinding.NO_GRAMMAR_CODE);
         return d;
@@ -89,14 +102,14 @@ public final class XmlServer {
      * command, which XML: Bind to Grammar… already is).
      */
     public static boolean generatesGrammar(@Nullable Object raw) {
-        if (!(raw instanceof org.eclipse.lsp4j.CodeAction action) || action.getDiagnostics() == null) {
+        if (!(raw instanceof CodeAction action) || action.getDiagnostics() == null) {
             return false;
         }
         if (action.getCommand() != null
                 && BINDING_WIZARD.equals(action.getCommand().getCommand())) {
             return false;
         }
-        for (org.eclipse.lsp4j.Diagnostic d : action.getDiagnostics()) {
+        for (Diagnostic d : action.getDiagnostics()) {
             if (d != null
                     && d.getCode() != null
                     && d.getCode().isLeft()
@@ -109,10 +122,10 @@ public final class XmlServer {
 
     /**
      * Whether a generate fix binds its grammar with a DOCTYPE (lemminx's {@code GenerateDocTypeCodeActionResolver},
-     * or its title when resolved in place): not for a document that has a DOCTYPE already (XML/pom review 3, C24).
+     * or its title when resolved in place): not for a document that has a DOCTYPE already.
      */
     public static boolean bindsWithDoctype(@Nullable Object raw) {
-        if (!(raw instanceof org.eclipse.lsp4j.CodeAction action)) {
+        if (!(raw instanceof CodeAction action)) {
             return false;
         }
         String title = action.getTitle();
@@ -123,10 +136,10 @@ public final class XmlServer {
     /**
      * Whether a generate fix writes an XSD (lemminx's {@code GenerateXSINoNamespaceSchemaCodeActionResolver} or
      * {@code GenerateXMLModelWithXSDCodeActionResolver}, or its title when resolved in place): lemminx's XSD generator
-     * knows no namespaces, so for a namespaced root its schema fails the document at once (XML/pom review 4, C33).
+     * knows no namespaces, so for a namespaced root its schema fails the document at once.
      */
     public static boolean generatesXsd(@Nullable Object raw) {
-        if (!(raw instanceof org.eclipse.lsp4j.CodeAction action)) {
+        if (!(raw instanceof CodeAction action)) {
             return false;
         }
         String data = String.valueOf(action.getData());
@@ -170,7 +183,7 @@ public final class XmlServer {
     /**
      * The workspace root of {@code file} on the XML server: the open project when the file is in it, else the one
      * shared loose root — lemminx keeps no project model, so one process per window serves every XML file outside
-     * the project instead of one per folder or Maven module (XML review A7). Null when there is no loose root yet.
+     * the project instead of one per folder or Maven module. Null when there is no loose root yet.
      */
     public static @Nullable Path sharedRoot(@Nullable Path projectRoot, Path file, @Nullable Path looseRoot) {
         if (projectRoot != null) {
@@ -220,16 +233,16 @@ public final class XmlServer {
         if (json == null || !json.isJsonObject() || !json.getAsJsonObject().has("edits")) {
             return null;
         }
-        org.eclipse.lsp4j.TextDocumentEdit edit;
+        TextDocumentEdit edit;
         try {
-            edit = LanguageServerSession.LSP_GSON.fromJson(json, org.eclipse.lsp4j.TextDocumentEdit.class);
+            edit = LanguageServerSession.LSP_GSON.fromJson(json, TextDocumentEdit.class);
         } catch (RuntimeException e) {
             return null;
         }
         if (edit == null || edit.getTextDocument() == null || edit.getEdits() == null) {
             return null;
         }
-        var we = new org.eclipse.lsp4j.WorkspaceEdit();
+        var we = new WorkspaceEdit();
         we.setDocumentChanges(List.of(Either.forLeft(edit)));
         return we;
     }
@@ -366,16 +379,16 @@ public final class XmlServer {
      * grammar declaration ({@code typeDefinition}) instead; and when that finds nothing either, the file a document
      * link at the position names — the schema of a {@code schemaLocation}, the DTD of a DOCTYPE, an {@code xml-model}
      * href. Last, on the {@code href} of an {@code xsl:include} or {@code xsl:import}, the stylesheet it names:
-     * lemminx has no link for those (XML review 2 B3). A link to a web page is not followed (there is no file to
+     * lemminx has no link for those. A link to a web page is not followed (there is no file to
      * open); the definition's own answer then stands.
      *
-     * <p>Inside a quoted value the link comes before the declaration (XML/pom review 4, B32): in an XSD every
+     * <p>Inside a quoted value the link comes before the declaration: in an XSD every
      * attribute is declared in the meta-schema, so {@code typeDefinition} on {@code schemaLocation="other.xsd"}
      * answered with lemminx's cached {@code XMLSchema.xsd} and the link was never asked. A link to a local file that
      * is not there ends the search: its name goes to {@code missing}, for "… does not exist" (B33).
      */
     static CompletableFuture<Either<List<? extends Location>, List<? extends LocationLink>>> definition(
-            LanguageServerSession s, String key, Position pos, java.util.function.Consumer<String> missing) {
+            LanguageServerSession s, String key, Position pos, Consumer<String> missing) {
         return s.definition(key, pos).thenCompose(found -> {
             String text = s.documentSnapshots().get(key);
             if (!isEmpty(found) && !onlyPairedTag(text, pos, sameDocumentRanges(found, s.uris(), key))) {
@@ -417,7 +430,7 @@ public final class XmlServer {
     private static Either<List<? extends Location>, List<? extends LocationLink>> answer(
             Either<List<? extends Location>, List<? extends LocationLink>> found,
             LinkAt link,
-            java.util.function.Consumer<String> missing) {
+            Consumer<String> missing) {
         if (link.location() == null) {
             if (link.missing() != null) {
                 missing.accept(link.missing());
@@ -463,7 +476,7 @@ public final class XmlServer {
 
     /**
      * The document link at {@code pos} (resolved when it must be): a location at the start of its file, the name of
-     * a local file it names that does not exist (XML/pom review 4, B33), or {@link LinkAt#NONE} when there is no
+     * a local file it names that does not exist, or {@link LinkAt#NONE} when there is no
      * link or it names no file (a web page, another scheme).
      */
     private static CompletableFuture<LinkAt> linkLocation(LanguageServerSession s, String key, Position pos) {
@@ -487,16 +500,15 @@ public final class XmlServer {
         if (target == null || file == null) {
             return LinkAt.NONE; // a web page or another scheme: nothing to open as a file
         }
-        if (isLocal(file) && !java.nio.file.Files.isRegularFile(file)) {
+        if (isLocal(file) && !Files.isRegularFile(file)) {
             Path name = file.getFileName();
-            return name == null || java.nio.file.Files.exists(file) ? LinkAt.NONE : new LinkAt(null, name.toString());
+            return name == null || Files.exists(file) ? LinkAt.NONE : new LinkAt(null, name.toString());
         }
         return new LinkAt(new Location(target, new Range(new Position(0, 0), new Position(0, 0))), null);
     }
 
     /** An {@code href} attribute's value, quoted either way, with its value group. */
-    private static final java.util.regex.Pattern HREF =
-            java.util.regex.Pattern.compile("\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
+    private static final Pattern HREF = Pattern.compile("\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
 
     /**
      * The {@code href} value {@code offset} is in, when it is the {@code href} of an {@code include} or
@@ -510,7 +522,7 @@ public final class XmlServer {
             return null;
         }
         int lt = text.lastIndexOf('<', Math.max(0, offset - 1));
-        int gt = lt < 0 ? -1 : tagEnd(text, lt); // a '>' in a quoted value does not end it (XML/pom review 4, B35)
+        int gt = lt < 0 ? -1 : tagEnd(text, lt); // a '>' in a quoted value does not end it
         if (lt < 0 || (gt >= 0 && gt < offset)) {
             return null;
         }
@@ -528,7 +540,7 @@ public final class XmlServer {
         if (colon < 0 && !INCLUDE_NAMESPACES.contains(defaultNamespace(text, lt, tagEnd))) {
             return null; // an unprefixed include of some other vocabulary
         }
-        java.util.regex.Matcher m = HREF.matcher(text).region(nameEnd, tagEnd);
+        Matcher m = HREF.matcher(text).region(nameEnd, tagEnd);
         while (m.find()) {
             int group = m.group(1) != null ? 1 : 2;
             if (m.start(group) <= offset && offset <= m.end(group)) {
@@ -540,14 +552,13 @@ public final class XmlServer {
     }
 
     /** The namespaces whose unprefixed {@code include}/{@code import} names a file by {@code href}. */
-    private static final java.util.Set<String> INCLUDE_NAMESPACES = java.util.Set.of(
+    private static final Set<String> INCLUDE_NAMESPACES = Set.of(
             "http://www.w3.org/2001/XInclude",
             "http://www.w3.org/2003/XInclude",
             "http://www.w3.org/1999/XSL/Transform");
 
     /** A default namespace declaration ({@code xmlns="…"}), quoted either way. */
-    private static final java.util.regex.Pattern DEFAULT_NS =
-            java.util.regex.Pattern.compile("\\sxmlns\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
+    private static final Pattern DEFAULT_NS = Pattern.compile("\\sxmlns\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
 
     /**
      * The default namespace in scope at the tag starting at {@code lt}: its own {@code xmlns}, else that of the
@@ -559,7 +570,7 @@ public final class XmlServer {
         if (own != null) {
             return own;
         }
-        java.util.ArrayDeque<String> scopes = new java.util.ArrayDeque<>();
+        ArrayDeque<String> scopes = new ArrayDeque<>();
         int i = text.indexOf('<');
         while (i >= 0 && i < lt) {
             int next;
@@ -590,7 +601,7 @@ public final class XmlServer {
 
     /** The {@code xmlns="…"} the tag from {@code lt} to {@code end} declares, or null. */
     private static @Nullable String declaredNamespace(String text, int lt, int end) {
-        java.util.regex.Matcher m = DEFAULT_NS.matcher(text).region(lt, Math.max(lt, end));
+        Matcher m = DEFAULT_NS.matcher(text).region(lt, Math.max(lt, end));
         return m.find() ? (m.group(1) != null ? m.group(1) : m.group(2)) : null;
     }
 
@@ -621,7 +632,7 @@ public final class XmlServer {
     /**
      * The URI an include {@code href} names, resolved against the wire URI {@code documentUri}, without its fragment
      * or query, a {@code file://localhost/} URI as {@code file:///}:
-     * a URI reference as such ({@code sub%20dir/lib.xsl} is {@code sub dir/lib.xsl}, XML/pom review 3, B22), else the
+     * a URI reference as such ({@code sub%20dir/lib.xsl} is {@code sub dir/lib.xsl}), else the
      * text as a path ({@code sub dir/lib.xsl}); a {@code file:} URI as it is. Null for another scheme (a web
      * address, a drive letter) or a reference that cannot be parsed.
      */
@@ -630,13 +641,13 @@ public final class XmlServer {
         if (h.regionMatches(true, 0, "file://localhost/", 0, "file://localhost/".length())) {
             h = "file:///" + h.substring("file://localhost/".length()); // RFC 8089's local host (B35)
         }
-        java.net.URI ref;
+        URI ref;
         try {
-            ref = new java.net.URI(h);
-        } catch (java.net.URISyntaxException notAUri) {
+            ref = new URI(h);
+        } catch (URISyntaxException notAUri) {
             try {
-                ref = new java.net.URI(null, null, h, null);
-            } catch (java.net.URISyntaxException e) {
+                ref = new URI(null, null, h, null);
+            } catch (URISyntaxException e) {
                 return null;
             }
         }
@@ -645,8 +656,7 @@ public final class XmlServer {
             return null; // http:, a drive letter, an opaque file:name
         }
         try {
-            String target =
-                    (scheme != null ? ref : java.net.URI.create(documentUri).resolve(ref)).toString();
+            String target = (scheme != null ? ref : URI.create(documentUri).resolve(ref)).toString();
             int hash = target.indexOf('#');
             String file = hash < 0 ? target : target.substring(0, hash);
             int query = file.indexOf('?'); // lib.xsl?v=1 names lib.xsl (B35); a '?' in a name is encoded
@@ -663,7 +673,7 @@ public final class XmlServer {
     static @Nullable String resolveInclude(String documentUri, String href, WireUris uris) {
         String target = includeUri(documentUri, href);
         Path file = target == null ? null : toPath(uris, target);
-        if (file == null || (isLocal(file) && !java.nio.file.Files.isRegularFile(file))) {
+        if (file == null || (isLocal(file) && !Files.isRegularFile(file))) {
             return null;
         }
         return target;
@@ -671,14 +681,14 @@ public final class XmlServer {
 
     /**
      * When Go to Definition found nothing at {@code pos} because the include {@code href} there names a local file
-     * that does not exist: that file's name, for "… does not exist" (XML/pom review 3, C26); else null.
+     * that does not exist: that file's name, for "… does not exist"; else null.
      */
     static @Nullable String missingInclude(LanguageServerSession s, String key, Position pos) {
         String text = s.documentSnapshots().get(key);
         String href = text == null ? null : includeHref(text, offset(text, pos));
         String target = href == null ? null : includeUri(s.uris().toWire(key), href);
         Path file = target == null ? null : toPath(s.uris(), target);
-        if (file == null || !isLocal(file) || java.nio.file.Files.exists(file) || file.getFileName() == null) {
+        if (file == null || !isLocal(file) || Files.exists(file) || file.getFileName() == null) {
             return null;
         }
         return file.getFileName().toString();
@@ -693,7 +703,7 @@ public final class XmlServer {
     }
 
     private static boolean isLocal(Path file) {
-        return file.getFileSystem() == java.nio.file.FileSystems.getDefault();
+        return file.getFileSystem() == FileSystems.getDefault();
     }
 
     /** The stylesheet the {@code xsl:include}/{@code xsl:import} href at {@code pos} names, at its start; or null. */

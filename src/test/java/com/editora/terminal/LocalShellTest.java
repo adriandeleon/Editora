@@ -1,8 +1,14 @@
 package com.editora.terminal;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import com.editora.AppInfo;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -21,7 +27,7 @@ class LocalShellTest {
 
     @Test
     void editorasOwnLaunchEnvironmentStaysOutOfItsTerminals() {
-        var env = new java.util.HashMap<>(java.util.Map.of(
+        var env = new HashMap<>(Map.of(
                 "TMUX", "/tmp/tmux-1000/default,1,0",
                 "TMUX_PANE", "%3",
                 "STY", "1.pts",
@@ -32,45 +38,44 @@ class LocalShellTest {
                 "PATH", "/usr/bin",
                 "HOME", "/home/a"));
         LocalShell.dropLaunchEnvironment(env);
-        org.junit.jupiter.api.Assertions.assertEquals(java.util.Set.of("PATH", "HOME"), env.keySet());
-        org.junit.jupiter.api.Assertions.assertEquals(
-                com.editora.AppInfo.VERSION, LocalShell.environment().get("TERM_PROGRAM_VERSION"), "our own version");
+        Assertions.assertEquals(Set.of("PATH", "HOME"), env.keySet());
+        Assertions.assertEquals(
+                AppInfo.VERSION, LocalShell.environment().get("TERM_PROGRAM_VERSION"), "our own version");
     }
 
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS)
     void theShellSettingTakesArgumentsAndNamesOnPath() {
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 List.of("/bin/sh", "-i"), LocalShell.shellCommand("/bin/sh -i"), "its own arguments, no -l added");
-        org.junit.jupiter.api.Assertions.assertTrue(
-                LocalShell.shellCommand("sh").get(0).endsWith("/sh"), "a bare name is looked up on PATH");
-        org.junit.jupiter.api.Assertions.assertNull(LocalShell.overrideProblem("sh"));
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertTrue(LocalShell.shellCommand("sh").get(0).endsWith("/sh"), "a bare name is looked up on PATH");
+        Assertions.assertNull(LocalShell.overrideProblem("sh"));
+        Assertions.assertEquals(
                 "/no/such/shell", LocalShell.overrideProblem("/no/such/shell --flag"), "and an unusable one is named");
     }
 
     @Test
     void aMissingLocaleBecomesUtf8ThatTheSystemHas() {
-        var env = new java.util.HashMap<String, String>();
+        var env = new HashMap<String, String>();
         LocalShell.defaultLocale(env, false);
-        org.junit.jupiter.api.Assertions.assertEquals("C.UTF-8", env.get("LANG"), "every glibc has C.UTF-8");
-        var mac = new java.util.HashMap<String, String>();
+        Assertions.assertEquals("C.UTF-8", env.get("LANG"), "every glibc has C.UTF-8");
+        var mac = new HashMap<String, String>();
         LocalShell.defaultLocale(mac, true);
-        org.junit.jupiter.api.Assertions.assertEquals("en_US.UTF-8", mac.get("LANG"));
-        var ctype = new java.util.HashMap<>(java.util.Map.of("LC_CTYPE", "de_DE.UTF-8"));
+        Assertions.assertEquals("en_US.UTF-8", mac.get("LANG"));
+        var ctype = new HashMap<>(Map.of("LC_CTYPE", "de_DE.UTF-8"));
         LocalShell.defaultLocale(ctype, false);
-        org.junit.jupiter.api.Assertions.assertNull(ctype.get("LANG"), "LC_CTYPE is a preference too");
+        Assertions.assertNull(ctype.get("LANG"), "LC_CTYPE is a preference too");
     }
 
     @Test
     void testShellsGetAHomeOfTheirOwnAndKeepNoHistory() {
         // The developer's ~/.bash_history had gained 81 test commands, and their profile ran in every test shell.
         String home = System.getProperty(LocalShell.TEST_HOME);
-        org.junit.jupiter.api.Assertions.assertNotNull(home, "the build names a HOME for test shells");
+        Assertions.assertNotNull(home, "the build names a HOME for test shells");
         var env = LocalShell.environment();
-        org.junit.jupiter.api.Assertions.assertEquals(home, env.get("HOME"));
-        org.junit.jupiter.api.Assertions.assertEquals("/dev/null", env.get("HISTFILE"));
-        org.junit.jupiter.api.Assertions.assertTrue(java.nio.file.Files.isDirectory(java.nio.file.Path.of(home)));
+        Assertions.assertEquals(home, env.get("HOME"));
+        Assertions.assertEquals("/dev/null", env.get("HISTFILE"));
+        Assertions.assertTrue(Files.isDirectory(Path.of(home)));
     }
 
     @Test
@@ -120,8 +125,7 @@ class LocalShellTest {
         // The fallbacks are hardcoded paths. If one of them is wrong for this platform the app
         // opens a window with nothing in it.
         assertTrue(
-                java.nio.file.Files.isExecutable(
-                        java.nio.file.Path.of(LocalShell.shellCommand().get(0))),
+                Files.isExecutable(Path.of(LocalShell.shellCommand().get(0))),
                 "not executable: " + LocalShell.shellCommand());
     }
 
@@ -136,46 +140,37 @@ class LocalShellTest {
 
     @org.junit.jupiter.api.Test
     @org.junit.jupiter.api.condition.DisabledOnOs(
-            value = org.junit.jupiter.api.condition.OS.WINDOWS,
+            value = OS.WINDOWS,
             disabledReason = "Windows shells start without the integration (its scripts are paths of this machine)")
-    void bashAndZshStartWithTheIntegrationAndOtherShellsAsTheyAre(
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        java.nio.file.Files.createDirectories(dir.resolve("zsh"));
-        java.nio.file.Files.writeString(dir.resolve("editora.bash"), "");
-        java.nio.file.Files.writeString(dir.resolve("zsh/.zshrc"), "");
-        java.util.Map<String, String> env = new java.util.HashMap<>(java.util.Map.of("HOME", "/home/ana"));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of(
-                        "/bin/bash", "--init-file", dir.resolve("editora.bash").toString(), "-i"),
-                LocalShell.integrated(java.util.List.of("/bin/bash", "-l"), dir, env));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of("/usr/bin/zsh", "-l"),
-                LocalShell.integrated(java.util.List.of("/usr/bin/zsh", "-l"), dir, env));
-        org.junit.jupiter.api.Assertions.assertEquals(dir.resolve("zsh").toString(), env.get("ZDOTDIR"));
-        org.junit.jupiter.api.Assertions.assertEquals("/home/ana", env.get("USER_ZDOTDIR"));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of("/usr/bin/fish", "-l"),
-                LocalShell.integrated(java.util.List.of("/usr/bin/fish", "-l"), dir, env));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of("/bin/bash", "-l"),
-                LocalShell.integrated(java.util.List.of("/bin/bash", "-l"), null, env),
-                "off");
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of("vim"),
-                LocalShell.integrated(java.util.List.of("vim"), dir, env),
-                "a command, not a shell");
+    void bashAndZshStartWithTheIntegrationAndOtherShellsAsTheyAre(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws Exception {
+        Files.createDirectories(dir.resolve("zsh"));
+        Files.writeString(dir.resolve("editora.bash"), "");
+        Files.writeString(dir.resolve("zsh/.zshrc"), "");
+        Map<String, String> env = new HashMap<>(Map.of("HOME", "/home/ana"));
+        Assertions.assertEquals(
+                List.of("/bin/bash", "--init-file", dir.resolve("editora.bash").toString(), "-i"),
+                LocalShell.integrated(List.of("/bin/bash", "-l"), dir, env));
+        Assertions.assertEquals(
+                List.of("/usr/bin/zsh", "-l"), LocalShell.integrated(List.of("/usr/bin/zsh", "-l"), dir, env));
+        Assertions.assertEquals(dir.resolve("zsh").toString(), env.get("ZDOTDIR"));
+        Assertions.assertEquals("/home/ana", env.get("USER_ZDOTDIR"));
+        Assertions.assertEquals(
+                List.of("/usr/bin/fish", "-l"), LocalShell.integrated(List.of("/usr/bin/fish", "-l"), dir, env));
+        Assertions.assertEquals(
+                List.of("/bin/bash", "-l"), LocalShell.integrated(List.of("/bin/bash", "-l"), null, env), "off");
+        Assertions.assertEquals(
+                List.of("vim"), LocalShell.integrated(List.of("vim"), dir, env), "a command, not a shell");
     }
 
     @Test
     @DisabledOnOs(OS.WINDOWS)
-    void aProgramRunsOnAPtyWithItsEnvironmentAndExitCode(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.util.Map<String, String> env = new java.util.HashMap<>();
+    void aProgramRunsOnAPtyWithItsEnvironmentAndExitCode(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Map<String, String> env = new HashMap<>();
         env.put("EDITORA_PROBE", "here");
         env.put("HOME", null);
         LocalPtyConnector program = LocalShell.startProgram(
-                java.util.List.of(
-                        "sh", "-c", "[ -t 0 ] && echo tty; echo \"$EDITORA_PROBE ${HOME-unset} $(pwd -P)\"; exit 5"),
+                List.of("sh", "-c", "[ -t 0 ] && echo tty; echo \"$EDITORA_PROBE ${HOME-unset} $(pwd -P)\"; exit 5"),
                 dir.toString(),
                 80,
                 24,
@@ -188,7 +183,7 @@ class LocalShellTest {
         }
         assertEquals(5, program.waitFor());
         String text = out.toString();
-        org.junit.jupiter.api.Assertions.assertTrue(text.contains("tty"), text);
-        org.junit.jupiter.api.Assertions.assertTrue(text.contains("here unset " + dir.toRealPath()), text);
+        Assertions.assertTrue(text.contains("tty"), text);
+        Assertions.assertTrue(text.contains("here unset " + dir.toRealPath()), text);
     }
 }

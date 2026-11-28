@@ -3,6 +3,7 @@ package com.editora.build;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.List;
 import java.util.Set;
 
@@ -24,13 +25,13 @@ class BuildWrapperTest {
     private static Path wrapper(Path root, String name, boolean executable) throws IOException {
         Path w = root.resolve(name);
         Files.writeString(w, "#!/bin/sh\necho hi\n");
-        Set<java.nio.file.attribute.PosixFilePermission> perms = Files.getPosixFilePermissions(w);
+        Set<PosixFilePermission> perms = Files.getPosixFilePermissions(w);
         if (executable) {
-            perms.add(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE);
+            perms.add(PosixFilePermission.OWNER_EXECUTE);
         } else {
-            perms.remove(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE);
-            perms.remove(java.nio.file.attribute.PosixFilePermission.GROUP_EXECUTE);
-            perms.remove(java.nio.file.attribute.PosixFilePermission.OTHERS_EXECUTE);
+            perms.remove(PosixFilePermission.OWNER_EXECUTE);
+            perms.remove(PosixFilePermission.GROUP_EXECUTE);
+            perms.remove(PosixFilePermission.OTHERS_EXECUTE);
         }
         Files.setPosixFilePermissions(w, perms);
         return w;

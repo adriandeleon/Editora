@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -35,7 +36,7 @@ class ParallelStacksTest {
     private static DapModels.ThreadStack thread(
             int id, String name, boolean shown, DapModels.StackFrameInfo... frames) {
         List<DapModels.StackFrameInfo> topFirst = new ArrayList<>(List.of(frames));
-        java.util.Collections.reverse(topFirst);
+        Collections.reverse(topFirst);
         return new DapModels.ThreadStack(new DapModels.ThreadStatus(id, name, true, "", shown), topFirst);
     }
 

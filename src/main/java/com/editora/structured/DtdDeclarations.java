@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The declarations of a DTD — {@code <!ELEMENT>}, {@code <!ATTLIST>}, {@code <!ENTITY>}, {@code <!NOTATION>} — read
- * from its text for the Structure window (XML review 2 C11). A DTD opens as XML (so lemminx and the XML grammar get
+ * from its text for the Structure window. A DTD opens as XML (so lemminx and the XML grammar get
  * it), but it has no element tree: the element outline was empty and the XML tree preview said the markup before
  * the root element was not well-formed.
  *

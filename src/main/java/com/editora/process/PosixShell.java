@@ -1,5 +1,6 @@
 package com.editora.process;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -208,16 +209,16 @@ public final class PosixShell {
      * login shell to parse ({@code docker exec}, {@code wsl.exe --exec}): {@code /bin/sh -c <guard> editora
      * <script> <argv>…}, nothing quoted.
      */
-    public static java.util.List<String> argv(
+    public static List<String> argv(
             ExecSpec spec,
             @Nullable String cwd,
             @Nullable String path,
             Map<String, String> userLocale,
             Map<String, String> profile) {
-        java.util.List<String> argv = new java.util.ArrayList<>(java.util.List.of(
-                "/bin/sh", "-c", GROUP_GUARD, "editora", script(spec, cwd, path, userLocale, profile)));
+        List<String> argv = new ArrayList<>(
+                List.of("/bin/sh", "-c", GROUP_GUARD, "editora", script(spec, cwd, path, userLocale, profile)));
         argv.addAll(spec.argv());
-        return java.util.List.copyOf(argv);
+        return List.copyOf(argv);
     }
 
     /**
@@ -236,19 +237,19 @@ public final class PosixShell {
             + "kill -s KILL -- \"-$1\" 2>/dev/null || kill -s KILL \"$1\"";
 
     /** {@link #START_TIME} of {@code pid} as arguments, for a launcher that takes them one by one. */
-    public static java.util.List<String> startTimeArgv(long pid) {
-        return java.util.List.of("/bin/sh", "-c", START_TIME, "editora", Long.toString(checkedPid(pid)));
+    public static List<String> startTimeArgv(long pid) {
+        return List.of("/bin/sh", "-c", START_TIME, "editora", Long.toString(checkedPid(pid)));
     }
 
     /**
      * {@link #REAP} for {@code pid} started at {@code startTime}, as arguments: what the next Editora runs on a
      * target to stop a program a crashed one left there.
      */
-    public static java.util.List<String> reapArgv(long pid, String startTime) {
+    public static List<String> reapArgv(long pid, String startTime) {
         if (startTime == null || !startTime.matches("\\d+")) {
             throw new IllegalArgumentException("not a start time: " + startTime);
         }
-        return java.util.List.of("/bin/sh", "-c", REAP, "editora", Long.toString(checkedPid(pid)), startTime);
+        return List.of("/bin/sh", "-c", REAP, "editora", Long.toString(checkedPid(pid)), startTime);
     }
 
     private static long checkedPid(long pid) {
@@ -259,12 +260,12 @@ public final class PosixShell {
     }
 
     /** {@link #killCommandLine} as arguments, for a launcher that takes them one by one. */
-    public static java.util.List<String> killArgv(long pid, boolean force) {
+    public static List<String> killArgv(long pid, boolean force) {
         if (pid <= 1) {
             throw new IllegalArgumentException("not a process to signal: " + pid);
         }
         String signal = force ? "KILL" : "TERM";
-        return java.util.List.of(
+        return List.of(
                 "/bin/sh", "-c", "kill -s " + signal + " -- -" + pid + " 2>/dev/null || kill -s " + signal + " " + pid);
     }
 

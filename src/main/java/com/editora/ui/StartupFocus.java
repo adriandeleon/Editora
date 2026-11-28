@@ -1,5 +1,14 @@
 package com.editora.ui;
 
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
+
+import javafx.application.Platform;
+import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+
 /**
  * What a window's focus gain does at startup. Pure, so the decision is unit-tested.
  *
@@ -34,7 +43,7 @@ final class StartupFocus {
      * (a file opened from the Project Map raises its editor window, Escape leaves the Map, a dialog closes),
      * not a return from another program.
      */
-    static final long TRANSFER_NANOS = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(250);
+    static final long TRANSFER_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
 
     private static boolean tracking;
     private static boolean anyStageLostFocus;
@@ -98,7 +107,7 @@ final class StartupFocus {
     }
 
     /** The clock focus moves are timed by; a test steps it instead of sleeping. */
-    static java.util.function.LongSupplier clock = System::nanoTime;
+    static LongSupplier clock = System::nanoTime;
 
     /** Forgets every stage's focus history (a test starts from "nothing has lost focus yet"). */
     static void resetStageFocusForTest() {
@@ -113,13 +122,13 @@ final class StartupFocus {
      * gain on the FX thread. A pure test off that thread decides from the editor window's gains alone.
      */
     private static void trackStages() {
-        if (tracking || !javafx.application.Platform.isFxApplicationThread()) {
+        if (tracking || !Platform.isFxApplicationThread()) {
             return;
         }
         tracking = true;
-        javafx.collections.ObservableList<javafx.stage.Window> windows = javafx.stage.Window.getWindows();
+        ObservableList<Window> windows = Window.getWindows();
         windows.forEach(StartupFocus::trackStage);
-        windows.addListener((javafx.collections.ListChangeListener<javafx.stage.Window>) change -> {
+        windows.addListener((ListChangeListener<Window>) change -> {
             while (change.next()) {
                 change.getAddedSubList().forEach(StartupFocus::trackStage);
             }
@@ -128,8 +137,8 @@ final class StartupFocus {
 
     private static final Object TRACKED = new Object();
 
-    private static void trackStage(javafx.stage.Window window) {
-        if (!(window instanceof javafx.stage.Stage) || window.getProperties().putIfAbsent(TRACKED, TRACKED) != null) {
+    private static void trackStage(Window window) {
+        if (!(window instanceof Stage) || window.getProperties().putIfAbsent(TRACKED, TRACKED) != null) {
             return; // a popup (menu, tooltip) never takes focus from its owner
         }
         window.focusedProperty().addListener((obs, was, now) -> {

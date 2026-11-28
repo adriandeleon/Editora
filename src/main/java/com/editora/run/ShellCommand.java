@@ -1,10 +1,12 @@
 package com.editora.run;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
@@ -96,7 +98,7 @@ public final class ShellCommand {
         List<String> argv = new ArrayList<>();
         argv.add(localize(interpreter, existsHere));
         argv.addAll(flags);
-        return new Launch(List.copyOf(argv), java.util.Collections.unmodifiableMap(env), chdir[0]);
+        return new Launch(List.copyOf(argv), Collections.unmodifiableMap(env), chdir[0]);
     }
 
     /** The full argv: interpreter, flags, the script, then the program arguments. */
@@ -122,7 +124,7 @@ public final class ShellCommand {
     public static final String TRACE_PROMPT = "+${BASH_SOURCE:+${BASH_SOURCE}:${LINENO}:} ";
 
     /** Shells whose {@code -x} trace honours {@link #TRACE_PROMPT}: bash, and the POSIX shells. */
-    private static final java.util.Set<String> TRACEABLE = java.util.Set.of("bash", "sh", "dash", "ash", "ksh", "mksh");
+    private static final Set<String> TRACEABLE = Set.of("bash", "sh", "dash", "ash", "ksh", "mksh");
 
     /** Whether Run with Trace can trace a script run by {@code launch} (not zsh, not another language). */
     public static boolean canTrace(Launch launch) {

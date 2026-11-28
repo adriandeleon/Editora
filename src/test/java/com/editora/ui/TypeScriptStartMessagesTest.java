@@ -2,19 +2,21 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.StartRefusal;
+import com.editora.lsp.TypeScriptServer;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** What the status line and the Settings card say when the TypeScript server cannot start (Node review B3, E4). */
+/** What the status line and the Settings card say when the TypeScript server cannot start. */
 class TypeScriptStartMessagesTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @Test
@@ -33,7 +35,7 @@ class TypeScriptStartMessagesTest {
                 "typescript-language-server", new StartRefusal(StartRefusal.Kind.NO_TYPESCRIPT, "7.0.2"), true);
         assertTrue(m.contains("7.0.2"), m);
         assertFalse(m.contains("npm install -g"), m);
-        // the action first, short enough for the status line at 1300 px (JS review B113)
+        // the action first, short enough for the status line at 1300 px
         assertTrue(m.startsWith("Install TypeScript 5.9 (Settings → LSP)"), m);
         assertTrue(m.length() <= 90, m.length() + ": " + m);
         String none = LspStartMessages.refused(
@@ -48,7 +50,7 @@ class TypeScriptStartMessagesTest {
         assertTrue(untrusted.contains("Trust"), untrusted);
     }
 
-    /** With No Project there is nothing to trust: the message says what does work (JS review B111). */
+    /** With No Project there is nothing to trust: the message says what does work. */
     @Test
     void withNoProjectTheUntrustedMessageDoesNotPointAtTrust() {
         String m = LspStartMessages.refused(
@@ -61,23 +63,23 @@ class TypeScriptStartMessagesTest {
     @Test
     void theSettingsLineNamesTheTypescriptItRunsOrWhyThereIsNone() {
         Path ts = Path.of("/g/typescript/lib/tsserver.js");
-        var found = TypeScriptSdkStatus.shown(new com.editora.lsp.TypeScriptServer.Sdk(ts, "5.9.3", false, "5.9.3"));
+        var found = TypeScriptSdkStatus.shown(new TypeScriptServer.Sdk(ts, "5.9.3", false, "5.9.3"));
         assertEquals(TypeScriptSdkStatus.Look.FOUND, found.look());
         assertEquals("5.9.3 — " + ts, found.detail());
-        var own = TypeScriptSdkStatus.shown(new com.editora.lsp.TypeScriptServer.Sdk(ts, "5.9.3", true, "7.0.2"));
+        var own = TypeScriptSdkStatus.shown(new TypeScriptServer.Sdk(ts, "5.9.3", true, "7.0.2"));
         assertEquals(TypeScriptSdkStatus.Look.FOUND, own.look());
         assertTrue(own.detail().startsWith("Editora's own, 5.9.3"), own.detail());
-        // TypeScript 6: amber, it leaves @types/node out (JS review B101)
-        var six = TypeScriptSdkStatus.shown(new com.editora.lsp.TypeScriptServer.Sdk(ts, "6.0.3", false, "6.0.3"));
+        // TypeScript 6: amber, it leaves @types/node out
+        var six = TypeScriptSdkStatus.shown(new TypeScriptServer.Sdk(ts, "6.0.3", false, "6.0.3"));
         assertEquals(TypeScriptSdkStatus.Look.WARNING, six.look());
         assertTrue(six.text().contains("6.0.3"), six.text());
         // TypeScript 7: found but unusable — not "not found" (B113)
-        var seven = TypeScriptSdkStatus.shown(new com.editora.lsp.TypeScriptServer.Sdk(null, "", false, "7.0.2"));
+        var seven = TypeScriptSdkStatus.shown(new TypeScriptServer.Sdk(null, "", false, "7.0.2"));
         assertEquals(TypeScriptSdkStatus.Look.PROBLEM, seven.look());
         assertEquals("TypeScript 7.0.2 has no tsserver", seven.text());
         assertEquals(
                 TypeScriptSdkStatus.Look.MISSING,
-                TypeScriptSdkStatus.shown(new com.editora.lsp.TypeScriptServer.Sdk(null, "", false, ""))
+                TypeScriptSdkStatus.shown(new TypeScriptServer.Sdk(null, "", false, ""))
                         .look());
     }
 }

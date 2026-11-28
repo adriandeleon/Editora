@@ -1,7 +1,9 @@
 package com.editora.terminal;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -169,7 +171,7 @@ public final class ShellIntegration {
         if (text.indexOf('%') < 0) {
             return text;
         }
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream(text.length());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '%' && i + 2 < text.length() && isHex(text.charAt(i + 1)) && isHex(text.charAt(i + 2))) {
@@ -214,8 +216,8 @@ public final class ShellIntegration {
                 return env.strip();
             }
             try {
-                return java.net.InetAddress.getLocalHost().getHostName();
-            } catch (java.io.IOException | RuntimeException e) {
+                return InetAddress.getLocalHost().getHostName();
+            } catch (IOException | RuntimeException e) {
                 return "";
             }
         }

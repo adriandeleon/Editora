@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.util.function.Consumer;
+
 import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
@@ -108,7 +110,7 @@ final class EditingHost implements EditingCoordinator.Host {
     }
 
     @Override
-    public void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
+    public void promptText(String title, String label, String initial, Consumer<String> onAccept) {
         mc.promptText(title, label, initial, onAccept);
     }
 

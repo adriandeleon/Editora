@@ -1,6 +1,7 @@
 package com.editora.install;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -8,6 +9,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -21,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The pom server bundle's jars lose their signature files (XML/pom review 4, A31): Eclipse's signature on the
+ * The pom server bundle's jars lose their signature files: Eclipse's signature on the
  * lemminx jar, which adds classes to Jing's package, kept lemminx's RELAX NG plugin from loading in the JVM.
  */
 class JarSignaturesTest {
@@ -117,9 +120,8 @@ class JarSignaturesTest {
     void theRewrittenJarHasNoSigners() throws IOException {
         Path jar = Files.write(dir.resolve("a.jar"), signedJar());
         JarSignatures.unsign(jar);
-        try (java.util.jar.JarFile file = new java.util.jar.JarFile(jar.toFile(), true)) {
-            java.util.jar.JarEntry entry =
-                    file.getJarEntry("com/thaiopensource/relaxng/pattern/MySchemaPatternBuilder.class");
+        try (JarFile file = new JarFile(jar.toFile(), true)) {
+            JarEntry entry = file.getJarEntry("com/thaiopensource/relaxng/pattern/MySchemaPatternBuilder.class");
             try (var in = file.getInputStream(entry)) {
                 in.readAllBytes(); // signers are known once the entry is read
             }
@@ -151,14 +153,14 @@ class JarSignaturesTest {
 
     @Test
     void onlyEditorasOwnBundleFoldersOnAClasspathAreRepaired() throws IOException {
-        String sep = java.io.File.pathSeparator;
+        String sep = File.pathSeparator;
         Path bundle = dir.resolve("config/plugins/lsp/maven").toAbsolutePath();
         Path copy = dir.resolve("copy").toAbsolutePath();
         String main = InstallCatalog.LEMMINX_MAIN_CLASS;
 
         assertEquals(
                 Set.of(bundle),
-                JarSignatures.bundleFolders(List.of("java", "-cp", bundle + java.io.File.separator + "*", main)));
+                JarSignatures.bundleFolders(List.of("java", "-cp", bundle + File.separator + "*", main)));
         assertEquals(
                 Set.of(bundle),
                 JarSignatures.bundleFolders(List.of(
@@ -170,14 +172,14 @@ class JarSignaturesTest {
                 "XML's Java fallback names the jars one by one");
         assertEquals(
                 Set.of(),
-                JarSignatures.bundleFolders(List.of("java", "-cp", copy + java.io.File.separator + "*", main)),
+                JarSignatures.bundleFolders(List.of("java", "-cp", copy + File.separator + "*", main)),
                 "the user's own copy is not rewritten");
         assertEquals(Set.of(), JarSignatures.bundleFolders(List.of("/usr/bin/lemminx")));
 
         Path jar = Files.write(Files.createDirectories(bundle).resolve("org.eclipse.lemminx-0.30.1.jar"), signedJar());
         Path theirs = Files.write(Files.createDirectories(copy).resolve("org.eclipse.lemminx-0.30.1.jar"), signedJar());
-        JarSignatures.repairBundleOf(List.of("java", "-cp", bundle + java.io.File.separator + "*", main));
-        JarSignatures.repairBundleOf(List.of("java", "-cp", copy + java.io.File.separator + "*", main));
+        JarSignatures.repairBundleOf(List.of("java", "-cp", bundle + File.separator + "*", main));
+        JarSignatures.repairBundleOf(List.of("java", "-cp", copy + File.separator + "*", main));
         assertFalse(JarSignatures.signed(jar));
         assertTrue(JarSignatures.signed(theirs));
     }

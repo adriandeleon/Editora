@@ -3,6 +3,7 @@ package com.editora.editorconfig;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetEncoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -252,7 +253,7 @@ public final class EditorConfigCharset {
      * until it was permanent. Callers check this first and fall back to UTF-8 rather than mangle the text.
      */
     public static boolean canEncode(String text, String name) {
-        java.nio.charset.CharsetEncoder encoder = charsetFor(name).newEncoder();
+        CharsetEncoder encoder = charsetFor(name).newEncoder();
         return encoder.canEncode(text);
     }
 

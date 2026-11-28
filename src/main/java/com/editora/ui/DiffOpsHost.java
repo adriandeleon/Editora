@@ -1,9 +1,13 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
 import javafx.scene.control.Tab;
 
+import com.editora.config.SharedConfig;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TabContent;
 import org.jspecify.annotations.Nullable;
@@ -32,7 +36,7 @@ final class DiffOpsHost implements DiffCoordinator.Ops {
     }
 
     @Override
-    public com.editora.config.SharedConfig sharedConfig() {
+    public SharedConfig sharedConfig() {
         return mc.config.shared();
     }
 
@@ -52,7 +56,7 @@ final class DiffOpsHost implements DiffCoordinator.Ops {
     }
 
     @Override
-    public void openBackgroundBufferAsync(Path target, java.util.function.Consumer<@Nullable EditorBuffer> done) {
+    public void openBackgroundBufferAsync(Path target, Consumer<@Nullable EditorBuffer> done) {
         mc.openBackgroundBufferAsync(target, done);
     }
 
@@ -65,8 +69,8 @@ final class DiffOpsHost implements DiffCoordinator.Ops {
     }
 
     @Override
-    public java.util.List<DiffViewerPane> openDiffPanes() {
-        java.util.List<DiffViewerPane> out = new java.util.ArrayList<>();
+    public List<DiffViewerPane> openDiffPanes() {
+        List<DiffViewerPane> out = new ArrayList<>();
         for (Tab tab : mc.editorArea.tabs()) {
             if (tab.getUserData() instanceof DiffViewerPane dp) {
                 out.add(dp);
@@ -80,7 +84,7 @@ final class DiffOpsHost implements DiffCoordinator.Ops {
     }
 
     @Override
-    public void prepareReview(DiffViewerPane pane, java.nio.file.Path target) {
+    public void prepareReview(DiffViewerPane pane, Path target) {
         mc.reviewCoordinator.prepareDiff(pane, target);
     }
 
@@ -115,7 +119,7 @@ final class DiffOpsHost implements DiffCoordinator.Ops {
     }
 
     @Override
-    public void saveThen(EditorBuffer buffer, java.util.function.Consumer<Boolean> then) {
+    public void saveThen(EditorBuffer buffer, Consumer<Boolean> then) {
         mc.fileWorkflows.saveThen(buffer, then); // the write off the FX thread, no nested wait (PERF-01)
     }
 }

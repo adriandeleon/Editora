@@ -1,16 +1,21 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.Objects;
 
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorStatus;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -134,7 +139,7 @@ class DoctorPaneBehaviorFxTest {
 
     /**
      * An install older than its pin keeps its install action, labelled Update; a server that crashes or fails its
-     * requests offers the Install… its tip names (XML/pom review 2, A2); any other warning gets none.
+     * requests offers the Install… its tip names; any other warning gets none.
      */
     @Test
     void anOutdatedInstallOffersUpdateAFailingOneInstallAndAPlainWarningNeither() throws Exception {
@@ -154,11 +159,11 @@ class DoctorPaneBehaviorFxTest {
         try {
             Button update = FxTestSupport.callOnFx(() -> button(row(s.pane(), "lsp.groovy"), "install"));
             assertNotNull(update, "Update is offered");
-            assertEquals(com.editora.i18n.Messages.tr("doctor.action.update"), update.getText());
+            assertEquals(Messages.tr("doctor.action.update"), update.getText());
             for (String id : List.of("lsp.xml", "lsp.yaml")) {
                 Button install = FxTestSupport.callOnFx(() -> button(row(s.pane(), id), "install"));
                 assertNotNull(install, id + ": the Install… its tip names is there");
-                assertEquals(com.editora.i18n.Messages.tr("doctor.action.install"), install.getText());
+                assertEquals(Messages.tr("doctor.action.install"), install.getText());
             }
             assertNull(
                     FxTestSupport.callOnFx(() -> button(row(s.pane(), "lsp.json"), "install")),
@@ -167,7 +172,7 @@ class DoctorPaneBehaviorFxTest {
             FxTestSupport.runOnFx(() -> s.pane().installStarted("lsp.groovy"));
             FxTestSupport.drainFx();
             Button busy = FxTestSupport.callOnFx(() -> button(row(s.pane(), "lsp.groovy"), "install"));
-            assertEquals(com.editora.i18n.Messages.tr("doctor.action.updating"), busy.getText());
+            assertEquals(Messages.tr("doctor.action.updating"), busy.getText());
         } finally {
             FxTestSupport.runOnFx(s.stage()::hide);
         }
@@ -234,18 +239,18 @@ class DoctorPaneBehaviorFxTest {
         Shown s = show(List.of(gitOk(), json, newer));
         try {
             List<String> texts = FxTestSupport.callOnFx(() -> body(s.pane()).getChildren().stream()
-                    .filter(n -> n instanceof javafx.scene.control.Label)
-                    .map(n -> ((javafx.scene.control.Label) n).getText())
+                    .filter(n -> n instanceof Label)
+                    .map(n -> ((Label) n).getText())
                     .toList());
-            assertEquals(com.editora.i18n.Messages.tr("doctor.section.updates"), texts.get(0), String.valueOf(texts));
+            assertEquals(Messages.tr("doctor.section.updates"), texts.get(0), String.valueOf(texts));
             Node row = FxTestSupport.callOnFx(() -> row(s.pane(), "lsp.python"));
             assertNotNull(row, "shown although its section has only OK rows (folded)");
             Button update = FxTestSupport.callOnFx(() -> button(row, "install"));
-            assertEquals(com.editora.i18n.Messages.tr("doctor.action.update"), update.getText());
-            String tip = com.editora.i18n.Messages.tr("doctor.tip.newerAvailable", "1.1.411", "1.1.414");
+            assertEquals(Messages.tr("doctor.action.update"), update.getText());
+            String tip = Messages.tr("doctor.tip.newerAvailable", "1.1.411", "1.1.414");
             assertTrue(
-                    FxTestSupport.callOnFx(() -> row.lookupAll(".doctor-tip").stream()
-                            .anyMatch(n -> tip.equals(((javafx.scene.control.Label) n).getText()))),
+                    FxTestSupport.callOnFx(() ->
+                            row.lookupAll(".doctor-tip").stream().anyMatch(n -> tip.equals(((Label) n).getText()))),
                     "the tip says which version is newer");
             assertTrue(
                     FxTestSupport.callOnFx(
@@ -293,7 +298,7 @@ class DoctorPaneBehaviorFxTest {
     }
 
     /**
-     * A cache row stays right after its server's row (XML/pom review 2, A9): with XML in "Needs attention" the XML
+     * A cache row stays right after its server's row: with XML in "Needs attention" the XML
      * schema cache used to sit among the healthy rows, between two other servers.
      */
     @Test
@@ -308,7 +313,7 @@ class DoctorPaneBehaviorFxTest {
         try {
             List<Object> ids = FxTestSupport.callOnFx(() -> body(s.pane()).getChildren().stream()
                     .map(n -> n.getProperties().get("doctor.id"))
-                    .filter(java.util.Objects::nonNull)
+                    .filter(Objects::nonNull)
                     .toList());
             int xml = ids.indexOf("lsp.xml");
             assertEquals(xml + 1, ids.indexOf(DoctorCoordinator.XML_CACHE_ID), ids.toString());
@@ -378,19 +383,19 @@ class DoctorPaneBehaviorFxTest {
     }
 
     private static String summaryText(DoctorPane pane) {
-        javafx.scene.layout.HBox summary = FxTestSupport.field(pane, "summary");
+        HBox summary = FxTestSupport.field(pane, "summary");
         StringBuilder sb = new StringBuilder();
         for (Node n : summary.getChildren()) {
-            sb.append(((javafx.scene.control.Labeled) n).getText()).append(" | ");
+            sb.append(((Labeled) n).getText()).append(" | ");
         }
         return sb.toString();
     }
 
     private static String firstText(Node n) {
-        if (n instanceof javafx.scene.control.Labeled l) {
+        if (n instanceof Labeled l) {
             return l.getText();
         }
-        if (n instanceof javafx.scene.Parent p) {
+        if (n instanceof Parent p) {
             for (Node ch : p.getChildrenUnmodifiable()) {
                 String t = firstText(ch);
                 if (t != null) {
@@ -427,7 +432,7 @@ class DoctorPaneBehaviorFxTest {
                 s.pane().applyCss();
                 s.pane().layout();
                 Node row = row(s.pane(), "lsp.html");
-                javafx.scene.control.Label label = (javafx.scene.control.Label) row.lookup(".doctor-command");
+                Label label = (Label) row.lookup(".doctor-command");
                 return label.getText().equals(command) && label.getWidth() + 0.5 >= label.prefWidth(-1);
             });
             assertTrue(whole, "the command is not cut down");

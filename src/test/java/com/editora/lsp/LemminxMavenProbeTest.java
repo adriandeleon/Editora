@@ -4,14 +4,18 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import com.editora.install.InstallCatalog;
 import com.editora.install.JvmLspSmoke;
 import com.editora.install.MavenServerInstall;
+import com.editora.run.ProgramArgs;
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.Position;
 import org.junit.jupiter.api.Assumptions;
@@ -65,8 +69,7 @@ class LemminxMavenProbeTest {
     }
 
     private static List<String> argv(Path dir) {
-        return com.editora.run.ProgramArgs.commandLine(
-                InstallCatalog.jvmClasspathCommand(dir, InstallCatalog.LEMMINX_MAIN_CLASS));
+        return ProgramArgs.commandLine(InstallCatalog.jvmClasspathCommand(dir, InstallCatalog.LEMMINX_MAIN_CLASS));
     }
 
     private static boolean extra(String name) {
@@ -76,7 +79,7 @@ class LemminxMavenProbeTest {
     /** The three extra jars: from the install if a repair put them there, else from {@code ~/.m2}; empty when neither. */
     private static List<Path> extraJars(Path install) {
         Path m2 = Path.of(System.getProperty("user.home"), ".m2", "repository");
-        List<Path> found = new java.util.ArrayList<>();
+        List<Path> found = new ArrayList<>();
         for (InstallCatalog.JvmLspJar jar : InstallCatalog.LEMMINX_MAVEN_EXTRA_JARS) {
             Path inInstall = install.resolve(jar.fileName());
             if (Files.isRegularFile(inInstall)) {
@@ -140,13 +143,13 @@ class LemminxMavenProbeTest {
             assertTrue(s.start());
             s.didOpen(uri, "xml", POM);
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(90);
-            com.editora.testkit.Await.holdsWithin(s::isInitialized, java.time.Duration.ofSeconds(90));
+            Await.holdsWithin(s::isInitialized, Duration.ofSeconds(90));
             assertTrue(s.isInitialized(), "handshake");
             // The Maven extension answers null until its own init (Plexus, the local-repo index) is done, which
-            // lands after the handshake (review C18): poll, as the jdtls probe polls its inlay hints.
+            // lands after the handshake: poll, as the jdtls probe polls its inlay hints.
             long started = System.nanoTime();
             Hover[] answered = new Hover[1];
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         try {
                             answered[0] = s.hover(uri, new Position(8, 20)).get(90, TimeUnit.SECONDS);
@@ -155,7 +158,7 @@ class LemminxMavenProbeTest {
                         }
                         return answered[0] != null;
                     },
-                    java.time.Duration.ofNanos(Math.max(0, deadline - System.nanoTime())));
+                    Duration.ofNanos(Math.max(0, deadline - System.nanoTime())));
             Hover onArtifact = answered[0];
             record("hover.artifactId.waitedMillis", (System.nanoTime() - started) / 1_000_000);
             record("hover.artifactId", onArtifact == null ? "null" : onArtifact.getContents());
@@ -167,7 +170,7 @@ class LemminxMavenProbeTest {
         }
     }
 
-    private static void copyJars(Path from, Path to, java.util.function.Predicate<String> keep) throws IOException {
+    private static void copyJars(Path from, Path to, Predicate<String> keep) throws IOException {
         try (Stream<Path> list = Files.list(from)) {
             for (Path p : (Iterable<Path>) list::iterator) {
                 String name = p.getFileName().toString();

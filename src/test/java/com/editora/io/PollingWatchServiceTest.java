@@ -4,10 +4,15 @@ import java.io.IOException;
 import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
+import java.nio.file.attribute.BasicFileAttributeView;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -76,16 +81,12 @@ class PollingWatchServiceTest {
             // A save's temporary file is newer than the file it replaces. Written microseconds apart here, the two can
             // fall in one tick of Windows' coarse clock and share a creation time, which no save does: say it outright
             // (ignored where creation time cannot be set; the file key tells there).
-            java.time.Instant created = Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class)
+            Instant created = Files.readAttributes(file, BasicFileAttributes.class)
                     .creationTime()
                     .toInstant();
-            Files.getFileAttributeView(tmp, java.nio.file.attribute.BasicFileAttributeView.class)
-                    .setTimes(null, null, java.nio.file.attribute.FileTime.from(created.plusSeconds(1)));
-            Files.move(
-                    tmp,
-                    file,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Files.getFileAttributeView(tmp, BasicFileAttributeView.class)
+                    .setTimes(null, null, FileTime.from(created.plusSeconds(1)));
+            Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             List<String> events = new ArrayList<>();
             long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (!events.contains("ENTRY_MODIFY open.txt") && System.nanoTime() < end) {

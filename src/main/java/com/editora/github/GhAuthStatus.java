@@ -1,6 +1,7 @@
 package com.editora.github;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -110,7 +111,7 @@ public final class GhAuthStatus {
                 overall,
                 List.copyOf(hosts),
                 overall == State.SIGNED_IN ? "" : firstLine(detail),
-                java.util.Collections.unmodifiableMap(accounts),
+                Collections.unmodifiableMap(accounts),
                 List.copyOf(rejectedHosts));
     }
 

@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Same-named open files get the nearest distinguishing folder in their tab title (Maven review C8). */
+/** Same-named open files get the nearest distinguishing folder in their tab title. */
 class TabTitlesTest {
 
     private static final Path ROOT = Path.of("/x").toAbsolutePath().normalize(); // Windows reads /x as relative

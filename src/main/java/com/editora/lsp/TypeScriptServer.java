@@ -1,15 +1,20 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.install.TypeScriptServerInstall;
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,7 +26,7 @@ import org.jspecify.annotations.Nullable;
  * {@code tsserver.fallbackPath}, then the {@code typescript} package next to itself. Left to itself it therefore
  * (a) ran a downloaded folder's own {@code node_modules/typescript} — code from a folder nobody trusted — and
  * (b) died with "Could not find a valid TypeScript installation" beside TypeScript 7, which ships no tsserver
- * (Node review B1, B2). Editora now always names the tsserver: the folder's own only when the folder is trusted,
+ *. Editora now always names the tsserver: the folder's own only when the folder is trusted,
  * else the one installed beside the server; and with neither it does not start the server and says why.
  *
  * <p>Pure apart from the file reads of the {@code find…} helpers, which take the file test as a parameter in
@@ -135,7 +140,7 @@ public final class TypeScriptServer {
 
         /** Whether it is one that leaves the server as it should be: a tsserver and TypeScript 5's types (B101). */
         public boolean suitable() {
-            return com.editora.install.TypeScriptServerInstall.suitable(version, tsserver != null);
+            return TypeScriptServerInstall.suitable(version, tsserver != null);
         }
     }
 
@@ -162,7 +167,7 @@ public final class TypeScriptServer {
             if (Files.isRegularFile(pkg)) {
                 try {
                     return packageVersion(Files.readString(pkg));
-                } catch (java.io.IOException | RuntimeException e) {
+                } catch (IOException | RuntimeException e) {
                     return "";
                 }
             }
@@ -185,8 +190,8 @@ public final class TypeScriptServer {
      * {@link #sdkVersion} by {@code tsserver.js}: read off the FX thread (Trust Project Settings looks before it
      * asks), answered from memory on it (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.Looked<Path, String> SDK_VERSIONS =
-            new com.editora.perf.Looked<>("TypeScriptServer.sdkVersion", TypeScriptServer::sdkVersionNow, "");
+    private static final Looked<Path, String> SDK_VERSIONS =
+            new Looked<>("TypeScriptServer.sdkVersion", TypeScriptServer::sdkVersionNow, "");
 
     private static String sdkVersionNow(Path tsserver) {
         Path lib = tsserver.getParent();
@@ -196,7 +201,7 @@ public final class TypeScriptServer {
         }
         try {
             return packageVersion(Files.readString(pkg.resolve("package.json")));
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return "";
         }
     }
@@ -215,7 +220,7 @@ public final class TypeScriptServer {
     /**
      * The {@code initializationOptions}: the tsserver to run, automatic type acquisition (off unless the user
      * turned it on — it runs {@code npm install} against the registry, Node review B4), and for the shared
-     * loose-files session no separate syntax server (one tsserver instead of two, review B7).
+     * loose-files session no separate syntax server (one tsserver instead of two).
      */
     public static Map<String, Object> initializationOptions(
             @Nullable Path tsserver, boolean typeAcquisition, boolean loose) {
@@ -236,7 +241,7 @@ public final class TypeScriptServer {
 
     /**
      * The {@code workspace/didChangeConfiguration} settings: inlay hints and code lenses, which the server keeps
-     * off until asked (so Editora's switches did nothing for JS/TS, Node review B6). Parameter-name hints are
+     * off until asked (so Editora's switches did nothing for JS/TS). Parameter-name hints are
      * asked for on every argument; Editora's own literals/all filter then drops what the mode hides, as it does
      * for every server. Reference lenses go on every function, as Editora's Java lenses go on every method: a
      * plain Node script's functions are seldom exported, and the server's default puts lenses only on exports.
@@ -314,22 +319,22 @@ public final class TypeScriptServer {
 
     /** {@code folder} when its major differs from {@code running}'s, else "". Pure. */
     static String differentMajor(String folder, String running) {
-        int f = com.editora.install.TypeScriptServerInstall.major(folder);
-        int r = com.editora.install.TypeScriptServerInstall.major(running);
+        int f = TypeScriptServerInstall.major(folder);
+        int r = TypeScriptServerInstall.major(running);
         return f > 0 && r > 0 && f != r ? folder : "";
     }
 
     /**
      * The status bar's LSP segment for a file on this server: the TypeScript it runs ("TypeScript 5.9.3") once the
-     * server said so — which TypeScript a file ran on was nowhere to be seen (JS review B109) — else {@code program}.
+     * server said so — which TypeScript a file ran on was nowhere to be seen — else {@code program}.
      * Pure.
      */
     public static String segmentName(String program, @Nullable String typeScriptVersion) {
         return typeScriptVersion == null || typeScriptVersion.isBlank() ? program : "TypeScript " + typeScriptVersion;
     }
 
-    private static final java.util.Set<String> SOURCE_EXTENSIONS =
-            java.util.Set.of(".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs");
+    private static final Set<String> SOURCE_EXTENSIONS =
+            Set.of(".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs");
 
     /**
      * Whether renaming or moving {@code path} in the Project tree may need imports updated by this server: a JS/TS
@@ -344,7 +349,7 @@ public final class TypeScriptServer {
                 return false;
             }
         }
-        String name = path.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
         if (name.endsWith(".d.ts")) {
             return true;
         }

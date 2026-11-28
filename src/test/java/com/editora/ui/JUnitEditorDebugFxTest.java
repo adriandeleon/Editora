@@ -1,7 +1,9 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.event.Event;
@@ -52,11 +54,10 @@ class JUnitEditorDebugFxTest {
         });
         // The load's scan for test methods runs off the FX thread; the menu offers Debug once it has landed.
         FxTestSupport.awaitFxCondition(
-                () -> !((java.util.Map<?, ?>)
-                                FxTestSupport.field(FxTestSupport.field(buffer, "runGutter"), "testLines"))
+                () -> !((Map<?, ?>) FxTestSupport.field(FxTestSupport.field(buffer, "runGutter"), "testLines"))
                         .isEmpty(),
                 "the load's test scan to land",
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
         FxTestSupport.runOnFx(() -> {
             CodeArea area = FxTestSupport.field(buffer, "area");
             area.moveTo(2, 8);

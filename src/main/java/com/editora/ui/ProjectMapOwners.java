@@ -4,10 +4,17 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
@@ -107,13 +114,13 @@ final class ProjectMapOwners {
 
     /**
      * Whether an owner file these rules read (or looked for and did not find) in one of {@code folders}
-     * (root-relative) now reads differently: the rules are stale and should be loaded again (Map review 4, B9).
+     * (root-relative) now reads differently: the rules are stale and should be loaded again.
      * Reads those files again.
      */
-    boolean changedIn(java.util.Collection<String> folders) {
+    boolean changedIn(Collection<String> folders) {
         for (Map.Entry<String, @Nullable String> file : new ArrayList<>(seen.entrySet())) {
             if (folders.contains(parent(file.getKey()))
-                    && !java.util.Objects.equals(read.apply(file.getKey()), file.getValue())) {
+                    && !Objects.equals(read.apply(file.getKey()), file.getValue())) {
                 return true;
             }
         }
@@ -130,8 +137,8 @@ final class ProjectMapOwners {
         if (rules != null) {
             // The project itself is owned as a file at its top would be: by the "*" default, not by "/pkg/".
             String asked = rel.isEmpty() ? PROJECT_PROBE : rel;
-            java.util.Set<Integer> decided = new java.util.HashSet<>();
-            java.util.LinkedHashSet<String> named = new java.util.LinkedHashSet<>();
+            Set<Integer> decided = new HashSet<>();
+            LinkedHashSet<String> named = new LinkedHashSet<>();
             List<Integer> order = new ArrayList<>();
             Map<Integer, List<String>> bySection = new HashMap<>();
             for (int i = rules.size() - 1; i >= 0; i--) {
@@ -205,9 +212,9 @@ final class ProjectMapOwners {
             if (line.isEmpty()) {
                 continue;
             }
-            java.util.regex.Matcher header = SECTION.matcher(line);
+            Matcher header = SECTION.matcher(line);
             if (header.matches()) {
-                String name = header.group(1).strip().toLowerCase(java.util.Locale.ROOT);
+                String name = header.group(1).strip().toLowerCase(Locale.ROOT);
                 Integer known = sections.get(name);
                 section = known != null ? known : sections.size() + 1;
                 sections.putIfAbsent(name, section);

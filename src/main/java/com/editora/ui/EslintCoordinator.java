@@ -1,15 +1,18 @@
 package com.editora.ui;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 import javafx.animation.PauseTransition;
@@ -19,13 +22,18 @@ import javafx.util.Duration;
 import com.editora.config.ConfigManager;
 import com.editora.config.TrustStore;
 import com.editora.editor.EditorBuffer;
+import com.editora.format.FormatterOutput;
+import com.editora.format.PythonFormatter;
 import com.editora.jstools.EslintReport;
+import com.editora.jstools.EslintSetups;
 import com.editora.jstools.JsToolRun;
 import com.editora.jstools.JsTools;
 import com.editora.lsp.LspManager;
+import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.run.NodeRuntimes;
 import com.editora.text.LspDiagnostic;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -45,15 +53,15 @@ final class EslintCoordinator {
 
     /**
      * How long typing must pause before the file is checked again. Each check starts a Node.js and ESLint afresh
-     * (0.5–3 s of CPU), so not at every short pause; a save checks at once (perf review 2026-11-23 L3).
+     * (0.5–3 s of CPU), so not at every short pause; a save checks at once.
      */
     static final Duration EDIT_PAUSE = Duration.millis(2000);
 
     /** Where each folder's ESLint configuration and installed copy were last found, shared by every window. */
-    private static final com.editora.jstools.EslintSetups SETUPS = new com.editora.jstools.EslintSetups();
+    private static final EslintSetups SETUPS = new EslintSetups();
 
     /** Two runs at a time across all windows: a restored session's JS tabs do not start a Node.js each at once. */
-    private static final ExecutorService RUNS = java.util.concurrent.Executors.newFixedThreadPool(2, r -> {
+    private static final ExecutorService RUNS = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "eslint");
         t.setDaemon(true);
         return t;
@@ -171,9 +179,9 @@ final class EslintCoordinator {
     /** A file on this machine: a remote, WSL or container file's tools are not run from here. */
     static boolean local(@Nullable Path path) {
         return path != null
-                && !com.editora.vfs.Vfs.isRemote(path)
-                && path.getFileSystem() == java.nio.file.FileSystems.getDefault()
-                && com.editora.process.ExecTargets.runsHere(path);
+                && !Vfs.isRemote(path)
+                && path.getFileSystem() == FileSystems.getDefault()
+                && ExecTargets.runsHere(path);
     }
 
     /**
@@ -197,7 +205,7 @@ final class EslintCoordinator {
         st.running = cancel;
         long version = buffer.docVersion();
         String text = buffer.getContent();
-        Path file = java.util.Objects.requireNonNull(buffer.getPath());
+        Path file = Objects.requireNonNull(buffer.getPath());
         Inputs in = inputs(reuseSetup);
         CompletableFuture.supplyAsync(() -> lint(file, text, in, false, cancel), RUNS)
                 .exceptionally(t -> new Run(Kind.FAILED, null, "ESLint: " + t.getMessage(), null))
@@ -482,7 +490,7 @@ final class EslintCoordinator {
         }
         long version = buffer.docVersion();
         String text = buffer.getContent();
-        Path file = java.util.Objects.requireNonNull(buffer.getPath());
+        Path file = Objects.requireNonNull(buffer.getPath());
         Inputs in = inputs(false);
         if (!quiet) {
             host.setStatus(tr("status.eslint.fixing"));
@@ -517,8 +525,8 @@ final class EslintCoordinator {
             return;
         }
         String output = report.output();
-        String fixed = output == null ? null : com.editora.format.FormatterOutput.lf(output); // CRLF fixes (A103)
-        int[] span = fixed == null ? null : com.editora.format.PythonFormatter.changedSpan(text, fixed);
+        String fixed = output == null ? null : FormatterOutput.lf(output); // CRLF fixes (A103)
+        int[] span = fixed == null ? null : PythonFormatter.changedSpan(text, fixed);
         if (fixed == null || span == null) {
             if (!quiet) {
                 host.setStatus(

@@ -1,13 +1,17 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.editora.command.KeymapManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.maven.GeneratedProject;
 import com.editora.maven.MavenArchetype;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -80,7 +84,7 @@ class MavenUpdateVersionsFxTest {
         }
 
         @Override
-        public void openProject(Path root, String name, com.editora.maven.GeneratedProject.MainClass main) {}
+        public void openProject(Path root, String name, GeneratedProject.MainClass main) {}
 
         @Override
         public void openPath(Path file) {
@@ -107,12 +111,12 @@ class MavenUpdateVersionsFxTest {
         boolean historyFails;
 
         @Override
-        public void recordBeforeReplace(Path file, String text, java.util.function.Consumer<Boolean> completion) {
+        public void recordBeforeReplace(Path file, String text, Consumer<Boolean> completion) {
             recorded.add(text);
             try {
                 onDiskWhenRecorded.add(Files.readString(file));
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
             completion.accept(!historyFails);
         }

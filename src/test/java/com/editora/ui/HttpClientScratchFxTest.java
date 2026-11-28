@@ -4,11 +4,15 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -17,6 +21,7 @@ import java.util.function.Predicate;
 import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.http.HttpHooks;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -63,7 +68,7 @@ class HttpClientScratchFxTest {
     @BeforeEach
     void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -113,7 +118,7 @@ class HttpClientScratchFxTest {
             EditorBuffer created = new EditorBuffer();
             created.setDisplayName("scratch.http");
             created.setContent(text);
-            created.setHttpHooks(new com.editora.editor.http.HttpHooks(
+            created.setHttpHooks(new HttpHooks(
                     line -> coordinator.runRequest(created, line),
                     null,
                     () -> coordinator.cancelRun(created),
@@ -132,8 +137,8 @@ class HttpClientScratchFxTest {
         return b;
     }
 
-    private static void await(java.util.concurrent.Callable<Boolean> check) throws Exception {
-        FxTestSupport.awaitFxCondition(check, "the condition", java.time.Duration.ofSeconds(WAIT_SECONDS));
+    private static void await(Callable<Boolean> check) throws Exception {
+        FxTestSupport.awaitFxCondition(check, "the condition", Duration.ofSeconds(WAIT_SECONDS));
     }
 
     @Test
@@ -169,12 +174,12 @@ class HttpClientScratchFxTest {
         assertEquals(tr("status.http.someNotSent", 2, 3), host.awaitStatus(s -> !s.startsWith("Running")));
         assertEquals(List.of("/json?three"), hits, "the request that needs no folder still went out");
         HttpClientPanel p = coordinator.panelForTest(b);
-        assertEquals( // newest first (round 3): the run's later request is listed above its earlier one
+        assertEquals( // newest first: the run's later request is listed above its earlier one
                 List.of(tr("httppanel.saveFirstToUse", ">> out.json"), tr("httppanel.saveFirstToUse", "< ./body.json")),
                 FxTestSupport.callOnFx(() -> p.history().stream()
                         .limit(3)
                         .map(e -> e.result().error())
-                        .filter(java.util.Objects::nonNull)
+                        .filter(Objects::nonNull)
                         .toList()));
     }
 

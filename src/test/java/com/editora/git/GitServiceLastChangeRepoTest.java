@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A Map card's "Last change" against real repositories (Map review 4): lines with uncommitted edits above them are
+ * A Map card's "Last change" against real repositories: lines with uncommitted edits above them are
  * asked as HEAD's lines (C8), and a shallow clone's boundary commit is not taken for a change (C7).
  */
 class GitServiceLastChangeRepoTest {

@@ -1,11 +1,18 @@
 package com.editora.ui;
 
+import java.util.Objects;
+
 import javafx.scene.Group;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Control;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.shape.SVGPath;
 
+import com.editora.editor.ControlNames;
+import com.editora.editor.UiZoom;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -43,9 +50,8 @@ final class Icons {
      *
      * @param action run on activation; {@code null} when the caller wires its own handler
      */
-    static javafx.scene.control.Button button(
-            Node icon, String name, @Nullable Runnable action, String... styleClasses) {
-        javafx.scene.control.Button b = new javafx.scene.control.Button();
+    static Button button(Node icon, String name, @Nullable Runnable action, String... styleClasses) {
+        Button b = new Button();
         b.setGraphic(icon);
         b.getStyleClass().addAll(styleClasses);
         name(b, name);
@@ -56,15 +62,15 @@ final class Icons {
     }
 
     /** {@link #button} for a panel toolbar: reached by its command or the mouse, not by Tab. */
-    static javafx.scene.control.Button toolbarButton(Node icon, String name, Runnable action, String... styleClasses) {
-        javafx.scene.control.Button b = button(icon, name, action, styleClasses);
+    static Button toolbarButton(Node icon, String name, Runnable action, String... styleClasses) {
+        Button b = button(icon, name, action, styleClasses);
         b.setFocusTraversable(false);
         return b;
     }
 
     /** Sets a control's tooltip and accessible name together (use again when a toggle's meaning flips). */
-    static void name(javafx.scene.control.Control control, String name) {
-        com.editora.editor.ControlNames.name(control, name);
+    static void name(Control control, String name) {
+        ControlNames.name(control, name);
     }
 
     /** Scale for a kit line glyph: its 16-unit box rendered at the same visual size as a 24dp Material one. */
@@ -83,7 +89,7 @@ final class Icons {
         SVGPath svg = new SVGPath();
         svg.setContent(content);
         svg.getStyleClass().add("icon-line");
-        com.editora.editor.UiZoom.scale(svg, LINE_SCALE);
+        UiZoom.scale(svg, LINE_SCALE);
         return new Group(svg);
     }
 
@@ -99,7 +105,7 @@ final class Icons {
         if (extraClasses != null) {
             svg.getStyleClass().addAll(extraClasses);
         }
-        com.editora.editor.UiZoom.scale(svg, ICON_SCALE);
+        UiZoom.scale(svg, ICON_SCALE);
         return new Group(svg);
     }
 
@@ -312,7 +318,7 @@ final class Icons {
     private static volatile @org.jspecify.annotations.Nullable Image editoraImage;
 
     private static String editoraUrl() {
-        return java.util.Objects.requireNonNull(
+        return Objects.requireNonNull(
                         Icons.class.getResource("/com/editora/icons/icon-32.png"), "Editora application icon")
                 .toExternalForm();
     }
@@ -323,7 +329,7 @@ final class Icons {
      */
     static void warmEditora() {
         if (editoraImage == null) {
-            com.editora.perf.BlockingSites.enter(EDITORA_ICON_SITE);
+            BlockingSites.enter(EDITORA_ICON_SITE);
             Image image = new Image(editoraUrl());
             if (!image.isError()) {
                 editoraImage = image;

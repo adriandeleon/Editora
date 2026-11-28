@@ -4,19 +4,25 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
 
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ToolBar;
 import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.CornerRadii;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -117,7 +123,7 @@ class ToolWindowStripeAlignmentFxTest {
             assertNotNull(glyph, "a stripe button should carry a glyph");
 
             // The first character's own bounds — no line-height arithmetic to get wrong.
-            org.fxmisc.richtext.CodeArea area = (org.fxmisc.richtext.CodeArea) editorArea;
+            CodeArea area = (CodeArea) editorArea;
             Bounds firstChar = area.getCharacterBoundsOnScreen(0, 1).orElseThrow();
             double sceneOriginY =
                     area.getScene().getWindow().getY() + area.getScene().getY();
@@ -169,7 +175,7 @@ class ToolWindowStripeAlignmentFxTest {
                 scene.getRoot().layout();
 
                 ToolWindowManager twm = FxTestSupport.field(fx.controller, "toolWindows");
-                java.util.Map<ToolWindow, Region> panels = FxTestSupport.field(twm, "panels");
+                Map<ToolWindow, Region> panels = FxTestSupport.field(twm, "panels");
                 assertEquals(1, panels.size(), "firing the stripe button should have opened its tool window");
                 Region panel = panels.values().iterator().next();
                 Node header = panel.lookup(".tool-window-header");
@@ -208,7 +214,7 @@ class ToolWindowStripeAlignmentFxTest {
                 scene.getRoot().layout();
 
                 ToolWindowManager twm = FxTestSupport.field(fx.controller, "toolWindows");
-                java.util.Map<ToolWindow, Region> panels = FxTestSupport.field(twm, "panels");
+                Map<ToolWindow, Region> panels = FxTestSupport.field(twm, "panels");
                 Region panel = panels.values().iterator().next();
                 assertTrue(
                         panel.getInsets().getTop() > 0,
@@ -245,7 +251,7 @@ class ToolWindowStripeAlignmentFxTest {
     void theLastToolbarGlyphSharesAVerticalCentreLineWithTheStripeIcons() throws Exception {
         FxTestSupport.runOnFx(() -> {
             // The whole row, not just the ToolBar: the right-pinned controls live in the tail beside it.
-            javafx.scene.layout.HBox row = FxTestSupport.field(fx.controller, "toolbarRow");
+            HBox row = FxTestSupport.field(fx.controller, "toolbarRow");
             Node lastGlyph = lastGlyphIn(row);
             Node stripeGlyph = firstRightStripeButton().getGraphic();
             assertNotNull(lastGlyph, "the toolbar should end in a glyph button");
@@ -261,16 +267,16 @@ class ToolWindowStripeAlignmentFxTest {
 
     /** Depth-first from the right: the last button carrying a glyph anywhere under {@code node}. */
     private static Node lastGlyphIn(Node node) {
-        if (node instanceof javafx.scene.control.ToolBar bar) {
+        if (node instanceof ToolBar bar) {
             return lastGlyphOf(bar.getItems());
         }
-        if (node instanceof javafx.scene.Parent parent) {
+        if (node instanceof Parent parent) {
             return lastGlyphOf(parent.getChildrenUnmodifiable());
         }
         return null;
     }
 
-    private static Node lastGlyphOf(java.util.List<Node> children) {
+    private static Node lastGlyphOf(List<Node> children) {
         for (int i = children.size() - 1; i >= 0; i--) {
             Node child = children.get(i);
             if (child instanceof Button b && b.getGraphic() != null && b.isVisible()) {
@@ -285,7 +291,7 @@ class ToolWindowStripeAlignmentFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

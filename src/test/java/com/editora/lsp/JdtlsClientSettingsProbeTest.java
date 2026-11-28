@@ -1,25 +1,40 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
+import com.editora.testkit.Await;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.CodeActionContext;
+import org.eclipse.lsp4j.CodeActionParams;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionItem;
+import org.eclipse.lsp4j.CompletionList;
 import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.FileChangeType;
+import org.eclipse.lsp4j.FileEvent;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.InlayHint;
+import org.eclipse.lsp4j.InlayHintLabelPart;
 import org.eclipse.lsp4j.Location;
+import org.eclipse.lsp4j.MessageType;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.SymbolInformation;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
+import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
@@ -159,7 +174,7 @@ class JdtlsClientSettingsProbeTest {
         System.out.println("PROBE " + name + " = " + value);
     }
 
-    private static List<CompletionItem> items(Either<List<CompletionItem>, org.eclipse.lsp4j.CompletionList> r) {
+    private static List<CompletionItem> items(Either<List<CompletionItem>, CompletionList> r) {
         return r == null ? List.of() : r.isLeft() ? r.getLeft() : r.getRight().getItems();
     }
 
@@ -207,7 +222,7 @@ class JdtlsClientSettingsProbeTest {
         Files.writeString(src.resolve("Broken.java"), BROKEN);
         Files.writeString(src.resolve("Ambig.java"), AMBIGUOUS);
         // The running JDK's release: a JDK 21 from distro packages has no sources, and its parameter docs were
-        // missing for that reason alone (fourth review DF1).
+        // missing for that reason alone.
         Files.writeString(
                 project.resolve("pom.xml"), """
                 <project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
@@ -218,7 +233,7 @@ class JdtlsClientSettingsProbeTest {
         String broken = src.resolve("Broken.java").toUri().toString();
         String ambiguous = src.resolve("Ambig.java").toUri().toString();
         var diagnostics = new CopyOnWriteArrayList<PublishDiagnosticsParams>();
-        var imported = new java.util.concurrent.CountDownLatch(1); // jdtls's "ProjectStatus" ends the import
+        var imported = new CountDownLatch(1); // jdtls's "ProjectStatus" ends the import
         var s = new LanguageServerSession(
                 new LspServerRegistry.ServerSpec(
                         "java", List.of(jdtls(), "-data", root.resolve("data").toString()), List.of("pom.xml")),
@@ -238,7 +253,7 @@ class JdtlsClientSettingsProbeTest {
             s.didOpen(app, "java", APP);
             s.didOpen(broken, "java", BROKEN);
             s.didOpen(ambiguous, "java", AMBIGUOUS);
-            com.editora.testkit.Await.holdsWithin(() -> s.isInitialized(), java.time.Duration.ofSeconds(90));
+            Await.holdsWithin(() -> s.isInitialized(), Duration.ofSeconds(90));
             assertTrue(s.isInitialized(), "real handshake");
             assertTrue(imported.await(120, TimeUnit.SECONDS), "the project imported");
             // C3: Eclipse's project files stay in the -data workspace, out of the user's folder.
@@ -310,7 +325,7 @@ class JdtlsClientSettingsProbeTest {
 
             // B8, D9: a quick fix's new method follows the answered indentation.
             Diagnostic[] found = new Diagnostic[1];
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         for (var p : List.copyOf(diagnostics)) {
                             if (p.getUri().endsWith("Broken.java")) {
@@ -329,7 +344,7 @@ class JdtlsClientSettingsProbeTest {
                         }
                         return found[0] != null;
                     },
-                    java.time.Duration.ofSeconds(30));
+                    Duration.ofSeconds(30));
             Diagnostic undefined = found[0];
             assertNotNull(undefined, "Broken.java's missing() is reported");
             var fixes = actions(get(s.codeAction(broken, undefined.getRange(), List.of(undefined))));
@@ -430,7 +445,7 @@ class JdtlsClientSettingsProbeTest {
 
                 @Override
                 public CompletableFuture<String> chooseAction(
-                        String serverId, org.eclipse.lsp4j.MessageType type, String message, List<String> actions) {
+                        String serverId, MessageType type, String message, List<String> actions) {
                     return CompletableFuture.completedFuture(null);
                 }
 
@@ -448,10 +463,10 @@ class JdtlsClientSettingsProbeTest {
                 @Override
                 public void openLocation(String serverId, Path file, int line, int column) {}
             });
-            var organize = new org.eclipse.lsp4j.CodeActionParams(
-                    new org.eclipse.lsp4j.TextDocumentIdentifier(ambiguous),
+            var organize = new CodeActionParams(
+                    new TextDocumentIdentifier(ambiguous),
                     new Range(new Position(0, 0), new Position(6, 0)),
-                    new org.eclipse.lsp4j.CodeActionContext(List.of()));
+                    new CodeActionContext(List.of()));
             String organized = String.valueOf(LspManager.asJson(get(s.rawRequest("java/organizeImports", organize))));
             record("A3 asked", askedNames);
             record("A3 organized", organized);
@@ -460,8 +475,8 @@ class JdtlsClientSettingsProbeTest {
             assertTrue(organized.contains("import java."), "A3: the chosen imports are written: " + organized);
 
             // D6 (fourth review): "Add all missing imports" is jdtls's Organize Imports client command, which asks.
-            org.eclipse.lsp4j.Diagnostic[] dated = new org.eclipse.lsp4j.Diagnostic[1];
-            com.editora.testkit.Await.holdsWithin(
+            Diagnostic[] dated = new Diagnostic[1];
+            Await.holdsWithin(
                     () -> {
                         for (PublishDiagnosticsParams p : List.copyOf(diagnostics)) {
                             if (p.getUri().equals(ambiguous)) {
@@ -474,11 +489,11 @@ class JdtlsClientSettingsProbeTest {
                         }
                         return dated[0] != null;
                     },
-                    java.time.Duration.ofSeconds(10));
-            org.eclipse.lsp4j.Diagnostic unresolved = dated[0];
+                    Duration.ofSeconds(10));
+            Diagnostic unresolved = dated[0];
             assertNotNull(unresolved, "D6: Date is reported unresolved");
             var importFixes = get(s.codeAction(ambiguous, unresolved.getRange(), List.of(unresolved)));
-            org.eclipse.lsp4j.CodeAction addAll = importFixes.stream()
+            CodeAction addAll = importFixes.stream()
                     .filter(f -> f.isRight() && f.getRight().getTitle().equals("Add all missing imports"))
                     .map(f -> f.getRight())
                     .findFirst()
@@ -502,11 +517,11 @@ class JdtlsClientSettingsProbeTest {
             // package line. The target package must be one jdtls knows: a folder it has not heard of gets no edit.
             Files.createDirectories(src.resolve("sub"));
             Files.writeString(src.resolve("sub/Marker.java"), "package demo.sub;\n\nclass Marker {}\n");
-            s.didChangeWatchedFiles(List.of(new org.eclipse.lsp4j.FileEvent(
-                    src.resolve("sub/Marker.java").toUri().toString(), org.eclipse.lsp4j.FileChangeType.Created)));
+            s.didChangeWatchedFiles(
+                    List.of(new FileEvent(src.resolve("sub/Marker.java").toUri().toString(), FileChangeType.Created)));
             // jdtls learns of the new package on its own thread: asked again until it answers with it
             Object[] movedAnswer = new Object[1];
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         try {
                             movedAnswer[0] = get(s.willRenameFiles(
@@ -517,7 +532,7 @@ class JdtlsClientSettingsProbeTest {
                         }
                         return String.valueOf(movedAnswer[0]).contains("demo.sub");
                     },
-                    java.time.Duration.ofSeconds(30));
+                    Duration.ofSeconds(30));
             var movedHelper = movedAnswer[0];
             record("BT1 willRenameFiles move", movedHelper);
             assertTrue(String.valueOf(movedHelper).contains("demo.sub"), "BT1: a moved file's package line follows it");
@@ -579,7 +594,7 @@ class JdtlsClientSettingsProbeTest {
             }
 
             // B20: Move into a package that does not exist yet: the folder is created, announced, and named by URI.
-            // Its source root comes from jdtls's own answer, whose `path` is a workspace path (re-review BN2).
+            // Its source root comes from jdtls's own answer, whose `path` is a workspace path.
             JsonElement here = LspManager.asJson(get(s.rawRequest(
                     "java/getMoveDestinations", JdtlsRefactor.moveParams("moveResource", useUri, null, null))));
             String sourceRoot = JdtlsRefactor.currentSourceRoot(here);
@@ -587,8 +602,7 @@ class JdtlsClientSettingsProbeTest {
             assertEquals(src.getParent().toString(), sourceRoot, "BN2: the source folder on disk: " + here);
             Path fresh = Path.of(sourceRoot).resolve("demo").resolve("fresh");
             Files.createDirectories(fresh);
-            s.didChangeWatchedFiles(List.of(new org.eclipse.lsp4j.FileEvent(
-                    fresh.toUri().toString(), org.eclipse.lsp4j.FileChangeType.Created)));
+            s.didChangeWatchedFiles(List.of(new FileEvent(fresh.toUri().toString(), FileChangeType.Created)));
             JsonObject toFresh = JdtlsRefactor.moveParams("moveResource", useUri, null, null);
             toFresh.addProperty("destination", fresh.toUri().toString());
             JsonElement moved = LspManager.asJson(get(s.rawRequest("java/move", toFresh)));
@@ -621,7 +635,7 @@ class JdtlsClientSettingsProbeTest {
     /** Waits until the latest diagnostics for a file named {@code name} are non-empty ({@code errors}) or empty. */
     private static boolean waitDiagnostics(List<PublishDiagnosticsParams> all, String name, boolean errors)
             throws InterruptedException {
-        return com.editora.testkit.Await.holdsWithin(
+        return Await.holdsWithin(
                 () -> {
                     PublishDiagnosticsParams latest = null;
                     for (var p : List.copyOf(all)) {
@@ -631,11 +645,11 @@ class JdtlsClientSettingsProbeTest {
                     }
                     return latest != null && latest.getDiagnostics().isEmpty() != errors;
                 },
-                java.time.Duration.ofSeconds(30));
+                Duration.ofSeconds(30));
     }
 
-    private static final java.util.regex.Pattern CORE_BUNDLE =
-            java.util.regex.Pattern.compile("org\\.eclipse\\.jdt\\.ls\\.core_1\\.(\\d+)\\.\\d+\\.(\\d{12})\\.jar");
+    private static final Pattern CORE_BUNDLE =
+            Pattern.compile("org\\.eclipse\\.jdt\\.ls\\.core_1\\.(\\d+)\\.\\d+\\.(\\d{12})\\.jar");
 
     /**
      * Whether the server under test implements {@code moveRefactoringConfirmationSupport}: jdtls 1.61 final
@@ -654,7 +668,7 @@ class JdtlsClientSettingsProbeTest {
                     }
                 }
             }
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             // an unknown layout (a package manager's launcher): recorded, not asserted
         }
         return null;
@@ -673,32 +687,22 @@ class JdtlsClientSettingsProbeTest {
         return h.getLabel().isLeft()
                 ? h.getLabel().getLeft()
                 : h.getLabel().getRight().stream()
-                        .map(org.eclipse.lsp4j.InlayHintLabelPart::getValue)
+                        .map(InlayHintLabelPart::getValue)
                         .reduce("", String::concat);
     }
 
     private static List<String> symbolNames(
-            Either<
-                            List<? extends org.eclipse.lsp4j.SymbolInformation>,
-                            List<? extends org.eclipse.lsp4j.WorkspaceSymbol>>
-                    r) {
+            Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>> r) {
         if (r == null) {
             return List.of();
         }
         return r.isLeft()
-                ? r.getLeft().stream()
-                        .map(org.eclipse.lsp4j.SymbolInformation::getName)
-                        .toList()
-                : r.getRight().stream()
-                        .map(org.eclipse.lsp4j.WorkspaceSymbol::getName)
-                        .toList();
+                ? r.getLeft().stream().map(SymbolInformation::getName).toList()
+                : r.getRight().stream().map(WorkspaceSymbol::getName).toList();
     }
 
     private static List<String> symbolUris(
-            Either<
-                            List<? extends org.eclipse.lsp4j.SymbolInformation>,
-                            List<? extends org.eclipse.lsp4j.WorkspaceSymbol>>
-                    r) {
+            Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>> r) {
         if (r == null) {
             return List.of();
         }

@@ -1,11 +1,24 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
+import com.editora.build.BuildExecutable;
+import com.editora.build.BuildTool;
+import com.editora.dap.DebugLanguage;
+import com.editora.dap.DebugLanguages;
+import com.editora.dap.DotnetLaunch;
+import com.editora.dap.GoLaunch;
+import com.editora.dap.NativeBuild;
 import com.editora.dap.RustLaunch;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -45,12 +58,11 @@ final class CompiledDebugLaunch {
         d.planOffFx( // the module is a folder walk, the test at the caret a scan: off the FX thread (PERF-01)
                 "debug-go-plan",
                 () -> {
-                    Path module = com.editora.dap.GoLaunch.moduleRoot(path);
+                    Path module = GoLaunch.moduleRoot(path);
                     return new GoPlan(
                             module,
-                            com.editora.dap.GoLaunch.launch(
-                                    path, text, caret, module != null, args, extras.env(), false, extras.cwd()),
-                            com.editora.dap.GoLaunch.sessionName(path, text, caret));
+                            GoLaunch.launch(path, text, caret, module != null, args, extras.env(), false, extras.cwd()),
+                            GoLaunch.sessionName(path, text, caret));
                 },
                 a -> {
                     if (a.value() != null) {
@@ -62,25 +74,24 @@ final class CompiledDebugLaunch {
     }
 
     /** A Go launch planned off the FX thread: its module (null: a loose file), launch arguments and session name. */
-    private record GoPlan(@Nullable Path module, java.util.Map<String, Object> launch, String name) {}
+    private record GoPlan(@Nullable Path module, Map<String, Object> launch, String name) {}
 
     private void debugGoIn(Path path, DebugCoordinator.LaunchExtras extras, GoPlan plan) {
         Path module = plan.module();
         if (module != null
                 && !d.factsKnown(
                         "debug-go-trust-look",
-                        d.facts.executable(com.editora.build.BuildTool.GO, module),
+                        d.facts.executable(BuildTool.GO, module),
                         () -> debugGoIn(path, extras, plan))) {
             return;
         }
         List<String> go = module != null
-                ? d.ops.buildExecutable(com.editora.build.BuildTool.GO, module)
-                : com.editora.build.BuildExecutable.resolve(
-                        List.of(), d.host.settings().getGoCommand(), "go");
+                ? d.ops.buildExecutable(BuildTool.GO, module)
+                : BuildExecutable.resolve(List.of(), d.host.settings().getGoCommand(), "go");
         if (go == null) {
             return; // the module was not trusted: nothing is built
         }
-        java.util.Map<String, Object> launch = plan.launch();
+        Map<String, Object> launch = plan.launch();
         d.dap().setExternalPathDirs("go", goToolDirs(go));
         Path built = module != null ? module : path.toAbsolutePath().getParent();
         named(extras, plan.name(), () -> startGo(path, built, launch));
@@ -91,11 +102,11 @@ final class CompiledDebugLaunch {
      * Saves the edited Go files under {@code built} (the module, or the loose file's folder: Delve builds them from
      * disk), then starts {@code launch} for {@code path}.
      */
-    private void startGo(Path path, @Nullable Path built, java.util.Map<String, Object> launch) {
+    private void startGo(Path path, @Nullable Path built, Map<String, Object> launch) {
         if (!d.savedOrThen(d.buffersUnder(built, "go"), () -> startGo(path, built, launch))) {
             return;
         }
-        d.withClosedBreakpoints(() -> d.dap().startExternal(path, com.editora.dap.DebugLanguages.GO, launch));
+        d.withClosedBreakpoints(() -> d.dap().startExternal(path, DebugLanguages.GO, launch));
     }
 
     /** The folder of {@code go} (its argv) when it is a path, for Delve's PATH: Delve builds with the {@code go} found there. */
@@ -106,7 +117,7 @@ final class CompiledDebugLaunch {
         Path exe;
         try {
             exe = Path.of(go.getFirst());
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return List.of();
         }
         Path dir = exe.isAbsolute() ? exe.getParent() : null;
@@ -128,12 +139,10 @@ final class CompiledDebugLaunch {
         d.planOffFx( // the package and its programs are looked for off the FX thread (PERF-01)
                 "debug-rust-plan",
                 () -> {
-                    Path root = com.editora.dap.RustLaunch.packageRoot(path);
+                    Path root = RustLaunch.packageRoot(path);
                     boolean program = root != null
-                            && (java.nio.file.Files.isRegularFile(
-                                            root.resolve("src").resolve("main.rs"))
-                                    || java.nio.file.Files.isDirectory(
-                                            root.resolve("src").resolve("bin")));
+                            && (Files.isRegularFile(root.resolve("src").resolve("main.rs"))
+                                    || Files.isDirectory(root.resolve("src").resolve("bin")));
                     // and the plan, whose test at the caret is a scan of the text
                     return root == null ? null : new Object[] {root, RustLaunch.plan(root, path, text, caret, program)};
                 },
@@ -160,11 +169,11 @@ final class CompiledDebugLaunch {
         }
         if (!d.factsKnown(
                 "debug-rust-trust-look",
-                d.facts.executable(com.editora.build.BuildTool.CARGO, root),
+                d.facts.executable(BuildTool.CARGO, root),
                 () -> debugRustIn(path, args, extras, root, plan))) {
             return;
         }
-        List<String> cargo = d.ops.buildExecutable(com.editora.build.BuildTool.CARGO, root);
+        List<String> cargo = d.ops.buildExecutable(BuildTool.CARGO, root);
         if (cargo == null) {
             return; // the package was not trusted: nothing is built
         }
@@ -181,7 +190,7 @@ final class CompiledDebugLaunch {
             Path path,
             Path root,
             List<String> cargo,
-            com.editora.dap.RustLaunch.Plan plan,
+            RustLaunch.Plan plan,
             List<String> args,
             DebugCoordinator.LaunchExtras extras) {
         if (!d.savedOrThen(d.buffersUnder(root, "rust"), () -> startRust(path, root, cargo, plan, args, extras))) {
@@ -191,9 +200,9 @@ final class CompiledDebugLaunch {
             d.host.setStatus(tr("status.run.busy"));
             return;
         }
-        List<String> build = new java.util.ArrayList<>(cargo);
+        List<String> build = new ArrayList<>(cargo);
         build.addAll(plan.buildArgs());
-        List<String> json = new java.util.ArrayList<>(cargo);
+        List<String> json = new ArrayList<>(cargo);
         json.addAll(plan.jsonArgs());
         boolean terminal = d.host.settings().isDebugProgramConsole();
         d.beforeLaunch()
@@ -202,10 +211,10 @@ final class CompiledDebugLaunch {
                         new BeforeLaunchStep.Command(
                                 String.valueOf(path.getFileName()), build, "status.run.cargoBuild"),
                         root,
-                        java.util.Map.of(),
+                        Map.of(),
                         d.beforeLaunchConsole(!extras.afterStep()),
                         () -> d.startOffFx("editora-cargo-artifacts", session -> () -> {
-                            var listed = com.editora.dap.RustLaunch.listArtifacts(root, json, d.CARGO_LIST_TIMEOUT);
+                            var listed = RustLaunch.listArtifacts(root, json, d.CARGO_LIST_TIMEOUT);
                             d.laterIn(
                                     session,
                                     () -> launchRustArtifact(path, root, plan, args, terminal, listed, extras));
@@ -217,10 +226,10 @@ final class CompiledDebugLaunch {
     private void launchRustArtifact(
             Path path,
             Path root,
-            com.editora.dap.RustLaunch.Plan plan,
+            RustLaunch.Plan plan,
             List<String> args,
             boolean terminal,
-            com.editora.process.ProcessRunner.Result listed,
+            ProcessRunner.Result listed,
             DebugCoordinator.LaunchExtras extras) {
         if (!listed.ok()) {
             String why = listed.err().strip();
@@ -231,15 +240,14 @@ final class CompiledDebugLaunch {
                             : why.lines().reduce((a, z) -> z).orElse(why)));
             return;
         }
-        com.editora.dap.RustLaunch.Artifact artifact =
-                com.editora.dap.RustLaunch.pick(com.editora.dap.RustLaunch.artifacts(listed.out()), path, plan.mode());
+        RustLaunch.Artifact artifact = RustLaunch.pick(RustLaunch.artifacts(listed.out()), path, plan.mode());
         if (artifact == null) {
             d.host.setStatus(tr("status.debug.rustNoProgram", path.getFileName()));
             return;
         }
-        List<String> programArgs = new java.util.ArrayList<>(plan.testArgs());
+        List<String> programArgs = new ArrayList<>(plan.testArgs());
         programArgs.addAll(args);
-        java.util.Map<String, Object> launch = com.editora.dap.RustLaunch.launch(
+        Map<String, Object> launch = RustLaunch.launch(
                 artifact.executable(),
                 programArgs,
                 extras.cwd() != null ? extras.cwd() : root,
@@ -247,7 +255,7 @@ final class CompiledDebugLaunch {
                 false,
                 terminal);
         d.ops.openToolWindow();
-        d.withClosedBreakpoints(() -> d.dap().startExternal(path, com.editora.dap.DebugLanguages.RUST, launch));
+        d.withClosedBreakpoints(() -> d.dap().startExternal(path, DebugLanguages.RUST, launch));
     }
 
     /**
@@ -265,28 +273,23 @@ final class CompiledDebugLaunch {
         d.planOffFx( // the project's build files are looked for off the FX thread (PERF-01)
                 "debug-native-plan",
                 () -> {
-                    Path cmake = com.editora.dap.NativeBuild.cmakeRoot(path);
-                    Path make = cmake == null ? com.editora.dap.NativeBuild.makeRoot(path) : null;
-                    return java.util.Optional.ofNullable(com.editora.dap.NativeBuild.plan(path, cpp, cmake, make, out));
+                    Path cmake = NativeBuild.cmakeRoot(path);
+                    Path make = cmake == null ? NativeBuild.makeRoot(path) : null;
+                    return Optional.ofNullable(NativeBuild.plan(path, cpp, cmake, make, out));
                 },
                 a -> debugNativePlanned(
                         path, args, extras, a.value() == null ? null : a.value().orElse(null)));
     }
 
     private void debugNativePlanned(
-            Path path,
-            List<String> args,
-            DebugCoordinator.LaunchExtras extras,
-            com.editora.dap.NativeBuild.@Nullable Plan plan) {
+            Path path, List<String> args, DebugCoordinator.LaunchExtras extras, NativeBuild.@Nullable Plan plan) {
         if (plan == null) {
             d.host.setStatus(tr("status.debug.nativeHeaderAlone", path.getFileName()));
             return;
         }
-        if (plan.tool() != com.editora.dap.NativeBuild.Tool.COMPILER) {
-            String buildFile = plan.tool() == com.editora.dap.NativeBuild.Tool.CMAKE ? "CMakeLists.txt" : "Makefile";
-            String key = plan.tool() == com.editora.dap.NativeBuild.Tool.CMAKE
-                    ? "dialog.trust.item.cmake"
-                    : "dialog.trust.item.make";
+        if (plan.tool() != NativeBuild.Tool.COMPILER) {
+            String buildFile = plan.tool() == NativeBuild.Tool.CMAKE ? "CMakeLists.txt" : "Makefile";
+            String key = plan.tool() == NativeBuild.Tool.CMAKE ? "dialog.trust.item.cmake" : "dialog.trust.item.make";
             if (!d.ops.trustBuild(plan.root(), List.of(tr(key, buildFile)))) {
                 return; // not trusted: nothing is built
             }
@@ -305,7 +308,7 @@ final class CompiledDebugLaunch {
 
     /** Saves the project's C and C++ files, runs {@code plan}'s build steps in the Debug console, then launches. */
     private void startNative(
-            Path path, com.editora.dap.NativeBuild.Plan plan, List<String> args, DebugCoordinator.LaunchExtras extras) {
+            Path path, NativeBuild.Plan plan, List<String> args, DebugCoordinator.LaunchExtras extras) {
         List<EditorBuffer> sources = new ArrayList<>(d.buffersUnder(plan.root(), "c"));
         sources.addAll(d.buffersUnder(plan.root(), "cpp"));
         if (!d.savedOrThen(sources, () -> startNative(path, plan, args, extras))) {
@@ -320,10 +323,10 @@ final class CompiledDebugLaunch {
                 "debug-native-prepare",
                 () -> {
                     if (plan.buildDir() != null) {
-                        com.editora.dap.NativeBuild.requestCodemodel(plan.buildDir());
+                        NativeBuild.requestCodemodel(plan.buildDir());
                     }
                     if (plan.output() != null && plan.output().getParent() != null) {
-                        java.nio.file.Files.createDirectories(plan.output().getParent());
+                        Files.createDirectories(plan.output().getParent());
                     }
                     return plan;
                 },
@@ -342,8 +345,7 @@ final class CompiledDebugLaunch {
      * Runs {@code plan}'s build step {@code index} and those after it, then {@code then}; a failed one ends it. The
      * first one starts the Debug console afresh when {@code fresh}.
      */
-    private void runNativeSteps(
-            Path path, com.editora.dap.NativeBuild.Plan plan, int index, boolean fresh, Runnable then) {
+    private void runNativeSteps(Path path, NativeBuild.Plan plan, int index, boolean fresh, Runnable then) {
         if (index >= plan.steps().size()) {
             then.run();
             return;
@@ -354,7 +356,7 @@ final class CompiledDebugLaunch {
                         new BeforeLaunchStep.Command(
                                 String.valueOf(path.getFileName()), plan.steps().get(index), "status.run.nativeBuild"),
                         plan.root(),
-                        java.util.Map.of(),
+                        Map.of(),
                         d.beforeLaunchConsole(fresh && index == 0),
                         // after the step has ended: the next one is not refused as "still running"
                         () -> d.later(() -> runNativeSteps(path, plan, index + 1, fresh, then)));
@@ -363,12 +365,12 @@ final class CompiledDebugLaunch {
     /** Finds the executable {@code plan} built (off the FX thread) and launches it, or says there is none. */
     private void launchNative(
             Path path,
-            com.editora.dap.NativeBuild.Plan plan,
+            NativeBuild.Plan plan,
             List<String> args,
             boolean terminal,
             DebugCoordinator.LaunchExtras extras) {
         d.startOffFx("editora-native-executable", session -> () -> {
-            Path exe = com.editora.dap.NativeBuild.executable(plan, path);
+            Path exe = NativeBuild.executable(plan, path);
             d.laterIn(session, () -> {
                 if (exe == null) {
                     d.host.setStatus(tr("status.debug.nativeNoProgram", path.getFileName()));
@@ -376,11 +378,10 @@ final class CompiledDebugLaunch {
                 }
                 boolean gdb = d.gdbForCpp();
                 Path cwd = extras.cwd() != null ? extras.cwd() : plan.root();
-                java.util.Map<String, Object> launch = gdb
-                        ? com.editora.dap.NativeBuild.gdbLaunch(exe, args, cwd, extras.env())
-                        : com.editora.dap.NativeBuild.launch(exe, args, cwd, extras.env(), terminal);
-                com.editora.dap.DebugLanguage profile =
-                        gdb ? com.editora.dap.DebugLanguages.GDB : com.editora.dap.DebugLanguages.CPP;
+                Map<String, Object> launch = gdb
+                        ? NativeBuild.gdbLaunch(exe, args, cwd, extras.env())
+                        : NativeBuild.launch(exe, args, cwd, extras.env(), terminal);
+                DebugLanguage profile = gdb ? DebugLanguages.GDB : DebugLanguages.CPP;
                 d.ops.openToolWindow();
                 d.withClosedBreakpoints(() -> d.dap().startExternal(path, profile, launch));
             });
@@ -395,16 +396,14 @@ final class CompiledDebugLaunch {
      */
     void debugCsharpFile(Path path, List<String> args) {
         d.planOffFx( // the project file is a folder walk with listings: off the FX thread (PERF-01)
-                "debug-dotnet-plan",
-                () -> com.editora.dap.DotnetLaunch.plan(path, com.editora.dap.DotnetLaunch.projectFile(path)),
-                a -> {
+                "debug-dotnet-plan", () -> DotnetLaunch.plan(path, DotnetLaunch.projectFile(path)), a -> {
                     if (a.value() != null) {
                         debugCsharpPlanned(path, args, a.value());
                     }
                 });
     }
 
-    private void debugCsharpPlanned(Path path, List<String> args, com.editora.dap.DotnetLaunch.Plan plan) {
+    private void debugCsharpPlanned(Path path, List<String> args, DotnetLaunch.Plan plan) {
         // A lone file too: the SDK's build of it imports the folders' Directory.Build.props / .targets, which are code.
         if (!d.ops.trustBuild(
                 plan.root(),
@@ -420,10 +419,10 @@ final class CompiledDebugLaunch {
     List<String> dotnetCommand = List.of("dotnet");
 
     /** How long {@code dotnet} has to name the assembly it built (it only evaluates the project). */
-    private static final java.time.Duration DOTNET_QUERY_TIMEOUT = java.time.Duration.ofMinutes(2);
+    private static final Duration DOTNET_QUERY_TIMEOUT = Duration.ofMinutes(2);
 
     /** Saves the C# files under the project, builds it in the Debug console, then launches its assembly. */
-    private void startCsharp(Path path, com.editora.dap.DotnetLaunch.Plan plan, List<String> args) {
+    private void startCsharp(Path path, DotnetLaunch.Plan plan, List<String> args) {
         if (!d.savedOrThen(d.buffersUnder(plan.root(), "csharp"), () -> startCsharp(path, plan, args))) {
             return;
         }
@@ -432,7 +431,7 @@ final class CompiledDebugLaunch {
             return;
         }
         List<String> dotnet = dotnetCommand;
-        List<String> build = new java.util.ArrayList<>(dotnet);
+        List<String> build = new ArrayList<>(dotnet);
         build.addAll(plan.buildArgs());
         d.beforeLaunch()
                 .run(
@@ -440,13 +439,12 @@ final class CompiledDebugLaunch {
                         new BeforeLaunchStep.Command(
                                 String.valueOf(path.getFileName()), build, "status.run.dotnetBuild"),
                         plan.root(),
-                        com.editora.dap.DotnetLaunch.BUILD_ENV,
+                        DotnetLaunch.BUILD_ENV,
                         d.beforeLaunchConsole(),
                         () -> d.startOffFx("editora-dotnet-target", session -> () -> {
-                            var listed =
-                                    com.editora.dap.DotnetLaunch.queryTargetPath(dotnet, plan, DOTNET_QUERY_TIMEOUT);
-                            Path built = listed.ok() ? com.editora.dap.DotnetLaunch.targetPath(listed.out()) : null;
-                            boolean there = built != null && java.nio.file.Files.isRegularFile(built); // off FX
+                            var listed = DotnetLaunch.queryTargetPath(dotnet, plan, DOTNET_QUERY_TIMEOUT);
+                            Path built = listed.ok() ? DotnetLaunch.targetPath(listed.out()) : null;
+                            boolean there = built != null && Files.isRegularFile(built); // off FX
                             d.laterIn(session, () -> launchCsharpAssembly(path, plan, args, listed, there));
                         }));
         d.updateDebugAvailability();
@@ -454,12 +452,8 @@ final class CompiledDebugLaunch {
 
     /** Launches the assembly {@code listed} names for {@code path} on netcoredbg, or says why there is none. */
     private void launchCsharpAssembly(
-            Path path,
-            com.editora.dap.DotnetLaunch.Plan plan,
-            List<String> args,
-            com.editora.process.ProcessRunner.Result listed,
-            boolean there) {
-        Path assembly = listed.ok() ? com.editora.dap.DotnetLaunch.targetPath(listed.out()) : null;
+            Path path, DotnetLaunch.Plan plan, List<String> args, ProcessRunner.Result listed, boolean there) {
+        Path assembly = listed.ok() ? DotnetLaunch.targetPath(listed.out()) : null;
         if (!listed.ok()) {
             String why = (listed.err().isBlank() ? listed.out() : listed.err()).strip();
             d.host.setStatus(tr(
@@ -473,8 +467,8 @@ final class CompiledDebugLaunch {
             d.host.setStatus(tr("status.debug.csharpNoProgram", path.getFileName()));
             return;
         }
-        java.util.Map<String, Object> launch = com.editora.dap.DotnetLaunch.launch(assembly, args, plan.root());
+        Map<String, Object> launch = DotnetLaunch.launch(assembly, args, plan.root());
         d.ops.openToolWindow();
-        d.withClosedBreakpoints(() -> d.dap().startExternal(path, com.editora.dap.DebugLanguages.CSHARP, launch));
+        d.withClosedBreakpoints(() -> d.dap().startExternal(path, DebugLanguages.CSHARP, launch));
     }
 }

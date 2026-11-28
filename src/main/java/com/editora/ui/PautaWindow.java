@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.net.URL;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
@@ -176,7 +177,7 @@ final class PautaWindow {
 
     private static Node mark() {
         // Background loading: opening the window decodes no image on the FX thread.
-        java.net.URL url = PautaWindow.class.getResource("/com/editora/icons/pauta-128.png");
+        URL url = PautaWindow.class.getResource("/com/editora/icons/pauta-128.png");
         if (url == null) {
             return new Label();
         }

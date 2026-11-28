@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -142,7 +143,7 @@ public final class FirefoxLaunch {
         try {
             URI uri = new URI(url);
             return "file".equalsIgnoreCase(uri.getScheme()) ? Path.of(uri) : null;
-        } catch (URISyntaxException | IllegalArgumentException | java.nio.file.FileSystemNotFoundException e) {
+        } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException e) {
             return null;
         }
     }

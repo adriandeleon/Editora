@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 import javafx.stage.Stage;
@@ -82,7 +83,7 @@ class DebugTableStaleFxTest {
         }
     }
 
-    private static <T> T await(String what, java.util.concurrent.Callable<T> value) throws InterruptedException {
+    private static <T> T await(String what, Callable<T> value) throws InterruptedException {
         return FxTestSupport.awaitFxValue(value, what, Duration.ofSeconds(10));
     }
 

@@ -1,10 +1,20 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
+import org.eclipse.lsp4j.ProgressParams;
+import org.eclipse.lsp4j.WorkDoneProgressBegin;
+import org.eclipse.lsp4j.WorkDoneProgressEnd;
+import org.eclipse.lsp4j.WorkDoneProgressNotification;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.Test;
 
 import static com.editora.i18n.Messages.tr;
@@ -32,11 +42,8 @@ class LanguageServerSessionTimeoutTest {
         return s;
     }
 
-    private static org.eclipse.lsp4j.ProgressParams progress(
-            String token, org.eclipse.lsp4j.WorkDoneProgressNotification n) {
-        return new org.eclipse.lsp4j.ProgressParams(
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(token),
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(n));
+    private static ProgressParams progress(String token, WorkDoneProgressNotification n) {
+        return new ProgressParams(Either.forLeft(token), Either.forLeft(n));
     }
 
     private List<String> notResponding() {
@@ -47,12 +54,10 @@ class LanguageServerSessionTimeoutTest {
 
     private static void timeOut(LanguageServerSession s) throws InterruptedException {
         CompletableFuture<Object> request = new CompletableFuture<>();
-        LanguageServerSession.bounded(request, java.time.Duration.ofMillis(20), s);
+        LanguageServerSession.bounded(request, Duration.ofMillis(20), s);
         try {
-            request.get(5, java.util.concurrent.TimeUnit.SECONDS); // ends when the bound cancels it
-        } catch (java.util.concurrent.CancellationException
-                | java.util.concurrent.ExecutionException
-                | java.util.concurrent.TimeoutException ended) {
+            request.get(5, TimeUnit.SECONDS); // ends when the bound cancels it
+        } catch (CancellationException | ExecutionException | TimeoutException ended) {
             // the assertion below says which
         }
         assertTrue(request.isCancelled());
@@ -71,7 +76,7 @@ class LanguageServerSessionTimeoutTest {
         assertTrue(s.notResponding());
 
         CompletableFuture<Object> answered = new CompletableFuture<>();
-        LanguageServerSession.bounded(answered, java.time.Duration.ofSeconds(30), s);
+        LanguageServerSession.bounded(answered, Duration.ofSeconds(30), s);
         answered.complete("ok");
         assertEquals(
                 List.of("Message: " + tr("lsp.status.notResponding"), "Message: " + tr("lsp.status.respondingAgain")),
@@ -87,13 +92,13 @@ class LanguageServerSessionTimeoutTest {
         LanguageServerSession s = session();
         timeOut(s);
         CompletableFuture<Object> refused = new CompletableFuture<>();
-        LanguageServerSession.bounded(refused, java.time.Duration.ofSeconds(30), s);
+        LanguageServerSession.bounded(refused, Duration.ofSeconds(30), s);
         refused.completeExceptionally(new RuntimeException("internal error"));
         timeOut(s);
         assertEquals(List.of(), said, "the error answer between reset the count");
 
         CompletableFuture<Object> lost = new CompletableFuture<>();
-        LanguageServerSession.bounded(lost, java.time.Duration.ofSeconds(30), s);
+        LanguageServerSession.bounded(lost, Duration.ofSeconds(30), s);
         lost.completeExceptionally(new IllegalStateException("language server not available"));
         timeOut(s);
         assertEquals(List.of("Message: " + tr("lsp.status.notResponding")), said);
@@ -103,7 +108,7 @@ class LanguageServerSessionTimeoutTest {
     void aServerReportingProgressIsBusyNotHung() throws Exception {
         // HTML review 2 A104: gopls loading, Metals importing — requests wait behind work the server reports.
         LanguageServerSession s = session("gopls");
-        var begin = new org.eclipse.lsp4j.WorkDoneProgressBegin();
+        var begin = new WorkDoneProgressBegin();
         begin.setTitle("Loading packages");
         s.notifyProgress(progress("load", begin));
         assertTrue(s.busy());
@@ -112,7 +117,7 @@ class LanguageServerSessionTimeoutTest {
         timeOut(s);
         assertEquals(List.of(), notResponding(), "busy, not hung");
 
-        s.notifyProgress(progress("load", new org.eclipse.lsp4j.WorkDoneProgressEnd()));
+        s.notifyProgress(progress("load", new WorkDoneProgressEnd()));
         assertFalse(s.busy());
         timeOut(s);
         timeOut(s);

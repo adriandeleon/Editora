@@ -1,13 +1,20 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.logging.Logger;
 
+import com.editora.command.KeybindingEdits;
 import com.editora.command.KeymapManager;
 import com.editora.command.UserKeyBindings;
 import com.editora.command.UserKeyBindings.Store;
 import com.editora.config.Settings;
+import com.editora.plugin.PluginDescriptor;
+import com.editora.plugin.PluginManager;
 
 /**
  * The order the shared keymap's layers are applied in: base keymap → the user's overrides → plugin keymaps →
@@ -20,8 +27,7 @@ import com.editora.config.Settings;
  */
 final class KeymapLayers {
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(KeymapLayers.class.getName());
+    private static final Logger LOG = Logger.getLogger(KeymapLayers.class.getName());
 
     private KeymapLayers() {}
 
@@ -108,8 +114,7 @@ final class KeymapLayers {
                 }));
         entered.macOnly().forEach((command, chords) -> chords.forEach(chord -> liveMac.put(chord, command)));
 
-        java.util.Set<String> commands =
-                new java.util.LinkedHashSet<>(left.shared().keySet());
+        Set<String> commands = new LinkedHashSet<>(left.shared().keySet());
         commands.addAll(left.macOnly().keySet());
         for (String command : commands) {
             if (KeymapManager.boundByAnyKeymap(command, false)
@@ -152,8 +157,7 @@ final class KeymapLayers {
     }
 
     private static boolean unused(Map<String, String> live, String chord, String command) {
-        return com.editora.command.KeybindingEdits.conflicts(live, chord, command)
-                .isEmpty();
+        return KeybindingEdits.conflicts(live, chord, command).isEmpty();
     }
 
     /**
@@ -162,13 +166,12 @@ final class KeymapLayers {
      * then the chords its code bound with {@code PluginContext.bindKey} — recorded, so a keymap rebuild keeps them
      * as the startup path does. None in Simple UI mode, which promises plugins are off.
      */
-    static java.util.List<Map<String, String>> pluginKeymaps(
-            Settings settings, com.editora.plugin.PluginManager plugins, String keymapId) {
-        java.util.List<Map<String, String>> out = new java.util.ArrayList<>();
+    static List<Map<String, String>> pluginKeymaps(Settings settings, PluginManager plugins, String keymapId) {
+        List<Map<String, String>> out = new ArrayList<>();
         if (plugins == null || settings.isSimpleMode()) {
             return out;
         }
-        for (com.editora.plugin.PluginDescriptor d : plugins.launchSet()) {
+        for (PluginDescriptor d : plugins.launchSet()) {
             if (d.enabled() && d.loadError() == null) {
                 Map<String, String> chords = new LinkedHashMap<>(d.manifest().qualifiedKeymapFor(keymapId));
                 chords.putAll(plugins.codeBindings(d.id()));

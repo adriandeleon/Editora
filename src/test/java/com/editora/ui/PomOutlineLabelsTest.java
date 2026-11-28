@@ -2,12 +2,14 @@ package com.editora.ui;
 
 import java.util.List;
 
+import com.editora.lsp.SymbolNode;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Pom-aware outline labels (Maven review C16). */
+/** Pom-aware outline labels. */
 class PomOutlineLabelsTest {
 
     private static final List<String> LINES = List.of(
@@ -76,7 +78,7 @@ class PomOutlineLabelsTest {
     /** Review 2, E4: the Maven server's element-named symbols get the pom-aware labels too. */
     @org.junit.jupiter.api.Test
     void theServersOutlineOfAPomIsLabelledLikeTheHeuristicOne() {
-        java.util.List<String> lines = java.util.List.of(
+        List<String> lines = List.of(
                 "<project>",
                 "  <dependencies>",
                 "    <dependency>",
@@ -85,15 +87,15 @@ class PomOutlineLabelsTest {
                 "    </dependency>",
                 "  </dependencies>",
                 "</project>");
-        var dep = new com.editora.lsp.SymbolNode("dependency", "", "Field", 2, 5, java.util.List.of());
-        var deps = new com.editora.lsp.SymbolNode("dependencies", "", "Field", 1, 6, java.util.List.of(dep));
-        var project = new com.editora.lsp.SymbolNode("project", "", "Field", 0, 7, java.util.List.of(deps));
-        var pom = StructureOutline.fromLsp(java.util.List.of(project), "xml", true, lines::get, lines.size());
-        org.junit.jupiter.api.Assertions.assertEquals(
+        var dep = new SymbolNode("dependency", "", "Field", 2, 5, List.of());
+        var deps = new SymbolNode("dependencies", "", "Field", 1, 6, List.of(dep));
+        var project = new SymbolNode("project", "", "Field", 0, 7, List.of(deps));
+        var pom = StructureOutline.fromLsp(List.of(project), "xml", true, lines::get, lines.size());
+        Assertions.assertEquals(
                 "dependency org.slf4j:slf4j-api",
                 pom.get(0).children().get(0).children().get(0).label());
-        var plain = StructureOutline.fromLsp(java.util.List.of(project), "xml", false, lines::get, lines.size());
-        org.junit.jupiter.api.Assertions.assertEquals(
+        var plain = StructureOutline.fromLsp(List.of(project), "xml", false, lines::get, lines.size());
+        Assertions.assertEquals(
                 "dependency", plain.get(0).children().get(0).children().get(0).label(), "not a pom: as it was");
     }
 }

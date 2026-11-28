@@ -2,10 +2,15 @@ package com.editora.lsp;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.editora.text.LspDiagnostic;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.DiagnosticTag;
+import org.eclipse.lsp4j.DocumentDiagnosticReport;
 import org.eclipse.lsp4j.MarkupContent;
 import org.eclipse.lsp4j.Range;
 import org.jspecify.annotations.Nullable;
@@ -19,7 +24,7 @@ public final class DiagnosticMapper {
      * Maps a pull-diagnostics report ({@code textDocument/diagnostic} result) to editor diagnostics, or
      * {@code null} for an <em>unchanged</em> report (the caller should keep the file's current diagnostics).
      */
-    public static @Nullable List<LspDiagnostic> mapReport(org.eclipse.lsp4j.DocumentDiagnosticReport report) {
+    public static @Nullable List<LspDiagnostic> mapReport(DocumentDiagnosticReport report) {
         if (report == null) {
             return List.of();
         }
@@ -51,8 +56,8 @@ public final class DiagnosticMapper {
                     code(d),
                     d.getSource(),
                     href(d),
-                    d.getTags() != null && d.getTags().contains(org.eclipse.lsp4j.DiagnosticTag.Unnecessary),
-                    d.getTags() != null && d.getTags().contains(org.eclipse.lsp4j.DiagnosticTag.Deprecated)));
+                    d.getTags() != null && d.getTags().contains(DiagnosticTag.Unnecessary),
+                    d.getTags() != null && d.getTags().contains(DiagnosticTag.Deprecated)));
         }
         return out;
     }
@@ -89,19 +94,19 @@ public final class DiagnosticMapper {
     }
 
     /** lemminx's message tail that VS Code completes with the rendered code: "…\n\nCode:", "…\nwith code:". */
-    private static final java.util.regex.Pattern XML_CODE_TAIL = java.util.regex.Pattern.compile(
-            "\\s*\\R[ \\t]*(?:with[ \\t]+)?code[ \\t]*:\\s*$", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final Pattern XML_CODE_TAIL =
+            Pattern.compile("\\s*\\R[ \\t]*(?:with[ \\t]+)?code[ \\t]*:\\s*$", Pattern.CASE_INSENSITIVE);
 
     /**
      * lemminx ends its enhanced messages with "Code:" or "with code:", written for VS Code, which puts
      * {@code xml(cvc-…)} after the message. Here the code has its own place (the Problems row's brackets, the
-     * tooltip), so the dangling tail is cut (XML review B16, C10). Messages from other servers are untouched.
+     * tooltip), so the dangling tail is cut. Messages from other servers are untouched.
      */
     static String xmlMessage(@Nullable String source, String message) {
         if (!"xml".equalsIgnoreCase(source == null ? "" : source.strip())) {
             return message;
         }
-        java.util.regex.Matcher tail = XML_CODE_TAIL.matcher(message);
+        Matcher tail = XML_CODE_TAIL.matcher(message);
         return tail.find() ? message.substring(0, tail.start()) : message;
     }
 
@@ -115,7 +120,7 @@ public final class DiagnosticMapper {
         if (href == null) {
             return null;
         }
-        String lower = href.strip().toLowerCase(java.util.Locale.ROOT);
+        String lower = href.strip().toLowerCase(Locale.ROOT);
         return lower.startsWith("https://") || lower.startsWith("http://") ? href.strip() : null;
     }
 

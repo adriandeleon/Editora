@@ -5,7 +5,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
+import com.editora.i18n.Messages;
 import com.editora.search.ProjectFileList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,7 +31,7 @@ class ProjectMapLinksTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void englishCatalog() {
-        com.editora.i18n.Messages.init("en"); // run alone, nothing else has loaded the catalog
+        Messages.init("en"); // run alone, nothing else has loaded the catalog
     }
 
     private static ProjectMapStructure.Node node(
@@ -178,12 +180,7 @@ class ProjectMapLinksTest {
         ProjectIndex files = new ProjectIndex() {
             @Override
             public ProjectMapSearchResult search(
-                    Path at,
-                    String query,
-                    Kinds kinds,
-                    int max,
-                    Freshness freshness,
-                    java.util.function.BooleanSupplier c) {
+                    Path at, String query, Kinds kinds, int max, Freshness freshness, BooleanSupplier c) {
                 return ProjectMapSearchResult.EMPTY;
             }
 

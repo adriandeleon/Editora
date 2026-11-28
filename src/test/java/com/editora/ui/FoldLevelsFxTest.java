@@ -1,5 +1,10 @@
 package com.editora.ui;
 
+import java.time.Duration;
+
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
@@ -100,7 +105,7 @@ class FoldLevelsFxTest {
         closeActiveTab(b);
     }
 
-    /** Fold All and Unfold All leave the caret on its line, or on the fold that hides it (fifth review EV2). */
+    /** Fold All and Unfold All leave the caret on its line, or on the fold that hides it. */
     @Test
     void foldAllAndUnfoldAllKeepTheCaret() throws Exception {
         EditorBuffer b = addJavaBuffer();
@@ -122,7 +127,7 @@ class FoldLevelsFxTest {
         closeActiveTab(b);
     }
 
-    /** A Collapse All then Expand All round trip leaves the caret's line on screen (sixth review ES3). */
+    /** A Collapse All then Expand All round trip leaves the caret's line on screen. */
     @Test
     void aFoldRoundTripKeepsTheCaretLineOnScreen() throws Exception {
         StringBuilder src = new StringBuilder("class Big {\n");
@@ -157,7 +162,7 @@ class FoldLevelsFxTest {
         FxTestSupport.awaitFxCondition(
                 () -> area.allParToVisibleParIndex(caretLine).isPresent(),
                 "the caret's line " + caretLine + " to be on screen",
-                java.time.Duration.ofSeconds(5));
+                Duration.ofSeconds(5));
         closeActiveTab(b);
     }
 
@@ -205,10 +210,10 @@ class FoldLevelsFxTest {
     private void closeActiveTab(EditorBuffer b) throws Exception {
         FxTestSupport.runOnFx(() -> {
             b.markClean();
-            javafx.scene.control.TabPane tabPane = FxTestSupport.field(fx.controller, "tabPane");
-            javafx.scene.control.Tab sel = tabPane.getSelectionModel().getSelectedItem();
+            TabPane tabPane = FxTestSupport.field(fx.controller, "tabPane");
+            Tab sel = tabPane.getSelectionModel().getSelectedItem();
             if (sel != null) {
-                FxTestSupport.call(fx.controller, "closeTab", new Class[] {javafx.scene.control.Tab.class}, sel);
+                FxTestSupport.call(fx.controller, "closeTab", new Class[] {Tab.class}, sel);
             }
         });
     }

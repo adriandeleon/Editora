@@ -9,6 +9,7 @@ import javafx.scene.Node;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
+import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
@@ -194,7 +195,7 @@ class IndentGuideOverlayFxTest {
             // A gutter that changes width behind the overlay's back: nothing scrolls, nothing is edited, the
             // overlay is not laid out again — only the lines are.
             EditorFx.onFx(() -> buffer.getArea().setParagraphGraphicFactory(p -> {
-                javafx.scene.layout.Region wide = new javafx.scene.layout.Region();
+                Region wide = new Region();
                 wide.setMinWidth(160);
                 wide.setPrefWidth(160);
                 return wide;

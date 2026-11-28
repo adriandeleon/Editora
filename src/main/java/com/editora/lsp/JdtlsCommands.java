@@ -3,14 +3,23 @@ package com.editora.lsp;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.util.Duration;
 
 import com.editora.lsp.WorkspaceEditDrafts.EditBasis;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
+import org.eclipse.lsp4j.TextDocumentPositionParams;
+import org.eclipse.lsp4j.WorkspaceEdit;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,7 +50,7 @@ final class JdtlsCommands {
             return;
         }
         s.rawRequest(kind.checkRequest(), actionParams)
-                .orTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .orTimeout(30, TimeUnit.SECONDS)
                 .whenComplete((r, e) -> {
                     JdtlsGenerate.Plan plan = e != null
                             ? new JdtlsGenerate.Plan(List.of(), null)
@@ -88,9 +97,9 @@ final class JdtlsCommands {
                         kind.generateRequest(),
                         JdtlsGenerate.generateParams(
                                 kind, LspManager.asJson(actionParams), chosen, checkResponse, chosenConstructors))
-                .orTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .orTimeout(30, TimeUnit.SECONDS)
                 .whenComplete((r, e) -> {
-                    org.eclipse.lsp4j.WorkspaceEdit edit = e != null ? null : asWorkspaceEdit(r);
+                    WorkspaceEdit edit = e != null ? null : asWorkspaceEdit(r);
                     Platform.runLater(() -> {
                         if (edit == null) {
                             cb.accept(false);
@@ -128,7 +137,7 @@ final class JdtlsCommands {
             String method,
             Object params,
             Map<Path, String> expectedAtAction,
-            java.util.function.BiConsumer<Boolean, String> cb) {
+            BiConsumer<Boolean, String> cb) {
         jdtlsApplyEdit(file, method, params, expectedAtAction, null, cb);
     }
 
@@ -144,7 +153,7 @@ final class JdtlsCommands {
             Object params,
             Map<Path, String> expectedAtAction,
             java.util.function.@Nullable BiConsumer<String, Runnable> confirm,
-            java.util.function.BiConsumer<Boolean, String> cb) {
+            BiConsumer<Boolean, String> cb) {
         jdtlsApplyEdit(file, method, params, expectedAtAction, confirm, null, cb);
     }
 
@@ -159,7 +168,7 @@ final class JdtlsCommands {
             Map<Path, String> expectedAtAction,
             java.util.function.@Nullable BiConsumer<String, Runnable> confirm,
             java.util.function.@Nullable Consumer<JdtlsRefactor.RenameAt> onRename,
-            java.util.function.BiConsumer<Boolean, String> cb) {
+            BiConsumer<Boolean, String> cb) {
         jdtlsApplyEdit(file, method, params, expectedAtAction, confirm, onRename, null, cb);
     }
 
@@ -173,7 +182,7 @@ final class JdtlsCommands {
             java.util.function.@Nullable Consumer<JdtlsRefactor.RenameAt> onRename,
             java.util.function.@Nullable BiConsumer<WorkspaceEditMapper.Mapped, Consumer<WorkspaceEditMapper.Mapped>>
                     preview,
-            java.util.function.BiConsumer<Boolean, String> cb) {
+            BiConsumer<Boolean, String> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null) {
             Platform.runLater(() -> cb.accept(false, null));
@@ -193,7 +202,7 @@ final class JdtlsCommands {
                         () -> jdtlsApplyEdit(file, method, again, expectedAtAction, null, onRename, preview, cb)));
                 return;
             }
-            org.eclipse.lsp4j.WorkspaceEdit edit = asWorkspaceEdit(JdtlsRefactor.editOf(json));
+            WorkspaceEdit edit = asWorkspaceEdit(JdtlsRefactor.editOf(json));
             JdtlsRefactor.RenameAt renameAt = onRename == null ? null : JdtlsRefactor.renameAt(json);
             Platform.runLater(() -> {
                 if (edit == null) {
@@ -232,7 +241,7 @@ final class JdtlsCommands {
             String pastedText,
             int tabSize,
             boolean insertSpaces,
-            java.util.function.BooleanSupplier stillValid,
+            BooleanSupplier stillValid,
             Consumer<Boolean> cb) {
         handlePasteEvent(
                 file,
@@ -253,9 +262,9 @@ final class JdtlsCommands {
     /**
      * As above, with the Java file the text was copied from ({@code copiedFrom}, or null). jdtls answers null when
      * asked a few milliseconds after the paste's change, before it has read it (most pastes): asked once more, after
-     * the change has settled, it answers (eleventh review AM2). {@code current}, when given, is the document's text
+     * the change has settled, it answers. {@code current}, when given, is the document's text
      * now: an answer that inserts only above the pasted text applies to it though the user typed after the paste,
-     * which {@code stillValid} allows (twelfth review AL2). A null or failed answer with {@code copiedFrom} is asked
+     * which {@code stillValid} allows. A null or failed answer with {@code copiedFrom} is asked
      * again without it: jdtls answers nothing when that file is gone (AL3).
      */
     public void handlePasteEvent(
@@ -268,7 +277,7 @@ final class JdtlsCommands {
             int tabSize,
             boolean insertSpaces,
             @Nullable Path copiedFrom,
-            java.util.function.BooleanSupplier stillValid,
+            BooleanSupplier stillValid,
             java.util.function.@Nullable Supplier<String> current,
             boolean retry,
             Consumer<Boolean> cb) {
@@ -291,13 +300,13 @@ final class JdtlsCommands {
                 copiedFrom == null ? null : s.uris().toWire(LspManager.uri(copiedFrom)));
         EditBasis expected = WorkspaceEditDrafts.editBasis(s);
         s.executeCommand(JdtlsPaste.COMMAND, List.of(params))
-                .orTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .orTimeout(30, TimeUnit.SECONDS)
                 .whenComplete((r, e) -> {
-                    org.eclipse.lsp4j.WorkspaceEdit edit = e != null
+                    WorkspaceEdit edit = e != null
                             ? null
                             : asWorkspaceEdit(JdtlsPaste.keepPastedImports(
                                     JdtlsPaste.additionalEdit(LspManager.asJson(r)), pastedText));
-                    com.google.gson.JsonElement json = e == null ? LspManager.asJson(r) : null;
+                    JsonElement json = e == null ? LspManager.asJson(r) : null;
                     boolean unanswered = e == null && (json == null || json.isJsonNull());
                     Platform.runLater(() -> {
                         if (copiedFrom != null && (e != null || (unanswered && !retry)) && stillValid.getAsBoolean()) {
@@ -317,7 +326,7 @@ final class JdtlsCommands {
                                     retry,
                                     cb);
                         } else if (unanswered && retry && stillValid.getAsBoolean()) {
-                            var later = new javafx.animation.PauseTransition(javafx.util.Duration.millis(400));
+                            var later = new PauseTransition(Duration.millis(400));
                             later.setOnFinished(ev -> {
                                 if (stillValid.getAsBoolean()) {
                                     handlePasteEvent(
@@ -371,7 +380,7 @@ final class JdtlsCommands {
         }
         String params = JdtlsSmartSemicolon.paramsJson(s.uris().toWire(LspManager.uri(file)), line, character);
         s.executeCommand(JdtlsSmartSemicolon.COMMAND, List.of(params))
-                .orTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                .orTimeout(5, TimeUnit.SECONDS)
                 .whenComplete((r, e) -> {
                     int[] at = e != null ? null : JdtlsSmartSemicolon.answeredPosition(LspManager.asJson(r));
                     Platform.runLater(() -> cb.accept(at));
@@ -385,10 +394,10 @@ final class JdtlsCommands {
      */
     static org.eclipse.lsp4j.@Nullable WorkspaceEdit asWorkspaceEdit(@Nullable Object raw) {
         try {
-            com.google.gson.JsonElement json = LspManager.asJson(raw);
+            JsonElement json = LspManager.asJson(raw);
             return json == null || !json.isJsonObject()
                     ? null
-                    : LanguageServerSession.LSP_GSON.fromJson(json, org.eclipse.lsp4j.WorkspaceEdit.class);
+                    : LanguageServerSession.LSP_GSON.fromJson(json, WorkspaceEdit.class);
         } catch (RuntimeException malformed) {
             return null; // a malformed answer degrades to "nothing generated", never an exception
         }
@@ -458,7 +467,7 @@ final class JdtlsCommands {
         if (raw instanceof Boolean b) {
             return b;
         }
-        if (raw instanceof com.google.gson.JsonPrimitive p && p.isBoolean()) {
+        if (raw instanceof JsonPrimitive p && p.isBoolean()) {
             return p.getAsBoolean();
         }
         return null;
@@ -474,8 +483,8 @@ final class JdtlsCommands {
             Platform.runLater(() -> cb.accept(null));
             return;
         }
-        var params = new org.eclipse.lsp4j.TextDocumentPositionParams(
-                new org.eclipse.lsp4j.TextDocumentIdentifier(m.serverUri(file)), new Position(line, character));
+        var params = new TextDocumentPositionParams(
+                new TextDocumentIdentifier(m.serverUri(file)), new Position(line, character));
         m.executeCommand(file, "java.getFullyQualifiedName", List.of(params), (result, error) -> {
             String name = error != null ? null : rawStringResult(result);
             cb.accept(name == null || name.isBlank() ? null : name);
@@ -494,8 +503,7 @@ final class JdtlsCommands {
         LanguageServerSession s = m.javaSessionFor(file);
         if (s != null && file != null) {
             // jdtls takes the build file itself as well as any source file of the project.
-            s.rawNotify(
-                    "java/projectConfigurationUpdate", new org.eclipse.lsp4j.TextDocumentIdentifier(m.serverUri(file)));
+            s.rawNotify("java/projectConfigurationUpdate", new TextDocumentIdentifier(m.serverUri(file)));
             return true;
         }
         return false;
@@ -513,8 +521,8 @@ final class JdtlsCommands {
             Platform.runLater(() -> cb.accept(null));
             return;
         }
-        s.rawRequest("java/classFileContents", new org.eclipse.lsp4j.TextDocumentIdentifier(jdtUri))
-                .orTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        s.rawRequest("java/classFileContents", new TextDocumentIdentifier(jdtUri))
+                .orTimeout(30, TimeUnit.SECONDS)
                 .whenComplete((r, e) -> {
                     String text = e != null ? null : rawStringResult(r);
                     Platform.runLater(() -> cb.accept(text == null || text.isBlank() ? null : text));
@@ -527,7 +535,7 @@ final class JdtlsCommands {
         if (r instanceof String s) {
             return s;
         }
-        if (r instanceof com.google.gson.JsonPrimitive p && p.isString()) {
+        if (r instanceof JsonPrimitive p && p.isString()) {
             return p.getAsString();
         }
         return null;

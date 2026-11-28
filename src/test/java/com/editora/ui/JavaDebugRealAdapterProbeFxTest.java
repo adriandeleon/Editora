@@ -2,7 +2,10 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -17,6 +20,7 @@ import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.lsp.LspManager;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -77,7 +81,7 @@ class JavaDebugRealAdapterProbeFxTest {
 
     private static void await(String what, long seconds, BooleanSupplier condition) throws InterruptedException {
         // a process table / the file system / a session's state: nothing announces the change
-        com.editora.testkit.Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
     /** A DapManager on a real jdtls, without a window, recording what reaches its listener. */
@@ -226,15 +230,15 @@ class JavaDebugRealAdapterProbeFxTest {
                     List.of(new DapModels.FileBreakpoints(
                             file, List.of(new DapModels.LineBreakpoint(breakpointLine, null, null)))));
             // The Maven import runs after the server is ready: wait until jdtls lists the project's main class.
-            List<List<DapManager.MainClassOption>> listed = new java.util.ArrayList<>(List.of(List.of()));
-            com.editora.testkit.Await.holdsWithin(
+            List<List<DapManager.MainClassOption>> listed = new ArrayList<>(List.of(List.of()));
+            Await.holdsWithin(
                     FxTestSupport.unchecked(() -> {
                         CompletableFuture<List<DapManager.MainClassOption>> found = new CompletableFuture<>();
                         FxTestSupport.runOnFx(() -> h.dap.resolveMainClasses(file, found::complete));
                         listed.set(0, found.get(LONG, TimeUnit.SECONDS));
                         return !listed.get(0).isEmpty();
                     }),
-                    java.time.Duration.ofSeconds(LONG));
+                    Duration.ofSeconds(LONG));
             List<DapManager.MainClassOption> options = listed.get(0);
             assertFalse(options.isEmpty(), "jdtls never listed the Maven project's main class");
             DapManager.MainClassOption main = options.stream()
@@ -272,11 +276,11 @@ class JavaDebugRealAdapterProbeFxTest {
             assertEquals(DapModels.ValueNote.NOT_LOADED, loops.note(), "past the budget: " + loops);
             assertTrue(tookMs < 10_000, "Variables waited " + tookMs + " ms");
             // the toString() is now older than the budget, by the session's own reckoning
-            com.editora.testkit.Await.until(
+            Await.until(
                     () -> FxTestSupport.call(FxTestSupport.field(h.dap, "lazyValues"), "stuck", new Class<?>[] {})
                             != null,
                     "the toString() to outlast the budget",
-                    java.time.Duration.ofSeconds(10));
+                    Duration.ofSeconds(10));
             FxTestSupport.runOnFx(h.dap::stepOver);
             await(
                     "a step behind a running toString() says so",
@@ -302,7 +306,7 @@ class JavaDebugRealAdapterProbeFxTest {
 
     /**
      * jdtls builds a loose file's folder once, at import; a launch that reused that output ran the code as it was
-     * then, after any edit (Java debug review 2, A101). A launch with no build of its own compiles the file.
+     * then, after any edit. A launch with no build of its own compiles the file.
      */
     @Test
     void aLooseFileRunsItsSavedCodeOnEveryLaunch(@TempDir Path dir) throws Exception {
@@ -495,8 +499,6 @@ class JavaDebugRealAdapterProbeFxTest {
     }
 
     private static boolean isWindows() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 }

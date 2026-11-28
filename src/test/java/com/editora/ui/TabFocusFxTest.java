@@ -1,6 +1,9 @@
 package com.editora.ui;
 
+import java.util.List;
+
 import javafx.scene.Node;
+import javafx.scene.control.Tab;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 
@@ -17,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A tab chosen by a click on its header, or by Window ▸ Next Tab, has the keyboard focus in its editor: JavaFX left it
- * on the tab pane or the breadcrumbs, so keys went nowhere and the arrows switched tabs (eighth review AQ2).
+ * on the tab pane or the breadcrumbs, so keys went nowhere and the arrows switched tabs.
  */
 @Tag("fx")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -84,9 +87,7 @@ class TabFocusFxTest {
             Node other = null;
             for (Node n : before.getArea().getScene().getRoot().lookupAll(".editor-group .tab")) {
                 EditorBuffer of =
-                        n.getProperties().get(javafx.scene.control.Tab.class) instanceof javafx.scene.control.Tab tab
-                                ? MainController.bufferOf(tab)
-                                : null;
+                        n.getProperties().get(Tab.class) instanceof Tab tab ? MainController.bufferOf(tab) : null;
                 if (onTabHeader(n) && of != null && of != before) {
                     other = n;
                 }
@@ -95,7 +96,7 @@ class TabFocusFxTest {
         });
         assertTrue(header != null, "another tab's header");
         FxTestSupport.runOnFx(() -> {
-            for (var type : java.util.List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
+            for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
                 header.fireEvent(new MouseEvent(
                         type,
                         5,
@@ -125,42 +126,42 @@ class TabFocusFxTest {
 
     /**
      * Buffer: Next and the Switcher onto a page tab (Welcome) focus its page: the toolbar's New button or the Project
-     * panel's Float button had it, and Space opened a buffer or floated the panel (twelfth review AL1).
+     * panel's Float button had it, and Space opened a buffer or floated the panel.
      */
     @Test
     void nextTabAndTheSwitcherOntoAPageFocusThePage() throws Exception {
         FxTestSupport.runOnFx(() -> FxTestSupport.call(fx.controller, "addWelcomeTab", new Class<?>[] {}));
         settle();
         EditorArea area = FxTestSupport.field(fx.controller, "editorArea");
-        javafx.scene.control.Tab page = null;
+        Tab page = null;
         for (int i = 0; i < 6 && page == null; i++) {
             FxTestSupport.runOnFx(() -> reg.run("buffer.next"));
             settle();
-            javafx.scene.control.Tab tab = FxTestSupport.callOnFx(area::selectedTab);
+            Tab tab = FxTestSupport.callOnFx(area::selectedTab);
             page = MainController.bufferOf(tab) == null ? tab : null;
         }
         assertTrue(page != null, "a page tab reached");
-        javafx.scene.control.Tab welcome = page;
+        Tab welcome = page;
         assertTrue(FxTestSupport.callOnFx(() -> within(welcome.getContent())), "Buffer: Next: the page has focus");
 
         FxTestSupport.runOnFx(() -> reg.run("buffer.next"));
         settle();
-        FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                fx.controller, "activateAndFocusTab", new Class<?>[] {javafx.scene.control.Tab.class}, welcome));
+        FxTestSupport.runOnFx(
+                () -> FxTestSupport.call(fx.controller, "activateAndFocusTab", new Class<?>[] {Tab.class}, welcome));
         settle();
         assertTrue(FxTestSupport.callOnFx(() -> within(welcome.getContent())), "the Switcher: the page has focus");
     }
 
     /**
      * View ▸ Welcome on a Welcome tab already open, from an editor, focuses the page: the focus stayed where JavaFX had
-     * moved it, on the toolbar's New button (thirteenth review AK1).
+     * moved it, on the toolbar's New button.
      */
     @Test
     void reSelectingAnOpenPageFocusesThePage() throws Exception {
         FxTestSupport.runOnFx(() -> FxTestSupport.call(fx.controller, "addWelcomeTab", new Class<?>[] {}));
         settle();
         EditorArea area = FxTestSupport.field(fx.controller, "editorArea");
-        javafx.scene.control.Tab welcome = FxTestSupport.callOnFx(area::selectedTab);
+        Tab welcome = FxTestSupport.callOnFx(area::selectedTab);
         EditorBuffer editor = null;
         for (int i = 0; i < 6 && editor == null; i++) {
             FxTestSupport.runOnFx(() -> reg.run("buffer.next"));

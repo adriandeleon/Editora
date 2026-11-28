@@ -1,14 +1,23 @@
 package com.editora.lsp;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
+import org.eclipse.lsp4j.DidChangeConfigurationParams;
+import org.eclipse.lsp4j.DidChangeTextDocumentParams;
+import org.eclipse.lsp4j.DidChangeWatchedFilesParams;
+import org.eclipse.lsp4j.DidCloseTextDocumentParams;
+import org.eclipse.lsp4j.DidOpenTextDocumentParams;
+import org.eclipse.lsp4j.DidSaveTextDocumentParams;
 import org.eclipse.lsp4j.DocumentSymbol;
 import org.eclipse.lsp4j.DocumentSymbolParams;
 import org.eclipse.lsp4j.InitializeParams;
@@ -57,7 +66,7 @@ class LspCancelRequestProcessTest {
             try {
                 Files.writeString(log, event + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
         }
 
@@ -77,22 +86,22 @@ class LspCancelRequestProcessTest {
         }
 
         @Override
-        public void didOpen(org.eclipse.lsp4j.DidOpenTextDocumentParams params) {}
+        public void didOpen(DidOpenTextDocumentParams params) {}
 
         @Override
-        public void didChange(org.eclipse.lsp4j.DidChangeTextDocumentParams params) {}
+        public void didChange(DidChangeTextDocumentParams params) {}
 
         @Override
-        public void didClose(org.eclipse.lsp4j.DidCloseTextDocumentParams params) {}
+        public void didClose(DidCloseTextDocumentParams params) {}
 
         @Override
-        public void didSave(org.eclipse.lsp4j.DidSaveTextDocumentParams params) {}
+        public void didSave(DidSaveTextDocumentParams params) {}
 
         @Override
-        public void didChangeConfiguration(org.eclipse.lsp4j.DidChangeConfigurationParams params) {}
+        public void didChangeConfiguration(DidChangeConfigurationParams params) {}
 
         @Override
-        public void didChangeWatchedFiles(org.eclipse.lsp4j.DidChangeWatchedFilesParams params) {}
+        public void didChangeWatchedFiles(DidChangeWatchedFilesParams params) {}
 
         @Override
         public TextDocumentService getTextDocumentService() {
@@ -120,15 +129,15 @@ class LspCancelRequestProcessTest {
 
     private static boolean logged(Path log, String event) throws Exception {
         // Another process writes the file: nothing in this JVM announces a line.
-        return com.editora.testkit.Await.holdsWithin(
+        return Await.holdsWithin(
                 () -> {
                     try {
                         return Files.exists(log) && Files.readAllLines(log).contains(event);
-                    } catch (java.io.IOException e) {
+                    } catch (IOException e) {
                         return false; // half-written: look again
                     }
                 },
-                java.time.Duration.ofSeconds(30));
+                Duration.ofSeconds(30));
     }
 
     @Test

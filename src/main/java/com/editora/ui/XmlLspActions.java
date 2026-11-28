@@ -1,10 +1,14 @@
 package com.editora.ui;
 
 import java.io.File;
+import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -19,15 +23,18 @@ import com.editora.lsp.LspManager;
 import com.editora.lsp.XmlGrammarBinding;
 import com.editora.lsp.XmlServer;
 import com.editora.lsp.XmlServerSettings;
+import com.editora.vfs.Vfs;
 import com.google.gson.JsonElement;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The XML server's own commands and client commands (XML review B15, D6): revalidate the current file or every
+ * The XML server's own commands and client commands: revalidate the current file or every
  * open one, bind a document to an XSD/DTD/RELAX NG grammar (lemminx's "Bind to existing grammar/schema" quick fix,
- * its code lens, and a palette command), generate a grammar from a document and bind it (XML review 2 C8), and the
+ * its code lens, and a palette command), generate a grammar from a document and bind it, and the
  * client commands lemminx asks the editor for —
  * {@code xml.show.references}, {@code xml.open.uri}, {@code xml.open.binding.wizard}. Owned by
  * {@link LspCoordinator}; every method runs on the FX thread.
@@ -109,7 +116,7 @@ final class XmlLspActions {
     }
 
     /**
-     * Says so and answers true when {@code text} is already bound to a grammar (XML review 2 C7): lemminx would add
+     * Says so and answers true when {@code text} is already bound to a grammar: lemminx would add
      * a second binding — duplicate {@code xsi} attributes, or a second DOCTYPE — and report success.
      */
     private boolean refuseBound(Path path, String text) {
@@ -153,7 +160,7 @@ final class XmlLspActions {
 
     /**
      * What Go to Definition says when it found nothing: "missing.xsl does not exist" when the include href at the
-     * caret names a file that is not there ({@code missing}, XML/pom review 3, C26), else "No definition found".
+     * caret names a file that is not there ({@code missing}), else "No definition found".
      */
     static String noDefinition(@Nullable String missing) {
         return missing == null ? tr("status.lsp.noDefinition") : tr("status.xml.includeMissing", missing);
@@ -168,7 +175,7 @@ final class XmlLspActions {
     }
 
     /**
-     * XML: Generate Grammar… (XML review 2 C8): lemminx's "Generate … and bind" fixes for the active document, which
+     * XML: Generate Grammar…: lemminx's "Generate … and bind" fixes for the active document, which
      * it offers only on its no-grammar diagnostic — never reported while "Files without a grammar" is Nothing, the
      * default. Asks for them with that diagnostic at the root element, lists them (not the XSD ones for a namespaced
      * root, XML/pom review 4, C33) and applies the one picked.
@@ -179,7 +186,7 @@ final class XmlLspActions {
             return;
         }
         Path path = active.path();
-        if (com.editora.vfs.Vfs.isRemote(path)) {
+        if (Vfs.isRemote(path)) {
             host.setStatus(tr("status.xml.generateRemote"));
             return;
         }
@@ -193,8 +200,7 @@ final class XmlLspActions {
         }
         int[] start = XmlGrammarBinding.lineColumn(active.text(), root[0]);
         int[] end = XmlGrammarBinding.lineColumn(active.text(), root[1]);
-        var range = new org.eclipse.lsp4j.Range(
-                new org.eclipse.lsp4j.Position(start[0], start[1]), new org.eclipse.lsp4j.Position(end[0], end[1]));
+        var range = new Range(new Position(start[0], start[1]), new Position(end[0], end[1]));
         // A DOCTYPE with only an internal subset is no binding, but a second DOCTYPE is not well-formed (C24)
         boolean doctype = XmlGrammarBinding.hasDoctype(active.text());
         // lemminx's XSD generator knows no namespaces: its schema would fail a namespaced document at once (C33)
@@ -226,7 +232,7 @@ final class XmlLspActions {
      * {@code xml-model}, since a second DOCTYPE is not well-formed.
      */
     private void bindingWizard(Path xmlFile, boolean doctype) {
-        if (com.editora.vfs.Vfs.isRemote(xmlFile)) {
+        if (Vfs.isRemote(xmlFile)) {
             host.setStatus(tr("status.xml.bindRemote"));
             return;
         }
@@ -235,10 +241,9 @@ final class XmlLspActions {
             return;
         }
         String grammarName = String.valueOf(grammar.getFileName());
-        List<String> types =
-                doctype && grammarName.toLowerCase(java.util.Locale.ROOT).endsWith(".dtd")
-                        ? List.of(XmlServer.BINDING_XML_MODEL)
-                        : XmlServer.bindingTypes(grammarName);
+        List<String> types = doctype && grammarName.toLowerCase(Locale.ROOT).endsWith(".dtd")
+                ? List.of(XmlServer.BINDING_XML_MODEL)
+                : XmlServer.bindingTypes(grammarName);
         Consumer<@Nullable String> bind = type -> {
             if (type == null) {
                 return;
@@ -316,10 +321,8 @@ final class XmlLspActions {
 
     /** A failed request's reason: the server's message, or "timeout". */
     private static String reason(Throwable error) {
-        Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null
-                ? error.getCause()
-                : error;
-        return cause instanceof java.util.concurrent.TimeoutException ? "timeout" : String.valueOf(cause.getMessage());
+        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        return cause instanceof TimeoutException ? "timeout" : String.valueOf(cause.getMessage());
     }
 
     private static @Nullable String string(@Nullable JsonElement e) {
@@ -337,7 +340,7 @@ final class XmlLspActions {
             return null;
         }
         try {
-            return Path.of(java.net.URI.create(uri));
+            return Path.of(URI.create(uri));
         } catch (RuntimeException e) {
             return null;
         }
@@ -364,7 +367,7 @@ final class XmlLspActions {
         @Override
         public void chooseBinding(Path grammar, List<String> types, Consumer<@Nullable String> chosen) {
             boolean dtd = String.valueOf(grammar.getFileName())
-                    .toLowerCase(java.util.Locale.ROOT)
+                    .toLowerCase(Locale.ROOT)
                     .endsWith(".dtd");
             QuickOpen<String> picker = new QuickOpen<>(
                     tr("picker.xml.bindingType", grammar.getFileName()),

@@ -1,8 +1,10 @@
 package com.editora.http;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -14,6 +16,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,9 +24,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import com.editora.Os;
 import com.editora.process.BusyExecutable;
 import com.editora.process.ProcessRunner;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -124,8 +132,8 @@ public final class NodeResponseScripts implements ResponseScripts {
      */
     static volatile @Nullable Runnable debuggedPastTimeoutForTest;
 
-    private static final java.util.regex.Pattern INSPECTOR_LISTENING =
-            java.util.regex.Pattern.compile("Debugger listening on ws://127\\.0\\.0\\.1:(\\d+)/");
+    private static final Pattern INSPECTOR_LISTENING =
+            Pattern.compile("Debugger listening on ws://127\\.0\\.0\\.1:(\\d+)/");
 
     /** The trust side, given by the window. */
     public interface Trust {
@@ -580,12 +588,12 @@ public final class NodeResponseScripts implements ResponseScripts {
         return new Node(exe, text, HttpScripts.guardFor(version), null);
     }
 
-    /** The Node command of this run (review E6): the HTTP field, else the shared Node.js. Off the FX thread. */
+    /** The Node command of this run: the HTTP field, else the shared Node.js. Off the FX thread. */
     private String nodeCommand() {
         if (HttpNodeChoice.explicit(settings.node())) {
             return settings.node();
         }
-        if (com.editora.vfs.Vfs.isRemote(httpFile) || com.editora.vfs.Vfs.isRemote(settings.projectRoot())) {
+        if (Vfs.isRemote(httpFile) || Vfs.isRemote(settings.projectRoot())) {
             // The scripts still run here; a remote folder's .nvmrc names a Node of that machine.
             return HttpNodeChoice.resolveLocal(settings.node(), settings.nodeSetting(), null, null);
         }
@@ -636,12 +644,12 @@ public final class NodeResponseScripts implements ResponseScripts {
         try {
             hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes), 0, 6);
         } catch (NoSuchAlgorithmException impossible) {
-            hash = Integer.toHexString(java.util.Arrays.hashCode(bytes));
+            hash = Integer.toHexString(Arrays.hashCode(bytes));
         }
         Files.createDirectories(dir);
         Path target = dir.resolve("http-handler-shim-" + hash + ".js");
         if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
-                && java.util.Arrays.equals(Files.readAllBytes(target), bytes)) {
+                && Arrays.equals(Files.readAllBytes(target), bytes)) {
             return target.toRealPath();
         }
         // Written aside and moved in: two windows running a handler at once never run half a shim.
@@ -700,7 +708,7 @@ public final class NodeResponseScripts implements ResponseScripts {
         }
 
         void onLine(String line) {
-            java.util.regex.Matcher m = INSPECTOR_LISTENING.matcher(line);
+            Matcher m = INSPECTOR_LISTENING.matcher(line);
             if (listeningAt == 0 && m.find()) {
                 listeningAt = System.nanoTime();
                 try {
@@ -750,7 +758,7 @@ public final class NodeResponseScripts implements ResponseScripts {
         // The user's locale and the augmented PATH (a script's log is read by the user), then nothing else.
         ProcessRunner.applyUserEnv(pb);
         Map<String, String> env = pb.environment();
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         Map<String, String> minimal = HttpScripts.environment(env, ProcessRunner.augmentedPath(), windows);
         env.clear();
         env.putAll(minimal);
@@ -829,11 +837,9 @@ public final class NodeResponseScripts implements ResponseScripts {
     }
 
     /** {@link #pump}, also handing each whole line to {@code onLine} (Node's inspector messages). */
-    private static Thread linePump(
-            InputStream in, ByteArrayOutputStream into, int cap, java.util.function.Consumer<String> onLine) {
+    private static Thread linePump(InputStream in, ByteArrayOutputStream into, int cap, Consumer<String> onLine) {
         return Thread.ofVirtual().name("http-script-err").start(() -> {
-            try (java.io.BufferedReader r =
-                    new java.io.BufferedReader(new java.io.InputStreamReader(in, StandardCharsets.UTF_8))) {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = r.readLine()) != null) {
                     onLine.accept(line);

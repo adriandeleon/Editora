@@ -4,9 +4,13 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.eclipse.lsp4j.debug.Breakpoint;
 import org.eclipse.lsp4j.debug.BreakpointNotVerifiedReason;
 import org.eclipse.lsp4j.debug.Capabilities;
+import org.eclipse.lsp4j.debug.DataBreakpointAccessType;
 import org.eclipse.lsp4j.debug.ExceptionBreakMode;
 import org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter;
 import org.eclipse.lsp4j.debug.ExceptionDetails;
@@ -33,11 +37,11 @@ class DapClientTest {
 
     /** A filter as an adapter's JSON gives it: lsp4j's setters refuse the missing fields some adapters leave out. */
     private static ExceptionBreakpointsFilter filter(String id, String label, Boolean on) {
-        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+        JsonObject o = new JsonObject();
         o.addProperty("filter", id);
         o.addProperty("label", label);
         o.addProperty("default", on);
-        return new com.google.gson.Gson().fromJson(o, ExceptionBreakpointsFilter.class);
+        return new Gson().fromJson(o, ExceptionBreakpointsFilter.class);
     }
 
     @Test
@@ -70,10 +74,10 @@ class DapClientTest {
 
     @Test
     void aDataBreakpointsAccessIsWriteUnlessItSaysOtherwise() {
-        assertEquals(org.eclipse.lsp4j.debug.DataBreakpointAccessType.READ, DapClient.accessType("read"));
-        assertEquals(org.eclipse.lsp4j.debug.DataBreakpointAccessType.READ_WRITE, DapClient.accessType("readWrite"));
-        assertEquals(org.eclipse.lsp4j.debug.DataBreakpointAccessType.WRITE, DapClient.accessType(null));
-        assertEquals(org.eclipse.lsp4j.debug.DataBreakpointAccessType.WRITE, DapClient.accessType("write"));
+        assertEquals(DataBreakpointAccessType.READ, DapClient.accessType("read"));
+        assertEquals(DataBreakpointAccessType.READ_WRITE, DapClient.accessType("readWrite"));
+        assertEquals(DataBreakpointAccessType.WRITE, DapClient.accessType(null));
+        assertEquals(DataBreakpointAccessType.WRITE, DapClient.accessType("write"));
     }
 
     private static Source source(String path, Integer ref, String name) {
@@ -298,11 +302,10 @@ class DapClientTest {
                 DapClient.codeReplace(Map.of("changedClasses", List.of("a.B", " "), "errorMessage", "too late")));
         assertEquals(
                 new DapModels.CodeReplace(List.of(), ""),
-                DapClient.codeReplace(
-                        com.google.gson.JsonParser.parseString("{\"changedClasses\":{},\"errorMessage\":[1]}")));
+                DapClient.codeReplace(JsonParser.parseString("{\"changedClasses\":{},\"errorMessage\":[1]}")));
         assertEquals(
                 new DapModels.CodeReplace(List.of(), ""),
-                DapClient.codeReplace(com.google.gson.JsonParser.parseString("{\"changedClasses\":[null,[1]]}")));
+                DapClient.codeReplace(JsonParser.parseString("{\"changedClasses\":[null,[1]]}")));
         assertEquals(
                 new DapModels.CodeReplace(List.of(), ""), DapClient.codeReplace(new DapClient.RedefineClassesBody()));
     }

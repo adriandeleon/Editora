@@ -1,6 +1,9 @@
 package com.editora.ui;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.concurrent.Callable;
 
 import javafx.event.ActionEvent;
 import javafx.scene.control.CheckBox;
@@ -8,6 +11,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
 import com.editora.i18n.Messages;
@@ -64,15 +68,15 @@ class SettingsGitPageFxTest {
                 w.show(FxTestSupport.<Stage>field(fx.controller, "stage"));
                 CheckBox git = SettingsRig.control(w, "gitCheck");
                 ComboBox<?> pull = SettingsRig.control(w, "gitPullModeCombo");
-                java.util.Map<?, javafx.scene.layout.Region> pages = FxTestSupport.field(w, "pages");
-                javafx.scene.layout.Region page = pages.entrySet().stream()
+                Map<?, Region> pages = FxTestSupport.field(w, "pages");
+                Region page = pages.entrySet().stream()
                         .filter(e -> e.getKey().toString().equals("GIT"))
                         .findFirst()
                         .orElseThrow()
                         .getValue();
                 // The page's switches, in order: Enable Git, blame, review comments in the project, fetch
                 // automatically.
-                var switches = SettingsRemoteSitesFxTest.all(page, SettingSwitch.class, new java.util.ArrayList<>());
+                var switches = SettingsRemoteSitesFxTest.all(page, SettingSwitch.class, new ArrayList<>());
                 assertEquals(4, switches.size());
                 Spinner<?> minutes = SettingsRig.control(w, "gitAutoFetchSpinner");
                 git.setSelected(true);
@@ -96,7 +100,7 @@ class SettingsGitPageFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

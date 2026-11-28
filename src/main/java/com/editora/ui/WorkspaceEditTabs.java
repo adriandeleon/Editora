@@ -1,6 +1,10 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -28,8 +32,8 @@ final class WorkspaceEditTabs {
             Set<EditorBuffer> before,
             Function<Path, @Nullable EditorBuffer> bufferAt,
             Consumer<EditorBuffer> close) {
-        Set<EditorBuffer> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        java.util.List<Path> targets = new java.util.ArrayList<>();
+        Set<EditorBuffer> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<Path> targets = new ArrayList<>();
         mapped.edits().forEach(edit -> targets.add(edit.file()));
         mapped.creates().forEach(create -> targets.add(create.file()));
         for (Path target : targets) {

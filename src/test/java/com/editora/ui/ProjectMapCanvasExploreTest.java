@@ -1,11 +1,18 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.editora.pdf.ImagePdfWriter;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -70,11 +77,11 @@ class ProjectMapCanvasExploreTest {
     @Test
     void aWholeFolderTheBudgetCutShortKeepsItsFirstRowsWithNoGap() throws Exception {
         Path root = temp.toRealPath();
-        List<Path> folders = new java.util.ArrayList<>();
+        List<Path> folders = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             folders.add(folder(root, "d" + i, 400));
         }
-        Set<Path> open = new java.util.HashSet<>(folders);
+        Set<Path> open = new HashSet<>(folders);
         open.add(root);
         ProjectMapModel.Snapshot snapshot = ProjectMapModel.load(request(root, open, true));
         assertTrue(snapshot.capped(), "five folders would cost 1,500");
@@ -128,33 +135,28 @@ class ProjectMapCanvasExploreTest {
 
     @Test
     void thePdfPagesCarryInvisibleTextAViewerFinds() throws Exception {
-        java.awt.image.BufferedImage page =
-                new java.awt.image.BufferedImage(400, 200, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        BufferedImage page = new BufferedImage(400, 200, BufferedImage.TYPE_INT_RGB);
         Path pdf = temp.resolve("map.pdf");
-        com.editora.pdf.ImagePdfWriter.writePages(
+        ImagePdfWriter.writePages(
                 List.of(page),
                 0.5,
                 "A4",
                 false,
                 List.of(List.of(
-                        new com.editora.pdf.ImagePdfWriter.TextBox("kubelet.go", 20, 40, 120, 24),
-                        new com.editora.pdf.ImagePdfWriter.TextBox("Größe ünd Ωmega", 20, 80, 160, 24))),
+                        new ImagePdfWriter.TextBox("kubelet.go", 20, 40, 120, 24),
+                        new ImagePdfWriter.TextBox("Größe ünd Ωmega", 20, 80, 160, 24))),
                 pdf);
-        try (org.apache.pdfbox.pdmodel.PDDocument document = org.apache.pdfbox.Loader.loadPDF(pdf.toFile())) {
+        try (PDDocument document = Loader.loadPDF(pdf.toFile())) {
             assertEquals(1, document.getNumberOfPages());
-            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+            String text = new PDFTextStripper().getText(document);
             assertTrue(text.contains("kubelet.go"), text);
             assertTrue(text.contains("Größe ünd Ωmega"), text);
         }
         // Without text the pages are what they always were.
         Path plain = temp.resolve("plain.pdf");
-        com.editora.pdf.ImagePdfWriter.writePages(List.of(page), 0.5, "A4", false, plain);
-        try (org.apache.pdfbox.pdmodel.PDDocument document = org.apache.pdfbox.Loader.loadPDF(plain.toFile())) {
-            assertEquals(
-                    "",
-                    new org.apache.pdfbox.text.PDFTextStripper()
-                            .getText(document)
-                            .strip());
+        ImagePdfWriter.writePages(List.of(page), 0.5, "A4", false, plain);
+        try (PDDocument document = Loader.loadPDF(plain.toFile())) {
+            assertEquals("", new PDFTextStripper().getText(document).strip());
         }
     }
 }

@@ -2,10 +2,21 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+
+import javafx.application.Platform;
 
 import com.editora.config.Settings;
+import com.editora.editorconfig.EditorConfig;
+import com.editora.testkit.Await;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
+import org.eclipse.lsp4j.Range;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,11 +93,10 @@ class LspJavaSettingsPushFxTest {
         manager.openDocument(f, root, "java", "class A {}\n");
         assertTrue(manager.hasSession("java", root), "started or starting: no second \"Starting…\" (C18)");
         int before = fakes.get(0).configurations.size();
-        // Pushed to the running server at once, not left for a restart (Java debug review 2, B102).
+        // Pushed to the running server at once, not left for a restart.
         String jdk = JavaRuntimes.discover().get(0).path();
         manager.setJavaDefaultJdk(jdk);
-        com.editora.testkit.Await.holdsWithin(
-                () -> fakes.get(0).configurations.size() != before, java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> fakes.get(0).configurations.size() != before, Duration.ofSeconds(10));
         assertTrue(fakes.get(0).configurations.size() > before, "pushed at once");
         assertTrue(lastPush().contains("runtimes=") && lastPush().contains("default=true"), lastPush());
         manager.setJavaDefaultJdk(jdk);
@@ -101,14 +111,14 @@ class LspJavaSettingsPushFxTest {
 
         Path editorconfig = root.resolve(".editorconfig");
         Files.writeString(editorconfig, "root = true\n[*.java]\nij_java_class_count_to_use_import_on_demand = 3\n");
-        com.editora.editorconfig.EditorConfig.clearCache();
+        EditorConfig.clearCache();
         manager.projectStyleChanged(editorconfig);
 
         assertEquals(before + 1, fakes.get(0).configurations.size());
         assertTrue(lastPush().contains("starThreshold=3"), lastPush());
 
         Files.writeString(editorconfig, "root = true\n");
-        com.editora.editorconfig.EditorConfig.clearCache();
+        EditorConfig.clearCache();
         manager.projectStyleChanged(editorconfig);
         assertTrue(lastPush().contains("starThreshold=99"), "a key removed is jdtls's default again: " + lastPush());
 
@@ -119,7 +129,7 @@ class LspJavaSettingsPushFxTest {
 
     @Test
     void aProjectsOwnProblemsGetThroughWhenOnlyOpenFilesAreShown() throws Exception {
-        List<String> delivered = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> delivered = new CopyOnWriteArrayList<>();
         LspManager m =
                 new LspManager((file, list) -> delivered.add(file.getFileName().toString()), (t, msg) -> {});
         try {
@@ -129,23 +139,20 @@ class LspJavaSettingsPushFxTest {
             Path f = root.resolve("A.java");
             Files.writeString(f, "class A {}\n");
             m.openDocument(f, root, "java", "class A {}\n");
-            var d = new org.eclipse.lsp4j.Diagnostic(
-                    new org.eclipse.lsp4j.Range(
-                            new org.eclipse.lsp4j.Position(0, 0), new org.eclipse.lsp4j.Position(0, 1)),
+            var d = new Diagnostic(
+                    new Range(new Position(0, 0), new Position(0, 1)),
                     "Build path specifies execution environment JavaSE-1.8.");
             LspTestHooks.publishDiagnostics(
-                    m,
-                    f,
-                    new org.eclipse.lsp4j.PublishDiagnosticsParams(root.toUri().toString(), List.of(d)));
+                    m, f, new PublishDiagnosticsParams(root.toUri().toString(), List.of(d)));
             LspTestHooks.publishDiagnostics(
                     m,
                     f,
-                    new org.eclipse.lsp4j.PublishDiagnosticsParams(
+                    new PublishDiagnosticsParams(
                             root.resolve("Closed.java").toUri().toString(), List.of(d)));
             long deadline = System.nanoTime() + 5_000_000_000L;
             while (delivered.isEmpty() && System.nanoTime() < deadline) {
-                var latch = new java.util.concurrent.CountDownLatch(1);
-                javafx.application.Platform.runLater(latch::countDown);
+                var latch = new CountDownLatch(1);
+                Platform.runLater(latch::countDown);
                 latch.await();
             }
             assertEquals(List.of(root.getFileName().toString()), delivered, "the folder's, not a closed file's (C19)");

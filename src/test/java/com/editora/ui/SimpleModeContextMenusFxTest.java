@@ -12,6 +12,7 @@ import javafx.scene.control.TreeItem;
 import javafx.scene.input.ContextMenuEvent;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.template.NewFileCatalog;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -173,7 +174,7 @@ class SimpleModeContextMenusFxTest {
                                 tr("project.map.menu.revealInMap"), // as Reveal Active File (Map explore 18)
                                 tr("project.menu.revealInFileManager")),
                         treeMenu(panel, file, false));
-                String newFile = ProjectPanel.labelFor(com.editora.template.NewFileCatalog.PLAIN);
+                String newFile = ProjectPanel.labelFor(NewFileCatalog.PLAIN);
                 List<String> simpleDir = treeMenu(panel, dir, true);
                 assertEquals(
                         List.of(

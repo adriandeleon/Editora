@@ -1,14 +1,20 @@
 package com.editora.terminal;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
+import com.editora.AppInfo;
+import com.editora.Os;
 import com.editora.config.PathDisplay;
+import com.editora.perf.BlockingSites;
 import com.editora.process.ProcessRunner;
 import com.pty4j.PtyProcess;
 import com.pty4j.PtyProcessBuilder;
@@ -28,11 +34,11 @@ public final class LocalShell {
     private static final String TERM = "xterm-256color";
 
     public static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     private static boolean isMac() {
-        return com.editora.Os.isMac();
+        return Os.isMac();
     }
 
     /**
@@ -86,7 +92,7 @@ public final class LocalShell {
         if (program == null) {
             return null;
         }
-        List<String> command = new java.util.ArrayList<>();
+        List<String> command = new ArrayList<>();
         command.add(program);
         if (words.length > 1) {
             command.addAll(List.of(words).subList(1, words.length));
@@ -102,7 +108,7 @@ public final class LocalShell {
     private static @Nullable String resolveProgram(String word) {
         try {
             Path path = Path.of(word);
-            if (path.isAbsolute() || word.contains("/") || word.contains(java.io.File.separator)) {
+            if (path.isAbsolute() || word.contains("/") || word.contains(File.separator)) {
                 return Files.isExecutable(path) ? path.toString() : null;
             }
         } catch (RuntimeException notAPath) {
@@ -141,7 +147,7 @@ public final class LocalShell {
     private static @Nullable String findOnPath(String exe) {
         String path = System.getenv("PATH");
         if (path == null) return null;
-        for (String dir : path.split(java.io.File.pathSeparator)) {
+        for (String dir : path.split(File.pathSeparator)) {
             if (dir.isBlank()) continue;
             Path p = Path.of(dir, exe);
             if (Files.isExecutable(p)) return p.toString();
@@ -174,7 +180,7 @@ public final class LocalShell {
         // Signals to shells and prompt frameworks that a full-featured terminal is present.
         overrides.put("COLORTERM", "truecolor");
         overrides.put("TERM_PROGRAM", "Editora");
-        overrides.put("TERM_PROGRAM_VERSION", com.editora.AppInfo.VERSION);
+        overrides.put("TERM_PROGRAM_VERSION", AppInfo.VERSION);
         Map<String, String> env = ProcessRunner.applyUserEnv(new HashMap<>(System.getenv()), overrides);
         if (!isWindows()) {
             defaultLocale(env, isMac());
@@ -195,8 +201,8 @@ public final class LocalShell {
      * made shells source vte.sh; the AppImage's variables told other AppImages and scripts they were inside
      * Editora's.
      */
-    static final java.util.Set<String> LAUNCH_VARIABLES =
-            java.util.Set.of("TMUX", "TMUX_PANE", "STY", "VTE_VERSION", "APPDIR", "APPIMAGE", "ARGV0", "OWD");
+    static final Set<String> LAUNCH_VARIABLES =
+            Set.of("TMUX", "TMUX_PANE", "STY", "VTE_VERSION", "APPDIR", "APPIMAGE", "ARGV0", "OWD");
 
     /** Removes {@link #LAUNCH_VARIABLES} and the AppImage runtime's {@code APPRUN_*}. */
     static void dropLaunchEnvironment(Map<String, String> env) {
@@ -259,7 +265,7 @@ public final class LocalShell {
     public static LocalPtyConnector start(
             List<String> command, String directory, int columns, int rows, @Nullable Path integration)
             throws IOException {
-        com.editora.perf.BlockingSites.enter("LocalShell.start");
+        BlockingSites.enter("LocalShell.start");
         List<String> login = command == null || command.isEmpty() ? shellCommand() : command;
         Map<String, String> env = environment();
         List<String> argv = integrated(login, integration, env);
@@ -289,7 +295,7 @@ public final class LocalShell {
         if (argv == null || argv.isEmpty()) {
             throw new IOException("no program to run");
         }
-        com.editora.perf.BlockingSites.enter("LocalShell.startProgram");
+        BlockingSites.enter("LocalShell.startProgram");
         // Unlike a shell, a program does not fall back to the home folder: its relative paths would land there.
         // Console Run refuses a missing folder too.
         if (directory != null && !directory.isBlank() && !Files.isDirectory(Path.of(directory.trim()))) {
@@ -305,7 +311,7 @@ public final class LocalShell {
                 }
             });
         }
-        List<String> command = com.editora.process.ProcessRunner.resolveExecutable(argv);
+        List<String> command = ProcessRunner.resolveExecutable(argv);
         PtyProcess process = new PtyProcessBuilder(command.toArray(String[]::new))
                 .setEnvironment(env)
                 .setDirectory(workingDirectory(directory))

@@ -4,6 +4,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
@@ -13,6 +15,7 @@ import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -182,15 +185,14 @@ class ThreadsViewProbeFxTest {
      * once it is back (and the FX thread has run what those queued) the adapter's earlier news has landed.
      */
     private static void roundTrip(DapManager dap) throws Exception {
-        java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch answered = new CountDownLatch(1);
         FxTestSupport.runOnFx(() -> dap.threads(threads -> answered.countDown()));
-        assertTrue(answered.await(30, java.util.concurrent.TimeUnit.SECONDS), "the adapter answered a threads request");
+        assertTrue(answered.await(30, TimeUnit.SECONDS), "the adapter answered a threads request");
         FxTestSupport.drainFx();
     }
 
     private static int ticks(DebugCoordinator debug) {
-        String text =
-                call(() -> ((org.fxmisc.richtext.CodeArea) FxTestSupport.field(debug.panel(), "console")).getText());
+        String text = call(() -> ((CodeArea) FxTestSupport.field(debug.panel(), "console")).getText());
         return (int) text.lines().filter(l -> l.startsWith("tick ")).count();
     }
 }

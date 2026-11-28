@@ -7,12 +7,16 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
 import com.editora.config.PathKeys;
 import com.editora.process.ExecTargets;
 import com.editora.text.LspTextEdit;
+import org.eclipse.lsp4j.CreateFile;
+import org.eclipse.lsp4j.DeleteFile;
+import org.eclipse.lsp4j.RenameFile;
 import org.eclipse.lsp4j.SnippetTextEdit;
 import org.eclipse.lsp4j.TextDocumentEdit;
 import org.eclipse.lsp4j.TextEdit;
@@ -162,12 +166,12 @@ public final class WorkspaceEditMapper {
                         return null; // addEdits above has already refused this URI
                     }
                     Integer version = tde.getTextDocument().getVersion();
-                    if (versions.containsKey(file) && !java.util.Objects.equals(versions.get(file), version)) {
+                    if (versions.containsKey(file) && !Objects.equals(versions.get(file), version)) {
                         return null; // contradictory versions for one document cannot be applied atomically
                     }
                     versions.put(file, version);
                     sawTextEdit = true;
-                } else if (change.getRight() instanceof org.eclipse.lsp4j.RenameFile rf) {
+                } else if (change.getRight() instanceof RenameFile rf) {
                     if (resourcePhase > 1) {
                         return null; // grouped staging cannot preserve a rename after a delete
                     }
@@ -181,7 +185,7 @@ public final class WorkspaceEditMapper {
                             && Boolean.TRUE.equals(rf.getOptions().getOverwrite());
                     renames.add(new FileRename(from, to, overwrite));
                     terminalResourceOperation = true;
-                } else if (change.getRight() instanceof org.eclipse.lsp4j.CreateFile cf) {
+                } else if (change.getRight() instanceof CreateFile cf) {
                     if (resourcePhase > 0) {
                         return null; // grouped staging applies every create before every rename/delete
                     }
@@ -201,7 +205,7 @@ public final class WorkspaceEditMapper {
                     boolean ignore = cf.getOptions() != null
                             && Boolean.TRUE.equals(cf.getOptions().getIgnoreIfExists());
                     creates.add(new FileCreate(file, overwrite, ignore));
-                } else if (change.getRight() instanceof org.eclipse.lsp4j.DeleteFile df) {
+                } else if (change.getRight() instanceof DeleteFile df) {
                     resourcePhase = 2;
                     Path file = toPath.apply(df.getUri());
                     if (file == null) {
@@ -236,7 +240,7 @@ public final class WorkspaceEditMapper {
     /**
      * The first URI in {@code edit} that names no file this client can place — lemminx's "Generate missing file"
      * sends a relative {@code tmp/…/nothere.xsd} — or null when every URI resolves. Lets a refused edit say why
-     * instead of only "Could not apply" (XML review B1).
+     * instead of only "Could not apply".
      */
     static @Nullable String unresolvedUri(@Nullable WorkspaceEdit edit, Function<String, @Nullable Path> toPath) {
         if (edit == null) {
@@ -252,12 +256,12 @@ public final class WorkspaceEditMapper {
                     if (change.getLeft().getTextDocument() != null) {
                         uris.add(change.getLeft().getTextDocument().getUri());
                     }
-                } else if (change.getRight() instanceof org.eclipse.lsp4j.RenameFile rf) {
+                } else if (change.getRight() instanceof RenameFile rf) {
                     uris.add(rf.getOldUri());
                     uris.add(rf.getNewUri());
-                } else if (change.getRight() instanceof org.eclipse.lsp4j.CreateFile cf) {
+                } else if (change.getRight() instanceof CreateFile cf) {
                     uris.add(cf.getUri());
-                } else if (change.getRight() instanceof org.eclipse.lsp4j.DeleteFile df) {
+                } else if (change.getRight() instanceof DeleteFile df) {
                     uris.add(df.getUri());
                 }
             }

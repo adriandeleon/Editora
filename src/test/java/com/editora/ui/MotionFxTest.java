@@ -1,6 +1,8 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -94,14 +96,14 @@ class MotionFxTest {
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void aRunningAnimationIsNotKeptAliveByTheRegistry() throws Exception {
-        java.lang.ref.WeakReference<Counting>[] ref = new java.lang.ref.WeakReference[1];
-        java.lang.ref.ReferenceQueue<Counting> collected = new java.lang.ref.ReferenceQueue<>();
+        WeakReference<Counting>[] ref = new WeakReference[1];
+        ReferenceQueue<Counting> collected = new ReferenceQueue<>();
         FxTestSupport.runOnFx(() -> {
             Motion.setReducedForTest(false);
             Counting animation = new Counting();
             Motion.start(animation);
             animation.stop(); // its owner closed without telling Motion
-            ref[0] = new java.lang.ref.WeakReference<>(animation, collected);
+            ref[0] = new WeakReference<>(animation, collected);
         });
         // Each collection is asked for, then waited for: the reference is queued the moment it is cleared.
         for (int i = 0; i < 50 && ref[0].get() != null; i++) {
@@ -118,7 +120,19 @@ class MotionFxTest {
             // Draws the terminal once a frame while it has something new: a repaint, not an animation.
             "terminal/TerminalView.java", 1,
             // Waits two frames before a first render: a delay, not an animation.
-            "editor/minimap/Minimap.java", 1);
+            "editor/minimap/Minimap.java", 1,
+            // The five below were written with their full names, which this scan did not see, until those were
+            // imported.
+            // Waits two frames, then places the ruler where the layout settled: a delay.
+            "editor/BufferRuler.java", 1,
+            // Re-measures wrapped paragraphs a budgeted slice per frame: spread-out work, not an animation.
+            "editor/BufferViews.java", 1,
+            // Loads the remaining fonts once a frame has painted: a delay.
+            "ui/Fonts.java", 1,
+            // Draws the Project Map's card connectors once a frame while they are pending: a repaint.
+            "ui/MapCards.java", 1,
+            // Runs an action once the current content has painted a frame: a delay.
+            "ui/WindowSessionCoordinator.java", 1);
 
     private static final Pattern TRANSITION = Pattern.compile(
             "new\\s+(?:javafx\\.animation\\.)?(Fade|Translate|Scale|Rotate|Fill|Stroke|Path|Parallel|Sequential)Transition\\b");

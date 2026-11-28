@@ -17,7 +17,7 @@ class LanguageNamesTest {
         assertEquals("", LanguageNames.display(null));
     }
 
-    /** Acronyms read as acronyms: the status bar and Problems said "Xml" (XML review 2 C12). */
+    /** Acronyms read as acronyms: the status bar and Problems said "Xml". */
     @Test
     void acronymsAndOwnCasingsAreKept() {
         assertEquals("XML", LanguageNames.display(LanguageRegistry.forFileName("pom.xml")));

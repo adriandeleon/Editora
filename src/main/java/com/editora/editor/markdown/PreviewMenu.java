@@ -1,16 +1,27 @@
 package com.editora.editor.markdown;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.event.Event;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.stage.WindowEvent;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
 import com.editora.editor.MenuIcons;
+import com.editora.editor.RowReasons;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -133,7 +144,7 @@ public final class PreviewMenu {
         Node target = at == null ? null : at.leaf();
         double y = 0;
         if (target != null) {
-            javafx.geometry.Bounds bounds = target.localToScene(target.getLayoutBounds());
+            Bounds bounds = target.localToScene(target.getLayoutBounds());
             y = (bounds.getMinY() + bounds.getMaxY()) / 2;
         }
         link = MarkdownRenderer.property(target, MarkdownRenderer.LINK_KEY);
@@ -145,7 +156,7 @@ public final class PreviewMenu {
             m = build();
             menu = m;
         }
-        javafx.event.Event.fireEvent(m, new javafx.stage.WindowEvent(m, javafx.stage.WindowEvent.WINDOW_SHOWING));
+        Event.fireEvent(m, new WindowEvent(m, WindowEvent.WINDOW_SHOWING));
         return m.getItems();
     }
 
@@ -169,10 +180,10 @@ public final class PreviewMenu {
         String content = b.getContent();
         boolean markdown = b.isMarkdown();
         boolean math = MathImages.isEnabled();
-        java.nio.file.Path file = b.getPath();
+        Path file = b.getPath();
         // Rendered, and its local images read, off the FX thread (PERF-01, Pauta 6.2.0); the clipboard is filled
         // when that is done.
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "preview-copy-html",
                 () -> new String[] {
                     markdown ? MarkdownRenderer.plainText(content) : content,
@@ -180,12 +191,12 @@ public final class PreviewMenu {
                 },
                 copied -> {
                     String[] both = copied.value();
-                    javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+                    ClipboardContent cc = new ClipboardContent();
                     cc.putString(both == null || both[0] == null ? content : both[0]);
                     if (both != null && both[1] != null) {
                         cc.putHtml(both[1]);
                     }
-                    javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+                    Clipboard.getSystemClipboard().setContent(cc);
                 });
     }
 
@@ -200,11 +211,11 @@ public final class PreviewMenu {
         String content = b.getContent();
         boolean math = MathImages.isEnabled();
         // Parsed and rendered off the FX thread (PERF-01, Pauta 6.2.0); the clipboard is filled when that is done.
-        com.editora.perf.OffFx.then(COPY_HTML_SITE, () -> MarkdownClipboardHtml.toMarkup(content, math), markup -> {
+        OffFx.then(COPY_HTML_SITE, () -> MarkdownClipboardHtml.toMarkup(content, math), markup -> {
             if (markup.value() != null) {
-                javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+                ClipboardContent cc = new ClipboardContent();
                 cc.putString(markup.value());
-                javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+                Clipboard.getSystemClipboard().setContent(cc);
             }
         });
         return true;
@@ -230,7 +241,7 @@ public final class PreviewMenu {
     }
 
     /** Runs {@code action} on the Markdown preview; nothing when there is none yet. */
-    private void withPreview(java.util.function.Consumer<MarkdownPreview> action) {
+    private void withPreview(Consumer<MarkdownPreview> action) {
         MarkdownPreview p = preview.get();
         if (p != null) {
             action.accept(p);
@@ -241,30 +252,30 @@ public final class PreviewMenu {
         MenuItem copyAll = new MenuItem(tr("previewmenu.copyAll"));
         copyAll.setGraphic(MenuIcons.copy());
         copyAll.setOnAction(ev -> copyAll());
-        com.editora.editor.MenuChords.tag(copyAll, "preview.copyAll");
+        MenuChords.tag(copyAll, "preview.copyAll");
         ContextMenu m = new ContextMenu(copyAll);
-        List<MenuItem> fullOnly = new java.util.ArrayList<>(); // hidden in Simple UI mode
+        List<MenuItem> fullOnly = new ArrayList<>(); // hidden in Simple UI mode
         if (b.isMarkdown()) {
             // The selection: Copy is offered while there is one; Select All makes one.
-            MenuItem copy = com.editora.editor.MenuChords.tag(new MenuItem(tr("previewmenu.copy")), "preview.copy");
+            MenuItem copy = MenuChords.tag(new MenuItem(tr("previewmenu.copy")), "preview.copy");
             copy.setGraphic(MenuIcons.copy());
             copy.setOnAction(ev -> withPreview(MarkdownPreview::copySelection));
             MenuItem selectAll = new MenuItem(tr("previewmenu.selectAll"));
             selectAll.setOnAction(ev -> withPreview(p -> p.selection().selectAll()));
             // The editor's Select All does this while the preview has the keyboard, as it has after a right-click.
-            com.editora.editor.MenuChords.tag(selectAll, "edit.selectAll");
+            MenuChords.tag(selectAll, "edit.selectAll");
             MenuItem toSource = new MenuItem(tr("previewmenu.goToSource"));
             toSource.setOnAction(ev -> withPreview(p -> p.jumpToSourceAt(hit, hitY)));
-            com.editora.editor.MenuChords.tag(toSource, "preview.goToSource");
+            MenuChords.tag(toSource, "preview.goToSource");
             MenuItem enlarge = new MenuItem(tr("previewmenu.enlarge"));
             enlarge.setOnAction(ev -> withPreview(p -> p.enlarge(MarkdownPreview.enlargeableAt(hit))));
-            com.editora.editor.MenuChords.tag(enlarge, "preview.enlarge");
+            MenuChords.tag(enlarge, "preview.enlarge");
             m.getItems().add(0, copy);
             m.getItems().addAll(selectAll, toSource, enlarge);
-            m.addEventHandler(javafx.stage.WindowEvent.WINDOW_SHOWING, ev -> {
+            m.addEventHandler(WindowEvent.WINDOW_SHOWING, ev -> {
                 MarkdownPreview p = preview.get();
                 copy.setVisible(p != null && p.selection().isActive());
-                com.editora.editor.RowReasons.when(selectAll, p != null, "row.unavailable.noPreview");
+                RowReasons.when(selectAll, p != null, "row.unavailable.noPreview");
                 Node picture = MarkdownPreview.enlargeableAt(hit);
                 enlarge.setVisible(p != null && picture != null && PreviewLightbox.imageOf(picture) != null);
                 toSource.setVisible(p != null && p.sourceLineAt(hit, hitY) >= 0);
@@ -273,19 +284,18 @@ public final class PreviewMenu {
             MenuItem copyLink = new MenuItem(tr("previewmenu.copyLink"));
             copyLink.setGraphic(MenuIcons.copy());
             copyLink.setOnAction(ev -> MarkdownRenderer.copyToClipboard(link));
-            com.editora.editor.MenuChords.tag(copyLink, "preview.copyLink");
+            MenuChords.tag(copyLink, "preview.copyLink");
             MenuItem copyCode = new MenuItem(tr("previewmenu.copyCode"));
             copyCode.setGraphic(MenuIcons.copy());
             copyCode.setOnAction(ev -> MarkdownRenderer.copyToClipboard(code));
-            com.editora.editor.MenuChords.tag(copyCode, "preview.copyCode");
+            MenuChords.tag(copyCode, "preview.copyCode");
             m.getItems().addAll(0, List.of(copyLink, copyCode));
             m.setOnShowing(ev -> {
                 copyLink.setVisible(link != null);
                 copyCode.setVisible(code != null);
             });
             // Copy puts rendered rich text on the clipboard; this one puts the HTML markup itself.
-            MenuItem copyHtml =
-                    com.editora.editor.MenuChords.tag(new MenuItem(tr("previewmenu.copyHtml")), "preview.copyHtml");
+            MenuItem copyHtml = MenuChords.tag(new MenuItem(tr("previewmenu.copyHtml")), "preview.copyHtml");
             copyHtml.setGraphic(MenuIcons.code());
             copyHtml.setOnAction(ev -> copyHtmlSource());
             m.getItems().add(copyHtml);
@@ -294,19 +304,16 @@ public final class PreviewMenu {
         m.getItems().add(new SeparatorMenuItem());
         if (b.isMarkwhen()) {
             // Markwhen: JSON export + a timeline⇄calendar view switch (PDF/Word/Print don't apply).
-            MenuItem json = com.editora.editor.MenuChords.tag(
-                    new MenuItem(tr("command.markwhen.exportJson")), "markwhen.exportJson");
+            MenuItem json = MenuChords.tag(new MenuItem(tr("command.markwhen.exportJson")), "markwhen.exportJson");
             json.setGraphic(MenuIcons.download());
             json.setOnAction(ev -> exportJson.run());
-            MenuItem viewToggle = com.editora.editor.MenuChords.tag(new MenuItem(), "markwhen.toggleView");
+            MenuItem viewToggle = MenuChords.tag(new MenuItem(), "markwhen.toggleView");
             viewToggle.setGraphic(MenuIcons.table());
             viewToggle.setOnAction(ev -> b.toggleMarkwhenView());
-            MenuItem pdf =
-                    com.editora.editor.MenuChords.tag(new MenuItem(tr("previewmenu.exportPdf")), "preview.exportPdf");
+            MenuItem pdf = MenuChords.tag(new MenuItem(tr("previewmenu.exportPdf")), "preview.exportPdf");
             pdf.setGraphic(MenuIcons.download());
             pdf.setOnAction(ev -> exportPdf.run());
-            MenuItem printItem =
-                    com.editora.editor.MenuChords.tag(new MenuItem(tr("previewmenu.print")), "preview.print");
+            MenuItem printItem = MenuChords.tag(new MenuItem(tr("previewmenu.print")), "preview.print");
             printItem.setGraphic(MenuIcons.print());
             printItem.setOnAction(ev -> print.run());
             m.getItems().addAll(json, viewToggle, new SeparatorMenuItem(), pdf, printItem);
@@ -316,19 +323,16 @@ public final class PreviewMenu {
                             ? tr("markwhen.switchToCalendar")
                             : tr("markwhen.switchToTimeline")));
         } else {
-            MenuItem pdf =
-                    com.editora.editor.MenuChords.tag(new MenuItem(tr("previewmenu.exportPdf")), "preview.exportPdf");
+            MenuItem pdf = MenuChords.tag(new MenuItem(tr("previewmenu.exportPdf")), "preview.exportPdf");
             pdf.setGraphic(MenuIcons.download());
             pdf.setOnAction(ev -> exportPdf.run());
             m.getItems().add(pdf);
             // Typst also exports to PNG / SVG natively (typst -f png/svg).
             if (b.isTypst()) {
-                MenuItem png = com.editora.editor.MenuChords.tag(
-                        new MenuItem(tr("command.typst.exportPng")), "typst.exportPng");
+                MenuItem png = MenuChords.tag(new MenuItem(tr("command.typst.exportPng")), "typst.exportPng");
                 png.setGraphic(MenuIcons.download());
                 png.setOnAction(ev -> exportPng.run());
-                MenuItem svg = com.editora.editor.MenuChords.tag(
-                        new MenuItem(tr("command.typst.exportSvg")), "typst.exportSvg");
+                MenuItem svg = MenuChords.tag(new MenuItem(tr("command.typst.exportSvg")), "typst.exportSvg");
                 svg.setGraphic(MenuIcons.download());
                 svg.setOnAction(ev -> exportSvg.run());
                 m.getItems().addAll(png, svg);
@@ -336,25 +340,22 @@ public final class PreviewMenu {
             }
             // Word / OpenDocument export — Markdown only (not standalone diagrams).
             if (b.isMarkdown()) {
-                MenuItem docx = com.editora.editor.MenuChords.tag(
-                        new MenuItem(tr("previewmenu.exportDocx")), "preview.exportDocx");
+                MenuItem docx = MenuChords.tag(new MenuItem(tr("previewmenu.exportDocx")), "preview.exportDocx");
                 docx.setGraphic(MenuIcons.download());
                 docx.setOnAction(ev -> exportDocx.run());
-                MenuItem odt = com.editora.editor.MenuChords.tag(
-                        new MenuItem(tr("previewmenu.exportOdt")), "preview.exportOdt");
+                MenuItem odt = MenuChords.tag(new MenuItem(tr("previewmenu.exportOdt")), "preview.exportOdt");
                 odt.setGraphic(MenuIcons.download());
                 odt.setOnAction(ev -> exportOdt.run());
                 m.getItems().addAll(docx, odt);
                 fullOnly.addAll(List.of(docx, odt));
             }
-            MenuItem printItem =
-                    com.editora.editor.MenuChords.tag(new MenuItem(tr("previewmenu.print")), "preview.print");
+            MenuItem printItem = MenuChords.tag(new MenuItem(tr("previewmenu.print")), "preview.print");
             printItem.setGraphic(MenuIcons.print());
             printItem.setOnAction(ev -> print.run());
             m.getItems().addAll(new SeparatorMenuItem(), printItem);
         }
         // An event handler, not setOnShowing: the branches above each install their own onShowing.
-        m.addEventHandler(javafx.stage.WindowEvent.WINDOW_SHOWING, ev -> {
+        m.addEventHandler(WindowEvent.WINDOW_SHOWING, ev -> {
             boolean full = !b.isSimpleMenu();
             fullOnly.forEach(item -> item.setVisible(full));
         });

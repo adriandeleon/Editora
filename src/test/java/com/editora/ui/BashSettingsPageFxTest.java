@@ -1,7 +1,13 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
+import javafx.event.ActionEvent;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Control;
@@ -10,6 +16,7 @@ import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 
 import com.editora.config.Settings;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -19,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The Bash card on Settings → LSP writes bash-language-server's own settings (shell review C7). */
+/** The Bash card on Settings → LSP writes bash-language-server's own settings. */
 @Tag("fx")
 class BashSettingsPageFxTest {
 
@@ -57,7 +64,7 @@ class BashSettingsPageFxTest {
     private static void commit(TextField field, String text) throws Exception {
         FxTestSupport.runOnFx(() -> {
             field.setText(text);
-            field.getOnAction().handle(new javafx.event.ActionEvent());
+            field.getOnAction().handle(new ActionEvent());
         });
     }
 
@@ -95,25 +102,25 @@ class BashSettingsPageFxTest {
     }
 
     @Test
-    void theCardSaysWhetherShellCheckAndShfmtAreThereAndOffersToInstallThem(
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    void theCardSaysWhetherShellCheckAndShfmtAreThereAndOffersToInstallThem(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws Exception {
         Map<String, ToolStatusRow> status = SettingsRig.control(window, "bashToolStatusLabels");
-        Map<String, javafx.scene.control.Button> installs = FxTestSupport.field(window, "installButtons");
+        Map<String, Button> installs = FxTestSupport.field(window, "installButtons");
 
         commit(row("lsp.bash.shfmtPath"), dir.resolve("nowhere/shfmt").toString());
-        pillShows(status, com.editora.i18n.Messages.tr("settings.tool.notFound", "shfmt"));
+        pillShows(status, Messages.tr("settings.tool.notFound", "shfmt"));
         assertEquals(
-                com.editora.i18n.Messages.tr("settings.tool.notFound", "shfmt"),
+                Messages.tr("settings.tool.notFound", "shfmt"),
                 FxTestSupport.callOnFx(() -> status.get("shfmt").pill().getText()));
         assertEquals(
                 false, FxTestSupport.callOnFx(() -> installs.get("tool:shfmt").isDisable()), "Install… offered");
 
-        java.nio.file.Path shfmt = java.nio.file.Files.writeString(dir.resolve("shfmt"), "#!/bin/sh\n");
+        Path shfmt = Files.writeString(dir.resolve("shfmt"), "#!/bin/sh\n");
         assertTrue(shfmt.toFile().setExecutable(true));
         commit(row("lsp.bash.shfmtPath"), shfmt.toString());
-        pillShows(status, com.editora.i18n.Messages.tr("settings.tool.found", "shfmt", shfmt.toString()));
+        pillShows(status, Messages.tr("settings.tool.found", "shfmt", shfmt.toString()));
         assertEquals(
-                com.editora.i18n.Messages.tr("settings.tool.found", "shfmt", shfmt.toString()),
+                Messages.tr("settings.tool.found", "shfmt", shfmt.toString()),
                 FxTestSupport.callOnFx(() -> status.get("shfmt").pill().getText()));
         assertEquals(
                 true, FxTestSupport.callOnFx(() -> installs.get("tool:shfmt").isDisable()));
@@ -123,8 +130,8 @@ class BashSettingsPageFxTest {
     /** "Lint with ShellCheck", "Format with shfmt" and the source hint are switches on the card (A8, B4). */
     @Test
     void theToolsAndTheSourceHintCanBeSwitchedOff() throws Exception {
-        for (String key : java.util.List.of(
-                "lsp.bash.shellcheckEnabled", "lsp.bash.shfmtEnabled", "lsp.bash.sourceErrorDiagnostics")) {
+        for (String key :
+                List.of("lsp.bash.shellcheckEnabled", "lsp.bash.shfmtEnabled", "lsp.bash.sourceErrorDiagnostics")) {
             CheckBox on = row(key);
             assertTrue(FxTestSupport.callOnFx(on::isSelected), key + " is on by default");
             FxTestSupport.runOnFx(() -> on.setSelected(false));
@@ -132,8 +139,8 @@ class BashSettingsPageFxTest {
         assertEquals(false, settings.isBashShellcheckEnabled());
         assertEquals(false, settings.isBashShfmtEnabled());
         assertEquals(false, settings.isBashSourceErrorDiagnostics());
-        for (String key : java.util.List.of(
-                "lsp.bash.shellcheckEnabled", "lsp.bash.shfmtEnabled", "lsp.bash.sourceErrorDiagnostics")) {
+        for (String key :
+                List.of("lsp.bash.shellcheckEnabled", "lsp.bash.shfmtEnabled", "lsp.bash.sourceErrorDiagnostics")) {
             CheckBox on = row(key);
             FxTestSupport.runOnFx(() -> on.setSelected(true));
         }
@@ -153,6 +160,6 @@ class BashSettingsPageFxTest {
 
     /** Waits for shfmt's pill to say {@code text}: the tools are looked for off the FX thread (PERF-01). */
     private static void pillShows(Map<String, ToolStatusRow> status, String text) throws Exception {
-        OnFx.holdsWithin(() -> text.equals(status.get("shfmt").pill().getText()), java.time.Duration.ofSeconds(10));
+        OnFx.holdsWithin(() -> text.equals(status.get("shfmt").pill().getText()), Duration.ofSeconds(10));
     }
 }

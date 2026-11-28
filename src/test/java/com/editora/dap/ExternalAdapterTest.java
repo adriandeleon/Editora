@@ -1,9 +1,11 @@
 package com.editora.dap;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
@@ -126,7 +128,7 @@ class ExternalAdapterTest {
         return new DebugLanguage(
                 "go",
                 "Go",
-                java.util.Set.of("go"),
+                Set.of("go"),
                 kind,
                 "go",
                 "go",
@@ -188,7 +190,7 @@ class ExternalAdapterTest {
     @Test
     void goInstallPutsProgramsInGobinElseEachGopathElseHomeGoBin() {
         Path home = Path.of("/home/u");
-        String sep = java.io.File.pathSeparator;
+        String sep = File.pathSeparator;
         assertEquals(
                 List.of(Path.of("/g/bin"), Path.of("/a", "bin"), Path.of("/b", "bin"), home.resolve("go/bin")),
                 DapManager.goBinDirs(Map.of("GOBIN", "/g/bin", "GOPATH", "/a" + sep + "/b"), home));

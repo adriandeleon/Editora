@@ -9,6 +9,7 @@ import javafx.scene.control.ToolBar;
 import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
 
+import com.editora.toolbar.ToolbarCatalog;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -136,13 +137,12 @@ class RunConfigToolbarPlacementFxTest {
         for (String id : List.of(
                 "toolbar.runConfig", "toolbar.runConfig.run", "toolbar.runConfig.debug", "toolbar.runConfig.stop")) {
             assertFalse(
-                    com.editora.toolbar.ToolbarCatalog.isKnownId(id),
+                    ToolbarCatalog.isKnownId(id),
                     id + " is still a catalog item, so it can be dragged back into the cluster it no longer"
                             + " belongs to");
         }
         assertFalse(
-                com.editora.toolbar.ToolbarCatalog.defaultLayout().stream()
-                        .anyMatch(t -> t.startsWith("toolbar.runConfig")),
+                ToolbarCatalog.defaultLayout().stream().anyMatch(t -> t.startsWith("toolbar.runConfig")),
                 "the shipped default layout still places the run-configuration group in the icon cluster");
     }
 

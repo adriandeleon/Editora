@@ -1,8 +1,11 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -12,6 +15,7 @@ import javafx.scene.control.Tab;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 
+import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.recovery.RecoveryCodec;
 import com.editora.recovery.RecoveryRecord;
@@ -118,13 +122,11 @@ class CrashRecoveryFxTest {
                     (long) diskBytes.length,
                     FxTestSupport.callOnFx(() -> restored.diskSnapshot().size()),
                     "with the disk state the edits were based on");
-            assertTrue(
-                    java.util.Arrays.equals(diskBytes, Files.readAllBytes(file)),
-                    "restoring wrote nothing to the file");
+            assertTrue(Arrays.equals(diskBytes, Files.readAllBytes(file)), "restoring wrote nothing to the file");
 
             EditorBuffer restoredChanged = bufferFor(second, changed);
             assertEquals("before\nedited\n", FxTestSupport.callOnFx(restoredChanged::getContent));
-            assertTrue(java.util.Arrays.equals(changedBytes, Files.readAllBytes(changed)), "nor to the changed one");
+            assertTrue(Arrays.equals(changedBytes, Files.readAllBytes(changed)), "nor to the changed one");
             assertTrue(
                     FxTestSupport.callOnFx(() -> restoredChanged.diskChangedFrom(
                             Files.getLastModifiedTime(changed).toMillis(), Files.size(changed))),
@@ -357,9 +359,8 @@ class CrashRecoveryFxTest {
             EditorBuffer dirty = newUntitled(fx, "unsaved");
             assertTrue(waitFor(() -> service.store().ownRecordIds().size() == 1));
 
-            FxTestSupport.runOnFx(
-                    () -> FxTestSupport.<com.editora.command.CommandRegistry>field(fx.controller, "registry")
-                            .run("view.toggleCrashRecovery"));
+            FxTestSupport.runOnFx(() -> FxTestSupport.<CommandRegistry>field(fx.controller, "registry")
+                    .run("view.toggleCrashRecovery"));
             assertFalse(fx.shared.getSettings().isCrashRecovery());
             assertTrue(waitFor(() -> service.store().ownRecordIds().isEmpty()), "turning it off removes the copies");
             FxTestSupport.runOnFx(() -> {
@@ -369,9 +370,8 @@ class CrashRecoveryFxTest {
             assertTrue(service.awaitIdle(10_000));
             assertTrue(service.store().ownRecordIds().isEmpty(), "and none is taken while it is off");
 
-            FxTestSupport.runOnFx(
-                    () -> FxTestSupport.<com.editora.command.CommandRegistry>field(fx.controller, "registry")
-                            .run("view.toggleCrashRecovery"));
+            FxTestSupport.runOnFx(() -> FxTestSupport.<CommandRegistry>field(fx.controller, "registry")
+                    .run("view.toggleCrashRecovery"));
             assertTrue(waitFor(() -> service.store().ownRecordIds().size() == 1), "back on: copied at once");
         }
     }
@@ -412,7 +412,7 @@ class CrashRecoveryFxTest {
             assertTrue(FxTestSupport.callOnFx(restored::isDirty));
             assertEquals("remote.txt", FxTestSupport.callOnFx(restored::getTitle));
             assertTrue(
-                    java.util.Arrays.equals(serverBytes, Files.readAllBytes(sftp.serverPath("remote.txt"))),
+                    Arrays.equals(serverBytes, Files.readAllBytes(sftp.serverPath("remote.txt"))),
                     "the server's file is untouched");
         }
     }
@@ -500,8 +500,8 @@ class CrashRecoveryFxTest {
     private static String textOf(RecoveryStore.Entry entry) {
         try {
             return RecoveryCodec.decode(Files.readAllBytes(entry.file()), true).text();
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -512,8 +512,8 @@ class CrashRecoveryFxTest {
                     .map(f -> {
                         try {
                             return RecoveryCodec.decode(Files.readAllBytes(f), true);
-                        } catch (java.io.IOException e) {
-                            throw new java.io.UncheckedIOException(e);
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
                         }
                     })
                     .toList();

@@ -3,6 +3,7 @@ package com.editora.mcp;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -56,11 +57,7 @@ class McpResourcesTest {
         assertNull(tools.resourceStamp(McpTools.fileUri(path + ".gone"), stamps), "a file no longer open");
         assertTrue(tools.resourceStamp(McpTools.GIT_STATUS_URI, stamps).contains("repo"));
         assertEquals(
-                java.util.Set.of(
-                        McpTools.fileUri(path),
-                        McpTools.DIAGNOSTICS_URI,
-                        McpTools.REVIEWS_URI,
-                        McpTools.GIT_STATUS_URI),
+                Set.of(McpTools.fileUri(path), McpTools.DIAGNOSTICS_URI, McpTools.REVIEWS_URI, McpTools.GIT_STATUS_URI),
                 tools.resourceUris(stamps));
     }
 

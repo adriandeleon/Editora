@@ -1,13 +1,16 @@
 package com.editora.dap;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -40,7 +43,7 @@ class JavaExitCodeWrapperTest {
         JavaExitCodeWrapper w = JavaExitCodeWrapper.create(java.toString());
         try {
             List<String> args = List.of("a b", "\"q\"", "$HOME", "ünï", "", "x'y", "@/tmp/argfile", "*");
-            List<String> command = new java.util.ArrayList<>(List.of(w.script().toString()));
+            List<String> command = new ArrayList<>(List.of(w.script().toString()));
             command.addAll(args);
             Process p = new ProcessBuilder(command).redirectErrorStream(true).start();
             String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
@@ -64,12 +67,12 @@ class JavaExitCodeWrapperTest {
         try {
             Process p = new ProcessBuilder(w.script().toString()).start();
             // The script (another process) writes its pid: nothing in this JVM announces it.
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         try {
                             return Files.isRegularFile(pidFile)
                                     && !Files.readString(pidFile).isBlank();
-                        } catch (java.io.IOException e) {
+                        } catch (IOException e) {
                             return false;
                         }
                     },

@@ -8,12 +8,20 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.google.gson.JsonPrimitive;
+import org.eclipse.lsp4j.CallHierarchyIncomingCall;
+import org.eclipse.lsp4j.CallHierarchyItem;
+import org.eclipse.lsp4j.CallHierarchyOutgoingCall;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.MarkupContent;
@@ -88,7 +96,7 @@ class ProjectMapNavigationFxTest {
     @BeforeAll
     static void startToolkit() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @BeforeEach
@@ -241,15 +249,7 @@ class ProjectMapNavigationFxTest {
         FxTestSupport.runOnFx(() -> {
             assertTrue(source.hoverShown(), "still up when Escape comes");
             source.editor()
-                    .fireEvent(new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED,
-                            "",
-                            "",
-                            javafx.scene.input.KeyCode.ESCAPE,
-                            false,
-                            false,
-                            false,
-                            false));
+                    .fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
             assertFalse(source.hoverShown(), "Escape closes it first");
             assertTrue(cards.codeCard(shape) == source, "and leaves the card open");
         });
@@ -275,8 +275,7 @@ class ProjectMapNavigationFxTest {
                 "}",
                 "");
         fake.definitionResponse = List.of(new Location(uri, range(2, 0))); // jdtls points at the Javadoc
-        fake.rawHandler =
-                raw -> raw.method().equals("java/classFileContents") ? new com.google.gson.JsonPrimitive(source) : null;
+        fake.rawHandler = raw -> raw.method().equals("java/classFileContents") ? new JsonPrimitive(source) : null;
 
         ProjectPanel panel = openPanel();
         ProjectMapView view = FxTestSupport.field(panel, "mapView");
@@ -309,7 +308,7 @@ class ProjectMapNavigationFxTest {
             assertTrue(view.history.cardsBack().contains(from), "Back returns to the card asked from");
             assertEquals(List.of(), editorOpened, "nothing opened in the editor");
 
-            FxTestSupport.<javafx.scene.control.Button>field(library, "open").fire();
+            FxTestSupport.<Button>field(library, "open").fire();
             assertEquals(1, opened.size(), "Open: the editor's library tab, not the copy");
             assertEquals(uri, opened.getFirst().uri());
             assertEquals(use, opened.getFirst().anchor(), "asked of the server that gave it");
@@ -418,8 +417,8 @@ class ProjectMapNavigationFxTest {
         FakeLanguageServer fake = startServer(capabilities);
         fake.callHierarchyResponse = List.of(callItem("total", use, 3, 11));
         // Whatever is asked, twice() calls it: one level down twice() is its own caller.
-        fake.incomingCallsResponse = List.of(
-                new org.eclipse.lsp4j.CallHierarchyIncomingCall(callItem("twice", use, 7, 11), List.of(range(4, 30))));
+        fake.incomingCallsResponse =
+                List.of(new CallHierarchyIncomingCall(callItem("twice", use, 7, 11), List.of(range(4, 30))));
 
         ProjectPanel panel = openPanel();
         ProjectMapView view = FxTestSupport.field(panel, "mapView");
@@ -483,15 +482,7 @@ class ProjectMapNavigationFxTest {
                     .getSelectionModel()
                     .select(tree.tree().getRoot().getChildren().getFirst());
             tree.tree()
-                    .fireEvent(new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED,
-                            "",
-                            "",
-                            javafx.scene.input.KeyCode.ENTER,
-                            false,
-                            false,
-                            false,
-                            false));
+                    .fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
             assertTrue(cards.previews.keySet().stream()
                     .anyMatch(key -> ProjectMapStructure.isSymbolPath(key)
                             && key.toString().contains("twice")));
@@ -508,15 +499,7 @@ class ProjectMapNavigationFxTest {
             MapHierarchyTree tree = cards.links.hierarchy(source);
             // Escape closes it, the keyboard back in the card.
             tree.tree()
-                    .fireEvent(new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED,
-                            "",
-                            "",
-                            javafx.scene.input.KeyCode.ESCAPE,
-                            false,
-                            false,
-                            false,
-                            false));
+                    .fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
             assertEquals(null, cards.links.hierarchy(source));
             assertTrue(tree.disposed());
             tree.dispose(); // twice: nothing more
@@ -612,8 +595,8 @@ class ProjectMapNavigationFxTest {
         fake.callHierarchyResponse = List.of(callItem("total", use, 3, 11));
         // total() calls area() (in Shape.java) once and twice() (further down its own file) once.
         fake.outgoingCallsResponse = List.of(
-                new org.eclipse.lsp4j.CallHierarchyOutgoingCall(callItem("area", shape, 3, 11), List.of(range(4, 21))),
-                new org.eclipse.lsp4j.CallHierarchyOutgoingCall(callItem("twice", use, 7, 11), List.of(range(4, 30))));
+                new CallHierarchyOutgoingCall(callItem("area", shape, 3, 11), List.of(range(4, 21))),
+                new CallHierarchyOutgoingCall(callItem("twice", use, 7, 11), List.of(range(4, 30))));
 
         ProjectPanel panel = openPanel();
         ProjectMapView view = FxTestSupport.field(panel, "mapView");
@@ -695,9 +678,7 @@ class ProjectMapNavigationFxTest {
                 "no implementation cards");
         ProjectMapStatusLine status = FxTestSupport.field(panel, "mapStatusLine");
         FxTestSupport.runOnFx(() -> assertTrue(source.runMarkerCommand(MapCardLinks.CALLEES_COMMAND)));
-        waitFor(
-                () -> status.text().contains(com.editora.i18n.Messages.tr("project.map.links.needsServer")),
-                "callees need a server");
+        waitFor(() -> status.text().contains(Messages.tr("project.map.links.needsServer")), "callees need a server");
         FxTestSupport.runOnFx(
                 () -> assertNull(cards.links.setsForTest(source).get(MapCardLinks.Kind.CALLEES), "no callee cards"));
     }
@@ -760,10 +741,9 @@ class ProjectMapNavigationFxTest {
                 .toList();
     }
 
-    private static org.eclipse.lsp4j.CallHierarchyItem callItem(String name, Path file, int line, int column) {
+    private static CallHierarchyItem callItem(String name, Path file, int line, int column) {
         Range whole = new Range(new Position(line, 0), new Position(line + 2, 5));
-        return new org.eclipse.lsp4j.CallHierarchyItem(
-                name, SymbolKind.Method, LspTestHooks.uri(file), whole, range(line, column));
+        return new CallHierarchyItem(name, SymbolKind.Method, LspTestHooks.uri(file), whole, range(line, column));
     }
 
     private static TypeHierarchyItem typeItem(String name, Path file, int line, int column) {

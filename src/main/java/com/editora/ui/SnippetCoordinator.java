@@ -8,8 +8,10 @@ import javafx.application.Platform;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.SnippetLoading;
 import com.editora.snippet.SnippetManager;
 import com.editora.snippet.SnippetManager.Problem;
+import com.editora.snippet.SurroundSnippets;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -90,13 +92,13 @@ final class SnippetCoordinator {
 
     /** Gives a new buffer its snippet lookup, the Tab-expansion setting and the session hint. */
     void wireBuffer(EditorBuffer buffer) {
-        // A pom.xml gets the Maven snippets (dep, plugin, profile…) on top of XML's (Maven review C15).
+        // A pom.xml gets the Maven snippets (dep, plugin, profile…) on top of XML's.
         buffer.setSnippetProvider((lang, prefix) -> manager.byTabTrigger(buffer.snippetLanguage(lang), prefix));
         buffer.setSnippetOfferProvider((lang, prefix) -> manager.byPrefix(buffer.snippetLanguage(lang), prefix));
         buffer.setSnippetTabExpansion(host.settings().isSnippetTabExpansion());
         buffer.setSnippetHooks(file -> ops.projectRoot(), progress -> sessionMoved(buffer, progress));
         // A Tab before a language's snippets are in memory waits for them rather than missing them.
-        buffer.setSnippetLoading(new com.editora.editor.SnippetLoading() {
+        buffer.setSnippetLoading(new SnippetLoading() {
             @Override
             public boolean loaded(String language) {
                 return manager.isLoaded(buffer.snippetLanguage(language));
@@ -176,7 +178,7 @@ final class SnippetCoordinator {
         }
         var area = b.getFocusedArea();
         var sel = area.getSelection();
-        if (com.editora.snippet.SurroundSnippets.forSelection(all, area.getText(), sel.getStart(), sel.getEnd())
+        if (SurroundSnippets.forSelection(all, area.getText(), sel.getStart(), sel.getEnd())
                 .isEmpty()) {
             host.setStatus(tr("status.noSurroundSnippets")); // none would keep the selection
             onCancelled.run();
@@ -209,7 +211,7 @@ final class SnippetCoordinator {
             int le = text.indexOf('\n', to);
             area.selectRange(ls, le < 0 ? text.length() : le + 1);
         }
-        // titled for what it does, and Esc gives back the caret and selection it had (third review ET2)
+        // titled for what it does, and Esc gives back the caret and selection it had
         showPicker(tr("nav.snippets.surroundTitle"), () -> area.selectRange(anchor, caret));
     }
 

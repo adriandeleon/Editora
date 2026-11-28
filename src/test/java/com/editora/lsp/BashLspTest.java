@@ -1,12 +1,15 @@
 package com.editora.lsp;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.editora.config.Settings;
+import com.editora.i18n.Messages;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.Position;
@@ -23,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** What Editora does to the Bash server's replies before showing them (Bash review D2, A15, B10, A9). */
+/** What Editora does to the Bash server's replies before showing them. */
 class BashLspTest {
 
     private static Diagnostic shellcheck(String code) {
@@ -77,7 +80,7 @@ class BashLspTest {
     /** A Bash hover that waits on explainshell gives up after a while and says why (B10). */
     @Test
     void aHoverWaitingOnExplainshellTimesOutWithAReason(@TempDir Path root) throws Exception {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
         LanguageServerSession asking = bashSession(root, "http://localhost:5000");
         CompletableFuture<Hover> never = new CompletableFuture<>();
         CompletableFuture<Hover> late = BashLsp.hoverDeadline(asking, never, 50);
@@ -95,7 +98,7 @@ class BashLspTest {
         LanguageServerSession plain = bashSession(root, "");
         CompletableFuture<Hover> request = new CompletableFuture<>();
         assertSame(request, BashLsp.hoverDeadline(plain, request, 50), "no endpoint: no deadline");
-        assertNull(BashLsp.hoverTimedOut(plain, new java.util.concurrent.TimeoutException()));
+        assertNull(BashLsp.hoverTimedOut(plain, new TimeoutException()));
         LanguageServerSession refused = bashSession(root, "http://explain.example.com");
         assertSame(request, BashLsp.hoverDeadline(refused, request, 50), "an endpoint that is not sent asks no one");
     }
@@ -103,9 +106,8 @@ class BashLspTest {
     /** Loose Bash scripts share one server root, as loose TypeScript does (A9); a project's scripts do not. */
     @Test
     void looseScriptsShareTheLooseRoot(@TempDir Path dir) throws Exception {
-        Path loose = java.nio.file.Files.createDirectories(dir.resolve("bin")).resolve("x.sh");
-        Path repo =
-                java.nio.file.Files.createDirectories(dir.resolve("repo/.git")).getParent();
+        Path loose = Files.createDirectories(dir.resolve("bin")).resolve("x.sh");
+        Path repo = Files.createDirectories(dir.resolve("repo/.git")).getParent();
         assertTrue(BashLsp.sharesLooseRoot("bash", null, loose));
         assertFalse(BashLsp.sharesLooseRoot("bash", null, repo.resolve("main.sh")), "a git repository is its own");
         assertFalse(BashLsp.sharesLooseRoot("bash", dir, loose), "inside the window's project");

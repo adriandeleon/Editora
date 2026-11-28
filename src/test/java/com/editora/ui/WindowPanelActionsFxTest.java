@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -195,7 +196,7 @@ class WindowPanelActionsFxTest {
                     .findFirst()
                     .orElseThrow();
             try {
-                java.lang.reflect.Field slot = MainController.class.getDeclaredField("previewTab");
+                Field slot = MainController.class.getDeclaredField("previewTab");
                 slot.setAccessible(true);
                 slot.set(controller, tab);
             } catch (ReflectiveOperationException e) {

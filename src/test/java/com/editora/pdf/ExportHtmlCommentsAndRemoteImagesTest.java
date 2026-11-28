@@ -11,6 +11,7 @@ import com.editora.editor.markdown.MarkdownDocInfo;
 import com.editora.editor.markdown.PreviewImageLoader;
 import com.editora.office.DocxWriter;
 import com.editora.office.OdtWriter;
+import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,7 +34,7 @@ class ExportHtmlCommentsAndRemoteImagesTest {
         DocxWriter.write(md, dir, null, out);
         try (InputStream in = Files.newInputStream(out);
                 XWPFDocument doc = new XWPFDocument(in);
-                var text = new org.apache.poi.xwpf.extractor.XWPFWordExtractor(doc)) {
+                var text = new XWPFWordExtractor(doc)) {
             assertEquals(0, doc.getAllPictures().size(), "no picture was embedded");
             return text.getText();
         }

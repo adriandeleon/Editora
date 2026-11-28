@@ -6,7 +6,9 @@ import java.util.List;
 import java.util.Map;
 
 import javafx.scene.Scene;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.DataFormat;
@@ -16,7 +18,10 @@ import javafx.stage.Stage;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
+import com.editora.editor.EditorFxBridge;
 import com.editora.editor.markdown.PreviewFind;
+import com.editora.perf.OffFx;
+import com.editora.text.SearchMatcher;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -119,7 +124,7 @@ class PreviewOnlyFxTest {
         }
         EditorBuffer b = open(md.toString());
         FxTestSupport.runOnFx(() -> b.setMarkdownViewMode(MarkdownViewMode.PREVIEW));
-        javafx.scene.control.ScrollPane[] pane = new javafx.scene.control.ScrollPane[1];
+        ScrollPane[] pane = new ScrollPane[1];
         PulseChecks.holdsOnFxWithin(
                 () -> {
                     pane[0] = FxTestSupport.field(FxTestSupport.field(b, "previewPanes"), "previewPane");
@@ -165,7 +170,7 @@ class PreviewOnlyFxTest {
             b.setLanguageOverride("markdown");
             b.setContent(DOC);
             FindReplaceBar bar = new FindReplaceBar(() -> b, statuses::add);
-            bar.searchOn(Runnable::run, Runnable::run, com.editora.text.SearchMatcher.DEFAULT_PAGE); // in place
+            bar.searchOn(Runnable::run, Runnable::run, SearchMatcher.DEFAULT_PAGE); // in place
             stage[0] = new Stage();
             stage[0].setScene(new Scene(new VBox(bar, b.getNode()), 700, 500));
             stage[0].show();
@@ -216,9 +221,8 @@ class PreviewOnlyFxTest {
 
             // The preview's text is searched off the FX thread (PERF-01): from here run in place, so each lands at
             // once.
-            com.editora.perf.OffFx.runnerForTest((name, task) -> task.run());
-            FxTestSupport.<javafx.scene.control.CheckBox>field(bar, "caseSensitive")
-                    .setSelected(true);
+            OffFx.runnerForTest((name, task) -> task.run());
+            FxTestSupport.<CheckBox>field(bar, "caseSensitive").setSelected(true);
             FxTestSupport.invoke(bar, "recompute");
             assertEquals(3, find.count(), "the options are the Find bar's: \"Needle\" no longer matches");
 
@@ -240,10 +244,9 @@ class PreviewOnlyFxTest {
             bar.hideBar();
             assertTrue(b.getNode().lookupAll(".md-find-match").isEmpty(), "closing the bar removes the marks");
             assertTrue(
-                    com.editora.editor.EditorFxBridge.previewText(b)
-                            .contains("First needle here, and a second Needle."),
+                    EditorFxBridge.previewText(b).contains("First needle here, and a second Needle."),
                     "and the text is whole again");
-            com.editora.perf.OffFx.runnerForTest(null);
+            OffFx.runnerForTest(null);
             stage[0].close();
             b.dispose();
         });

@@ -1,8 +1,10 @@
 package com.editora.maven;
 
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Set;
 
+import com.editora.config.PathKeys;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -101,7 +103,7 @@ public final class MavenCoordinates {
      * whatever the launcher's working directory happened to be. Blank or unparseable is {@code null}.
      */
     public static @Nullable Path resolveLocation(String text, @Nullable Path base, String userHome) {
-        return com.editora.config.PathKeys.resolveUserInput(text, base, userHome);
+        return PathKeys.resolveUserInput(text, base, userHome);
     }
 
     /**
@@ -111,8 +113,8 @@ public final class MavenCoordinates {
      * artifactId is not doubled ({@code com.example} + {@code example} stays {@code com.example}).
      */
     public static String defaultPackage(String groupId, String artifactId) {
-        String g = groupId == null ? "" : groupId.strip().toLowerCase(java.util.Locale.ROOT);
-        String a = artifactId == null ? "" : artifactId.strip().toLowerCase(java.util.Locale.ROOT);
+        String g = groupId == null ? "" : groupId.strip().toLowerCase(Locale.ROOT);
+        String a = artifactId == null ? "" : artifactId.strip().toLowerCase(Locale.ROOT);
         String combined = g.isEmpty() ? a : (a.isEmpty() || g.endsWith("." + a) || g.equals(a) ? g : g + "." + a);
         StringBuilder out = new StringBuilder();
         for (String raw : combined.split("\\.")) {

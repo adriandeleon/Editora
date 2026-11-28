@@ -2,18 +2,24 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.config.StopFilters;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -38,7 +44,7 @@ class BreakpointFiltersProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static final Path HOME = Path.of(System.getProperty("user.home"));
@@ -104,13 +110,7 @@ class BreakpointFiltersProbeFxTest {
     }
 
     /** Both runs on {@code file}, its breakpoint on 0-based {@code line} in {@code total()}. */
-    private static void probe(
-            Path dir,
-            Path file,
-            String language,
-            int line,
-            String self,
-            java.util.function.Consumer<com.editora.config.Settings> settings)
+    private static void probe(Path dir, Path file, String language, int line, String self, Consumer<Settings> settings)
             throws Exception {
         FxWindowFixture fx = window(dir, file, settings);
         try {
@@ -130,15 +130,11 @@ class BreakpointFiltersProbeFxTest {
             await(
                     "the stopped thread named",
                     30,
-                    () -> call(() ->
-                                    FxTestSupport
-                                            .<javafx.scene.control.ComboBox<com.editora.dap.DapModels.ThreadInfo>>field(
-                                                    debug.panel(), "threads")
-                                            .getValue())
+                    () -> call(() -> FxTestSupport.<ComboBox<DapModels.ThreadInfo>>field(debug.panel(), "threads")
+                                    .getValue())
                             != null);
             String thread = call(() -> DebugPanelText.threadName(
-                    FxTestSupport.<javafx.scene.control.ComboBox<com.editora.dap.DapModels.ThreadInfo>>field(
-                                    debug.panel(), "threads")
+                    FxTestSupport.<ComboBox<DapModels.ThreadInfo>>field(debug.panel(), "threads")
                             .getValue()
                             .name()));
             assertEquals("worker-1", thread, "the one stop is the worker's");
@@ -219,8 +215,7 @@ class BreakpointFiltersProbeFxTest {
         FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run(command));
     }
 
-    private static FxWindowFixture window(
-            Path dir, Path file, java.util.function.Consumer<com.editora.config.Settings> settings) throws Exception {
+    private static FxWindowFixture window(Path dir, Path file, Consumer<Settings> settings) throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
@@ -245,6 +240,6 @@ class BreakpointFiltersProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 }

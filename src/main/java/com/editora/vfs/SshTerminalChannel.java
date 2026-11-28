@@ -7,8 +7,10 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 
+import com.editora.process.PosixShell;
 import com.editora.process.TerminalChannel;
 import com.editora.process.TerminalSpec;
+import com.editora.terminal.PidMarkStream;
 import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;
@@ -40,7 +42,7 @@ final class SshTerminalChannel implements TerminalChannel {
         this.session = session;
         this.channel = channel;
         channel.addCloseFutureListener(f -> closed.countDown());
-        this.output = new com.editora.terminal.PidMarkStream(channel.getInvertedOut(), found -> pid = found);
+        this.output = new PidMarkStream(channel.getInvertedOut(), found -> pid = found);
     }
 
     /** Opens {@code commandLine} on a new PTY channel of {@code session}, sized as {@code spec} says. */
@@ -132,14 +134,11 @@ final class SshTerminalChannel implements TerminalChannel {
 
     /** As above, with Editora's shell integration from {@code integration} on the host (null for none). */
     static String commandLine(String cwd, @Nullable String integration) {
-        return "exec /bin/sh -c "
-                + com.editora.process.PosixShell.quote(
-                        com.editora.process.PosixShell.terminalScript(cwd, true, integration));
+        return "exec /bin/sh -c " + PosixShell.quote(PosixShell.terminalScript(cwd, true, integration));
     }
 
     /** The command line for {@code spec}: its login shell, or the program it names. */
-    static String commandLine(@Nullable String cwd, com.editora.process.TerminalSpec spec) {
-        return "exec /bin/sh -c "
-                + com.editora.process.PosixShell.quote(com.editora.process.PosixShell.terminalScript(cwd, true, spec));
+    static String commandLine(@Nullable String cwd, TerminalSpec spec) {
+        return "exec /bin/sh -c " + PosixShell.quote(PosixShell.terminalScript(cwd, true, spec));
     }
 }

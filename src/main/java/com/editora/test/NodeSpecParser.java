@@ -37,7 +37,7 @@ public final class NodeSpecParser implements TestResultParser {
 
     private static final Pattern RESULT =
             // node prints "# SKIP"/"# TODO", or the reason instead ("﹣ later (0.4ms) # not now", "✔ x (1ms) # why"):
-            // after the duration, any "# …" is a skip or todo directive (review C107).
+            // after the duration, any "# …" is a skip or todo directive.
             Pattern.compile("^( *)([✔✖﹣▶])\\s+(.+?)(?:\\s+\\((\\d+(?:\\.\\d+)?)ms\\)(\\s+#\\s*(.*))?)?$");
     private static final Pattern TEST_AT = Pattern.compile("^test at (.+?):(\\d+)(?::\\d+)?$");
     private static final String FAILING = "✖ failing tests:";

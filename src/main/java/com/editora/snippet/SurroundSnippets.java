@@ -3,7 +3,7 @@ package com.editora.snippet;
 import java.util.List;
 
 /**
- * Which snippets fit a selection (Surround With, Java review E4 / re-review AN4): with nothing selected, every
+ * Which snippets fit a selection (Surround With): with nothing selected, every
  * snippet; with a selection, only those whose body takes it ({@code $TM_SELECTED_TEXT}), since any other one
  * replaces it. A selection inside a line is an expression, so only a snippet that uses the selection within a
  * line fits it — a statement snippet wrapped around one ({@code String s = if (c) {…};}) does not compile. Pure.

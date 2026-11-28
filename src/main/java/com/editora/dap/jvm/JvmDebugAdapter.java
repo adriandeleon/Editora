@@ -10,23 +10,34 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.process.ProcessRunner;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.sun.jdi.AbsentInformationException;
 import com.sun.jdi.ArrayReference;
 import com.sun.jdi.Bootstrap;
 import com.sun.jdi.ClassNotPreparedException;
 import com.sun.jdi.Field;
 import com.sun.jdi.IncompatibleThreadStateException;
+import com.sun.jdi.InvalidStackFrameException;
 import com.sun.jdi.LocalVariable;
 import com.sun.jdi.Location;
+import com.sun.jdi.Method;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.PrimitiveValue;
 import com.sun.jdi.ReferenceType;
@@ -35,7 +46,9 @@ import com.sun.jdi.ThreadReference;
 import com.sun.jdi.VMDisconnectedException;
 import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
+import com.sun.jdi.connect.AttachingConnector;
 import com.sun.jdi.connect.Connector;
+import com.sun.jdi.connect.IllegalConnectorArgumentsException;
 import com.sun.jdi.connect.ListeningConnector;
 import com.sun.jdi.event.BreakpointEvent;
 import com.sun.jdi.event.ClassPrepareEvent;
@@ -98,6 +111,9 @@ import org.eclipse.lsp4j.debug.VariablesArguments;
 import org.eclipse.lsp4j.debug.VariablesResponse;
 import org.eclipse.lsp4j.debug.services.IDebugProtocolClient;
 import org.eclipse.lsp4j.debug.services.IDebugProtocolServer;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -222,8 +238,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
      * The method a Step Over or Step Out started in, watched for its own exit on that thread: {@code depth} is the
      * thread's frame count there (a recursive call of the same method exits deeper, and is not it).
      */
-    private record ReturnWatch(
-            ThreadReference thread, com.sun.jdi.Method method, int depth, MethodExitRequest request) {}
+    private record ReturnWatch(ThreadReference thread, Method method, int depth, MethodExitRequest request) {}
 
     /** The watch of the step under way, or null. */
     private volatile @Nullable ReturnWatch returnWatch;
@@ -352,7 +367,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             java.lang.Thread loop = new java.lang.Thread(this::eventLoop, "jvm-debug-events");
             loop.setDaemon(true);
             loop.start();
-        } catch (IOException | com.sun.jdi.connect.IllegalConnectorArgumentsException e) {
+        } catch (IOException | IllegalConnectorArgumentsException e) {
             stopListening(connector, connect);
             Process own = process;
             if (own != null && !own.isAlive()) {
@@ -388,11 +403,10 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         } catch (NumberFormatException e) {
             throw failure("Nothing to attach to: the request names no port");
         }
-        com.sun.jdi.connect.AttachingConnector connector =
-                Bootstrap.virtualMachineManager().attachingConnectors().stream()
-                        .filter(c -> "dt_socket".equals(c.transport().name()))
-                        .findFirst()
-                        .orElseThrow(() -> failure("This Java runtime has no socket debugging transport"));
+        AttachingConnector connector = Bootstrap.virtualMachineManager().attachingConnectors().stream()
+                .filter(c -> "dt_socket".equals(c.transport().name()))
+                .findFirst()
+                .orElseThrow(() -> failure("This Java runtime has no socket debugging transport"));
         Map<String, Connector.Argument> connect = connector.defaultArguments();
         setArgument(connect, "hostname", host.isBlank() ? "127.0.0.1" : host);
         setArgument(connect, "port", String.valueOf(port));
@@ -405,7 +419,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             java.lang.Thread loop = new java.lang.Thread(this::eventLoop, "jvm-debug-events");
             loop.setDaemon(true);
             loop.start();
-        } catch (IOException | com.sun.jdi.connect.IllegalConnectorArgumentsException e) {
+        } catch (IOException | IllegalConnectorArgumentsException e) {
             throw failure("Could not attach to " + (host.isBlank() ? "127.0.0.1" : host) + ":" + port + ": "
                     + e.getMessage());
         }
@@ -425,7 +439,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
     private static void stopListening(ListeningConnector connector, Map<String, Connector.Argument> args) {
         try {
             connector.stopListening(args);
-        } catch (IOException | com.sun.jdi.connect.IllegalConnectorArgumentsException | RuntimeException e) {
+        } catch (IOException | IllegalConnectorArgumentsException | RuntimeException e) {
             LOG.log(Level.FINEST, "listener already closed", e);
         }
     }
@@ -443,10 +457,10 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             try {
                 c.runInTerminal(run).get(connectTimeoutMs, TimeUnit.MILLISECONDS);
                 return;
-            } catch (java.util.concurrent.ExecutionException e) {
+            } catch (ExecutionException e) {
                 Throwable cause = e.getCause() == null ? e : e.getCause();
                 throw failure("Could not start the program: " + cause.getMessage());
-            } catch (java.util.concurrent.TimeoutException e) {
+            } catch (TimeoutException e) {
                 throw failure("The client did not start the program");
             } catch (InterruptedException e) {
                 java.lang.Thread.currentThread().interrupt();
@@ -457,7 +471,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         if (!cwd.isBlank()) {
             pb.directory(Path.of(cwd).toFile());
         }
-        com.editora.process.ProcessRunner.applyUserEnv(pb); // the user's program: their locale, the augmented PATH
+        ProcessRunner.applyUserEnv(pb); // the user's program: their locale, the augmented PATH
         pb.environment().putAll(env);
         Process p = pb.start();
         process = p;
@@ -708,11 +722,11 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
     private void onJdi(Runnable work) {
         try {
             jdi.submit(work).get(30, TimeUnit.SECONDS);
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+        } catch (ExecutionException | TimeoutException e) {
             LOG.log(Level.FINE, "JVM debugger work failed", e);
         } catch (InterruptedException e) {
             java.lang.Thread.currentThread().interrupt();
-        } catch (java.util.concurrent.RejectedExecutionException e) {
+        } catch (RejectedExecutionException e) {
             LOG.log(Level.FINEST, "disposed", e);
         }
     }
@@ -804,7 +818,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
     }
 
     /** Exceptions already stopped for (ids), so a rethrow or a wrapper of one is not a second stop. */
-    private final java.util.Set<Long> reported = ConcurrentHashMap.newKeySet();
+    private final Set<Long> reported = ConcurrentHashMap.newKeySet();
 
     /** Whether {@code exception}, or an exception it wraps (its cause chain), was already stopped for. */
     private boolean alreadyReported(ObjectReference exception) {
@@ -1151,7 +1165,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             return;
         }
         try {
-            com.sun.jdi.Method method = thread.frame(0).location().method();
+            Method method = thread.frame(0).location().method();
             MethodExitRequest exit = erm.createMethodExitRequest();
             exit.addThreadFilter(thread);
             exit.addClassFilter(method.declaringType());
@@ -1337,7 +1351,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
                     }
                 }
             }
-        } catch (IncompatibleThreadStateException | com.sun.jdi.InvalidStackFrameException e) {
+        } catch (IncompatibleThreadStateException | InvalidStackFrameException e) {
             throw failure("The program is running");
         }
         VariablesResponse r = new VariablesResponse();
@@ -1483,7 +1497,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             r.setType(v.getType());
             r.setVariablesReference(v.getVariablesReference());
             return r;
-        } catch (IncompatibleThreadStateException | com.sun.jdi.InvalidStackFrameException e) {
+        } catch (IncompatibleThreadStateException | InvalidStackFrameException e) {
             throw failure("The program is running");
         }
     }
@@ -1511,16 +1525,14 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
     }
 
     private static RuntimeException failure(String message) {
-        return new org.eclipse.lsp4j.jsonrpc.ResponseErrorException(
-                new org.eclipse.lsp4j.jsonrpc.messages.ResponseError(
-                        org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode.RequestFailed, message, null));
+        return new ResponseErrorException(new ResponseError(ResponseErrorCode.RequestFailed, message, null));
     }
 
     private static String string(@Nullable Object o) {
-        if (o instanceof com.google.gson.JsonPrimitive p) {
+        if (o instanceof JsonPrimitive p) {
             return p.getAsString();
         }
-        return o == null || o instanceof com.google.gson.JsonNull ? "" : o.toString();
+        return o == null || o instanceof JsonNull ? "" : o.toString();
     }
 
     @SuppressWarnings("unchecked")
@@ -1528,12 +1540,9 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         List<String> out = new ArrayList<>();
         if (o instanceof List<?> list) {
             for (Object item : list) {
-                out.add(
-                        item == null
-                                ? ""
-                                : item instanceof com.google.gson.JsonPrimitive p ? p.getAsString() : item.toString());
+                out.add(item == null ? "" : item instanceof JsonPrimitive p ? p.getAsString() : item.toString());
             }
-        } else if (o instanceof com.google.gson.JsonArray array) {
+        } else if (o instanceof JsonArray array) {
             array.forEach(e -> out.add(e.isJsonNull() ? "" : e.getAsString()));
         }
         return out;
@@ -1544,8 +1553,8 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         if (o instanceof Map<?, ?> map) {
             map.forEach((k, v) -> out.put(
                     String.valueOf(k),
-                    v == null ? null : v instanceof com.google.gson.JsonPrimitive p ? p.getAsString() : v.toString()));
-        } else if (o instanceof com.google.gson.JsonObject object) {
+                    v == null ? null : v instanceof JsonPrimitive p ? p.getAsString() : v.toString()));
+        } else if (o instanceof JsonObject object) {
             object.entrySet()
                     .forEach(e -> out.put(
                             e.getKey(),

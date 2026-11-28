@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.LocalTime;
 
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
@@ -103,7 +104,7 @@ final class DebugStacks {
                 host.setStatus(tr("status.debug.threadDumpEmpty"));
                 return;
             }
-            ThreadDump dump = new ThreadDump(name, java.time.LocalTime.now(), pausedForIt, stacks);
+            ThreadDump dump = new ThreadDump(name, LocalTime.now(), pausedForIt, stacks);
             if (parallel) {
                 parallelStacksSession = session;
                 parallelStacksWindow().show(host.window(), new ParallelStacks(dump));

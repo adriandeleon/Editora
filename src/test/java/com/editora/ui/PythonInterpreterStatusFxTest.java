@@ -7,6 +7,9 @@ import java.util.concurrent.TimeUnit;
 
 import javafx.scene.control.Label;
 
+import com.editora.config.Project;
+import com.editora.i18n.Messages;
+import com.editora.run.PythonInterpreters;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -16,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * The Python interpreter in a real window (Python review B1, adl's decision 1): a project with a {@code .venv}
+ * The Python interpreter in a real window (adl's decision 1): a project with a {@code .venv}
  * shows {@code Python <version> (.venv)} in the status bar, the language server is told that venv's
  * interpreter, and a pick from the picker is stored for the project and followed — until Detect automatically
  * clears it.
@@ -54,7 +57,7 @@ class PythonInterpreterStatusFxTest {
 
     @Test
     void theProjectVenvIsShownToldToTheServerAndAPickIsFollowed() throws Exception {
-        assumeTrue(!com.editora.run.PythonInterpreters.isWindows(), "POSIX stand-in interpreter");
+        assumeTrue(!PythonInterpreters.isWindows(), "POSIX stand-in interpreter");
         assumeTrue(
                 System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null,
                 "an activated environment would win, by design");
@@ -79,7 +82,7 @@ class PythonInterpreterStatusFxTest {
                     "Pyright is told the project's venv, not PATH's python3");
 
             FxTestSupport.runOnFx(() -> interpreters.store(other.toString()));
-            String picked = "Python 3.98.0 (" + com.editora.i18n.Messages.tr("python.interpreter.source.picked") + ")";
+            String picked = "Python 3.98.0 (" + Messages.tr("python.interpreter.source.picked") + ")";
             assertEquals(picked, waitForItem(c, picked));
             assertEquals(
                     other.toString(), fx.controller.config.getWorkspaceState().getPythonInterpreter());
@@ -98,11 +101,11 @@ class PythonInterpreterStatusFxTest {
     /**
      * A project whose Python code and {@code .venv} live in a {@code backend/} folder: the file's server is rooted
      * at {@code backend/} and told that venv, and the item says what the server was told — it said {@code (.venv)}
-     * while Pyright, rooted at the project, analysed with the PATH's Python (Python review 2, B101).
+     * while Pyright, rooted at the project, analysed with the PATH's Python.
      */
     @Test
     void aSubProjectsVenvIsWhatItsServerIsToldAndWhatTheItemShows() throws Exception {
-        assumeTrue(!com.editora.run.PythonInterpreters.isWindows(), "POSIX stand-in interpreter");
+        assumeTrue(!PythonInterpreters.isWindows(), "POSIX stand-in interpreter");
         assumeTrue(
                 System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null,
                 "an activated environment would win, by design");
@@ -124,7 +127,7 @@ class PythonInterpreterStatusFxTest {
             MainController c = fx.controller;
             FxTestSupport.runOnFx(() -> {
                 fx.shared.getSettings().setProjectSupport(true);
-                c.setWindowContext(fx.windowManager, new com.editora.config.Project("repo", "repo", repo.toString()));
+                c.setWindowContext(fx.windowManager, new Project("repo", "repo", repo.toString()));
             });
             FxTestSupport.runOnFx(() -> c.config.getTrustStore().trust(repo)); // a folder's .venv needs its trust
             FxTestSupport.runOnFx(() -> c.openAndNavigate(test, 1));
@@ -141,13 +144,13 @@ class PythonInterpreterStatusFxTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): opening a {@code .py} file in a folder nobody trusted ran the folder's own
+     * Regression: opening a {@code .py} file in a folder nobody trusted ran the folder's own
      * {@code .venv/bin/python} twice within two seconds — the status item's version probe, and Pyright asking it for
      * its {@code sys.path}. Until the folder is trusted its environment is not run, and Pyright is not told it.
      */
     @Test
     void anUntrustedFoldersOwnEnvironmentNeverRunsUntilTheFolderIsTrusted() throws Exception {
-        assumeTrue(!com.editora.run.PythonInterpreters.isWindows(), "POSIX stand-in interpreter");
+        assumeTrue(!PythonInterpreters.isWindows(), "POSIX stand-in interpreter");
         assumeTrue(
                 System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null,
                 "an activated environment would win, by design");

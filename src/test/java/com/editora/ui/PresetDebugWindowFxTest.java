@@ -1,11 +1,14 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+
+import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
@@ -58,7 +61,7 @@ class PresetDebugWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -159,7 +162,7 @@ class PresetDebugWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 

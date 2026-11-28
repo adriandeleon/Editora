@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.function.Consumer;
 
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
@@ -28,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Copy Permalink: the editor's Git: Copy Permalink at the caret or the selected lines, and the Project Map's card and
- * row menus (Map code browser round 2).
+ * row menus.
  */
 @Tag("fx")
 class CopyPermalinkFxTest {
@@ -104,7 +105,7 @@ class CopyPermalinkFxTest {
                     public void follow(Path f, int line, int column, @Nullable String name, String commandId) {}
 
                     @Override
-                    public void relatedFiles(Path f, java.util.function.Consumer<List<Path>> found) {
+                    public void relatedFiles(Path f, Consumer<List<Path>> found) {
                         found.accept(List.of());
                     }
 

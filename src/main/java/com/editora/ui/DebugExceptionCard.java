@@ -3,10 +3,13 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PopupControl;
@@ -20,6 +23,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.Window;
+import javafx.util.Duration;
 
 import com.editora.dap.DapModels;
 import com.editora.editor.UiZoom;
@@ -73,8 +78,7 @@ final class DebugExceptionCard {
         }
     };
     /** Waits for the line to be drawn when the card is opened before it is. */
-    private final javafx.animation.PauseTransition retry =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(40));
+    private final PauseTransition retry = new PauseTransition(Duration.millis(40));
 
     /** How many times {@link #retry} has waited for the current card's line. */
     private int attempts;
@@ -118,7 +122,7 @@ final class DebugExceptionCard {
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
         HBox head = UiZoom.spacing(new HBox(title, gap, close), 6);
-        head.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        head.setAlignment(Pos.CENTER_LEFT);
         HBox buttons = UiZoom.spacing(new HBox(copy, caughtOff), 6);
         card = UiZoom.spacing(new VBox(head, type, message, causes, traceScroll, buttons), 4);
         FocusCommands.press(card, "debug.copyException", copy); // the card is a popup: its root is looked in
@@ -132,7 +136,7 @@ final class DebugExceptionCard {
             }
 
             @Override
-            public javafx.scene.Node getNode() {
+            public Node getNode() {
                 return card;
             }
 
@@ -266,7 +270,7 @@ final class DebugExceptionCard {
         }
     }
 
-    private static void visible(javafx.scene.Node node, boolean on) {
+    private static void visible(Node node, boolean on) {
         node.setVisible(on);
         node.setManaged(on);
     }
@@ -300,8 +304,7 @@ final class DebugExceptionCard {
             popup.setAnchorY(y);
             return true;
         }
-        javafx.stage.Window window =
-                on.getScene() == null ? null : on.getScene().getWindow();
+        Window window = on.getScene() == null ? null : on.getScene().getWindow();
         if (window != null) {
             popup.show(window, x, y);
         }

@@ -10,6 +10,7 @@ import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
+import com.editora.config.HistoryRevision;
 import com.editora.http.ResponseRedirects;
 
 /**
@@ -77,7 +78,7 @@ final class HttpRedirectGuard implements ResponseRedirects.Guard {
             return;
         }
         // Filed as "Before an HTTP response", so the row says what replaced the file (F3).
-        history.captureBeforeOverwriteDurably(target, com.editora.config.HistoryRevision.REASON_HTTP, capture -> {
+        history.captureBeforeOverwriteDurably(target, HistoryRevision.REASON_HTTP, capture -> {
             ResponseRedirects.Verdict verdict = !capture.safe()
                     ? ResponseRedirects.Verdict.REFUSED_NOT_PRESERVED
                     : capture.recorded()

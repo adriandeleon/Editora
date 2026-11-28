@@ -1,17 +1,30 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
+import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
@@ -21,7 +34,10 @@ import javafx.scene.layout.StackPane;
 
 import com.editora.config.MapTrails;
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.vfs.Vfs;
+import org.fxmisc.richtext.GenericStyledArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -37,9 +53,9 @@ import static com.editora.i18n.Messages.tr;
  * take ({@link ProjectMapView#viewsShowCard}), so a stop played on a Map that has only just been given its folder
  * waits for its row and outline instead of opening nowhere. A stop whose file is gone says so; one whose declaration
  * is gone shows its lines in the file. A card a stop opened closes when the trail moves on, unless the reader pinned
- * it; one still waiting for its row when the trail moves on is never opened (review 4 A2, A6).
+ * it; one still waiting for its row when the trail moves on is never opened.
  *
- * <p>Keys while a trail plays (review 4 A4): Shortcut+→ and Shortcut+← step it from the map, the bar or a stop's note
+ * <p>Keys while a trail plays: Shortcut+→ and Shortcut+← step it from the map, the bar or a stop's note
  * (not from a card's text, where they move by words), and Escape on the map closes it before any card; the commands
  * {@code projectMap.trailNext}, {@code projectMap.trailPrevious} and {@code projectMap.trailClose} do the same from
  * the palette or a key bound to them.
@@ -55,12 +71,11 @@ import static com.editora.i18n.Messages.tr;
 final class ProjectMapTrails {
 
     /** The one thread trail files are read and written on, in order. */
-    private static final java.util.concurrent.ExecutorService TRAILS_IO =
-            java.util.concurrent.Executors.newSingleThreadExecutor(
-                    Thread.ofPlatform().daemon().name("map-trails-io").factory());
+    private static final ExecutorService TRAILS_IO = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("map-trails-io").factory());
 
     /** Where trail file work runs (a seam: a test may run it in place, on the FX thread). */
-    java.util.concurrent.Executor io = TRAILS_IO;
+    Executor io = TRAILS_IO;
 
     /** File work on trails, which may fail. */
     @FunctionalInterface
@@ -73,7 +88,7 @@ final class ProjectMapTrails {
     private record Done<T>(@Nullable T value, @Nullable IOException failure) {}
 
     /** Runs {@code work} on the trails' thread and hands what it gave to {@code then} on the FX thread. */
-    private <T> void io(Work<T> work, java.util.function.Consumer<Done<T>> then) {
+    private <T> void io(Work<T> work, Consumer<Done<T>> then) {
         io.execute(() -> {
             Done<T> done;
             try {
@@ -84,10 +99,10 @@ final class ProjectMapTrails {
                 done = new Done<>(null, new IOException(e.getMessage(), e));
             }
             Done<T> result = done;
-            if (javafx.application.Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread()) {
                 then.accept(result); // run in place (a test's seam)
             } else {
-                javafx.application.Platform.runLater(() -> then.accept(result));
+                Platform.runLater(() -> then.accept(result));
             }
         });
     }
@@ -113,12 +128,12 @@ final class ProjectMapTrails {
     private @Nullable ProjectMapPreview stopCard;
 
     private boolean stopCardOpened;
-    /** Withdraws the shown stop's card while it still waits for its row or outline (review 4 A2). */
+    /** Withdraws the shown stop's card while it still waits for its row or outline. */
     private Runnable stopPending = () -> {};
     /** The shown stop's card was closed some other way (its ×, a column closing): the bar offers it again (A7). */
     private boolean stopCardGone;
 
-    private final javafx.beans.value.ChangeListener<javafx.scene.Parent> stopCardClosed = (obs, old, parent) -> {
+    private final ChangeListener<Parent> stopCardClosed = (obs, old, parent) -> {
         if (parent == null) {
             viewsStopCardClosed();
         }
@@ -271,11 +286,8 @@ final class ProjectMapTrails {
 
     /** Whether {@code target} is in a text field or a card's text, where Shortcut+arrows move the caret by words. */
     private static boolean movesCaret(@Nullable Object target) {
-        for (javafx.scene.Node node = target instanceof javafx.scene.Node n ? n : null;
-                node != null;
-                node = node.getParent()) {
-            if (node instanceof javafx.scene.control.TextInputControl
-                    || node instanceof org.fxmisc.richtext.GenericStyledArea<?, ?, ?>) {
+        for (Node node = target instanceof Node n ? n : null; node != null; node = node.getParent()) {
+            if (node instanceof TextInputControl || node instanceof GenericStyledArea<?, ?, ?>) {
                 return true;
             }
         }
@@ -313,7 +325,7 @@ final class ProjectMapTrails {
     /** The project root the trails are kept in: the Map's folder, when it is local; else null. */
     private @Nullable Path root() {
         Path root = view.root;
-        return root != null && com.editora.vfs.Vfs.isLocal(root) ? root : null;
+        return root != null && Vfs.isLocal(root) ? root : null;
     }
 
     /**
@@ -343,10 +355,10 @@ final class ProjectMapTrails {
         List<MenuItem> items = new ArrayList<>();
         Path root = root();
         MenuItem create = MapButtonCommands.row(new MenuItem(tr("project.map.trails.new")), "projectMap.newTrail");
-        com.editora.editor.RowReasons.when(create, root != null, "row.unavailable.needsLocalFolder");
+        RowReasons.when(create, root != null, "row.unavailable.needsLocalFolder");
         create.setOnAction(event -> askNew(null));
         MenuItem add = MapButtonCommands.row(new MenuItem(tr("project.map.trails.addStop")), "projectMap.addTrailStop");
-        com.editora.editor.RowReasons.because(
+        RowReasons.because(
                 add,
                 root == null
                         ? "row.unavailable.needsLocalFolder"
@@ -380,7 +392,7 @@ final class ProjectMapTrails {
             items.add(play);
             MenuItem change = new MenuItem(readOnlyLabel(trail));
             change.setMnemonicParsing(false);
-            com.editora.editor.RowReasons.when(change, !trail.readOnly(), "row.unavailable.trailReadOnly");
+            RowReasons.when(change, !trail.readOnly(), "row.unavailable.trailReadOnly");
             change.setOnAction(event -> edit(trail.name()));
             edit.getItems().add(change);
         }
@@ -411,7 +423,7 @@ final class ProjectMapTrails {
     private static MenuItem disabled(String text) {
         MenuItem item = new MenuItem(text);
         item.setMnemonicParsing(false);
-        return com.editora.editor.RowReasons.placeholder(item);
+        return RowReasons.placeholder(item);
     }
 
     /** What a code card's menu adds: Add this card as a stop. */
@@ -461,14 +473,13 @@ final class ProjectMapTrails {
      */
     @Nullable
     String create(@Nullable String name) {
-        java.util.concurrent.atomic.AtomicReference<@Nullable String> made =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<@Nullable String> made = new AtomicReference<>();
         create(name, made::set);
         return made.get();
     }
 
     /** Writes an empty trail called {@code name}, then hands {@code then} its stem, or null when it was not written. */
-    void create(@Nullable String name, java.util.function.Consumer<@Nullable String> then) {
+    void create(@Nullable String name, Consumer<@Nullable String> then) {
         Path root = root();
         String value = name == null ? "" : name.strip();
         String stem = MapTrails.fileName(value);
@@ -476,7 +487,7 @@ final class ProjectMapTrails {
             then.accept(null);
             return;
         }
-        java.util.concurrent.atomic.AtomicReference<Path> where = new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<Path> where = new AtomicReference<>();
         io(
                 () -> {
                     Path file = MapTrails.fileFor(root, stem); // a listing stat: here, off the FX thread (PERF-01)
@@ -553,13 +564,13 @@ final class ProjectMapTrails {
      * that is not known by the time this returns (the file work runs on the trails' thread).
      */
     boolean append(String name, MapTrails.Stop made) {
-        java.util.concurrent.atomic.AtomicBoolean added = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean added = new AtomicBoolean();
         append(name, made, added::set);
         return added.get();
     }
 
     /** Appends {@code made} to trail {@code name} and writes it; {@code then} is told whether it was. */
-    void append(String name, MapTrails.Stop made, java.util.function.Consumer<Boolean> then) {
+    void append(String name, MapTrails.Stop made, Consumer<Boolean> then) {
         Path root = root();
         if (root == null) {
             then.accept(false);
@@ -631,27 +642,23 @@ final class ProjectMapTrails {
      * that is known by the time this returns (the file work ran in place).
      */
     boolean write(String name, MapTrails.Trail trail) {
-        java.util.concurrent.atomic.AtomicBoolean written = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean written = new AtomicBoolean();
         write(name, trail, written::set);
         return written.get();
     }
 
     /** Writes trail {@code name}, then tells {@code then} whether it was written; says why when it cannot. */
-    void write(String name, MapTrails.Trail trail, java.util.function.Consumer<Boolean> then) {
+    void write(String name, MapTrails.Trail trail, Consumer<Boolean> then) {
         writeOver(name, null, trail, then);
     }
 
     /**
-     * The editor's write (review 4 A5): writes {@code trail} as {@code name} only while the file still holds {@code
+     * The editor's write: writes {@code trail} as {@code name} only while the file still holds {@code
      * expected}, the trail the editor last showed. When it changed on disk meanwhile (a pull, a checkout, a hand edit)
      * nothing is written: the editor shows the file as it is now and the status line says so. The check and the
      * write are made together on the trails' thread; {@code then} is told whether it was written.
      */
-    void writeOver(
-            String name,
-            MapTrails.@Nullable Trail expected,
-            MapTrails.Trail trail,
-            java.util.function.Consumer<Boolean> then) {
+    void writeOver(String name, MapTrails.@Nullable Trail expected, MapTrails.Trail trail, Consumer<Boolean> then) {
         Path root = root();
         if (root == null) {
             then.accept(false);
@@ -699,14 +706,13 @@ final class ProjectMapTrails {
      */
     @Nullable
     String rename(String name, String to) {
-        java.util.concurrent.atomic.AtomicReference<@Nullable String> renamed =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<@Nullable String> renamed = new AtomicReference<>();
         rename(name, to, renamed::set);
         return renamed.get();
     }
 
     /** Renames trail {@code name} to {@code to}, then hands {@code then} the new stem, or null when it was not. */
-    void rename(String name, String to, java.util.function.Consumer<@Nullable String> then) {
+    void rename(String name, String to, Consumer<@Nullable String> then) {
         Path root = root();
         String value = to == null ? "" : to.strip();
         if (root == null || MapTrails.fileName(value).isEmpty()) {
@@ -725,7 +731,7 @@ final class ProjectMapTrails {
     /** The FX thread's half of a rename: the new stem, or null after saying why there is none. */
     private @Nullable String renamed(String name, String value, Done<MapTrails.Listed> done) {
         MapTrails.Listed renamed = done.value();
-        if (done.failure() instanceof java.nio.file.FileAlreadyExistsException) {
+        if (done.failure() instanceof FileAlreadyExistsException) {
             view.onStatus.accept(tr("project.map.status.trail.exists", value));
             return null;
         } else if (done.failure() != null) {
@@ -786,7 +792,7 @@ final class ProjectMapTrails {
         if (root == null) {
             return false;
         }
-        java.util.concurrent.atomic.AtomicBoolean plays = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean plays = new AtomicBoolean();
         io(() -> MapTrails.read(MapTrails.fileFor(root, name)), done -> {
             MapTrails.Listed listed = done.value();
             if (listed != null) {
@@ -1011,7 +1017,7 @@ final class ProjectMapTrails {
         position.setText(tr("project.map.trails.bar.position", stop + 1, count));
         String name = stopTitle(at);
         title.setText(stopCardGone ? tr("project.map.trails.bar.cardClosed", name) : name);
-        title.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("gone"), stopCardGone);
+        title.pseudoClassStateChanged(PseudoClass.getPseudoClass("gone"), stopCardGone);
         ControlNames.tip(
                 title, stopCardGone ? tr("project.map.trails.bar.cardClosedHelp") : shown.label() + " — " + name);
         previous.setDisable(stop <= 0);
@@ -1097,7 +1103,7 @@ final class ProjectMapTrails {
     }
 
     /** Asks for a value in the Map window's prompt (the editor's Rename… and Note…). */
-    void ask(String heading, String label, String initial, java.util.function.Consumer<String> then) {
+    void ask(String heading, String label, String initial, Consumer<String> then) {
         OverlayInput.Prompt prompt = view.viewsPrompt;
         if (prompt != null) {
             prompt.show(heading, label, initial, then);

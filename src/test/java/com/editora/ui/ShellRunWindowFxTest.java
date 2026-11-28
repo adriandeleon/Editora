@@ -2,16 +2,24 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.StackPane;
 import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.RunConfiguration;
 import com.editora.editor.EditorBuffer;
+import com.editora.vfs.EmbeddedSftpFixture;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -143,12 +151,12 @@ class ShellRunWindowFxTest {
         // The buffer gate was `lspEnabled() && local && …`, while the settings-apply gate ignored `local`: a
         // remote script had no ▶ when opened, then gained one after any settings change.
         try (AsyncTestScope async = new AsyncTestScope()) {
-            com.editora.vfs.EmbeddedSftpFixture sftp = async.own(com.editora.vfs.EmbeddedSftpFixture.start(dir));
+            EmbeddedSftpFixture sftp = async.own(EmbeddedSftpFixture.start(dir));
             Files.writeString(sftp.serverPath("deploy.sh"), "#!/bin/sh\necho deployed\n");
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             EditorArea area = FxTestSupport.field(fx.controller, "editorArea");
             FileWorkflowCoordinator workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
-            java.util.concurrent.CountDownLatch loaded = new java.util.concurrent.CountDownLatch(1);
+            CountDownLatch loaded = new CountDownLatch(1);
             EditorBuffer b = FxTestSupport.callOnFx(() -> {
                 workflows.openPath(sftp.remotePath("deploy.sh"));
                 EditorBuffer opening = (EditorBuffer) area.selectedTab().getUserData();
@@ -164,8 +172,7 @@ class ShellRunWindowFxTest {
     }
 
     private static String echo(MainController c) throws Exception {
-        return FxTestSupport.callOnFx(
-                () -> ((javafx.scene.control.Label) FxTestSupport.field(c.statusBar, "echo")).getText());
+        return FxTestSupport.callOnFx(() -> ((Label) FxTestSupport.field(c.statusBar, "echo")).getText());
     }
 
     private static FxWindowFixture debugWindow() throws Exception {
@@ -189,10 +196,10 @@ class ShellRunWindowFxTest {
             assertEquals(tr("status.debug.shellNotBash"), echo(c));
 
             FxTestSupport.runOnFx(() -> c.debugCoordinator.debugConfig(
-                    new com.editora.config.RunConfiguration("D", "shell", "deploy.sh", "", "", "", "", "", "", "")));
+                    new RunConfiguration("D", "shell", "deploy.sh", "", "", "", "", "", "", "")));
             assertEquals(tr("status.debug.shellNotDebuggable"), echo(c), "and for a shell configuration");
             FxTestSupport.runOnFx(() -> c.debugCoordinator.debugConfig(
-                    new com.editora.config.RunConfiguration("P", "make", "all", "", "", "", "", "", "", "")));
+                    new RunConfiguration("P", "make", "all", "", "", "", "", "", "", "")));
             assertEquals(
                     tr("status.debug.configTypeUnsupported", tr("settings.runConfig.type.make")),
                     echo(c),
@@ -240,9 +247,9 @@ class ShellRunWindowFxTest {
             OverlayHost overlay = FxTestSupport.field(c, "overlayHost");
             await("the name prompt", overlay::isShowing);
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.layout.StackPane root = FxTestSupport.field(overlay, "overlayRoot");
-                javafx.scene.Node card = root.getChildren().get(1);
-                assertEquals("deploy.sh", ((javafx.scene.control.TextField) card.lookup(".text-field")).getText());
+                StackPane root = FxTestSupport.field(overlay, "overlayRoot");
+                Node card = root.getChildren().get(1);
+                assertEquals("deploy.sh", ((TextField) card.lookup(".text-field")).getText());
                 card.lookupAll(".button").stream()
                         .filter(n ->
                                 n instanceof Button button && tr("dialog.ok").equals(button.getText()))
@@ -251,7 +258,7 @@ class ShellRunWindowFxTest {
                         .orElseThrow()
                         .fire();
             });
-            java.util.List<com.editora.config.RunConfiguration> saved =
+            List<RunConfiguration> saved =
                     FxTestSupport.callOnFx(() -> c.config.getWorkspaceState().getRunConfigurations());
             assertEquals(1, saved.size());
             assertEquals("shell", saved.get(0).type());

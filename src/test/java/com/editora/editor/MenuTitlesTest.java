@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Menu rows drop the palette's category prefixes where the rest still reads (third review ET3). */
+/** Menu rows drop the palette's category prefixes where the rest still reads. */
 class MenuTitlesTest {
 
     @Test

@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -57,7 +58,7 @@ class PluginUiHelpersTest {
         blank.id = " ";
         blank.run = List.of("never");
         m.commands = List.of(run, blank);
-        m.keymap = new java.util.LinkedHashMap<>(Map.of("C-x C-s", "pretty"));
+        m.keymap = new LinkedHashMap<>(Map.of("C-x C-s", "pretty"));
         m.keymap.put("C-x C-f", "");
         m.keymaps = Map.of("cua", Map.of("C-S-f", "pretty"));
         return m;

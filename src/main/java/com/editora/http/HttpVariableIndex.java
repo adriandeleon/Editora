@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -377,7 +378,7 @@ public final class HttpVariableIndex {
     /** {@code > ./handler.js} or {@code < ./script.js}: a script file reference. */
     private static boolean isScriptFile(String t) {
         return (t.startsWith("> ") || t.startsWith("< "))
-                && t.toLowerCase(java.util.Locale.ROOT).endsWith(".js");
+                && t.toLowerCase(Locale.ROOT).endsWith(".js");
     }
 
     /** The document's lines and which request (if any) each line belongs to. */

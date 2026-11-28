@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import javafx.stage.Popup;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editorconfig.EditorConfigProperties;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspTestHooks;
 import org.eclipse.lsp4j.FormattingOptions;
@@ -75,10 +76,10 @@ class LspFormattingStatusHoverFxTest {
 
     @Test
     void formatDocumentCarriesTheFilesEditorConfigSaveRules() throws Exception {
-        // D3 (XML/pom review 2): lemminx adds the final newline only when the request asks for it
+        // D3: lemminx adds the final newline only when the request asks for it
         EditorBuffer b = fx.open("A.java", "class A {\n    void go() {}\n}");
-        FxTestSupport.runOnFx(() -> b.setEditorConfigProps(
-                new com.editora.editorconfig.EditorConfigProperties(null, null, null, null, null, true, true, null)));
+        FxTestSupport.runOnFx(() ->
+                b.setEditorConfigProps(new EditorConfigProperties(null, null, null, null, null, true, true, null)));
 
         FormattingOptions options = formatAndGetOptions();
 

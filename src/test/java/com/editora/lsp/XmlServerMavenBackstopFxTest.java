@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
- * The plain XML server is not started on a command that would load lemminx-maven (XML/pom review 3, A21): it serves
+ * The plain XML server is not started on a command that would load lemminx-maven: it serves
  * the poms folder trust keeps off the Maven server, so with that extension it would resolve them and run their
  * plugins anyway. Refused, said, and not a crash that would be restarted.
  */

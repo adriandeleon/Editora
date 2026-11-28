@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The sessions strip keeps its buttons when a step changes only a tab's state words (perf review D14). */
+/** The sessions strip keeps its buttons when a step changes only a tab's state words. */
 @Tag("fx")
 class DebugSessionsViewFxTest {
 

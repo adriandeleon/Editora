@@ -1,6 +1,10 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.List;
+
+import com.editora.command.KeybindingEdits;
+import com.editora.template.TemplateRegistry;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -15,8 +19,7 @@ final class SettingsWindowWiring {
     private SettingsWindowWiring() {}
 
     /** {@code templates} is the window's template registry, built earlier in {@code init}. */
-    static void wire(
-            MainController mc, SettingsWindow settingsWindow, com.editora.template.TemplateRegistry templates) {
+    static void wire(MainController mc, SettingsWindow settingsWindow, TemplateRegistry templates) {
         settingsWindow.setPluginActions(
                 mc.pluginCoordinator::browse,
                 mc.pluginCoordinator::installFromDisk,
@@ -28,7 +31,7 @@ final class SettingsWindowWiring {
         settingsWindow.setInstallActions(mc.installCoordinator::installSettingsKey); // Settings "Install…" buttons
         settingsWindow.setInstallServerActions(mc.installCoordinator::installServer); // per-LSP-server Install
         settingsWindow.setOpenUrl(mc::openExternalUrl); // Diagrams' "How to install" docs link
-        settingsWindow.setInstallToolActions(id -> mc.installCoordinator.installTools(java.util.List.of(id), ok -> {}));
+        settingsWindow.setInstallToolActions(id -> mc.installCoordinator.installTools(List.of(id), ok -> {}));
         settingsWindow.setSnippetManager(mc.snippets); // backs the Settings → Snippets management page
         // Read on each Add click, not now: the Settings window outlives whichever tab is in front.
         settingsWindow.setRunConfigSuggestion(mc::suggestedMainClass);
@@ -60,7 +63,7 @@ final class SettingsWindowWiring {
 
             @Override
             public void revoke(String root) {
-                mc.config.getTrustStore().revoke(java.nio.file.Path.of(root));
+                mc.config.getTrustStore().revoke(Path.of(root));
                 mc.saveTrustDecision();
             }
 
@@ -78,14 +81,13 @@ final class SettingsWindowWiring {
         settingsWindow.setOnKeymapChanged(mc.editorSettings::reloadKeymap); // picker/combo → live keymap switch
         settingsWindow.setShortcutActions(new SettingsWindow.ShortcutActions() {
             @Override
-            public java.util.List<SettingsWindow.Shortcut> rows() {
+            public List<SettingsWindow.Shortcut> rows() {
                 return mc.editorSettings.shortcutRows();
             }
 
             @Override
-            public java.util.List<com.editora.command.KeybindingEdits.Conflict> conflicts(
-                    String chordSeq, String commandId) {
-                return com.editora.command.KeybindingEdits.conflicts(mc.keymap.bindings(), chordSeq, commandId);
+            public List<KeybindingEdits.Conflict> conflicts(String chordSeq, String commandId) {
+                return KeybindingEdits.conflicts(mc.keymap.bindings(), chordSeq, commandId);
             }
 
             @Override
@@ -114,7 +116,7 @@ final class SettingsWindowWiring {
             }
 
             @Override
-            public java.util.List<com.editora.command.KeybindingEdits.Conflict> takenDefaults(String commandId) {
+            public List<KeybindingEdits.Conflict> takenDefaults(String commandId) {
                 return mc.editorSettings.takenDefaults(commandId);
             }
 
@@ -132,12 +134,12 @@ final class SettingsWindowWiring {
         // Toolbar page ↔ the (later-constructed) ToolbarCoordinator; the lambdas resolve the field lazily.
         settingsWindow.setToolbarActions(new SettingsWindow.ToolbarActions() {
             @Override
-            public java.util.List<String> current() {
+            public List<String> current() {
                 return mc.toolbarCoordinator.effectiveLayout();
             }
 
             @Override
-            public void apply(java.util.List<String> layout) {
+            public void apply(List<String> layout) {
                 mc.toolbarCoordinator.setLayout(layout);
             }
 

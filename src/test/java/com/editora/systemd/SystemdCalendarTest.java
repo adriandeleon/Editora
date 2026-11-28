@@ -1,6 +1,7 @@
 package com.editora.systemd;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -59,11 +60,11 @@ class SystemdCalendarTest {
         assertEquals("Daily at midnight (UTC)", describe("daily UTC"));
         // Matched in the expression's zone, reported in the reader's: 03:00 UTC is 05:00 CEST.
         SystemdCalendar c = SystemdCalendar.parse("*-*-* 03:00:00 UTC").calendar();
-        assertEquals(java.time.ZoneId.of("UTC"), c.zone());
+        assertEquals(ZoneId.of("UTC"), c.zone());
         LocalDateTime from = LocalDateTime.of(2026, 7, 10, 9, 41);
         assertEquals(
                 List.of(LocalDateTime.of(2026, 7, 11, 5, 0), LocalDateTime.of(2026, 7, 12, 5, 0)),
-                c.nextRuns(from, 2, java.time.ZoneId.of("Europe/Berlin")));
+                c.nextRuns(from, 2, ZoneId.of("Europe/Berlin")));
         // A bogus zone is still an error, not silently dropped.
         assertFalse(SystemdCalendar.parse("*-*-* 03:00:00 Mars/Olympus").ok());
     }

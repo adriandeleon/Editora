@@ -2,6 +2,8 @@ package com.editora.editops;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.UnaryOperator;
 
 import org.jspecify.annotations.Nullable;
 
@@ -157,7 +159,7 @@ public final class Rectangle {
      * Rewrites each line of the rectangle through {@code perLine}, which receives the line's full text
      * and returns its replacement, and packages the result as one block replacement.
      */
-    private static @Nullable Edit rewrite(String text, Bounds b, java.util.function.UnaryOperator<String> perLine) {
+    private static @Nullable Edit rewrite(String text, Bounds b, UnaryOperator<String> perLine) {
         int[] starts = lineStarts(text);
         if (b.topLine >= starts.length) {
             return null;
@@ -245,7 +247,7 @@ public final class Rectangle {
         return rewrite(text, b, line -> {
             String head = head(line, b.leftCol());
             String tail = line.substring(cut(line, b.leftCol(), false));
-            return head + String.format(java.util.Locale.ROOT, "%" + width + "d ", n[0]++) + tail;
+            return head + String.format(Locale.ROOT, "%" + width + "d ", n[0]++) + tail;
         });
     }
 

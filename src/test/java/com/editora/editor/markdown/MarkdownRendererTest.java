@@ -1,7 +1,20 @@
 package com.editora.editor.markdown;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
+import javafx.scene.input.MouseButton;
+
+import com.editora.i18n.Messages;
+import com.editora.markdown.MarkdownAlerts;
+import com.editora.markdown.MarkdownDefinitions;
+import com.editora.markdown.MarkdownEmoji;
+import com.editora.markdown.MarkdownMath;
+import org.commonmark.ext.footnotes.InlineFootnote;
 import org.commonmark.ext.gfm.strikethrough.Strikethrough;
 import org.commonmark.ext.gfm.tables.TableBlock;
 import org.commonmark.ext.task.list.items.TaskListItemMarker;
@@ -9,6 +22,8 @@ import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Heading;
 import org.commonmark.node.Link;
 import org.commonmark.node.Node;
+import org.commonmark.node.Paragraph;
+import org.commonmark.node.Text;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,7 +42,7 @@ class MarkdownRendererTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void catalog() {
-        com.editora.i18n.Messages.init("en"); // the image placeholder is a catalog string
+        Messages.init("en"); // the image placeholder is a catalog string
     }
 
     @Test
@@ -135,30 +150,28 @@ class MarkdownRendererTest {
         // $$ on its own line, content, then $$ is one display formula, with its LaTeX untouched: "\\," used
         // to reach the renderer as a comma and "\\\\" as one backslash, because math was looked for in text
         // CommonMark had already unescaped.
-        org.commonmark.node.Node doc = MarkdownRenderer.parseForRender("$$\n\\int_0^1 x^2 \\, dx\n$$", true);
-        com.editora.markdown.MarkdownMath.Block block = (com.editora.markdown.MarkdownMath.Block) doc.getFirstChild();
+        Node doc = MarkdownRenderer.parseForRender("$$\n\\int_0^1 x^2 \\, dx\n$$", true);
+        MarkdownMath.Block block = (MarkdownMath.Block) doc.getFirstChild();
         assertEquals("\\int_0^1 x^2 \\, dx", block.getLatex());
 
         // single-line form still works
-        org.commonmark.node.Node doc2 = MarkdownRenderer.parseForRender("$$ a^2 + b^2 = c^2 $$", true);
-        assertTrue(doc2.getFirstChild() instanceof com.editora.markdown.MarkdownMath.Block, "single-line $$");
+        Node doc2 = MarkdownRenderer.parseForRender("$$ a^2 + b^2 = c^2 $$", true);
+        assertTrue(doc2.getFirstChild() instanceof MarkdownMath.Block, "single-line $$");
 
         // a normal paragraph is NOT display math, and with the feature off dollars are text
-        assertTrue(
-                MarkdownRenderer.parseForRender("just some prose here", true).getFirstChild()
-                        instanceof org.commonmark.node.Paragraph);
-        org.commonmark.node.Node off = MarkdownRenderer.parseForRender("a $x$ b", false);
-        assertTrue(off.getFirstChild().getFirstChild() instanceof org.commonmark.node.Text, "math off: plain text");
+        assertTrue(MarkdownRenderer.parseForRender("just some prose here", true).getFirstChild() instanceof Paragraph);
+        Node off = MarkdownRenderer.parseForRender("a $x$ b", false);
+        assertTrue(off.getFirstChild().getFirstChild() instanceof Text, "math off: plain text");
         assertNull(off.getFirstChild().getFirstChild().getNext());
     }
 
     @Test
     void theRenderParseReadsInlineFootnotesAndRecordsBlockLines() {
-        org.commonmark.node.Node doc = MarkdownRenderer.parseForRender("# T\n\ntext^[inline note] end\n", false);
-        org.commonmark.node.Node para = doc.getLastChild();
+        Node doc = MarkdownRenderer.parseForRender("# T\n\ntext^[inline note] end\n", false);
+        Node para = doc.getLastChild();
         boolean found = false;
-        for (org.commonmark.node.Node c = para.getFirstChild(); c != null; c = c.getNext()) {
-            found |= c instanceof org.commonmark.ext.footnotes.InlineFootnote;
+        for (Node c = para.getFirstChild(); c != null; c = c.getNext()) {
+            found |= c instanceof InlineFootnote;
         }
         assertTrue(found, "^[…] is a footnote, not literal text (samples/markdown/extras.md)");
         assertEquals(2, para.getSourceSpans().get(0).getLineIndex());
@@ -166,27 +179,26 @@ class MarkdownRendererTest {
 
     @Test
     void theRenderParseKnowsTheExtendedSyntax() {
-        org.commonmark.node.Node alert = MarkdownRenderer.parseForRender("> [!NOTE]\n> Read this.\n", false);
-        assertTrue(alert.getFirstChild() instanceof com.editora.markdown.MarkdownAlerts.Alert, "GitHub alerts");
-        org.commonmark.node.Node para =
-                MarkdownRenderer.parseForRender("Go :rocket:", false).getFirstChild();
-        assertTrue(para.getLastChild() instanceof com.editora.markdown.MarkdownEmoji.Emoji, "emoji shortcodes");
-        org.commonmark.node.Node marks = MarkdownRenderer.parseForRender("==a== b^2^ H~2~O ~gone~ ~~gone~~", false)
+        Node alert = MarkdownRenderer.parseForRender("> [!NOTE]\n> Read this.\n", false);
+        assertTrue(alert.getFirstChild() instanceof MarkdownAlerts.Alert, "GitHub alerts");
+        Node para = MarkdownRenderer.parseForRender("Go :rocket:", false).getFirstChild();
+        assertTrue(para.getLastChild() instanceof MarkdownEmoji.Emoji, "emoji shortcodes");
+        Node marks = MarkdownRenderer.parseForRender("==a== b^2^ H~2~O ~gone~ ~~gone~~", false)
                 .getFirstChild();
-        java.util.List<String> kinds = new java.util.ArrayList<>();
-        for (org.commonmark.node.Node n = marks.getFirstChild(); n != null; n = n.getNext()) {
-            if (!(n instanceof org.commonmark.node.Text)) {
+        List<String> kinds = new ArrayList<>();
+        for (Node n = marks.getFirstChild(); n != null; n = n.getNext()) {
+            if (!(n instanceof Text)) {
                 kinds.add(n.getClass().getSimpleName());
             }
         }
         assertEquals(
-                java.util.List.of("Highlight", "Superscript", "Subscript", "Strikethrough", "Strikethrough"),
+                List.of("Highlight", "Superscript", "Subscript", "Strikethrough", "Strikethrough"),
                 kinds,
                 "the marks, and both spellings of strikethrough as before");
         assertTrue(
                 MarkdownRenderer.parseForRender("Term\n: Its definition.\n", false)
                                 .getFirstChild()
-                        instanceof com.editora.markdown.MarkdownDefinitions.DefinitionList,
+                        instanceof MarkdownDefinitions.DefinitionList,
                 "definition lists");
     }
 
@@ -209,11 +221,10 @@ class MarkdownRendererTest {
     }
 
     @Test
-    void imagePathsAreReadAsTheWebWritesThem(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path docs = java.nio.file.Files.createDirectories(dir.resolve("repo/docs/guide"));
-        java.nio.file.Files.createDirectories(dir.resolve("repo/assets"));
-        java.nio.file.Files.write(dir.resolve("repo/assets/logo.png"), new byte[] {1});
+    void imagePathsAreReadAsTheWebWritesThem(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path docs = Files.createDirectories(dir.resolve("repo/docs/guide"));
+        Files.createDirectories(dir.resolve("repo/assets"));
+        Files.write(dir.resolve("repo/assets/logo.png"), new byte[] {1});
         assertEquals("img/my image.png", MarkdownRenderer.localPath("img/my%20image.png"));
         assertEquals("img/a.png", MarkdownRenderer.localPath("img/a.png?raw=true"));
         assertEquals("img/a.png", MarkdownRenderer.localPath("img/a.png#frag"));
@@ -235,10 +246,10 @@ class MarkdownRendererTest {
 
     @Test
     void aLinkIsFollowedByAPlainPrimaryClickOnly() {
-        assertTrue(MarkdownRenderer.followsLink(javafx.scene.input.MouseButton.PRIMARY, true));
-        assertFalse(MarkdownRenderer.followsLink(javafx.scene.input.MouseButton.SECONDARY, true), "the menu button");
-        assertFalse(MarkdownRenderer.followsLink(javafx.scene.input.MouseButton.MIDDLE, true));
-        assertFalse(MarkdownRenderer.followsLink(javafx.scene.input.MouseButton.PRIMARY, false), "the end of a drag");
+        assertTrue(MarkdownRenderer.followsLink(MouseButton.PRIMARY, true));
+        assertFalse(MarkdownRenderer.followsLink(MouseButton.SECONDARY, true), "the menu button");
+        assertFalse(MarkdownRenderer.followsLink(MouseButton.MIDDLE, true));
+        assertFalse(MarkdownRenderer.followsLink(MouseButton.PRIMARY, false), "the end of a drag");
         assertEquals("https://e.org", MarkdownRenderer.linkTooltip(null, "https://e.org"));
         assertEquals("The title\nhttps://e.org", MarkdownRenderer.linkTooltip(" The title ", "https://e.org"));
     }
@@ -247,22 +258,21 @@ class MarkdownRendererTest {
     void aTableIsNeverNarrowerThanItsLongestWordsNeed() {
         // 16 equal columns: each has 1/16 of the width, so a 4-character word decides the table's minimum.
         double[] share = new double[16];
-        java.util.Arrays.fill(share, 1.0 / 16);
-        java.util.List<Integer> words = java.util.Collections.nCopies(16, 4);
+        Arrays.fill(share, 1.0 / 16);
+        List<Integer> words = Collections.nCopies(16, 4);
         double min = MarkdownRenderer.tableMinWidth(words, share);
         assertTrue(min >= 16 * (4 * 8.5 + 20) - 1, "every column fits \"v15 \" on one line: " + min);
         // A very long word may break: it does not make the table arbitrarily wide.
         assertEquals(
-                MarkdownRenderer.tableMinWidth(java.util.List.of(28), new double[] {1}),
-                MarkdownRenderer.tableMinWidth(java.util.List.of(500), new double[] {1}));
-        assertEquals(0, MarkdownRenderer.tableMinWidth(java.util.List.of(), new double[0]));
+                MarkdownRenderer.tableMinWidth(List.of(28), new double[] {1}),
+                MarkdownRenderer.tableMinWidth(List.of(500), new double[] {1}));
+        assertEquals(0, MarkdownRenderer.tableMinWidth(List.of(), new double[0]));
     }
 
     @Test
     void tokensOfAFenceAreRememberedUpToACharacterBudget() {
         MarkdownRenderer.TokenCache cache = new MarkdownRenderer.TokenCache(10);
-        java.util.List<MarkdownRenderer.Run> runs =
-                java.util.List.of(new MarkdownRenderer.Run("x", java.util.List.of()));
+        List<MarkdownRenderer.Run> runs = List.of(new MarkdownRenderer.Run("x", List.of()));
         cache.put("aaaa", runs);
         cache.put("bbbb", runs);
         assertSame(runs, cache.get("aaaa"));
@@ -347,21 +357,20 @@ class MarkdownRendererTest {
     /** Print cuts a code block between lines, so token runs are regrouped by line — pure. */
     @Test
     void codeLinesRegroupsRunsByLine() {
-        java.util.List<MarkdownRenderer.Run> runs = java.util.List.of(
-                new MarkdownRenderer.Run("int", java.util.List.of("keyword")),
-                new MarkdownRenderer.Run(" a;\r\n\n/* b\nc */", java.util.List.of("comment")),
-                new MarkdownRenderer.Run("\n", java.util.List.of()));
-        java.util.List<java.util.List<MarkdownRenderer.Run>> lines = MarkdownRenderer.codeLines(runs);
+        List<MarkdownRenderer.Run> runs = List.of(
+                new MarkdownRenderer.Run("int", List.of("keyword")),
+                new MarkdownRenderer.Run(" a;\r\n\n/* b\nc */", List.of("comment")),
+                new MarkdownRenderer.Run("\n", List.of()));
+        List<List<MarkdownRenderer.Run>> lines = MarkdownRenderer.codeLines(runs);
         assertEquals(5, lines.size(), "four line breaks make five lines");
         assertEquals(
-                java.util.List.of(
-                        new MarkdownRenderer.Run("int", java.util.List.of("keyword")),
-                        new MarkdownRenderer.Run(" a;", java.util.List.of("comment"))),
+                List.of(
+                        new MarkdownRenderer.Run("int", List.of("keyword")),
+                        new MarkdownRenderer.Run(" a;", List.of("comment"))),
                 lines.get(0),
                 "a run is cut at the line break, the CR of a CRLF dropped, its classes kept");
         assertEquals(" ", lines.get(1).get(0).text(), "an empty line keeps a space so it has a line's height");
-        assertEquals(
-                java.util.List.of("comment"), lines.get(2).get(0).classes(), "a multi-line token colours each line");
+        assertEquals(List.of("comment"), lines.get(2).get(0).classes(), "a multi-line token colours each line");
         assertEquals("c */", lines.get(3).get(0).text());
         assertEquals(" ", lines.get(4).get(0).text());
     }
@@ -369,10 +378,10 @@ class MarkdownRendererTest {
     /** Print cuts long inline code into pieces the line can break between — pure. */
     @Test
     void longInlineCodeIsCutIntoPiecesForPrint() {
-        assertEquals(java.util.List.of("mvn test"), MarkdownRenderer.codeChunks("mvn test"), "short code is one pill");
-        assertEquals(java.util.List.of(""), MarkdownRenderer.codeChunks(null));
+        assertEquals(List.of("mvn test"), MarkdownRenderer.codeChunks("mvn test"), "short code is one pill");
+        assertEquals(List.of(""), MarkdownRenderer.codeChunks(null));
         String command = "npm install -g @mermaid-js/mermaid-cli --registry=https://registry.example.org/";
-        java.util.List<String> chunks = MarkdownRenderer.codeChunks(command);
+        List<String> chunks = MarkdownRenderer.codeChunks(command);
         assertEquals(command, String.join("", chunks), "nothing is lost or added");
         assertTrue(chunks.size() > 4, "cut into several: " + chunks);
         for (String chunk : chunks) {
@@ -380,8 +389,8 @@ class MarkdownRendererTest {
         }
         assertEquals("npm install -g ", chunks.get(0), "cut after a space where there is one");
         assertEquals("@mermaid-js/", chunks.get(1), "then after punctuation");
-        java.util.List<String> unbroken = MarkdownRenderer.codeChunks("A".repeat(40));
-        assertEquals(java.util.List.of("A".repeat(16), "A".repeat(16), "A".repeat(8)), unbroken, "then anywhere");
+        List<String> unbroken = MarkdownRenderer.codeChunks("A".repeat(40));
+        assertEquals(List.of("A".repeat(16), "A".repeat(16), "A".repeat(8)), unbroken, "then anywhere");
         String astral = "x".repeat(15) + "\uD83D\uDE00" + "y".repeat(10);
         for (String chunk : MarkdownRenderer.codeChunks(astral)) {
             assertFalse(Character.isHighSurrogate(chunk.charAt(chunk.length() - 1)), "a surrogate pair is not cut");

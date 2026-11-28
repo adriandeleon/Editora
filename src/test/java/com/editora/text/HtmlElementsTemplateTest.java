@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The shared "this page uses template syntax" test (HTML review 2 C101, C108) and the HTML-only void elements. */
+/** The shared "this page uses template syntax" test and the HTML-only void elements. */
 class HtmlElementsTemplateTest {
 
     @Test

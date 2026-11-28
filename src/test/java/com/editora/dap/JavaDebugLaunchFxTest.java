@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -14,6 +15,8 @@ import javafx.application.Platform;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -56,7 +59,7 @@ class JavaDebugLaunchFxTest {
     private final List<String> errors = new CopyOnWriteArrayList<>();
     private final List<ExecuteCommandParams> commands = new CopyOnWriteArrayList<>();
     /** Replies by command; a missing one answers null, like a command with nothing to report. */
-    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new java.util.HashMap<>();
+    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new HashMap<>();
 
     private final DapManager.MainClassPicker noPicker = (options, chosen) -> {
         errors.add("the main-class picker was shown with " + options.size() + " options");
@@ -234,7 +237,7 @@ class JavaDebugLaunchFxTest {
 
     /**
      * A loose file whose class jdtls has just built for this launch launches as resolved; one it built at some
-     * earlier time is compiled instead (review 2, A101 — JavaLooseLaunchFxTest).
+     * earlier time is compiled instead (A101 — JavaLooseLaunchFxTest).
      */
     @Test
     void aLooseFileJdtlsHasJustBuiltLaunchesOnTheResolvedClassPath() throws Exception {
@@ -308,8 +311,8 @@ class JavaDebugLaunchFxTest {
         assertEquals("--enable-preview", request("launch").get("vmArgs"));
         Object query =
                 command("vscode.java.checkProjectSettings").getArguments().get(0);
-        String json = query instanceof com.google.gson.JsonPrimitive s ? s.getAsString() : String.valueOf(query);
-        var parsed = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+        String json = query instanceof JsonPrimitive s ? s.getAsString() : String.valueOf(query);
+        var parsed = JsonParser.parseString(json).getAsJsonObject();
         assertEquals("demo.Prev", parsed.get("className").getAsString(), "java-debug takes one JSON string");
         assertEquals("proj", parsed.get("projectName").getAsString());
     }

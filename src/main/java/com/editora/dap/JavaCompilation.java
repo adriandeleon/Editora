@@ -1,17 +1,26 @@
 package com.editora.dap;
 
+import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
+import com.editora.process.ExecTarget;
+import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.process.TargetCache;
 import com.editora.run.JdkToolchain;
 import org.jspecify.annotations.Nullable;
 
@@ -54,8 +63,7 @@ final class JavaCompilation {
             command.addAll(List.of("-sourcepath", sourceRoot.toString()));
         }
         command.addAll(List.of("-d", outputDir.toString(), source.toString()));
-        return ProcessRunner.runInUserLocale(
-                original.getParent(), java.time.Duration.ofSeconds(60), command, environment);
+        return ProcessRunner.runInUserLocale(original.getParent(), Duration.ofSeconds(60), command, environment);
     }
 
     /**
@@ -70,18 +78,18 @@ final class JavaCompilation {
      * {@code source} (when not {@code null}) written into it. Removed when the session ends, like a local one's
      * temporary folder — on the target, which for a container is the only place it is.
      */
-    static HostCompilation hostCompilation(Path file, @Nullable String source) throws java.io.IOException {
-        com.editora.process.ExecTarget target = com.editora.process.ExecTargets.forPath(file);
-        com.editora.process.TargetCache cache = target.cache();
+    static HostCompilation hostCompilation(Path file, @Nullable String source) throws IOException {
+        ExecTarget target = ExecTargets.forPath(file);
+        TargetCache cache = target.cache();
         if (cache == null) {
-            throw new java.io.IOException(tr("debug.error.hostNoCache"));
+            throw new IOException(tr("debug.error.hostNoCache"));
         }
-        String folder = "debug-classes/" + java.util.UUID.randomUUID();
+        String folder = "debug-classes/" + UUID.randomUUID();
         Path directory = target.toPath(cache.makeDirectories(folder));
         Runnable removal = () -> {
             try {
                 cache.delete(folder);
-            } catch (java.io.IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 LOG.log(Level.FINE, "Could not remove temporary debug classes", e);
             }
         };
@@ -93,7 +101,7 @@ final class JavaCompilation {
 
     /** {@code java} on a remote file's host: under its configured JDK ({@code jdk.home}), else its PATH's. */
     static String hostJava(Path file) {
-        String home = com.editora.process.ExecTargets.remoteTool(file, "jdk.home");
+        String home = ExecTargets.remoteTool(file, "jdk.home");
         return home == null || home.isBlank() ? "java" : home.strip().replaceAll("/+$", "") + "/bin/java";
     }
 
@@ -123,8 +131,7 @@ final class JavaCompilation {
             command.addAll(List.of("-sourcepath", paths.toAdapter(sourceRoot)));
         }
         command.addAll(List.of("-d", paths.toAdapter(outputDir), paths.toAdapter(source)));
-        return ProcessRunner.runInUserLocale(
-                original.getParent(), java.time.Duration.ofSeconds(120), command, environment);
+        return ProcessRunner.runInUserLocale(original.getParent(), Duration.ofSeconds(120), command, environment);
     }
 
     /** Blank the first line without changing later line numbers for breakpoints and stack frames. */
@@ -149,20 +156,19 @@ final class JavaCompilation {
         try {
             Files.walkFileTree(directory, new SimpleFileVisitor<>() {
                 @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws java.io.IOException {
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                     Files.deleteIfExists(file);
                     return FileVisitResult.CONTINUE;
                 }
 
                 @Override
-                public FileVisitResult postVisitDirectory(Path dir, java.io.IOException error)
-                        throws java.io.IOException {
+                public FileVisitResult postVisitDirectory(Path dir, IOException error) throws IOException {
                     if (error != null) throw error;
                     Files.deleteIfExists(dir);
                     return FileVisitResult.CONTINUE;
                 }
             });
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             LOG.log(Level.FINE, "Could not remove temporary debug classes", e);
         }
     }
@@ -174,8 +180,8 @@ final class JavaCompilation {
     }
 
     /** Matches a top-level type declaration, capturing its name (e.g. {@code public final class Foo}). */
-    private static final java.util.regex.Pattern TYPE_DECL =
-            java.util.regex.Pattern.compile("\\b(?:public\\s+)?(?:final\\s+|abstract\\s+|sealed\\s+|non-sealed\\s+)*"
+    private static final Pattern TYPE_DECL =
+            Pattern.compile("\\b(?:public\\s+)?(?:final\\s+|abstract\\s+|sealed\\s+|non-sealed\\s+)*"
                     + "(?:class|record|enum|interface)\\s+([\\p{L}_$][\\p{L}\\p{N}_$]*)"); // not \\w: ASCII-only, cut
     // Café to Caf
 
@@ -198,11 +204,11 @@ final class JavaCompilation {
         }
         String pkg = "";
         String cls = null;
-        java.util.List<String> lines;
-        try (java.util.stream.Stream<String> s = java.nio.file.Files.lines(file)) {
+        List<String> lines;
+        try (Stream<String> s = Files.lines(file)) {
             lines = s.limit(500).toList();
-        } catch (java.io.IOException | RuntimeException ignored) {
-            lines = java.util.List.of();
+        } catch (IOException | RuntimeException ignored) {
+            lines = List.of();
         }
         for (String raw : lines) {
             String t = raw.strip();
@@ -213,7 +219,7 @@ final class JavaCompilation {
                 pkg = t.substring("package ".length(), t.length() - 1).strip();
             }
             if (cls == null) {
-                java.util.regex.Matcher m = TYPE_DECL.matcher(t);
+                Matcher m = TYPE_DECL.matcher(t);
                 if (m.find()) {
                     cls = m.group(1);
                 }

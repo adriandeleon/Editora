@@ -1,26 +1,61 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.LongSupplier;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
 import javafx.collections.ObservableList;
+import javafx.event.ActionEvent;
+import javafx.event.EventHandler;
+import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -30,6 +65,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SelectionMode;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeCell;
@@ -37,6 +73,7 @@ import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.Dragboard;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.TransferMode;
@@ -46,13 +83,52 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.text.TextAlignment;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 import javafx.util.Duration;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.config.PathDisplay;
+import com.editora.config.PathKeys;
 import com.editora.config.PersonalNote;
+import com.editora.config.WorkspaceState;
+import com.editora.dap.DapModels;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.editor.notes.NoteDraft;
 import com.editora.editor.notes.PersonalNoteTooltip;
+import com.editora.git.BlameParser;
+import com.editora.git.GitChanges;
+import com.editora.git.GitFileStatus;
+import com.editora.git.GitService;
+import com.editora.git.LineHistory;
+import com.editora.index.SymbolIndex;
+import com.editora.io.Trash;
+import com.editora.io.WatchServices;
+import com.editora.lsp.JavaProjectSettings;
+import com.editora.lsp.LspManager;
+import com.editora.lsp.SymbolNode;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.process.BlockingTasks;
+import com.editora.process.ExecTargets;
+import com.editora.search.FileResult;
+import com.editora.search.GitignoreFilter;
+import com.editora.search.LineMatch;
+import com.editora.search.ProjectFileList;
+import com.editora.search.RelatedFiles;
+import com.editora.search.SearchQuery;
+import com.editora.search.SearchService;
+import com.editora.template.NewFileCatalog;
+import com.editora.template.NewFileType;
+import com.editora.text.EncryptedNames;
+import com.editora.text.FoldRegions;
+import com.editora.text.LspDiagnostic;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -74,7 +150,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     public record DeleteApproval(boolean permitted, Map<Path, byte[]> expectedBytes) {
 
         public DeleteApproval {
-            Map<Path, byte[]> copy = new java.util.LinkedHashMap<>();
+            Map<Path, byte[]> copy = new LinkedHashMap<>();
             if (expectedBytes != null) {
                 expectedBytes.forEach((path, bytes) -> {
                     if (path != null && bytes != null) {
@@ -82,7 +158,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                     }
                 });
             }
-            expectedBytes = java.util.Collections.unmodifiableMap(copy);
+            expectedBytes = Collections.unmodifiableMap(copy);
         }
 
         static DeleteApproval approved() {
@@ -114,12 +190,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
             @Override
             public boolean movesToTrash(Path file) {
-                return com.editora.io.Trash.system().accepts(file);
+                return Trash.system().accepts(file);
             }
 
             @Override
             public void moveToTrash(Path file) throws IOException {
-                com.editora.io.Trash.system().trash(file);
+                Trash.system().trash(file);
             }
         };
 
@@ -148,8 +224,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
     }
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(ProjectPanel.class.getName());
+    private static final Logger LOG = Logger.getLogger(ProjectPanel.class.getName());
 
     private static final int MAX_MATCHES = 300;
     /** The shortest query the Map searches the whole project for; a shorter one filters what is loaded. */
@@ -158,15 +233,15 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     private final Consumer<Path> onOpenFile;
     private final BiConsumer<Path, Path> onFileRenamed;
     private final Consumer<Path> onFileDeleted;
-    private final java.util.function.Predicate<Path> isModified;
-    private final java.util.function.Predicate<Path> isOpen;
+    private final Predicate<Path> isModified;
+    private final Predicate<Path> isOpen;
     /** Git working-tree status per file (absolute normalized path → status), for IntelliJ-style tree coloring;
      *  empty when Git is off / not a repo. Pushed by the Git coordinator on each status refresh. */
-    private java.util.Map<Path, com.editora.git.GitFileStatus> gitStatus = java.util.Map.of();
+    private Map<Path, GitFileStatus> gitStatus = Map.of();
     /** The root {@link #gitStatus} was given for: the same status under a new root is applied again. */
     private @Nullable Path gitStatusRoot;
     /** Directories that contain at least one Git-changed descendant (colored to hint at nested changes). */
-    private java.util.Set<Path> gitChangedDirs = java.util.Set.of();
+    private Set<Path> gitChangedDirs = Set.of();
     /** Resolves dirty buffers and durable history before any selected file is deleted. */
     private DeletePreparation deletePreparation = (files, completion) -> completion.accept(DeleteApproval.approved());
     /** Filesystem boundary for guarded deletion and deterministic failure testing. */
@@ -176,27 +251,26 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     /** Notified after the filesystem watcher picks up an <em>external</em> change (not the app's own edit), so
      *  the window can refresh things anchored to the working tree — Git status / the Commit stripe, build-tool
      *  markers, open diffs — which otherwise only re-evaluate on focus-regain / tab switch (#529). */
-    private java.util.function.Consumer<ProjectWatchChanges.Plan> onExternalChange = plan -> {};
+    private Consumer<ProjectWatchChanges.Plan> onExternalChange = plan -> {};
     /** Raw watcher events (path + kind), forwarded to LSP as didChangeWatchedFiles (#677); null = off. */
     private volatile java.util.function.@Nullable Consumer<List<FsChange>> fsChangeSink;
     /** Injected by MainController: "New From Template…" on a folder, given the target directory. */
     private @Nullable Consumer<Path> onNewFromTemplate;
     /** Injected by MainController: "New ▸ &lt;type&gt;" on a folder, given the target dir and the file kind. */
-    private @Nullable BiConsumer<Path, com.editora.template.NewFileType> onNewFile;
+    private @Nullable BiConsumer<Path, NewFileType> onNewFile;
 
     private @Nullable Consumer<Path> onNewMavenProject;
 
     /** Supplies the Maven submenu for a folder, or null when that folder holds no Maven project. */
-    private java.util.function.@Nullable Function<java.nio.file.Path, javafx.scene.control.@Nullable Menu> mavenMenu;
+    private java.util.function.@Nullable Function<Path, javafx.scene.control.@Nullable Menu> mavenMenu;
 
     /** The Maven submenu for a folder, or null — built fresh per right-click, since a folder gains or
      *  loses its pom while the tree is open. */
-    javafx.scene.control.@Nullable Menu mavenMenuFor(java.nio.file.Path dir) {
+    javafx.scene.control.@Nullable Menu mavenMenuFor(Path dir) {
         return mavenMenu == null ? null : mavenMenu.apply(dir);
     }
 
-    public void setMavenMenu(
-            java.util.function.Function<java.nio.file.Path, javafx.scene.control.@Nullable Menu> supplier) {
+    public void setMavenMenu(Function<Path, javafx.scene.control.@Nullable Menu> supplier) {
         this.mavenMenu = supplier;
     }
     /** Injected by MainController: reveal a path in the OS file manager. Args: (path, isDirectory). */
@@ -205,12 +279,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     private @Nullable BiConsumer<Path, Boolean> onOpenTerminal;
     /** Injected by MainController: per-file Local History + Git actions for the cell menu (files only). */
     private @Nullable FileActions fileActions;
-    /** The last card switcher shown on the Map (round 2, item 6), for tests. */
+    /** The last card switcher shown on the Map, for tests. */
     private @Nullable QuickOpen<MapCards.OpenCard> cardSwitcher;
     /** Injected by MainController: file-level entry points into the line-anchored bookmark/note stores. */
     private @Nullable MarkerActions markerActions;
     /** Injected by MainController: whether Simple UI mode is on, which trims the cell menu. */
-    private java.util.function.BooleanSupplier simpleMode = () -> false;
+    private BooleanSupplier simpleMode = () -> false;
 
     /**
      * File-scoped actions the Project tree's cell menu offers — Local History and Git. Injected by
@@ -258,7 +332,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         /** Add {@code file} (a directory gets a trailing {@code /}) to the repo-root {@code .gitignore}. */
         void gitAddToGitignore(Path file);
 
-        /** Find in Folder…: the Find in Files popup, its folder set to {@code folder} (Project Map review 3 E10). */
+        /** Find in Folder…: the Find in Files popup, its folder set to {@code folder}. */
         default void findInFolder(Path folder) {}
 
         /**
@@ -266,18 +340,15 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
          * folder}, open buffers' unsaved text included, as Find in Files searches; the outcome given once on the FX
          * thread, null when nothing searched. A newer text search drops this one's answer.
          */
-        default void searchText(
-                com.editora.search.SearchQuery query,
-                Path folder,
-                Consumer<com.editora.search.SearchService.@Nullable Outcome> answer) {
+        default void searchText(SearchQuery query, Path folder, Consumer<SearchService.@Nullable Outcome> answer) {
             answer.accept(null);
         }
 
-        /** A folder's Git ▸ Show Git History: the log of the commits that touch it (Project Map review 3 E10). */
+        /** A folder's Git ▸ Show Git History: the log of the commits that touch it. */
         default void gitShowFolderHistory(Path folder) {}
 
         /**
-         * Follows code from the Project Map (review 3 C12): opens {@code file} in the editor with the caret at the
+         * Follows code from the Project Map: opens {@code file} in the editor with the caret at the
          * 0-based {@code line} and {@code column} — or, with a negative column, on {@code name} in that line — and
          * runs the command {@code commandId} there (Go to Definition, Find Usages, …).
          */
@@ -290,7 +361,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         default void openPicked(Path file) {}
 
         /** Go to Symbol typed on the Map, for a symbol the Map cannot show (a library's): opened in the editor. */
-        default void openWorkspaceSymbol(Path anchor, com.editora.lsp.LspManager.WorkspaceSymbolMatch match) {}
+        default void openWorkspaceSymbol(Path anchor, LspManager.WorkspaceSymbolMatch match) {}
 
         /**
          * The commit that last changed {@code file} — with {@code startLine >= 0}, its 0-based lines {@code
@@ -298,10 +369,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
          * when Git is off or knows none.
          */
         default void gitLastChange(
-                Path file,
-                int startLine,
-                int endLine,
-                java.util.function.Consumer<com.editora.git.GitService.@Nullable LastChange> found) {
+                Path file, int startLine, int endLine, Consumer<GitService.@Nullable LastChange> found) {
             found.accept(null);
         }
 
@@ -310,17 +378,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
          * {@code max}, for a Map history card (gap 12); on the FX thread, unavailable when Git is off.
          */
         default void gitLineHistory(
-                Path file,
-                int startLine,
-                int endLine,
-                int max,
-                java.util.function.Consumer<com.editora.git.LineHistory.Result> found) {
-            found.accept(com.editora.git.LineHistory.Result.unavailable());
+                Path file, int startLine, int endLine, int max, Consumer<LineHistory.Result> found) {
+            found.accept(LineHistory.Result.unavailable());
         }
 
         /** Who last changed each line of {@code file} in the repository at {@code root}; on the FX thread. */
-        default void gitBlame(
-                Path root, Path file, java.util.function.Consumer<List<com.editora.git.BlameParser.BlameLine>> found) {
+        default void gitBlame(Path root, Path file, Consumer<List<BlameParser.BlameLine>> found) {
             found.accept(List.of());
         }
 
@@ -328,43 +391,33 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         default void gitOpenCommitFile(Path root, String hash, String path, @Nullable String previousPath) {}
 
         /**
-         * The working tree's changes against HEAD below {@code folder}, for the Map's Changes card (round 2); on the FX
+         * The working tree's changes against HEAD below {@code folder}, for the Map's Changes card; on the FX
          * thread, unavailable when Git is off.
          */
-        default void gitWorkingChanges(
-                Path folder, java.util.function.Consumer<com.editora.git.GitChanges.Result> found) {
-            found.accept(com.editora.git.GitChanges.Result.UNAVAILABLE);
+        default void gitWorkingChanges(Path folder, Consumer<GitChanges.Result> found) {
+            found.accept(GitChanges.Result.UNAVAILABLE);
         }
 
-        /** As above, against {@code base} (Map gaps round 3, item 3). */
-        default void gitWorkingChanges(
-                Path folder,
-                com.editora.git.GitService.ChangesBase base,
-                java.util.function.Consumer<com.editora.git.GitChanges.Result> found) {
+        /** As above, against {@code base}. */
+        default void gitWorkingChanges(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> found) {
             if (base.head()) {
                 gitWorkingChanges(folder, found);
             } else {
-                found.accept(com.editora.git.GitChanges.Result.UNAVAILABLE);
+                found.accept(GitChanges.Result.UNAVAILABLE);
             }
         }
 
         /** The branches the Changes card may compare with; on the FX thread, none when Git is off. */
-        default void gitReviewRefs(
-                Path folder, java.util.function.Consumer<com.editora.git.GitService.ReviewRefs> found) {
-            found.accept(com.editora.git.GitService.ReviewRefs.NONE);
+        default void gitReviewRefs(Path folder, Consumer<GitService.ReviewRefs> found) {
+            found.accept(GitService.ReviewRefs.NONE);
         }
 
         /** Opens the editor's diff of {@code file} against the commit {@code ref}, named {@code label} there. */
         default void gitCompareWithRef(Path file, String ref, String label) {}
 
         /** The permalink of a file (its lines) or folder at HEAD; on the FX thread, none when Git is off. */
-        default void gitPermalink(
-                Path target,
-                int startLine,
-                int endLine,
-                java.util.function.Consumer<com.editora.git.GitService.Permalink> found) {
-            found.accept(new com.editora.git.GitService.Permalink(
-                    com.editora.git.GitService.Permalink.Status.NO_REPOSITORY, "", false));
+        default void gitPermalink(Path target, int startLine, int endLine, Consumer<GitService.Permalink> found) {
+            found.accept(new GitService.Permalink(GitService.Permalink.Status.NO_REPOSITORY, "", false));
         }
     }
 
@@ -412,15 +465,15 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
          * the collapsed folders that hold such files; {@link #hasBookmarks} / {@link #hasPersonalNotes} still
          * decide each one, so a superset is fine. Must not touch the filesystem.
          */
-        default java.util.Collection<Path> markedPaths() {
+        default Collection<Path> markedPaths() {
             return List.of();
         }
     }
 
     /** Parses stored path keys, dropping any this platform cannot parse. For {@link MarkerActions#markedPaths}. */
-    static List<Path> pathsOf(java.util.Collection<String> first, java.util.Collection<String> second) {
+    static List<Path> pathsOf(Collection<String> first, Collection<String> second) {
         List<Path> result = new ArrayList<>(first.size() + second.size());
-        for (java.util.Collection<String> keys : List.of(first, second)) {
+        for (Collection<String> keys : List.of(first, second)) {
             for (String key : keys) {
                 try {
                     result.add(Path.of(key));
@@ -450,17 +503,17 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      */
     private @Nullable ProjectMapView mapView;
     /** What the Map's previews read an open buffer through, kept for the Map's build. */
-    private final java.util.function.Function<Path, ProjectMapPreview.@Nullable Content> mapPreviewContent;
+    private final Function<Path, ProjectMapPreview.@Nullable Content> mapPreviewContent;
     /**
      * State pushed to the Map before it was built, by kind, applied in the order of the last push of each when it
      * is: only the latest of each push matters, as a setter called again would have replaced the earlier value.
      */
-    private final java.util.Map<String, Runnable> mapPending = new java.util.LinkedHashMap<>();
+    private final Map<String, Runnable> mapPending = new LinkedHashMap<>();
     /** The Map's own search field, in its window above the Map (the panel's field filters the tree). */
     private @Nullable TextField mapFilterFieldNode;
-    /** The Map window's own status line, under the Map: every Map message lands there (Map review 3 A2). */
+    /** The Map window's own status line, under the Map: every Map message lands there. */
     private @Nullable ProjectMapStatusLine mapStatusLineNode;
-    /** Under the Map's search row: "3 of 49", previous / next and the list of matches (Map review 3 B1). */
+    /** Under the Map's search row: "3 of 49", previous / next and the list of matches. */
     private @Nullable ProjectMapResultsStrip mapResultsStrip;
 
     private final PauseTransition mapFilterDebounce = new PauseTransition(Duration.millis(150));
@@ -475,11 +528,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     /** Where {@code @name} queries look declarations up (the symbol index and the language servers). */
     private ProjectMapSymbolSearch.@Nullable Source mapSymbols;
     /** The open editor files: a language server that runs for one of them answers {@code @name} queries. */
-    private java.util.function.Supplier<java.util.Collection<Path>> mapOpenFiles = List::of;
+    private Supplier<Collection<Path>> mapOpenFiles = List::of;
     /** The window the Map always opens in; built with the Map ({@link #mapView}). */
     private @Nullable ProjectMapWindow mapWindow;
     /** The editor window this panel belongs to, for when the panel itself is not on screen. */
-    private java.util.function.Supplier<javafx.stage.@Nullable Window> editorWindow = () -> null;
+    private Supplier<javafx.stage.@Nullable Window> editorWindow = () -> null;
     /**
      * The workspace remembered the Map window as open, or the project it showed closed under it: reopen it once
      * there is a project and a window.
@@ -493,7 +546,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     /** The window's language servers: Go to Symbol typed on the Map asks them ({@link #mapGotoSymbol}). */
     private com.editora.lsp.@Nullable LspManager mapServers;
     /** Whether this window's root follows its active tab, so an open Map keeps its own root. */
-    private java.util.function.BooleanSupplier mapRootPinned = () -> false;
+    private BooleanSupplier mapRootPinned = () -> false;
     /** When the Map last asked to create a file in a folder (New ▸ from a Map row), to reveal the result. */
     private @Nullable Path mapNewFileFolder;
 
@@ -533,7 +586,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         projectIndex = new ProjectFileIndex(
                 searchExecutor,
                 Platform::runLater,
-                () -> new com.editora.search.ProjectFileList.Settings(this.respectGitignore, this.showHidden),
+                () -> new ProjectFileList.Settings(this.respectGitignore, this.showHidden),
                 () -> this.disposed,
                 relisted -> Platform.runLater(this::searchMapAgain)); // a list that changed answers again
     }
@@ -552,19 +605,17 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     private java.nio.file.@Nullable WatchService watchService;
     private @Nullable Thread watchThread;
     /** The folders watched, by key: changed on {@link #watchWork} only, read by the watch loop too. */
-    private final java.util.Map<java.nio.file.WatchKey, Path> watchKeys =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<WatchKey, Path> watchKeys = new ConcurrentHashMap<>();
 
     /**
      * Where the watches are registered and cancelled, in order: a registration is a system call (and with the
      * polling watcher a listing of the folder), off the FX thread (PERF-01, Pauta 6.2.0).
      */
-    private final java.util.concurrent.ExecutorService watchPool =
-            java.util.concurrent.Executors.newSingleThreadExecutor(
-                    r -> Thread.ofPlatform().daemon().name("project-watch").unstarted(r));
+    private final ExecutorService watchPool = Executors.newSingleThreadExecutor(
+            r -> Thread.ofPlatform().daemon().name("project-watch").unstarted(r));
 
     /** Where {@link #watchPool}'s work is handed. TEST SEAM: a test may register in place. */
-    java.util.concurrent.Executor watchWork = watchPool;
+    Executor watchWork = watchPool;
 
     private final PauseTransition watchDebounce = new PauseTransition(Duration.millis(250));
     private volatile boolean disposed;
@@ -573,14 +624,14 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     // refreshTree() rebuild that reads as the edit "settling" a second later. The paths an in-app operation
     // touched (path -> when) are recorded, and for a short window the watcher's events for them — and only
     // them — are taken for that operation's echo. Somebody else's change landing in the same window is not.
-    private final java.util.Map<Path, Long> localChanges = new java.util.HashMap<>();
+    private final Map<Path, Long> localChanges = new HashMap<>();
 
     private static final long SELF_CHANGE_WINDOW_MS = 1500;
     // What the watcher reported since the last debounce tick, by directory (FX thread only).
     private final ProjectWatchChanges watchChanges = new ProjectWatchChanges();
     // Files Editora saved a moment ago (path -> when): the watcher reports the atomic rename as the file being
     // created, which is neither an external change nor, for a file the tree already shows, a reason to re-list.
-    private final java.util.Map<Path, Long> localWrites = new java.util.HashMap<>();
+    private final Map<Path, Long> localWrites = new HashMap<>();
     /**
      * How often the JDK's polling watcher looks at a directory ({@code sun.nio.fs.PollingWatchService}, the
      * only one there is on macOS): the events of a write arrive up to this long after it.
@@ -589,7 +640,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     // How long after a save its watch events are still that save's; set with the watcher (see below).
     long localWriteWindowMs = SELF_CHANGE_WINDOW_MS;
     /** The clock the saved-a-moment-ago window is measured on; a test moves it instead of waiting. */
-    java.util.function.LongSupplier localWriteClockForTest = System::currentTimeMillis;
+    LongSupplier localWriteClockForTest = System::currentTimeMillis;
     // A file that is merely rewritten (a log, a build output) changes no tree, and the Git/diff refresh it
     // asks for is coalesced to one per interval rather than one per write.
     private static final long MODIFY_THROTTLE_MS = 2000;
@@ -618,7 +669,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             Consumer<Path> onOpenFile,
             BiConsumer<Path, Path> onFileRenamed,
             Consumer<Path> onFileDeleted,
-            java.util.function.Predicate<Path> isModified) {
+            Predicate<Path> isModified) {
         this(onOpenFile, onFileRenamed, onFileDeleted, isModified, path -> false);
     }
 
@@ -626,8 +677,8 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             Consumer<Path> onOpenFile,
             BiConsumer<Path, Path> onFileRenamed,
             Consumer<Path> onFileDeleted,
-            java.util.function.Predicate<Path> isModified,
-            java.util.function.Predicate<Path> isOpen) {
+            Predicate<Path> isModified,
+            Predicate<Path> isOpen) {
         this(onOpenFile, onFileRenamed, onFileDeleted, isModified, isOpen, path -> null);
     }
 
@@ -635,9 +686,9 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             Consumer<Path> onOpenFile,
             BiConsumer<Path, Path> onFileRenamed,
             Consumer<Path> onFileDeleted,
-            java.util.function.Predicate<Path> isModified,
-            java.util.function.Predicate<Path> isOpen,
-            java.util.function.Function<Path, ProjectMapPreview.@Nullable Content> previewContent) {
+            Predicate<Path> isModified,
+            Predicate<Path> isOpen,
+            Function<Path, ProjectMapPreview.@Nullable Content> previewContent) {
         this.onOpenFile = onOpenFile;
         this.onFileRenamed = onFileRenamed;
         this.onFileDeleted = onFileDeleted;
@@ -661,17 +712,17 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         // A pom's Maven submenu: maven.updateVersions and the others run its row for the selected row's pom.
         FocusCommands.menu(tree, () -> {
             TreeItem<Path> item = tree.getSelectionModel().getSelectedItem();
-            javafx.scene.control.Menu maven = item == null || item.getValue() == null || simpleMode.getAsBoolean()
+            Menu maven = item == null || item.getValue() == null || simpleMode.getAsBoolean()
                     ? null
                     : mavenMenuFor(item.getValue());
-            return maven == null ? null : List.<javafx.scene.control.MenuItem>of(maven);
+            return maven == null ? null : List.<MenuItem>of(maven);
         });
         // F2 / Delete / Alt+Insert are row actions here (see onKey), even in keymaps that bind them to a global
         // command: the IntelliJ keymap's Alt+Insert is Generate in the editor and New in the Project view (EN1).
         tree.getProperties()
                 .put(
-                        com.editora.command.KeyDispatcher.CLAIMED_KEYS,
-                        java.util.Set.of("f2", "delete", "M-insert", "Cmd-n")); // ⌘N: the same on macOS (EN7)
+                        KeyDispatcher.CLAIMED_KEYS,
+                        Set.of("f2", "delete", "M-insert", "Cmd-n")); // ⌘N: the same on macOS (EN7)
         VBox.setVgrow(tree, Priority.ALWAYS);
         tree.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
@@ -679,7 +730,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             }
         });
         // Expanding/collapsing a folder changes which directories we need to watch.
-        javafx.event.EventHandler<TreeItem.TreeModificationEvent<Path>> onExpanded = e -> {
+        EventHandler<TreeItem.TreeModificationEvent<Path>> onExpanded = e -> {
             // A folder that was listed, collapsed (so no longer watched) and is opened again may have changed
             // meanwhile: look again, in the background, keeping the rows that are still right.
             if (e.getTreeItem() instanceof PathItem item) {
@@ -687,7 +738,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             }
             syncWatches();
         };
-        javafx.event.EventHandler<TreeItem.TreeModificationEvent<Path>> onCollapsed = e -> syncWatches();
+        EventHandler<TreeItem.TreeModificationEvent<Path>> onCollapsed = e -> syncWatches();
         // On the root item, not on the TreeView: a TreeItem's events travel up its parent items and stop at
         // the root — they never reach the control, where these two handlers used to sit unheard.
         tree.rootProperty().addListener((obs, old, now) -> {
@@ -712,7 +763,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         VBox.setVgrow(placeholderPane, Priority.ALWAYS);
         disconnectedLabel.getStyleClass().add("tool-window-placeholder");
         disconnectedLabel.setWrapText(true);
-        disconnectedLabel.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        disconnectedLabel.setTextAlignment(TextAlignment.CENTER);
         VBox disconnectedBox = UiZoom.spacing(new VBox(disconnectedLabel, reconnectButton), 10);
         disconnectedBox.setAlignment(Pos.CENTER);
         UiZoom.padding(disconnectedBox, 16);
@@ -738,7 +789,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         FilterFieldNav.install(filterField, tree, this::openSelected);
         // C-n / C-p move the selection from this field (FilterFieldNav); outside Emacs the keymap binds them
         // to New File / Print / Find File, which would run instead.
-        filterField.getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, java.util.Set.of("C-n", "C-p"));
+        filterField.getProperties().put(KeyDispatcher.CLAIMED_KEYS, Set.of("C-n", "C-p"));
 
         // Trailing clear button — visible only while the filter has text; clicking it empties the filter
         // (which restores the lazy tree via the debounce) and returns focus to the field.
@@ -780,7 +831,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     /** The Map's window (its stage, its content), built with the Map. */
     ProjectMapWindow mapWindow() {
         mapView();
-        return java.util.Objects.requireNonNull(mapWindow);
+        return Objects.requireNonNull(mapWindow);
     }
 
     /** Whether the Map is built: before then it shows nothing, and has nothing to refresh. */
@@ -872,13 +923,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         });
         mapFilterDebounce.setOnFinished(e -> searchMap());
         // Down / C-n / C-p hand navigation to the Canvas surface; Enter / Shift+Enter / F3 / Shift+F3 step
-        // through the matches and Ctrl/Cmd+Enter opens the current one (Map review 3 B1). Outside Emacs the keymap
+        // through the matches and Ctrl/Cmd+Enter opens the current one. Outside Emacs the keymap
         // binds C-n / C-p to New File / Print / Find File, and F3 to Find, which would run instead.
         mapFilterField()
                 .getProperties()
                 .put(
-                        com.editora.command.KeyDispatcher.CLAIMED_KEYS,
-                        java.util.Set.of("C-n", "C-p", "f3", "S-f3", "enter", "S-enter", "C-enter", "Cmd-enter"));
+                        KeyDispatcher.CLAIMED_KEYS,
+                        Set.of("C-n", "C-p", "f3", "S-f3", "enter", "S-enter", "C-enter", "Cmd-enter"));
         mapFilterField().addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             switch (e.getCode()) {
                 case DOWN -> {
@@ -931,9 +982,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         VBox.setVgrow(mapView, Priority.ALWAYS);
         // The usual find keys reach the Map's search (B17): Find (Ctrl+F, Cmd+F, Emacs C-s) focuses the field,
         // Find Backward steps to the previous match. A card's own handler is asked first.
-        content.getProperties()
-                .put(com.editora.command.KeyDispatcher.HANDLED_COMMANDS, (java.util.function.Predicate<String>)
-                        this::resultsFindCommand);
+        content.getProperties().put(KeyDispatcher.HANDLED_COMMANDS, (Predicate<String>) this::resultsFindCommand);
         return content;
     }
 
@@ -956,7 +1005,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * Map still holds the previous query's matches, so the query typed is searched now instead. Whether it was.
      */
     private boolean resultsSearchNow() {
-        if (mapFilterDebounce.getStatus() != javafx.animation.Animation.Status.RUNNING) {
+        if (mapFilterDebounce.getStatus() != Animation.Status.RUNNING) {
             return false;
         }
         mapFilterDebounce.stop();
@@ -989,7 +1038,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 return mapGotoSymbol();
             }
             case "git.nextChange", "git.previousChange" -> {
-                // On the Map: the next hunk of the working tree's changes, in the Changes card (round 2).
+                // On the Map: the next hunk of the working tree's changes, in the Changes card.
                 mapView().stepChange("git.nextChange".equals(commandId));
                 return true;
             }
@@ -1015,7 +1064,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      */
     private boolean mapGotoFile() {
         Path root = mapRoot;
-        javafx.stage.Stage owner = mapWindow().stage();
+        Stage owner = mapWindow().stage();
         if (root == null || owner == null) {
             return false;
         }
@@ -1023,24 +1072,23 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         Path anchor = mapView().gotoAnchor(from);
         // where the finder starts, and whether the picked file is there, are looked at off the FX thread (PERF-01,
         // Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "map-goto-look",
-                () -> anchor == null ? root : java.nio.file.Files.isDirectory(anchor) ? anchor : anchor.getParent(),
+                () -> anchor == null ? root : Files.isDirectory(anchor) ? anchor : anchor.getParent(),
                 looked -> {
                     Path start = looked.value();
                     Path startDir = start == null ? root : start;
                     FileFinder finder = new FileFinder(
                             () -> startDir,
-                            picked -> com.editora.perf.OffFx.then(
-                                    "map-goto-look", () -> java.nio.file.Files.exists(picked), there -> {
-                                        if (!there.or(false) || !mapView().showOnMap(from, picked, -1, null)) {
-                                            FileActions actions = fileActions;
-                                            if (actions != null) {
-                                                actions.openPicked(picked);
-                                                raiseEditorWindow();
-                                            }
-                                        }
-                                    }));
+                            picked -> OffFx.then("map-goto-look", () -> Files.exists(picked), there -> {
+                                if (!there.or(false) || !mapView().showOnMap(from, picked, -1, null)) {
+                                    FileActions actions = fileActions;
+                                    if (actions != null) {
+                                        actions.openPicked(picked);
+                                        raiseEditorWindow();
+                                    }
+                                }
+                            }));
                     finder.setOverlayHost(mapWindow().overlayHost());
                     finder.show(owner);
                 });
@@ -1048,13 +1096,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /**
-     * Recent Files or Switch File typed on the Map (Map code browser round 2): a picker over the Map window of its open
+     * Recent Files or Switch File typed on the Map: a picker over the Map window of its open
      * cards in sight, the most recently used first, starting on the one before the card the keyboard is in, so Enter
      * goes back to it; typing filters them by name. The card picked comes into view with the keyboard in it. With no
      * card open, the status line says so.
      */
     boolean mapSwitchCard() {
-        javafx.stage.Stage owner = mapWindow().stage();
+        Stage owner = mapWindow().stage();
         if (owner == null) {
             return false;
         }
@@ -1085,13 +1133,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * A list to pick from over the Map window, for the Map's commands ({@link ProjectMapView.Picker}): {@code rows}
      * under {@code title}, starting on row {@code current}, the one picked handed to {@code chosen} by its index.
      */
-    private void mapPick(String title, List<String> rows, int current, java.util.function.IntConsumer chosen) {
-        javafx.stage.Stage owner = mapWindow().stage();
+    private void mapPick(String title, List<String> rows, int current, IntConsumer chosen) {
+        Stage owner = mapWindow().stage();
         if (owner == null) {
             return;
         }
-        List<Integer> indexes =
-                java.util.stream.IntStream.range(0, rows.size()).boxed().toList();
+        List<Integer> indexes = IntStream.range(0, rows.size()).boxed().toList();
         QuickOpen<Integer> picker = new QuickOpen<>(
                 title, tr("project.map.pick.prompt"), () -> indexes, rows::get, index -> "", chosen::accept);
         if (current >= 0 && current < rows.size()) {
@@ -1120,7 +1167,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
         ProjectMapPreview from = mapView().focusedCard();
         Path anchor = mapView().gotoAnchor(from);
-        com.editora.lsp.LspManager servers = mapServers;
+        LspManager servers = mapServers;
         if (servers == null || anchor == null || !servers.supportsWorkspaceSymbols(anchor)) {
             mapStatusLine().show(tr("project.map.goto.symbolSearch"));
             mapFilterField().requestFocus();
@@ -1133,7 +1180,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         String seed = selected != null && !selected.isBlank() && !selected.contains("\n") ? selected.strip() : "";
         new WorkspaceSymbolPopup(mapWindow().overlayHost(), new WorkspaceSymbolPopup.Ops() {
                     @Override
-                    public void query(String text, Consumer<List<com.editora.lsp.LspManager.WorkspaceSymbolMatch>> cb) {
+                    public void query(String text, Consumer<List<LspManager.WorkspaceSymbolMatch>> cb) {
                         servers.workspaceSymbols(
                                 asked,
                                 text,
@@ -1141,7 +1188,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                     }
 
                     @Override
-                    public void open(com.editora.lsp.LspManager.WorkspaceSymbolMatch match) {
+                    public void open(LspManager.WorkspaceSymbolMatch match) {
                         Path file = match.file();
                         if (file != null && mapView().showOnMap(from, file, match.line(), match.name())) {
                             return;
@@ -1159,7 +1206,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
     /**
      * A file operation's outcome (move, undo, delete): told in the Map window's status line when the Map window
-     * is the one in use — the operation was started there — else in the editor window's (Map review 3 A2).
+     * is the one in use — the operation was started there — else in the editor window's.
      */
     private void fileOpStatus(String message) {
         if (mapFocused()) {
@@ -1172,13 +1219,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     /** The Map window's status line, built with the Map. */
     ProjectMapStatusLine mapStatusLine() {
         mapView();
-        return java.util.Objects.requireNonNull(mapStatusLineNode);
+        return Objects.requireNonNull(mapStatusLineNode);
     }
 
     /** The Map window's search field, built with the Map. */
     private TextField mapFilterField() {
         mapView();
-        return java.util.Objects.requireNonNull(mapFilterFieldNode);
+        return Objects.requireNonNull(mapFilterFieldNode);
     }
 
     /** The Map window's results strip (tests). */
@@ -1207,7 +1254,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             }
             // Opened (not brought forward): the Map maps what the tree shows now. Only an open Map keeps a
             // root of its own, in the window whose tree follows the active tab.
-            if (!com.editora.config.PathKeys.samePath(mapRoot, root)) {
+            if (!PathKeys.samePath(mapRoot, root)) {
                 applyMapRoot(root);
             }
         }
@@ -1229,7 +1276,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     /** Opened with nothing chosen on it (the root alone is selected): the Map starts at the file being edited. */
     private void revealActiveFileOnOpen() {
         Path selected = mapView().windowSelectedPath();
-        if (activeFile != null && (selected == null || com.editora.config.PathKeys.samePath(selected, mapRoot))) {
+        if (activeFile != null && (selected == null || PathKeys.samePath(selected, mapRoot))) {
             mapView().revealPath(activeFile);
         }
     }
@@ -1261,7 +1308,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * a tab in another folder or to one with no folder at all, leaves it as it is. It takes the tree's root
      * again only when it is opened anew, or when {@link #revealActiveFileInMap} needs a file it does not hold.
      */
-    public void setMapRootPinned(java.util.function.BooleanSupplier pinned) {
+    public void setMapRootPinned(BooleanSupplier pinned) {
         mapRootPinned = pinned == null ? () -> false : pinned;
     }
 
@@ -1281,13 +1328,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /**
-     * Search Everywhere's Show in Map (Project Map review 3 E9): a file row's file, or a symbol row's, selected on
+     * Search Everywhere's Show in Map: a file row's file, or a symbol row's, selected on
      * the Map as the active file is by {@link #revealActiveFileInMap}. False for a row with no file.
      */
     public boolean showInMap(Object payload) {
-        Path file = payload instanceof Path path
-                ? path
-                : payload instanceof com.editora.index.SymbolIndex.Hit hit ? hit.file() : null;
+        Path file = payload instanceof Path path ? path : payload instanceof SymbolIndex.Hit hit ? hit.file() : null;
         if (file == null) {
             return false;
         }
@@ -1303,20 +1348,20 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         if (file != null
                 && root != null
                 && mapRoot != null
-                && !com.editora.config.PathKeys.isAtOrUnder(file, mapRoot)
-                && com.editora.config.PathKeys.isAtOrUnder(file, root)) {
+                && !PathKeys.isAtOrUnder(file, mapRoot)
+                && PathKeys.isAtOrUnder(file, root)) {
             applyMapRoot(root); // the open Map's pinned folder does not hold the file the user asked for
         }
         showMapWindow(true, true);
         if (!isMapShowing()) {
             return;
         }
-        if (file == null || mapRoot == null || !com.editora.config.PathKeys.isAtOrUnder(file, mapRoot)) {
+        if (file == null || mapRoot == null || !PathKeys.isAtOrUnder(file, mapRoot)) {
             mapStatusLine()
                     .show( // said in the window that is now in front
                             active || file == null
                                     ? tr("status.projectMap.noActiveFile")
-                                    : tr("project.map.status.notInMap", com.editora.config.PathDisplay.fileName(file)));
+                                    : tr("project.map.status.notInMap", PathDisplay.fileName(file)));
             return;
         }
         mapView().revealPath(file);
@@ -1345,18 +1390,18 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * The editor window this panel belongs to — the window holding the panel, or, while the Project tool
      * window is closed, the one the controller names. The Map window copies its look and closes with it.
      */
-    void setEditorWindow(java.util.function.Supplier<javafx.stage.@Nullable Window> window) {
+    void setEditorWindow(Supplier<javafx.stage.@Nullable Window> window) {
         editorWindow = window == null ? () -> null : window;
         toMap("editorFont", () -> mapView().setEditorFontSource(this::editorWindow)); // the cards use its editor font
     }
 
     /** What the Map window's scene gets, as the editor window's did: its key dispatcher. */
-    void setMapSceneSetup(Consumer<javafx.scene.Scene> setup) {
+    void setMapSceneSetup(Consumer<Scene> setup) {
         toMap("sceneSetup", () -> mapWindow().setSceneSetup(setup));
     }
 
     private javafx.stage.@Nullable Window editorWindow() {
-        javafx.stage.Window own = getScene() == null ? null : getScene().getWindow();
+        Window own = getScene() == null ? null : getScene().getWindow();
         return own != null ? own : editorWindow.get();
     }
 
@@ -1417,7 +1462,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             searchMapText(gen, q, text, searchRoot);
             return;
         }
-        java.util.function.BooleanSupplier superseded = () -> gen != mapSearchGen.get();
+        BooleanSupplier superseded = () -> gen != mapSearchGen.get();
         resultsSayListingHost(searchRoot);
         submitUnlessDisposed(searchExecutor, () -> {
             if (superseded.getAsBoolean()) {
@@ -1448,7 +1493,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * Keeps the project index current: each path an in-app operation or a watch event touched is looked at again,
      * on the search thread (it touches the disk). Any thread.
      */
-    private void searchFilesChanged(java.util.Collection<Path> paths) {
+    private void searchFilesChanged(Collection<Path> paths) {
         projectIndex.changed(paths);
     }
 
@@ -1507,7 +1552,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     private String textScopeName(Path root) {
         Path scope = textScope(root);
         return scope.equals(root)
-                ? com.editora.config.PathDisplay.fileName(root)
+                ? PathDisplay.fileName(root)
                 : root.relativize(scope).toString().replace('\\', '/');
     }
 
@@ -1527,8 +1572,8 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         if (!scope.equals(root)) {
             mapStatusLine().showSearch(tr("project.map.status.textIn", where));
         }
-        boolean caseSensitive = !text.equals(text.toLowerCase(java.util.Locale.ROOT));
-        ops.searchText(new com.editora.search.SearchQuery(text, caseSensitive, false, false), scope, outcome -> {
+        boolean caseSensitive = !text.equals(text.toLowerCase(Locale.ROOT));
+        ops.searchText(new SearchQuery(text, caseSensitive, false, false), scope, outcome -> {
             if (gen != mapSearchGen.get() || !isMapShowing()) {
                 return;
             }
@@ -1541,19 +1586,18 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * root} one match (its file, 0-based line and its text, trimmed), in the order found, at most {@link
      * ProjectMapSearch#MAX_MATCHES}; empty for none. Pure.
      */
-    static ProjectMapSearchResult textMatches(
-            String query, Path root, com.editora.search.SearchService.@Nullable Outcome outcome) {
+    static ProjectMapSearchResult textMatches(String query, Path root, SearchService.@Nullable Outcome outcome) {
         if (outcome == null) {
             return new ProjectMapSearchResult(query, List.of(), 0, false);
         }
         List<ProjectMapSearchResult.Match> matches = new ArrayList<>();
-        for (com.editora.search.FileResult file : outcome.files()) {
+        for (FileResult file : outcome.files()) {
             Path path = file.file().toAbsolutePath().normalize();
             if (!path.startsWith(root)) {
                 continue; // an open buffer outside the Map's folder
             }
             String relative = root.relativize(path).toString().replace('\\', '/');
-            for (com.editora.search.LineMatch line : file.matches()) {
+            for (LineMatch line : file.matches()) {
                 if (matches.size() == ProjectMapSearch.MAX_MATCHES) {
                     break;
                 }
@@ -1599,10 +1643,10 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
     /**
      * The first search of a remote project lists its files on the host first, which takes a moment: the status
-     * line says so meanwhile (Map review 3 A4). Nothing when the list is in hand or the project is local.
+     * line says so meanwhile. Nothing when the list is in hand or the project is local.
      */
     private void resultsSayListingHost(Path root) {
-        if (com.editora.vfs.Vfs.isLocal(root) || projectIndex.held(root) != null) {
+        if (Vfs.isLocal(root) || projectIndex.held(root) != null) {
             return;
         }
         String host = null;
@@ -1618,13 +1662,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                                 : tr("project.map.status.searchingHost", host));
     }
 
-    /** The errors and warnings of the editor's Problems window, for the Map's rows (round 2). */
-    void setMapProblems(java.util.Map<Path, List<com.editora.text.LspDiagnostic>> byFile) {
+    /** The errors and warnings of the editor's Problems window, for the Map's rows. */
+    void setMapProblems(Map<Path, List<LspDiagnostic>> byFile) {
         toMap("problems", () -> mapView().setProblems(byFile));
     }
 
-    /** Where the Map's code cards read which of the editor's reading aids to show (round 2). */
-    void setMapCardAids(java.util.function.Supplier<MapCardAids> aids) {
+    /** Where the Map's code cards read which of the editor's reading aids to show. */
+    void setMapCardAids(Supplier<MapCardAids> aids) {
         toMap("cardAids", () -> mapView().setCardAids(aids));
     }
 
@@ -1658,7 +1702,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * The Map's outlines of files with no tab from a language server already running in this window (Map explore
      * round, position 10): it is asked, never started.
      */
-    private static ProjectMapStructure.ClosedFileSymbols cardsClosedFileSymbols(com.editora.lsp.LspManager lsp) {
+    private static ProjectMapStructure.ClosedFileSymbols cardsClosedFileSymbols(LspManager lsp) {
         return new ProjectMapStructure.ClosedFileSymbols() {
             @Override
             public boolean serves(Path file) {
@@ -1666,8 +1710,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             }
 
             @Override
-            public void symbols(
-                    Path file, String text, Consumer<java.util.@Nullable List<com.editora.lsp.SymbolNode>> found) {
+            public void symbols(Path file, String text, Consumer<java.util.@Nullable List<SymbolNode>> found) {
                 lsp.closedFileSymbols(file, text, found);
             }
         };
@@ -1680,15 +1723,15 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
     /**
      * The Map search's file list of {@code root}, made on the search thread if there is none yet, for the Map's
-     * Overview card and folder tooltips (Project Map review 3 B4). Called off the FX thread; null when gone.
+     * Overview card and folder tooltips. Called off the FX thread; null when gone.
      */
-    private com.editora.search.ProjectFileList.@Nullable Snapshot layoutOverviewFiles(Path root) {
+    private ProjectFileList.@Nullable Snapshot layoutOverviewFiles(Path root) {
         try {
             return searchExecutor.submit(() -> projectIndex.snapshot(root)).get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.RejectedExecutionException e) {
+        } catch (ExecutionException | RejectedExecutionException e) {
             return null;
         }
     }
@@ -1723,7 +1766,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * asked for (a file, a diff, a prompt for a name) happens there, and the Map window may be covering it.
      */
     private void raiseEditorWindow() {
-        if (mapFocused() && editorWindow() instanceof javafx.stage.Stage editor) {
+        if (mapFocused() && editorWindow() instanceof Stage editor) {
             editor.toFront();
             editor.requestFocus();
         }
@@ -1739,7 +1782,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     private ContextMenu raisingEditorWindow(ContextMenu menu) {
         raiseFromItems(menu.getItems());
         // Some items are filled in as the menu opens; wrap those too.
-        menu.addEventHandler(javafx.stage.WindowEvent.WINDOW_SHOWN, e -> raiseFromItems(menu.getItems()));
+        menu.addEventHandler(WindowEvent.WINDOW_SHOWN, e -> raiseFromItems(menu.getItems()));
         return menu;
     }
 
@@ -1752,7 +1795,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 }
                 continue;
             }
-            javafx.event.EventHandler<javafx.event.ActionEvent> action = item.getOnAction();
+            EventHandler<ActionEvent> action = item.getOnAction();
             if (action == null || item.getProperties().containsKey(STAYS_IN_MAP)) {
                 continue;
             }
@@ -1769,7 +1812,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * editor window's.
      */
     private OverlayInput.@Nullable Prompt activePrompt() {
-        java.util.function.Function<OverlayHost, OverlayInput.Prompt> in = promptIn;
+        Function<OverlayHost, OverlayInput.Prompt> in = promptIn;
         if (mapFocused() && in != null) {
             return in.apply(mapWindow().overlayHost());
         }
@@ -1780,13 +1823,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     private java.util.function.@Nullable Function<OverlayHost, OverlayInput.Prompt> promptIn;
 
     /** Injects how a name is asked for in another window's overlay host (the Map window's). */
-    public void setPromptIn(java.util.function.Function<OverlayHost, OverlayInput.Prompt> promptIn) {
+    public void setPromptIn(Function<OverlayHost, OverlayInput.Prompt> promptIn) {
         this.promptIn = promptIn;
     }
 
     /** Where the Map's working sets and trails ask for a name or a note: the Map window's overlay. */
     private void viewsPrompt(String title, String label, String initial, Consumer<String> onAccept) {
-        java.util.function.Function<OverlayHost, OverlayInput.Prompt> in = promptIn;
+        Function<OverlayHost, OverlayInput.Prompt> in = promptIn;
         OverlayInput.Prompt shown = in != null ? in.apply(mapWindow().overlayHost()) : prompt;
         if (shown != null) {
             shown.show(title, label, initial, onAccept);
@@ -1808,7 +1851,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /** Open editor files, so the Map's Open / Modified chips can mark the collapsed folders that hold them. */
-    public void setOpenFiles(java.util.function.Supplier<java.util.Collection<Path>> openFiles) {
+    public void setOpenFiles(Supplier<Collection<Path>> openFiles) {
         toMap("openFiles", () -> mapView().setOpenFiles(openFiles));
         mapOpenFiles = openFiles == null ? List::of : openFiles;
     }
@@ -1834,7 +1877,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         });
     }
 
-    /** Where the Map cards' gutters read breakpoints, bookmarks, ▶ and change bars (Map gaps round 3, item 1). */
+    /** Where the Map cards' gutters read breakpoints, bookmarks, ▶ and change bars. */
     void setCardGutterSource(MapCardGutter.Source source) {
         toMap(
                 "cardGutterSource",
@@ -1845,7 +1888,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                     }
 
                     @Override
-                    public void changes(Path file, java.util.function.Consumer<MapCardGutter.@Nullable Changes> found) {
+                    public void changes(Path file, Consumer<MapCardGutter.@Nullable Changes> found) {
                         source.changes(file, found);
                     }
 
@@ -1867,29 +1910,26 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         ifMapBuilt(ProjectMapView::refreshCardGutters);
     }
 
-    /** The debugger shows {@code stop} (Map gaps round 3, item 2): the Map follows it, when it is set to. */
+    /** The debugger shows {@code stop}: the Map follows it, when it is set to. */
     void setDebugStop(MapDebugStop stop) {
         toMap("debugStop", () -> mapView().setDebugStop(stop));
     }
 
     /** Where a frame picked in the Map's call stack goes: the debugger, which shows it. */
-    void setOnDebugFramePicked(java.util.function.Consumer<com.editora.dap.DapModels.StackFrameInfo> pick) {
+    void setOnDebugFramePicked(Consumer<DapModels.StackFrameInfo> pick) {
         toMap("debugFramePicked", () -> mapView().setOnDebugFramePicked(pick));
     }
 
     /** Updates the active-file marker used for current-file emphasis in the tree. */
     public void setActiveFile(@Nullable Path file) {
         Path next = file == null ? null : file.toAbsolutePath().normalize();
-        if (com.editora.config.PathKeys.samePath(activeFile, next)) {
+        if (PathKeys.samePath(activeFile, next)) {
             return;
         }
         activeFile = next;
         tree.refresh();
         ifMapBuilt(ProjectMapView::refreshStates);
-        if (next != null
-                && isMapShowing()
-                && mapRoot != null
-                && com.editora.config.PathKeys.isAtOrUnder(next, mapRoot)) {
+        if (next != null && isMapShowing() && mapRoot != null && PathKeys.isAtOrUnder(next, mapRoot)) {
             if (mapView().isFollowActiveFile() || createdFromMap(next)) {
                 mapView().revealPath(next); // "Always select opened file", or the file New ▸ just made from the Map
             }
@@ -1906,7 +1946,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             return false;
         }
         // an opened tab's path is a file: no look at the disk needed (PERF-01, Pauta 6.2.0)
-        if (!com.editora.config.PathKeys.isAtOrUnder(file, folder)) {
+        if (!PathKeys.isAtOrUnder(file, folder)) {
             return false;
         }
         mapNewFileFolder = null;
@@ -1937,8 +1977,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
         Path target = path.toAbsolutePath().normalize();
         if (!(tree.getRoot() instanceof PathItem item)
-                || !com.editora.config.PathKeys.isAtOrUnder(
-                        target, root.toAbsolutePath().normalize())) {
+                || !PathKeys.isAtOrUnder(target, root.toAbsolutePath().normalize())) {
             return;
         }
         pendingTreeReveal = target;
@@ -1993,9 +2032,9 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * derives the set of directories that contain a changed descendant (so folders hint at nested changes).
      * Pushed by the Git coordinator on each status refresh; an empty map clears the coloring (Git off / clean).
      */
-    public void setGitStatus(java.util.Map<Path, com.editora.git.GitFileStatus> byPath) {
-        java.util.Map<Path, com.editora.git.GitFileStatus> given = byPath == null ? java.util.Map.of() : byPath;
-        if (given.equals(gitStatus) && java.util.Objects.equals(root, gitStatusRoot)) {
+    public void setGitStatus(Map<Path, GitFileStatus> byPath) {
+        Map<Path, GitFileStatus> given = byPath == null ? Map.of() : byPath;
+        if (given.equals(gitStatus) && Objects.equals(root, gitStatusRoot)) {
             ifMapBuilt(
                     ProjectMapView
                             ::activityGitRefreshed); // a commit or pull on a clean tree still moves HEAD: one rev-parse
@@ -2003,7 +2042,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
         gitStatusRoot = root;
         gitStatus = given;
-        java.util.Set<Path> dirs = new java.util.HashSet<>();
+        Set<Path> dirs = new HashSet<>();
         for (Path file : gitStatus.keySet()) {
             for (Path dir = file.getParent();
                     dir != null && !dir.equals(root) && root != null && dir.startsWith(root);
@@ -2015,7 +2054,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
         gitChangedDirs = dirs;
         tree.refresh();
-        java.util.Map<Path, com.editora.git.GitFileStatus> status = gitStatus;
+        Map<Path, GitFileStatus> status = gitStatus;
         toMap("gitStatus", () -> mapView().setGitStatus(status));
     }
 
@@ -2063,7 +2102,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /** Re-lists just {@code dirs} (those the tree currently shows expanded); the rest of the tree is untouched. */
-    private void refreshDirectories(java.util.Collection<Path> dirs) {
+    private void refreshDirectories(Collection<Path> dirs) {
         if (isMapShowing()) {
             mapView().refresh(dirs); // the Map lists these again and reuses the rest
         }
@@ -2090,7 +2129,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         if (file != null) {
             searchFilesChanged(List.of(file)); // a first save adds a name to the Map search's file list
         }
-        if (file == null || watchService == null || !com.editora.vfs.Vfs.isLocal(file)) {
+        if (file == null || watchService == null || !Vfs.isLocal(file)) {
             return;
         }
         long now = localWriteClockForTest.getAsLong();
@@ -2114,7 +2153,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /** Whether {@code service} is the JDK's polling watcher rather than one the OS notifies. */
-    static boolean isPollingWatcher(java.nio.file.WatchService service) {
+    static boolean isPollingWatcher(WatchService service) {
         return service != null
                 && "PollingWatchService".equals(service.getClass().getSimpleName());
     }
@@ -2142,7 +2181,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         if (plan.relistAll()) {
             refreshTree();
         } else {
-            java.util.Set<Path> dirs = new java.util.LinkedHashSet<>(plan.relistDirs());
+            Set<Path> dirs = new LinkedHashSet<>(plan.relistDirs());
             for (Path written : plan.localWrites()) {
                 if (written.getParent() != null && (isMapShowing() || !treeShows(written))) {
                     dirs.add(written.getParent()); // a first save of a new file: the row is still missing
@@ -2154,7 +2193,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
         syncWatches(); // a newly-created folder that's expanded would need watching
         if (plan.hasExternal()) {
-            java.util.Set<Path> rewritten = new java.util.HashSet<>();
+            Set<Path> rewritten = new HashSet<>();
             for (FsChange change : plan.external()) {
                 if (change.kind() == FsKind.CHANGED && change.path().getParent() != null) {
                     rewritten.add(change.path().getParent());
@@ -2172,7 +2211,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             // waits for the throttle like a rewrite does (F2), with a flush at its end.
             if (ProjectWatchChanges.flushNow(plan.unknown(), sinceLast, MODIFY_THROTTLE_MS)) {
                 flushExternal();
-            } else if (externalThrottle.getStatus() != javafx.animation.Animation.Status.RUNNING) {
+            } else if (externalThrottle.getStatus() != Animation.Status.RUNNING) {
                 externalThrottle.setDuration(Duration.millis(MODIFY_THROTTLE_MS - sinceLast));
                 externalThrottle.playFromStart();
             }
@@ -2185,8 +2224,8 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             return;
         }
         watchIgnoreFor(root, queuedExternal);
-        ProjectWatchChanges.Plan plan = new ProjectWatchChanges.Plan(
-                false, java.util.Set.of(), List.of(), List.copyOf(queuedExternal), queuedUnknown);
+        ProjectWatchChanges.Plan plan =
+                new ProjectWatchChanges.Plan(false, Set.of(), List.of(), List.copyOf(queuedExternal), queuedUnknown);
         queuedExternal.clear();
         queuedUnknown = false;
         lastExternalNotifyMs = System.currentTimeMillis();
@@ -2194,13 +2233,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /** The root's {@code .gitignore} rules as git reads them, for {@link #mayChangeGitStatus}; loaded off FX. */
-    private volatile com.editora.search.GitignoreFilter watchIgnore = com.editora.search.GitignoreFilter.NONE;
+    private volatile GitignoreFilter watchIgnore = GitignoreFilter.NONE;
     /** The root {@link #watchIgnore} was loaded for (FX thread). */
     private @Nullable Path watchIgnoreRoot;
 
     /** Keeps {@link #watchIgnore} for {@code root}: (re)loaded off FX for a new root or a changed .gitignore. */
     private void watchIgnoreFor(@Nullable Path root, List<FsChange> changes) {
-        boolean stale = !java.util.Objects.equals(root, watchIgnoreRoot);
+        boolean stale = !Objects.equals(root, watchIgnoreRoot);
         for (int i = 0; !stale && i < changes.size(); i++) {
             stale = ".gitignore".equals(String.valueOf(changes.get(i).path().getFileName()));
         }
@@ -2208,12 +2247,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             return;
         }
         watchIgnoreRoot = root;
-        watchIgnore = com.editora.search.GitignoreFilter.NONE; // every change counts until the rules are read
-        if (root == null || !com.editora.vfs.Vfs.isLocal(root)) {
+        watchIgnore = GitignoreFilter.NONE; // every change counts until the rules are read
+        if (root == null || !Vfs.isLocal(root)) {
             return;
         }
         watchWork.execute(() -> {
-            com.editora.search.GitignoreFilter loaded = com.editora.search.GitignoreFilter.load(root, false);
+            GitignoreFilter loaded = GitignoreFilter.load(root, false);
             Platform.runLater(() -> {
                 if (root.equals(watchIgnoreRoot)) {
                     watchIgnore = loaded;
@@ -2243,7 +2282,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /** Collects the paths of every currently-expanded directory (children are already loaded). */
-    private static void collectExpanded(TreeItem<Path> item, java.util.Set<Path> out) {
+    private static void collectExpanded(TreeItem<Path> item, Set<Path> out) {
         if (!item.isExpanded()) {
             return;
         }
@@ -2255,7 +2294,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
     /** Finds a (visible) tree item for {@code target} among the expanded items, or null if gone. */
     private static @Nullable TreeItem<Path> findVisible(TreeItem<Path> item, Path target) {
-        if (com.editora.config.PathKeys.samePath(target, item.getValue())) {
+        if (PathKeys.samePath(target, item.getValue())) {
             return item;
         }
         if (!item.isExpanded()) {
@@ -2283,7 +2322,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         // folder it shows (a local one), and a closed one takes the tree's root when it is next opened
         // (showMapWindow), so its cards survive the tab switches in between.
         boolean pinned = mapRootPinned.getAsBoolean();
-        boolean keepMapRoot = pinned && (!isMapShowing() || mapRoot != null && com.editora.vfs.Vfs.isLocal(mapRoot));
+        boolean keepMapRoot = pinned && (!isMapShowing() || mapRoot != null && Vfs.isLocal(mapRoot));
         if (!keepMapRoot) {
             if (root == null && isMapShowing()) {
                 mapWindow().closeQuietly(); // the project closed under it: it comes back with the next, as at startup
@@ -2442,8 +2481,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * once its tools run there). No I/O.
      */
     static boolean watchedOnTarget(Path dir) {
-        return !com.editora.vfs.Vfs.isLocal(dir)
-                || !com.editora.process.ExecTargets.forPath(dir).localWatchSeesChanges();
+        return !Vfs.isLocal(dir) || !ExecTargets.forPath(dir).localWatchSeesChanges();
     }
 
     /** The watcher on the host of a remote root, and the root it watches. */
@@ -2491,11 +2529,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         if (sink != null) {
             sink.accept(batch);
         }
-        java.util.Map<Path, List<FsChange>> byDir = new java.util.LinkedHashMap<>();
+        Map<Path, List<FsChange>> byDir = new LinkedHashMap<>();
         for (FsChange change : batch) {
             Path dir = change.path().getParent();
             if (dir != null) {
-                byDir.computeIfAbsent(dir, d -> new java.util.ArrayList<>()).add(change);
+                byDir.computeIfAbsent(dir, d -> new ArrayList<>()).add(change);
             }
         }
         byDir.forEach((dir, changes) -> watchChanges.add(dir, changes, false));
@@ -2526,7 +2564,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
         // The system's watcher, or a polling one when it refuses (on Linux: the user's inotify instances are
         // used up). The tree used to stop following the disk without a word then.
-        watchService = com.editora.io.WatchServices.open();
+        watchService = WatchServices.open();
         localWriteWindowMs = localWriteWindowMs(isPollingWatcher(watchService));
         watchThread = new Thread(this::watchLoop, "project-fs-watch");
         watchThread.setDaemon(true);
@@ -2534,7 +2572,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /** Folders watched only for the project's Java style (DN4): the tree does not show them, so no refresh. */
-    private volatile java.util.Set<Path> styleOnlyDirs = java.util.Set.of();
+    private volatile Set<Path> styleOnlyDirs = Set.of();
 
     /**
      * Registers the root + currently-expanded directories with the watcher and cancels watches for
@@ -2547,10 +2585,10 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
         if (root != null && watchedOnTarget(root)) {
             cancelAllWatches(); // watched where its tools run: this machine's watcher would see nothing, or twice
-            toMap("watched", () -> mapView().setWatchedDirectories(java.util.Set.of()));
+            toMap("watched", () -> mapView().setWatchedDirectories(Set.of()));
             return;
         }
-        java.util.Set<Path> wanted = new java.util.HashSet<>();
+        Set<Path> wanted = new HashSet<>();
         if (root != null) {
             wanted.add(root);
         }
@@ -2560,8 +2598,8 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         if (isMapShowing()) {
             wanted.addAll(mapView().expandedDirectories());
         }
-        Path styleRoot = root != null && !com.editora.vfs.Vfs.isRemote(root) ? root : null;
-        java.nio.file.WatchService service = watchService;
+        Path styleRoot = root != null && !Vfs.isRemote(root) ? root : null;
+        WatchService service = watchService;
         boolean hidden = showHidden;
         // Registering a folder is a call into the system (the polling watcher lists it and stats every entry), and
         // the Java style's folders are read from the build: made off the FX thread (PERF-01, Pauta 6.2.0), and a
@@ -2569,13 +2607,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         // not watched, as it does any folder no watch covers.
         try {
             watchWork.execute(() -> {
-                java.util.List<Path> added = new ArrayList<>();
-                java.util.Set<Path> followed = registerWatches(service, wanted, styleRoot, added);
+                List<Path> added = new ArrayList<>();
+                Set<Path> followed = registerWatches(service, wanted, styleRoot, added);
                 // Watched a moment after the folder was listed: what came or went in between sent no event. What
                 // each newly watched folder holds now is listed here, and compared with its rows below.
-                Map<Path, java.util.Set<Path>> now = new java.util.HashMap<>();
+                Map<Path, Set<Path>> now = new HashMap<>();
                 for (Path dir : added) {
-                    java.util.Set<Path> names = new java.util.HashSet<>();
+                    Set<Path> names = new HashSet<>();
                     listDir(dir, hidden).forEach(e -> names.add(e.path()));
                     now.put(dir, names);
                 }
@@ -2587,24 +2625,24 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                     relistWhereRowsDiffer(now);
                 });
             });
-        } catch (java.util.concurrent.RejectedExecutionException disposedMeanwhile) {
+        } catch (RejectedExecutionException disposedMeanwhile) {
             // the window closed: nothing to watch
         }
     }
 
     /** Lists again each folder in {@code now} whose loaded rows are not the entries it holds. */
-    private void relistWhereRowsDiffer(Map<Path, java.util.Set<Path>> now) {
+    private void relistWhereRowsDiffer(Map<Path, Set<Path>> now) {
         TreeItem<Path> top = tree.getRoot();
         if (top == null || now.isEmpty() || filtering || isMapShowing()) {
             return; // a filtered tree, or the Map's own rows, do not show a folder whole
         }
         boolean any = false;
-        for (Map.Entry<Path, java.util.Set<Path>> e : now.entrySet()) {
+        for (Map.Entry<Path, Set<Path>> e : now.entrySet()) {
             TreeItem<Path> item = findVisible(top, e.getKey());
             if (!(item instanceof PathItem dir) || !dir.childrenReady) {
                 continue; // not listed yet: its own listing comes after the watch
             }
-            java.util.Set<Path> rows = new java.util.HashSet<>();
+            Set<Path> rows = new HashSet<>();
             for (TreeItem<Path> child : dir.getChildren()) {
                 rows.add(child.getValue());
             }
@@ -2623,23 +2661,20 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * cancels the rest, on {@link #watchWork}; the folders whose changes the Map follows. Each folder watched anew
      * goes into {@code added}.
      */
-    private java.util.Set<Path> registerWatches(
-            java.nio.file.WatchService service,
-            java.util.Set<Path> desired,
-            @Nullable Path styleRoot,
-            java.util.List<Path> added) {
-        com.editora.perf.BlockingSites.enter("ProjectPanel.watch"); // a system call per folder; polling lists each
+    private Set<Path> registerWatches(
+            WatchService service, Set<Path> desired, @Nullable Path styleRoot, List<Path> added) {
+        BlockingSites.enter("ProjectPanel.watch"); // a system call per folder; polling lists each
         // The folders the project's Java style is read from, open in the tree or not: an outside edit to a profile
-        // in .settings went unseen in a project window (fifth review DN4). Their changes refresh no tree.
-        java.util.Set<Path> style = new java.util.HashSet<>();
+        // in .settings went unseen in a project window. Their changes refresh no tree.
+        Set<Path> style = new HashSet<>();
         if (styleRoot != null) {
-            for (Path dir : com.editora.lsp.JavaProjectSettings.styleFolders(styleRoot)) {
+            for (Path dir : JavaProjectSettings.styleFolders(styleRoot)) {
                 if (desired.add(dir)) {
                     style.add(dir);
                 }
             }
         }
-        styleOnlyDirs = java.util.Set.copyOf(style);
+        styleOnlyDirs = Set.copyOf(style);
         watchKeys.entrySet().removeIf(entry -> {
             if (!desired.contains(entry.getValue())) {
                 entry.getKey().cancel();
@@ -2647,18 +2682,18 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             }
             return false;
         });
-        java.util.Set<Path> already = new java.util.HashSet<>(watchKeys.values());
+        Set<Path> already = new HashSet<>(watchKeys.values());
         for (Path dir : desired) {
             if (already.contains(dir)) {
                 continue;
             }
             try {
-                java.nio.file.WatchKey key = com.editora.io.WatchServices.register(
+                WatchKey key = WatchServices.register(
                         dir,
                         service,
-                        java.nio.file.StandardWatchEventKinds.ENTRY_CREATE,
-                        java.nio.file.StandardWatchEventKinds.ENTRY_DELETE,
-                        java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY);
+                        StandardWatchEventKinds.ENTRY_CREATE,
+                        StandardWatchEventKinds.ENTRY_DELETE,
+                        StandardWatchEventKinds.ENTRY_MODIFY);
                 watchKeys.put(key, dir);
                 added.add(dir);
             } catch (IOException | RuntimeException ignored) {
@@ -2668,21 +2703,21 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         // The Map reuses a folder's listing only while this watcher would tell it the folder changed. The
         // style-only folders' events refresh nothing, so they do not count.
         added.removeAll(style); // their changes refresh no tree
-        java.util.Set<Path> followed = new java.util.HashSet<>(watchKeys.values());
+        Set<Path> followed = new HashSet<>(watchKeys.values());
         followed.removeAll(style);
-        return java.util.Set.copyOf(followed);
+        return Set.copyOf(followed);
     }
 
     private void cancelAllWatches() {
         // in order with the registrations, on their worker
         try {
             watchWork.execute(() -> {
-                for (java.nio.file.WatchKey key : watchKeys.keySet()) {
+                for (WatchKey key : watchKeys.keySet()) {
                     key.cancel();
                 }
                 watchKeys.clear();
             });
-        } catch (java.util.concurrent.RejectedExecutionException disposedMeanwhile) {
+        } catch (RejectedExecutionException disposedMeanwhile) {
             watchKeys.clear();
         }
     }
@@ -2692,26 +2727,26 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         // Bind the service once: dispose() nulls the field, so re-reading it each iteration can NPE on this
         // daemon thread if dispose() lands between the !disposed test and the take(). Closing it below still
         // unblocks the take() with a ClosedWatchServiceException, which is the intended exit.
-        java.nio.file.WatchService ws = watchService;
+        WatchService ws = watchService;
         while (ws != null && !disposed) {
-            java.nio.file.WatchKey key;
+            WatchKey key;
             try {
                 key = ws.take();
-            } catch (InterruptedException | java.nio.file.ClosedWatchServiceException e) {
+            } catch (InterruptedException | ClosedWatchServiceException e) {
                 return; // disposed
             }
             try {
                 // Inspect the events so a batch that is ONLY Editora's own throwaway temp files (the typst render
                 // input, created+deleted every render) doesn't spuriously rebuild the tree (#465). Otherwise we
                 // re-list from disk (individual events aren't applied) — an OVERFLOW or any real file forces it.
-                List<java.nio.file.WatchEvent<?>> events = key.pollEvents();
+                List<WatchEvent<?>> events = key.pollEvents();
                 Path watchedDir = key.watchable() instanceof Path p ? p : null;
                 key.reset();
                 boolean overflow = false;
-                List<String> names = new java.util.ArrayList<>();
-                List<FsChange> changes = new java.util.ArrayList<>(); // typed, for the LSP sink (#677)
-                for (java.nio.file.WatchEvent<?> ev : events) {
-                    if (ev.kind() == java.nio.file.StandardWatchEventKinds.OVERFLOW) {
+                List<String> names = new ArrayList<>();
+                List<FsChange> changes = new ArrayList<>(); // typed, for the LSP sink (#677)
+                for (WatchEvent<?> ev : events) {
+                    if (ev.kind() == StandardWatchEventKinds.OVERFLOW) {
                         overflow = true;
                         continue;
                     }
@@ -2719,11 +2754,9 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                     String name = ctx instanceof Path p ? p.getFileName().toString() : "";
                     names.add(name);
                     if (watchedDir != null && ctx instanceof Path child && !isEditoraTempName(name)) {
-                        FsKind kind = ev.kind() == java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
+                        FsKind kind = ev.kind() == StandardWatchEventKinds.ENTRY_CREATE
                                 ? FsKind.CREATED
-                                : ev.kind() == java.nio.file.StandardWatchEventKinds.ENTRY_DELETE
-                                        ? FsKind.DELETED
-                                        : FsKind.CHANGED;
+                                : ev.kind() == StandardWatchEventKinds.ENTRY_DELETE ? FsKind.DELETED : FsKind.CHANGED;
                         changes.add(new FsChange(watchedDir.resolve(child), kind));
                     }
                 }
@@ -2756,7 +2789,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 // A transient failure processing one batch must NOT kill the watcher thread — that would
                 // silently stop live tree refresh for the rest of the session. Log and keep watching (the
                 // focus-regain refreshTree() still covers any gap).
-                LOG.log(java.util.logging.Level.WARNING, "project filesystem watch loop error", t);
+                LOG.log(Level.WARNING, "project filesystem watch loop error", t);
             }
         }
     }
@@ -2801,7 +2834,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         externalThrottle.stop();
         watchPool.shutdownNow();
         watchKeys.clear();
-        java.nio.file.WatchService ws = watchService;
+        WatchService ws = watchService;
         watchService = null;
         if (ws != null) {
             try {
@@ -2828,22 +2861,17 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * the tree's filter itself searches the panel's {@link ProjectIndex}.
      */
     static List<Path> search(Path root, String query, boolean includeHidden) {
-        return search(root, query, includeHidden, com.editora.search.GitignoreFilter.NONE);
+        return search(root, query, includeHidden, GitignoreFilter.NONE);
     }
 
     /** As above, leaving out what {@code gitignore} ignores ({@link com.editora.search.GitignoreFilter#NONE}: nothing). */
-    static List<Path> search(
-            Path root, String query, boolean includeHidden, com.editora.search.GitignoreFilter gitignore) {
+    static List<Path> search(Path root, String query, boolean includeHidden, GitignoreFilter gitignore) {
         return search(root, query, includeHidden, gitignore, () -> false);
     }
 
     /** As above, giving up as soon as {@code cancelled} says so (the result is then empty and unused). */
     static List<Path> search(
-            Path root,
-            String query,
-            boolean includeHidden,
-            com.editora.search.GitignoreFilter gitignore,
-            java.util.function.BooleanSupplier cancelled) {
+            Path root, String query, boolean includeHidden, GitignoreFilter gitignore, BooleanSupplier cancelled) {
         return searchRanked(root, query, includeHidden, gitignore, cancelled).matches();
     }
 
@@ -2865,21 +2893,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * short by its cap or depth limit says so in {@code partial}).
      */
     static SearchResult searchRanked(
-            Path root,
-            String query,
-            boolean includeHidden,
-            com.editora.search.GitignoreFilter gitignore,
-            java.util.function.BooleanSupplier cancelled) {
+            Path root, String query, boolean includeHidden, GitignoreFilter gitignore, BooleanSupplier cancelled) {
         if (cancelled.getAsBoolean()) {
             return SearchResult.NONE; // superseded while it sat in the queue
         }
-        com.editora.search.GitignoreFilter ignore =
-                gitignore == null ? com.editora.search.GitignoreFilter.NONE : gitignore;
-        com.editora.search.ProjectFileList list = com.editora.search.ProjectFileList.build(
-                root,
-                new com.editora.search.ProjectFileList.Settings(!ignore.isEmpty(), includeHidden),
-                ignore,
-                cancelled);
+        GitignoreFilter ignore = gitignore == null ? GitignoreFilter.NONE : gitignore;
+        ProjectFileList list = ProjectFileList.build(
+                root, new ProjectFileList.Settings(!ignore.isEmpty(), includeHidden), ignore, cancelled);
         ProjectMapSearchResult found = list == null
                 ? null
                 : ProjectMapSearch.search(
@@ -2982,23 +3002,22 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * with a row selected. Anywhere else in the panel (the filter field) those keys keep their own meaning.
      * Pure — tested.
      */
-    static RowKey rowKey(javafx.scene.input.KeyCode code, boolean inTree, boolean hasSelection) {
+    static RowKey rowKey(KeyCode code, boolean inTree, boolean hasSelection) {
         return rowKey(code, false, inTree, hasSelection);
     }
 
     /** As above, with Alt held: Alt+Insert is New in the selected folder, as in IntelliJ's Project view. */
-    static RowKey rowKey(javafx.scene.input.KeyCode code, boolean alt, boolean inTree, boolean hasSelection) {
+    static RowKey rowKey(KeyCode code, boolean alt, boolean inTree, boolean hasSelection) {
         return rowKey(code, alt, false, inTree, hasSelection);
     }
 
     /** As above, with Cmd held: ⌘N is New in the selected folder, as in IntelliJ's macOS Project view (EN7). */
-    static RowKey rowKey(
-            javafx.scene.input.KeyCode code, boolean alt, boolean cmd, boolean inTree, boolean hasSelection) {
+    static RowKey rowKey(KeyCode code, boolean alt, boolean cmd, boolean inTree, boolean hasSelection) {
         if (!inTree || !hasSelection) {
             return RowKey.NONE;
         }
         if (cmd) {
-            return code == javafx.scene.input.KeyCode.N ? RowKey.NEW : RowKey.NONE;
+            return code == KeyCode.N ? RowKey.NEW : RowKey.NONE;
         }
         return switch (code) {
             case F2 -> alt ? RowKey.NONE : RowKey.RENAME;
@@ -3011,9 +3030,9 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     /** The folder's New ▸ entries as a popup at its row (Alt+Insert in the tree). */
     private void showNewMenu(TreeItem<Path> dirItem) {
         Menu entries = newMenu(dirItem, simpleMode.getAsBoolean());
-        javafx.scene.control.ContextMenu popup = new javafx.scene.control.ContextMenu();
-        popup.getItems().setAll(new java.util.ArrayList<>(entries.getItems()));
-        javafx.geometry.Bounds row = RowContextMenu.selectedRowOnScreen(tree);
+        ContextMenu popup = new ContextMenu();
+        popup.getItems().setAll(new ArrayList<>(entries.getItems()));
+        Bounds row = RowContextMenu.selectedRowOnScreen(tree);
         if (row != null) {
             popup.show(tree, row.getMinX() + RowContextMenu.anchorX(row.getWidth()), row.getMaxY());
         }
@@ -3118,7 +3137,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
         /**
          * As {@link #endMove(boolean)}, with the tree's {@code status}: a save the move made can land after it, and the
-         * participant says it again once the drag is recorded (seventh review BF3).
+         * participant says it again once the drag is recorded.
          */
         default void endMove(boolean undo, String status) {
             endMove(undo);
@@ -3173,7 +3192,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
         /** Looks at {@code from} and {@code to} now: off the FX thread. */
         public static Moved look(Path from, Path to) {
-            com.editora.perf.BlockingSites.enter("ProjectPanel.moved");
+            BlockingSites.enter("ProjectPanel.moved");
             return new Moved(!Files.exists(from) && Files.exists(to), Files.isDirectory(to));
         }
     }
@@ -3199,16 +3218,16 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * Asks before moving a folder or several items. {@code true} = go ahead. Replaceable so tests answer
      * without a modal dialog.
      */
-    private java.util.function.Predicate<String> confirmQuestion = this::confirmMoveDialog;
+    private Predicate<String> confirmQuestion = this::confirmMoveDialog;
 
     /**
      * Asks before permanently deleting what the trash refused. {@code true} = delete. Replaceable so tests
      * answer without a modal dialog.
      */
-    private java.util.function.Predicate<String> confirmPermanentDelete = this::confirmPermanentDeleteDialog;
+    private Predicate<String> confirmPermanentDelete = this::confirmPermanentDeleteDialog;
 
     /** Test seam for {@link #confirmQuestion} and {@link #confirmPermanentDelete}: one answer for both. */
-    void setConfirmQuestionForTest(java.util.function.Predicate<String> confirm) {
+    void setConfirmQuestionForTest(Predicate<String> confirm) {
         this.confirmQuestion = Objects.requireNonNull(confirm, "confirm");
         this.confirmPermanentDelete = confirm;
     }
@@ -3277,8 +3296,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * {@link #setRememberedMapState(java.util.function.Supplier, Runnable, Runnable)} with the Map's exploration
      * left to the session's own write, as before it was saved as it changed.
      */
-    public void setRememberedMapState(
-            java.util.function.Supplier<com.editora.config.WorkspaceState> state, Runnable save) {
+    public void setRememberedMapState(Supplier<WorkspaceState> state, Runnable save) {
         setRememberedMapState(state, save, () -> {});
     }
 
@@ -3289,9 +3307,8 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * it goes through {@code saveLater}: a coalesced write off the FX thread, at most every 0.6 s, so a card moved is
      * on disk moments later and not only when the session ends.
      */
-    public void setRememberedMapState(
-            java.util.function.Supplier<com.editora.config.WorkspaceState> state, Runnable save, Runnable saveLater) {
-        com.editora.config.WorkspaceState stored = state.get();
+    public void setRememberedMapState(Supplier<WorkspaceState> state, Runnable save, Runnable saveLater) {
+        WorkspaceState stored = state.get();
         setRememberedMapFlow(stored.getProjectMapFlow(), flow -> {
             state.get().setProjectMapFlow(flow);
             save.run();
@@ -3305,7 +3322,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                         state.get().setProjectMapFocusNewColumn(focusColumn);
                         save.run();
                     });
-            // The exploration itself — folders, selection, places, zoom, cards — saved as it changes (review 3 B6).
+            // The exploration itself — folders, selection, places, zoom, cards — saved as it changes.
             view.setRememberedPlace(stored.getProjectMapState(), place -> {
                 state.get().setProjectMapState(place);
                 saveLater.run();
@@ -3371,14 +3388,10 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                             maximized -> state.get().setProjectMapWindowMaximized(maximized));
         });
         onMapWindowChanged = open -> {
-            state.get()
-                    .setProjectViewMode(
-                            open
-                                    ? com.editora.config.WorkspaceState.PROJECT_VIEW_MAP
-                                    : com.editora.config.WorkspaceState.PROJECT_VIEW_TREE);
+            state.get().setProjectViewMode(open ? WorkspaceState.PROJECT_VIEW_MAP : WorkspaceState.PROJECT_VIEW_TREE);
             save.run();
         };
-        reopenMap = com.editora.config.WorkspaceState.PROJECT_VIEW_MAP.equals(stored.getProjectViewMode());
+        reopenMap = WorkspaceState.PROJECT_VIEW_MAP.equals(stored.getProjectViewMode());
         reopenMapWhenReady();
     }
 
@@ -3390,7 +3403,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         if (!reopenMap || root == null || disposed) {
             return;
         }
-        javafx.stage.Window window = editorWindow();
+        Window window = editorWindow();
         if (window == null) {
             return; // asked again when the panel is next given a root
         }
@@ -3403,10 +3416,9 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             });
             return;
         }
-        javafx.beans.value.ChangeListener<Boolean> once = new javafx.beans.value.ChangeListener<>() {
+        ChangeListener<Boolean> once = new ChangeListener<>() {
             @Override
-            public void changed(
-                    javafx.beans.value.ObservableValue<? extends Boolean> obs, Boolean was, Boolean showing) {
+            public void changed(ObservableValue<? extends Boolean> obs, Boolean was, Boolean showing) {
                 if (showing) {
                     window.showingProperty().removeListener(this);
                     reopenMapWhenReady();
@@ -3428,7 +3440,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
     /** {@code output}, asked for in the Map window: its dialogs open over that window, its file named for the Map. */
     private ProjectMapOutput fromMapWindow(ProjectMapOutput output) {
-        javafx.stage.Window owner = mapWindow().stage();
+        Window owner = mapWindow().stage();
         Path folder = mapRoot == null ? null : mapRoot.getFileName();
         String base = (folder == null ? "project" : folder.toString()) + "-map";
         return new ProjectMapOutput() {
@@ -3470,7 +3482,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /**
-     * {@code projectMap.trailNext}, {@code .trailPrevious} and {@code .trailClose} (review 4 A4): {@code 1} the playing
+     * {@code projectMap.trailNext}, {@code .trailPrevious} and {@code .trailClose}: {@code 1} the playing
      * trail's next stop, {@code -1} its previous one, {@code 0} closes it. False when the Map plays no trail.
      */
     public boolean mapTrailCommand(int delta) {
@@ -3501,7 +3513,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
     /** Injects the raw watcher-event sink (invoked on the FX thread with each drained batch) — how external
      *  file changes reach the language servers (#677). {@code null} disables forwarding. */
-    public void setFsChangeSink(java.util.function.Consumer<List<FsChange>> sink) {
+    public void setFsChangeSink(Consumer<List<FsChange>> sink) {
         this.fsChangeSink = sink;
     }
 
@@ -3514,7 +3526,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * As {@link #setOnExternalChange(Runnable)}, but told what changed: the files the watcher named, and
      * whether that list is complete ({@code false} after an overflow — then anything may have changed).
      */
-    public void setOnExternalChanges(java.util.function.BiConsumer<List<FsChange>, Boolean> onExternalChanges) {
+    public void setOnExternalChanges(BiConsumer<List<FsChange>, Boolean> onExternalChanges) {
         this.onExternalChange = onExternalChanges == null
                 ? plan -> {}
                 : plan -> onExternalChanges.accept(plan.external(), !plan.unknown());
@@ -3539,7 +3551,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /**
-     * How the Map's cards and declaration rows follow the code (Project Map review 3 C12): into the editor, where
+     * How the Map's cards and declaration rows follow the code: into the editor, where
      * the command runs at the place chosen — the editor window comes forward — and to related files on the Map.
      */
     private ProjectMapView.FollowCode bearingsFollowCode(FileActions actions) {
@@ -3574,25 +3586,18 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
             @Override
             public void lastChange(
-                    Path file,
-                    int startLine,
-                    int endLine,
-                    Consumer<com.editora.git.GitService.@Nullable LastChange> found) {
+                    Path file, int startLine, int endLine, Consumer<GitService.@Nullable LastChange> found) {
                 actions.gitLastChange(file, startLine, endLine, found);
             }
 
             @Override
             public void lineHistory(
-                    Path file,
-                    int startLine,
-                    int endLine,
-                    int max,
-                    Consumer<com.editora.git.LineHistory.Result> found) {
+                    Path file, int startLine, int endLine, int max, Consumer<LineHistory.Result> found) {
                 actions.gitLineHistory(file, startLine, endLine, max, found);
             }
 
             @Override
-            public void blame(Path root, Path file, Consumer<List<com.editora.git.BlameParser.BlameLine>> found) {
+            public void blame(Path root, Path file, Consumer<List<BlameParser.BlameLine>> found) {
                 actions.gitBlame(root, file, found);
             }
 
@@ -3609,7 +3614,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             }
 
             @Override
-            public void workingChanges(Path folder, Consumer<com.editora.git.GitChanges.Result> found) {
+            public void workingChanges(Path folder, Consumer<GitChanges.Result> found) {
                 actions.gitWorkingChanges(folder, found);
             }
 
@@ -3620,15 +3625,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             }
 
             @Override
-            public void workingChanges(
-                    Path folder,
-                    com.editora.git.GitService.ChangesBase base,
-                    Consumer<com.editora.git.GitChanges.Result> found) {
+            public void workingChanges(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> found) {
                 actions.gitWorkingChanges(folder, base, found);
             }
 
             @Override
-            public void reviewRefs(Path folder, Consumer<com.editora.git.GitService.ReviewRefs> found) {
+            public void reviewRefs(Path folder, Consumer<GitService.ReviewRefs> found) {
                 actions.gitReviewRefs(folder, found);
             }
 
@@ -3648,7 +3650,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     void bearingsRelatedFiles(Path file, Consumer<List<Path>> found) {
         Path searchRoot = mapRoot;
         Path name = file.getFileName();
-        List<String> names = name == null ? List.of() : com.editora.search.RelatedFiles.candidates(name.toString());
+        List<String> names = name == null ? List.of() : RelatedFiles.candidates(name.toString());
         if (searchRoot == null || names.isEmpty()) {
             found.accept(List.of());
             return;
@@ -3662,11 +3664,10 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                     out.add(sibling);
                 }
             }
-            com.editora.search.ProjectFileList.Snapshot list =
-                    com.editora.vfs.Vfs.isLocal(searchRoot) ? projectIndex.snapshot(searchRoot) : null;
+            ProjectFileList.Snapshot list = Vfs.isLocal(searchRoot) ? projectIndex.snapshot(searchRoot) : null;
             List<Path> elsewhere = new ArrayList<>();
             if (list != null) {
-                java.util.Set<String> wanted = java.util.Set.copyOf(names);
+                Set<String> wanted = Set.copyOf(names);
                 for (String relative : list.files()) {
                     String last = relative.substring(relative.lastIndexOf('/') + 1);
                     Path candidate = searchRoot.resolve(relative).normalize();
@@ -3675,7 +3676,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                     }
                 }
             }
-            elsewhere.sort(java.util.Comparator.comparingInt((Path p) -> names.indexOf(String.valueOf(p.getFileName())))
+            elsewhere.sort(Comparator.comparingInt((Path p) -> names.indexOf(String.valueOf(p.getFileName())))
                     .thenComparingInt(Path::getNameCount)
                     .thenComparing(Path::toString));
             out.addAll(elsewhere);
@@ -3687,7 +3688,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * Injects the Simple UI mode check. While it answers true the cell menu keeps file management only — New
      * File / New Folder, Rename, Undo Move, Delete, Reveal in File Manager — as the Simple menu bar does.
      */
-    public void setSimpleMode(java.util.function.BooleanSupplier simpleMode) {
+    public void setSimpleMode(BooleanSupplier simpleMode) {
         this.simpleMode = simpleMode;
     }
 
@@ -3695,8 +3696,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * Where the Map's declaration cards and rows go: the file opened at a 0-based line, and the file opened
      * narrowed to a block. Either brings the editor window forward.
      */
-    void setMapOpenActions(
-            BiConsumer<Path, Integer> openAt, BiConsumer<Path, com.editora.text.FoldRegions.Region> openNarrowed) {
+    void setMapOpenActions(BiConsumer<Path, Integer> openAt, BiConsumer<Path, FoldRegions.Region> openNarrowed) {
         toMap(
                 "openActions",
                 () -> mapView()
@@ -3715,20 +3715,17 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 () -> mapView().setOpenLibrary((library, line) -> {
                     FileActions actions = fileActions;
                     if (actions != null) {
-                        String name = com.editora.lsp.LspManager.classFileTitle(library.uri())
-                                .replaceFirst("\\.class$", "");
+                        String name = LspManager.classFileTitle(library.uri()).replaceFirst("\\.class$", "");
                         actions.openWorkspaceSymbol(
                                 library.anchor(),
-                                new com.editora.lsp.LspManager.WorkspaceSymbolMatch(
-                                        name, "", "class", null, line, 0, library.uri()));
+                                new LspManager.WorkspaceSymbolMatch(name, "", "class", null, line, 0, library.uri()));
                         raiseEditorWindow();
                     }
                 }));
     }
 
     /** The language server's outline of an open buffer, for the Map's structure columns. */
-    void setMapServerSymbols(
-            java.util.function.Function<Path, java.util.@Nullable List<com.editora.lsp.SymbolNode>> symbols) {
+    void setMapServerSymbols(Function<Path, java.util.@Nullable List<SymbolNode>> symbols) {
         toMap("serverSymbols", () -> mapView().setServerSymbols(symbols));
     }
 
@@ -3780,7 +3777,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * needs the window (the name prompt, opening the result, the status line), so the panel only offers
      * the menu.
      */
-    public void setOnNewFile(BiConsumer<Path, com.editora.template.NewFileType> onNewFile) {
+    public void setOnNewFile(BiConsumer<Path, NewFileType> onNewFile) {
         this.onNewFile = onNewFile;
     }
 
@@ -3796,12 +3793,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     private Menu newMenu(TreeItem<Path> dirItem, boolean simple) {
         Menu newMenu = new Menu(tr("newfile.menu.new"));
         newMenu.setGraphic(Icons.newFile());
-        BiConsumer<Path, com.editora.template.NewFileType> newFile = onNewFile;
+        BiConsumer<Path, NewFileType> newFile = onNewFile;
         Consumer<Path> newFromTemplate = onNewFromTemplate;
         Consumer<Path> newMavenProject = onNewMavenProject;
 
         if (newFile != null) {
-            newMenu.getItems().add(typeItem(com.editora.template.NewFileCatalog.PLAIN, dirItem, newFile));
+            newMenu.getItems().add(typeItem(NewFileCatalog.PLAIN, dirItem, newFile));
         }
         MenuItem folder =
                 fileRow(ProjectRowCommands.Row.NEW_FOLDER, "project.menu.newFolder", Icons.newFolder(), dirItem, true);
@@ -3812,23 +3809,22 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             return newMenu; // a text file or a folder: no file-type catalog, templates or Maven project
         }
         if (newFile != null) {
-            newMenu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
-            for (com.editora.template.NewFileType type : com.editora.template.NewFileCatalog.topLevel()) {
+            newMenu.getItems().add(new SeparatorMenuItem());
+            for (NewFileType type : NewFileCatalog.topLevel()) {
                 newMenu.getItems().add(typeItem(type, dirItem, newFile));
             }
-            for (com.editora.template.NewFileCatalog.Category category :
-                    com.editora.template.NewFileCatalog.categories()) {
+            for (NewFileCatalog.Category category : NewFileCatalog.categories()) {
                 Menu submenu = new Menu(tr(category.labelKey()));
                 // The category's own glyph is its first member's — "Java" gets the Java icon, and so on.
                 submenu.setGraphic(FileIcons.forFileName(category.types().get(0).suggestedFileName()));
-                for (com.editora.template.NewFileType type : category.types()) {
+                for (NewFileType type : category.types()) {
                     submenu.getItems().add(typeItem(type, dirItem, newFile));
                 }
                 newMenu.getItems().add(submenu);
             }
         }
         if (newFromTemplate != null || newMavenProject != null) {
-            newMenu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+            newMenu.getItems().add(new SeparatorMenuItem());
         }
         if (newFromTemplate != null) {
             newMenu.getItems()
@@ -3856,16 +3852,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * ("Class", "Text File") from the i18n catalog. Shared with the palette picker so the menu and the
      * picker can never disagree about what a type is called.
      */
-    static String labelFor(com.editora.template.NewFileType type) {
+    static String labelFor(NewFileType type) {
         String literal = type.label(); // null unless type.hasLiteralLabel()
         return literal != null ? literal : tr(type.labelKey());
     }
 
     /** One "New ▸" entry: the type's label and the glyph the file will carry once it exists. */
-    private MenuItem typeItem(
-            com.editora.template.NewFileType type,
-            TreeItem<Path> dirItem,
-            BiConsumer<Path, com.editora.template.NewFileType> onNewFile) {
+    private MenuItem typeItem(NewFileType type, TreeItem<Path> dirItem, BiConsumer<Path, NewFileType> onNewFile) {
         MenuItem item = new MenuItem(labelFor(type));
         item.setGraphic(
                 type.extension().isEmpty() && type.suggestedFileName().isEmpty()
@@ -3876,10 +3869,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /** Creates a file of {@code type} in {@code dirItem}'s folder, as its "New ▸" row does. */
-    private void newFileOfType(
-            TreeItem<Path> dirItem,
-            com.editora.template.NewFileType type,
-            BiConsumer<Path, com.editora.template.NewFileType> onNewFile) {
+    private void newFileOfType(TreeItem<Path> dirItem, NewFileType type, BiConsumer<Path, NewFileType> onNewFile) {
         dirItem.setExpanded(true); // reveal where the new file will land
         if (dirItem instanceof MapRowItem) {
             mapNewFileFolder = dirItem.getValue(); // the file it opens is revealed on the Map (setActiveFile)
@@ -3903,7 +3893,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             }
             Path target = dir.resolve(name);
             // made off the FX thread (PERF-01, Pauta 6.2.0); the tree shows it when it is there
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "project-new-folder",
                     () -> {
                         if (Files.exists(target)) {
@@ -3949,7 +3939,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                         return; // the same name: nothing to do
                     }
                     // whether the name is taken is looked at off the FX thread (PERF-01, Pauta 6.2.0)
-                    com.editora.perf.OffFx.then(
+                    OffFx.then(
                             "project-rename-look",
                             () -> Files.exists(target) && !caseOnlyRename(path, target),
                             taken -> {
@@ -4014,7 +4004,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * open tabs follow, and {@code proceed} hears that it landed.
      */
     private void move(Path path, Path target, MoveProceed proceed) {
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "project-rename",
                 () -> {
                     moveRenaming(path, target);
@@ -4101,7 +4091,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             return sources == null ? List.of() : List.copyOf(sources);
         }
         List<Path> norm = sources.stream()
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .map(p -> p.toAbsolutePath().normalize())
                 .toList();
         List<Path> out = new ArrayList<>();
@@ -4152,13 +4142,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
         if (moving) {
             // one drag at a time: a second drop during the first's jdtls answer shared its state, and lost a move
-            // that it reported as cancelled (seventh review BR4)
+            // that it reported as cancelled
             fileOpStatus(tr("project.moveInProgress"));
             return;
         }
         moving = true;
         // What is there, what is a folder and what holds Java are looked at off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then("project-move-look", () -> MovePlan.into(sources, targetDir), looked -> {
+        OffFx.then("project-move-look", () -> MovePlan.into(sources, targetDir), looked -> {
             MovePlan plan = looked.value();
             if (plan == null || !plan.targetIsFolder()) {
                 moving = false;
@@ -4176,7 +4166,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     record MovePlan(boolean targetIsFolder, List<Move> moves, int skipped, boolean needsConfirmation, int javaItems) {
 
         static MovePlan into(List<Path> sources, Path targetDir) {
-            com.editora.perf.BlockingSites.enter("ProjectPanel.movePlan");
+            BlockingSites.enter("ProjectPanel.movePlan");
             if (!Files.isDirectory(targetDir)) {
                 return new MovePlan(false, List.of(), 0, false, 0);
             }
@@ -4199,14 +4189,14 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
 
         static MovePlan back(List<Move> moves) {
-            com.editora.perf.BlockingSites.enter("ProjectPanel.movePlan");
+            BlockingSites.enter("ProjectPanel.movePlan");
             int stuck = 0;
             List<Move> back = new ArrayList<>();
             for (int i = moves.size() - 1; i >= 0; i--) {
                 Move move = moves.get(i);
                 Path parent = move.from().getParent();
-                if (!Files.exists(move.to(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                        || Files.exists(move.from(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                if (!Files.exists(move.to(), LinkOption.NOFOLLOW_LINKS)
+                        || Files.exists(move.from(), LinkOption.NOFOLLOW_LINKS)
                         || parent == null
                         || !Files.isDirectory(parent)) {
                     stuck++;
@@ -4238,12 +4228,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             }
             int notMoved = alreadySkipped + failed - refused[0];
             String status = editFailed[0] > 0
-                    // the Java server's edit no longer applied: a failure, not the user's No (seventh review BR4)
+                    // the Java server's edit no longer applied: a failure, not the user's No
                     ? tr("project.moveEditFailed", moved, editFailed[0])
                     : moved == 0 && refused[0] > 0 && notMoved == 0
                             ? tr("project.moveCancelled") // "No" to moving without edits is no conflict (BV3)
                             : notMoved == 0 && refused[0] > 0
-                                    // some moved, the rest kept by that "No": said, not left out (sixth review BV3)
+                                    // some moved, the rest kept by that "No": said, not left out
                                     ? tr("project.movedSomeKept", moved, targetDir.getFileName(), refused[0])
                                     : notMoved == 0
                                             ? tr("project.moved", moved, targetDir.getFileName())
@@ -4257,16 +4247,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     /**
      * Moves {@code moves[i…]} one after another, each through the rename participant first: a {@code .java} file
      * or package folder moved by drag-and-drop is a Move refactoring, its package line and the imports of its
-     * users edited by jdtls, as a tree rename is (Java review 3, BT1). The next move waits for the last one's
+     * users edited by jdtls, as a tree rename is. The next move waits for the last one's
      * edits, which must land before jdtls is asked again. {@code finish} gets the moves made and the count that
      * failed or were refused.
      */
     private void moveThrough(
-            List<Move> moves,
-            int i,
-            List<Move> done,
-            int[] failed,
-            java.util.function.BiConsumer<List<Move>, Integer> finish) {
+            List<Move> moves, int i, List<Move> done, int[] failed, BiConsumer<List<Move>, Integer> finish) {
         if (i >= moves.size()) {
             finish.accept(done, failed[0]);
             return;
@@ -4274,9 +4260,8 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         Move m = moves.get(i);
         // On the next pulse: the participant records what this move did once it has landed, and the last move's
         // finish ends the drag. Run inline, the drag ended before its last file's edit was recorded, and undoing it
-        // left that file in the wrong package (fifth review BV1).
-        Runnable next =
-                () -> javafx.application.Platform.runLater(() -> moveThrough(moves, i + 1, done, failed, finish));
+        // left that file in the wrong package.
+        Runnable next = () -> Platform.runLater(() -> moveThrough(moves, i + 1, done, failed, finish));
         MoveProceed[] proceed = new MoveProceed[1];
         proceed[0] = new MoveProceed(ok -> {
             if (!ok) {
@@ -4291,7 +4276,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 return;
             }
             // the move itself off the FX thread (PERF-01, Pauta 6.2.0); then the tabs follow, then the next one
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "project-move",
                     () -> {
                         Files.move(m.from(), m.to());
@@ -4327,11 +4312,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
     /**
      * The Java items among {@code moves}, which the participant may ask about: {@code .java} files, and folders with
-     * Java in them (a folder of text files is none, eighth review BV3).
+     * Java in them (a folder of text files is none).
      */
     static int javaItems(List<Move> moves) {
         return (int) moves.stream()
-                .filter(m -> m.from().toString().endsWith(".java") || com.editora.lsp.LspManager.mayHoldJava(m.from()))
+                .filter(m -> m.from().toString().endsWith(".java") || LspManager.mayHoldJava(m.from()))
                 .count();
     }
 
@@ -4358,7 +4343,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
         moving = true;
         // Where each item is now is looked at off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then("project-move-look", () -> MovePlan.back(moves), looked -> {
+        OffFx.then("project-move-look", () -> MovePlan.back(moves), looked -> {
             MovePlan plan = looked.value();
             if (plan == null) {
                 moving = false;
@@ -4379,7 +4364,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             if (!done.isEmpty()) {
                 refreshAfterChange(); // each move back was recorded as a local change when it was made
             }
-            // a "No" to moving back without edits is the user's choice, not a conflict (sixth review BV3)
+            // a "No" to moving back without edits is the user's choice, not a conflict
             int notBack = alreadyStuck + failed - refused[0];
             String status = editFailed[0] > 0
                     ? tr("project.moveEditFailed", done.size(), editFailed[0])
@@ -4394,7 +4379,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         });
     }
 
-    /** Undo Last Refactoring took the last drag-move back: there is nothing left for Undo Move (fourth review BF1). */
+    /** Undo Last Refactoring took the last drag-move back: there is nothing left for Undo Move. */
     void forgetLastMove() {
         lastMove = List.of();
     }
@@ -4422,7 +4407,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         // 6.2.0); then the question. A second Delete meanwhile does nothing.
         deleting = true;
         DeleteOperations operations = deleteOperations;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "project-delete-look",
                 () -> {
                     List<Path> files = new ArrayList<>();
@@ -4488,7 +4473,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /** Where a confirmed delete does its file work. TEST SEAM. */
-    java.util.concurrent.Executor deleteWork = com.editora.process.BlockingTasks.named("project-delete");
+    Executor deleteWork = BlockingTasks.named("project-delete");
 
     /**
      * What a delete did: {@code changed} names a file that no longer holds what the user saw (nothing was then
@@ -4506,10 +4491,10 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
     /** The delete's file work, on {@link #deleteWork}. */
     private DeleteOutcome deleteNow(List<Path> files, DeleteApproval approval) {
-        com.editora.perf.BlockingSites.enter("ProjectPanel.delete");
+        BlockingSites.enter("ProjectPanel.delete");
         for (Map.Entry<Path, byte[]> expected : approval.expectedBytes().entrySet()) {
             try {
-                if (!java.util.Arrays.equals(expected.getValue(), deleteOperations.readAllBytes(expected.getKey()))) {
+                if (!Arrays.equals(expected.getValue(), deleteOperations.readAllBytes(expected.getKey()))) {
                     return new DeleteOutcome(expected.getKey(), List.of(), 0, null, Map.of(), List.of(), null);
                 }
             } catch (IOException | RuntimeException changedOrMissing) {
@@ -4519,7 +4504,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         List<Path> deleted = new ArrayList<>();
         int trashed = 0;
         Path firstTrashed = null;
-        Map<Path, String> failed = new java.util.LinkedHashMap<>();
+        Map<Path, String> failed = new LinkedHashMap<>();
         List<Path> refusedByTrash = new ArrayList<>();
         String trashRefusal = null;
         for (Path file : files) {
@@ -4574,9 +4559,9 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             return;
         }
         deleteWork.execute(() -> {
-            com.editora.perf.BlockingSites.enter("ProjectPanel.delete");
+            BlockingSites.enter("ProjectPanel.delete");
             List<Path> gone = new ArrayList<>();
-            Map<Path, String> notGone = new java.util.LinkedHashMap<>();
+            Map<Path, String> notGone = new LinkedHashMap<>();
             for (Path file : refusedByTrash) {
                 try {
                     deleteOperations.delete(file);
@@ -4629,7 +4614,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * one, a created folder), so the watcher's echo of that change does not refresh again for a short window.
      * Only events at or under these paths are skipped: an outside change in the same window still lands.
      */
-    private void markLocalChange(java.util.Collection<Path> paths) {
+    private void markLocalChange(Collection<Path> paths) {
         searchFilesChanged(paths); // the Map search's file list follows what the operation did
         long now = localWriteClockForTest.getAsLong();
         localChanges.values().removeIf(at -> now - at >= localWriteWindowMs);
@@ -4646,7 +4631,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         }
         long now = localWriteClockForTest.getAsLong();
         Path normalized = path.toAbsolutePath().normalize();
-        for (java.util.Map.Entry<Path, Long> change : localChanges.entrySet()) {
+        for (Map.Entry<Path, Long> change : localChanges.entrySet()) {
             if (now - change.getValue() < localWriteWindowMs && normalized.startsWith(change.getKey())) {
                 return true;
             }
@@ -4969,14 +4954,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             boolean dirty = !isDir && isModified != null && isModified.test(item);
             Path absolute = item.toAbsolutePath().normalize();
             boolean open = !isDir && ProjectPanel.this.isOpen.test(absolute);
-            boolean active =
-                    !isDir && open && activeFile != null && com.editora.config.PathKeys.samePath(absolute, activeFile);
+            boolean active = !isDir && open && activeFile != null && PathKeys.samePath(absolute, activeFile);
             // Mark the cell so the stylesheet can theme the folder vs. file icon color.
             getStyleClass().removeAll(CELL_CLASSES);
             getStyleClass().add(isDir ? "folder-cell" : "file-cell");
             // The file's Git status (null for a clean/dirty file, a folder, or Git off) — drives both the
             // color class and the single-letter label prefix, matching the Commit tool window.
-            com.editora.git.GitFileStatus fileStatus = null;
+            GitFileStatus fileStatus = null;
             if (dirty) {
                 getStyleClass().add("modified-file"); // unsaved-in-editor takes precedence over the Git color
             } else if (active) {
@@ -5086,7 +5070,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         // right-click on that file shows. Built per right-click rather than once: a folder gains or loses
         // its pom.xml while the tree is open, and mavenMenuFor owns the whole "is there anything here?"
         // rule (it answers null for a folder with no pom, and for any file that is not a pom.xml).
-        javafx.scene.control.Menu maven = simple ? null : mavenMenuFor(treeItem.getValue());
+        Menu maven = simple ? null : mavenMenuFor(treeItem.getValue());
         if (maven != null) {
             menu.getItems().add(maven);
         }
@@ -5120,7 +5104,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             }
         }
         if (markerOps != null && !simple) {
-            menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+            menu.getItems().add(new SeparatorMenuItem());
             menu.getItems()
                     .add(fileRow(
                             ProjectRowCommands.Row.BOOKMARK,
@@ -5134,17 +5118,17 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                     Icons.notes(),
                     treeItem,
                     isDir);
-            com.editora.editor.RowReasons.featureOn(note, markerOps.personalNotesEnabled(), "view.toggleNotes");
+            RowReasons.featureOn(note, markerOps.personalNotesEnabled(), "view.toggleNotes");
             menu.getItems().add(note);
         }
         boolean terminalShown = terminalOpener != null && !simple;
         if (revealer != null || terminalShown) {
-            menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+            menu.getItems().add(new SeparatorMenuItem());
         }
         if (!(treeItem instanceof MapRowItem) && treeItem.getValue() != null) {
             // The tree's row on the Map (Map explore, position 18); the Map's own rows are on it already.
             if (!(revealer != null || terminalShown)) {
-                menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+                menu.getItems().add(new SeparatorMenuItem());
             }
             menu.getItems()
                     .add(fileRow(
@@ -5176,7 +5160,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         // Local History + Git act on a concrete file (not a folder).
         if (fileOps != null && !isDir && !simple) {
             Path file = treeItem.getValue();
-            menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+            menu.getItems().add(new SeparatorMenuItem());
 
             MenuItem localHistory = fileRow(
                     ProjectRowCommands.Row.LOCAL_HISTORY,
@@ -5203,7 +5187,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                             unstage,
                             revert,
                             ignore,
-                            new javafx.scene.control.SeparatorMenuItem(),
+                            new SeparatorMenuItem(),
                             fileRow(
                                     ProjectRowCommands.Row.COMPARE_HEAD,
                                     "project.menu.git.compareHead",
@@ -5244,22 +5228,19 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
 
             // Disable to match the live feature toggles + the file's actual status.
             menu.setOnShowing(e -> {
-                com.editora.editor.RowReasons.featureOn(
-                        localHistory, fileOps.localHistoryEnabled(), "view.toggleLocalHistory");
+                RowReasons.featureOn(localHistory, fileOps.localHistoryEnabled(), "view.toggleLocalHistory");
                 GitPathScope scope = fileOps.gitScope(file);
                 // Grey out the Git submenu when there's no VCS.
-                com.editora.editor.RowReasons.when(git, scope != GitPathScope.NONE, "row.unavailable.notInRepo");
-                com.editora.editor.RowReasons.when(
-                        revert, !nothingToRevert(fileOps, file, false), "row.unavailable.nothingToRevert");
-                com.editora.editor.RowReasons.when(
-                        ignore, !notIgnorable(fileOps, file), "row.unavailable.notUntracked");
+                RowReasons.when(git, scope != GitPathScope.NONE, "row.unavailable.notInRepo");
+                RowReasons.when(revert, !nothingToRevert(fileOps, file, false), "row.unavailable.nothingToRevert");
+                RowReasons.when(ignore, !notIgnorable(fileOps, file), "row.unavailable.notUntracked");
             });
         }
         // On a folder: Local History plus subtree-wide Git mutation and comparison actions.
         if (fileOps != null && isDir && !simple) {
             Path dir = treeItem.getValue();
-            menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
-            // Exploring one folder (Project Map review 3 E10): search only inside it, and what changed here lately.
+            menu.getItems().add(new SeparatorMenuItem());
+            // Exploring one folder: search only inside it, and what changed here lately.
             // On the Map: its own text search, limited to the folder, its hits cards on the Map (gap 10).
             MenuItem findInFolder = fileRow(
                     ProjectRowCommands.Row.FIND_IN_FOLDER,
@@ -5293,7 +5274,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                                     treeItem,
                                     isDir),
                             revert,
-                            new javafx.scene.control.SeparatorMenuItem(),
+                            new SeparatorMenuItem(),
                             fileRow(
                                     ProjectRowCommands.Row.COMPARE_HEAD,
                                     "project.menu.git.compareHead",
@@ -5327,12 +5308,10 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             menu.getItems().add(git);
 
             menu.setOnShowing(e -> {
-                com.editora.editor.RowReasons.featureOn(
-                        folderHistory, fileOps.localHistoryEnabled(), "view.toggleLocalHistory");
+                RowReasons.featureOn(folderHistory, fileOps.localHistoryEnabled(), "view.toggleLocalHistory");
                 GitPathScope scope = fileOps.gitScope(dir);
-                com.editora.editor.RowReasons.when(git, scope != GitPathScope.NONE, "row.unavailable.notInRepo");
-                com.editora.editor.RowReasons.when(
-                        revert, !nothingToRevert(fileOps, dir, true), "row.unavailable.nothingToRevert");
+                RowReasons.when(git, scope != GitPathScope.NONE, "row.unavailable.notInRepo");
+                RowReasons.when(revert, !nothingToRevert(fileOps, dir, true), "row.unavailable.nothingToRevert");
             });
         }
         return menu;
@@ -5347,12 +5326,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         MenuItem item = new MenuItem(tr(textKey));
         item.setGraphic(icon);
         item.setOnAction(e -> perform(row, treeItem, isDir));
-        return com.editora.editor.MenuChords.tag(item, row.id());
+        return MenuChords.tag(item, row.id());
     }
 
     /** Whether {@code file}'s name already says it is encrypted, so the menu offers no Encrypt… for it. */
     private static boolean encrypted(Path file) {
-        return com.editora.text.EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null;
+        return EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null;
     }
 
     /**
@@ -5370,7 +5349,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     /** Whether Add to .gitignore does not fit {@code file}: one of the active repository's that is not untracked. */
     private boolean notIgnorable(FileActions fileOps, Path file) {
         return fileOps.gitScope(file) == GitPathScope.ACTIVE
-                && gitStatus.get(file.toAbsolutePath().normalize()) != com.editora.git.GitFileStatus.UNTRACKED;
+                && gitStatus.get(file.toAbsolutePath().normalize()) != GitFileStatus.UNTRACKED;
     }
 
     /** What {@code row} does to {@code treeItem}, from its menu row or from its command. */
@@ -5464,12 +5443,12 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * the plain file, which it then creates without asking which type), creating the file in {@code dirItem}.
      */
     private void pickNewFileType(TreeItem<Path> dirItem) {
-        BiConsumer<Path, com.editora.template.NewFileType> newFile = onNewFile;
+        BiConsumer<Path, NewFileType> newFile = onNewFile;
         if (newFile == null) {
             return;
         }
         if (simpleMode.getAsBoolean() || newFileTypePicker == null) {
-            newFileOfType(dirItem, com.editora.template.NewFileCatalog.PLAIN, newFile);
+            newFileOfType(dirItem, NewFileCatalog.PLAIN, newFile);
             return;
         }
         newFileTypePicker.accept(type -> newFileOfType(dirItem, type, newFile));
@@ -5479,9 +5458,9 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
      * Shows the picker of file types and hands the chosen one on; set by the window, which owns the overlay a
      * picker opens in.
      */
-    private @Nullable Consumer<Consumer<com.editora.template.NewFileType>> newFileTypePicker;
+    private @Nullable Consumer<Consumer<NewFileType>> newFileTypePicker;
 
-    void setNewFileTypePicker(Consumer<Consumer<com.editora.template.NewFileType>> picker) {
+    void setNewFileTypePicker(Consumer<Consumer<NewFileType>> picker) {
         this.newFileTypePicker = picker;
     }
 

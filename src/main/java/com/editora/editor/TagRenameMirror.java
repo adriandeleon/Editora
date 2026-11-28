@@ -1,11 +1,13 @@
 package com.editora.editor;
 
+import java.lang.ref.WeakReference;
 import java.util.Collection;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import com.editora.editops.DoubleClickWord;
+import com.editora.editops.IdentifierChars;
 import com.editora.editops.TagRename;
 import com.editora.editor.undo.CompletionUndoManager;
 import com.editora.perf.OffFx;
@@ -53,7 +55,7 @@ final class TagRenameMirror {
     private @Nullable CodeArea primary;
 
     /** Weak: a closed split view's area must not be kept alive by its buffer's mirror. */
-    private java.lang.ref.WeakReference<CodeArea> secondary = new java.lang.ref.WeakReference<>(null);
+    private WeakReference<CodeArea> secondary = new WeakReference<>(null);
 
     /**
      * @param language the buffer's current language id
@@ -78,7 +80,7 @@ final class TagRenameMirror {
         if (document == null) {
             primary = area;
         } else {
-            secondary = new java.lang.ref.WeakReference<>(area);
+            secondary = new WeakReference<>(area);
         }
         return area;
     }
@@ -88,7 +90,7 @@ final class TagRenameMirror {
             return;
         }
         String lang = language.get();
-        boolean html = HtmlElements.isHtmlLanguage(lang); // templates too (HTML review C7)
+        boolean html = HtmlElements.isHtmlLanguage(lang); // templates too
         if (!html && !"xml".equals(lang)) {
             return;
         }
@@ -218,7 +220,7 @@ final class TagRenameMirror {
                     getCaretColumn(),
                     prose,
                     DoubleClickWord.hyphenated(lang),
-                    com.editora.editops.IdentifierChars.dollarIdentifiers(lang));
+                    IdentifierChars.dollarIdentifiers(lang));
             if (word != null) {
                 selectRange(paragraph, word[0], paragraph, word[1]);
             }

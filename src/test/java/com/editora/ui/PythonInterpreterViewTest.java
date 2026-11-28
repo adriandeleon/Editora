@@ -4,9 +4,13 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
+import com.editora.i18n.Messages;
+import com.editora.run.ProgramArgs;
 import com.editora.run.PythonInterpreters.PythonInterpreter;
 import com.editora.run.PythonInterpreters.Source;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static com.editora.i18n.Messages.tr;
@@ -19,7 +23,7 @@ class PythonInterpreterViewTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void catalog() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static final PythonInterpreter VENV =
@@ -104,7 +108,7 @@ class PythonInterpreterViewTest {
     /**
      * Every venv's executable is {@code python}: rows are named by their environment folder, relative to the project,
      * and a Python on PATH that is another name for one already listed ({@code python3} → {@code python3.13}) is shown
-     * once — yet a venv, whose {@code python} links to the system one, is not folded into it (Python review 2, B107).
+     * once — yet a venv, whose {@code python} links to the system one, is not folded into it.
      */
     @Test
     void environmentsAreNamedByTheirFolderAndPathAliasesAreFolded() {
@@ -160,7 +164,7 @@ class PythonInterpreterViewTest {
 
     /**
      * Picking the row in use keeps the whole command — the {@code env} prefix and arguments — and a path with a space
-     * comes back as one token (Python review 2, D107).
+     * comes back as one token.
      */
     @Test
     void thePickKeepsTheWholeCommand() {
@@ -177,14 +181,14 @@ class PythonInterpreterViewTest {
                 exe -> exe);
         String stored = PythonInterpreterView.storedChoice(null, rows.get(1).command());
         assertEquals("env PYTHONWARNINGS=error /usr/bin/python3 -X dev", stored);
-        assertEquals(env.command(), com.editora.run.ProgramArgs.tokenize(stored));
+        assertEquals(env.command(), ProgramArgs.tokenize(stored));
 
         var launcher = new PythonInterpreter(List.of("C:\\Windows\\py.exe", "-3"), Source.PATH, null);
         assertEquals("C:\\Windows\\py.exe -3", PythonInterpreterView.commandText(launcher.command()));
 
         String spaced = "/Users/John Smith/proj/.venv/bin/python";
         String one = PythonInterpreterView.storedChoice(null, PythonInterpreterView.commandText(List.of(spaced)));
-        assertEquals(List.of(spaced), com.editora.run.ProgramArgs.tokenize(one));
+        assertEquals(List.of(spaced), ProgramArgs.tokenize(one));
         Path root = Path.of("/Users/John Smith/proj").toAbsolutePath();
         String inProject =
                 root.resolve(".venv").resolve("bin").resolve("python").toString();
@@ -247,19 +251,18 @@ class PythonInterpreterViewTest {
         assertTrue(PythonInterpreterView.isAbsolute("/home/u/proj/.venv/bin/python"));
         assertTrue(PythonInterpreterView.isAbsolute("C:\\py\\python.exe"));
         assertTrue(PythonInterpreterView.isAbsolute("\\\\server\\share\\python.exe"));
-        org.junit.jupiter.api.Assertions.assertFalse(PythonInterpreterView.isAbsolute("python3"));
+        Assertions.assertFalse(PythonInterpreterView.isAbsolute("python3"));
     }
 
     /**
      * A bare name or a command with arguments is told to Pyright as PATH finds it: Run used {@code python3.12}
-     * while Pyright analysed with another Python (Python review 2, D104).
+     * while Pyright analysed with another Python.
      */
     @Test
     void aBareInterpreterNameIsToldAsPathFindsIt() {
-        java.util.function.Function<String, Optional<String>> onPath =
-                name -> name.equals("python3.12") || name.equals("python3")
-                        ? Optional.of("/usr/bin/" + name)
-                        : Optional.empty();
+        Function<String, Optional<String>> onPath = name -> name.equals("python3.12") || name.equals("python3")
+                ? Optional.of("/usr/bin/" + name)
+                : Optional.empty();
         assertEquals(
                 "/usr/bin/python3.12",
                 PythonInterpreterView.pythonPathForServer(

@@ -9,6 +9,7 @@ import java.util.logging.Logger;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -183,7 +184,7 @@ final class JdtlsReplies {
             return null;
         }
         try {
-            return com.google.gson.JsonParser.parseString(String.valueOf(res));
+            return JsonParser.parseString(String.valueOf(res));
         } catch (RuntimeException e) {
             // WARNING, not FINE: every caller turns null into an empty result, which reaches the user as a
             // statement about their project ("no main class was found"). A swallowed parse failure reported

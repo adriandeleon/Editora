@@ -2,17 +2,26 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.HtmlMarkupLint;
 import com.editora.lsp.LspTestHooks;
+import com.editora.testkit.Await;
 import com.editora.text.LspDiagnostic;
+import org.eclipse.lsp4j.DiagnosticRegistrationOptions;
+import org.eclipse.lsp4j.DocumentDiagnosticReport;
 import org.eclipse.lsp4j.DocumentLink;
+import org.eclipse.lsp4j.DocumentLinkOptions;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.RelatedFullDocumentDiagnosticReport;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * HTML links while the HTML server serves the page (HTML review 2, B103, B106): Go to Definition resolves the link
+ * HTML links while the HTML server serves the page: Go to Definition resolves the link
  * itself first — the server keeps {@code ?v=3} in the file name, ignores {@code <base>} and reads
  * {@code C%23notes.html} as {@code C} with a fragment — and asks the server only when that names no file; and the
  * "File not found" marks the markup check adds to the server's diagnostics follow files created and deleted on disk.
@@ -41,8 +50,8 @@ class HtmlServerLinksFxTest {
     @BeforeEach
     void setUp() throws Exception {
         ServerCapabilities caps = LspTestHooks.caps();
-        caps.setDocumentLinkProvider(new org.eclipse.lsp4j.DocumentLinkOptions(false));
-        caps.setDiagnosticProvider(new org.eclipse.lsp4j.DiagnosticRegistrationOptions(false, false));
+        caps.setDocumentLinkProvider(new DocumentLinkOptions(false));
+        caps.setDiagnosticProvider(new DiagnosticRegistrationOptions(false, false));
         fx = new LspCoordinatorFixture(root, caps);
         FxTestSupport.runOnFx(() -> fx.coordinator.setServerAvailableForTest("html", true));
         Files.createDirectories(root.resolve("css"));
@@ -74,12 +83,12 @@ class HtmlServerLinksFxTest {
     }
 
     private void await(String what, BooleanSupplier done) throws Exception {
-        boolean held = com.editora.testkit.Await.holdsWithin(
+        boolean held = Await.holdsWithin(
                 FxTestSupport.unchecked(() -> {
                     fx.settle();
                     return FxTestSupport.callOnFx(done::getAsBoolean);
                 }),
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         if (!held) {
             throw new AssertionError("timed out waiting for " + what + "; statuses " + fx.host.statuses);
         }
@@ -167,8 +176,7 @@ class HtmlServerLinksFxTest {
         EditorBuffer b = fx.open("index.html", "<a href=\"new.html\">n</a>\n<img src=\"css/site.css\">\n");
         Path page = b.getPath();
         FakeLanguageServer server = fx.server();
-        server.diagnosticResponse = new org.eclipse.lsp4j.DocumentDiagnosticReport(
-                new org.eclipse.lsp4j.RelatedFullDocumentDiagnosticReport(List.of()));
+        server.diagnosticResponse = new DocumentDiagnosticReport(new RelatedFullDocumentDiagnosticReport(List.of()));
         fx.run(() -> fx.manager.pullDiagnostics(page));
         String missingNew = tr("html.check.missingFile", "new.html");
         await("new.html flagged", () -> missingMarks(page).equals(List.of(missingNew)));
@@ -178,10 +186,9 @@ class HtmlServerLinksFxTest {
                 List.of(new ProjectPanel.FsChange(root.resolve("css/site.css"), ProjectPanel.FsKind.CHANGED))));
         // The links are checked again only when the re-check timer runs out: a content change does not start it.
         fx.run(() -> {
-            javafx.animation.PauseTransition recheck = FxTestSupport.field(fx.coordinator.html, "linkRecheck");
+            PauseTransition recheck = FxTestSupport.field(fx.coordinator.html, "linkRecheck");
             assertTrue(
-                    recheck == null || recheck.getStatus() != javafx.animation.Animation.Status.RUNNING,
-                    "no link re-check is coming");
+                    recheck == null || recheck.getStatus() != Animation.Status.RUNNING, "no link re-check is coming");
         });
         fx.settle();
         assertEquals(pulls, server.diagnosticPulls.size(), "a content change does not re-check the links");

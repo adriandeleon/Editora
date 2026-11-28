@@ -8,6 +8,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import javafx.application.Platform;
+
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -94,7 +97,7 @@ final class LspRootMemo {
         if (!looking.add(key)) {
             return;
         }
-        com.editora.perf.OffFx.then("lsp-root-look", () -> Optional.ofNullable(look.root(key, head)), answer -> {
+        OffFx.then("lsp-root-look", () -> Optional.ofNullable(look.root(key, head)), answer -> {
             looking.remove(key);
             if (!answer.ok() && !first) {
                 return; // a failed refresh keeps what was known
@@ -117,7 +120,7 @@ final class LspRootMemo {
 
     private static boolean onFx() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }

@@ -1,5 +1,6 @@
 package com.editora.maven;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,6 +11,7 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
 /**
  * What a launch or a test run needs to know from a pom's {@code <build>} (reviews D11, D17): where the build
@@ -92,8 +94,8 @@ public record PomBuildConfig(
         Map<String, String> props = new LinkedHashMap<>();
         Element propertiesEl = PomParser.firstChildElement(project, "properties");
         if (propertiesEl != null) {
-            for (org.w3c.dom.Node n = propertiesEl.getFirstChild(); n != null; n = n.getNextSibling()) {
-                if (n.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE) {
+            for (Node n = propertiesEl.getFirstChild(); n != null; n = n.getNextSibling()) {
+                if (n.getNodeType() == Node.ELEMENT_NODE) {
                     props.put(n.getNodeName(), PomParser.strip(PomParser.text((Element) n)));
                 }
             }
@@ -225,7 +227,7 @@ public record PomBuildConfig(
     }
 
     private static String join(String base, String child) {
-        return base.isEmpty() ? child : base + java.io.File.separator + child;
+        return base.isEmpty() ? child : base + File.separator + child;
     }
 
     private static @Nullable String readOrNull(Path pom) {

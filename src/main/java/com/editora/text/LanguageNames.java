@@ -24,7 +24,7 @@ public final class LanguageNames {
             case "typescriptreact" -> "TypeScript (TSX)";
             case "pip-requirements" -> "pip requirements"; // the tool's own spelling: lower-case pip
             // Acronyms and names with their own casing; capitalising the first letter gave "Xml", "Json", "Cpp"
-            // (XML review 2 C12).
+            // .
             case "xml" -> "XML";
             case "json" -> "JSON";
             case "jsonl" -> "JSON Lines";

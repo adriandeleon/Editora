@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -7,6 +8,7 @@ import java.util.List;
 
 import javafx.geometry.Orientation;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -17,6 +19,8 @@ import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import atlantafx.base.controls.Breadcrumbs;
@@ -47,7 +51,7 @@ class PolishFxTest {
         FxTestSupport.bootToolkit();
     }
 
-    private static Scene styled(javafx.scene.Parent root, double w, double h) {
+    private static Scene styled(Parent root, double w, double h) {
         Scene scene = new Scene(root, w, h);
         scene.getStylesheets()
                 .add(PolishFxTest.class
@@ -65,9 +69,9 @@ class PolishFxTest {
         FxTestSupport.runOnFx(() -> {
             CommandPalette palette = new CommandPalette(reg, new KeymapManager(), c -> true);
             palette.ensureBuilt(); // the card is made on the first show
-            javafx.scene.layout.VBox card = FxTestSupport.field(palette, "content");
+            VBox card = FxTestSupport.field(palette, "content");
             Stage stage = new Stage();
-            stage.setScene(styled(new javafx.scene.layout.StackPane(card), 640, 520));
+            stage.setScene(styled(new StackPane(card), 640, 520));
             stage.show();
             try {
                 FxTestSupport.call(palette, "filter", new Class<?>[] {String.class}, "");
@@ -90,7 +94,7 @@ class PolishFxTest {
         });
     }
 
-    private static final GitPanel.Actions NOOP = (GitPanel.Actions) java.lang.reflect.Proxy.newProxyInstance(
+    private static final GitPanel.Actions NOOP = (GitPanel.Actions) Proxy.newProxyInstance(
             PolishFxTest.class.getClassLoader(), new Class<?>[] {GitPanel.Actions.class}, (proxy, method, args) -> {
                 Class<?> r = method.getReturnType();
                 return r == boolean.class ? Boolean.FALSE : r == int.class ? Integer.valueOf(0) : null;
@@ -181,7 +185,7 @@ class PolishFxTest {
             buffer.setPath(Path.of("notes.md"));
             buffer.setContent("# Title\n\nSome prose.\n");
             Stage stage = new Stage();
-            stage.setScene(styled(new javafx.scene.layout.StackPane(buffer.getNode()), 900, 500));
+            stage.setScene(styled(new StackPane(buffer.getNode()), 900, 500));
             stage.show();
             try {
                 assertTrue(buffer.hasPreview(), "a Markdown buffer has a preview");

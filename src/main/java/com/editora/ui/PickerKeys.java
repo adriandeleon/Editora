@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
+import javafx.scene.AccessibleAttribute;
 import javafx.scene.control.ListView;
 import javafx.scene.input.KeyEvent;
 
@@ -195,7 +196,7 @@ final class PickerKeys {
      * the user walks the list. The list answers which row it is from its selection.
      */
     static void announce(ListView<?> list) {
-        list.notifyAccessibleAttributeChanged(javafx.scene.AccessibleAttribute.FOCUS_ITEM);
+        list.notifyAccessibleAttributeChanged(AccessibleAttribute.FOCUS_ITEM);
     }
 
     private static <T> int seek(List<T> items, int from, int dir, Predicate<? super T> selectable) {

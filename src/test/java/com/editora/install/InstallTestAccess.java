@@ -3,8 +3,13 @@ package com.editora.install;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.editora.io.LazyHttpClient;
+import com.editora.process.ProcessRunner;
 
 /** Lets tests in other packages build an {@link InstallService} through its package-private test seam. */
 public final class InstallTestAccess {
@@ -21,8 +26,8 @@ public final class InstallTestAccess {
      * and no request sent to the extracted server — for tests whose "bundle" is a few text files in a zip.
      */
     public static void bareJvmLspZip(InstallService service) {
-        service.setJvmLspExtraJarsForTest(id -> java.util.List.of());
-        service.setJvmLspSmokeForTest((argv, dir) -> java.util.Optional.empty());
+        service.setJvmLspExtraJarsForTest(id -> List.of());
+        service.setJvmLspSmokeForTest((argv, dir) -> Optional.empty());
     }
 
     /** Makes {@code service} accept a test's own jdtls tarball, which cannot have the pinned milestone's SHA-256. */
@@ -32,8 +37,7 @@ public final class InstallTestAccess {
 
     /** Makes {@code service} install pinned tools from {@code recipes} (hashes matching a test's own files). */
     public static void pinnedTools(
-            InstallService service,
-            java.util.function.Function<String, java.util.Optional<InstallCatalog.PinnedTool>> recipes) {
+            InstallService service, Function<String, Optional<InstallCatalog.PinnedTool>> recipes) {
         service.setPinnedToolsForTest(recipes);
     }
 
@@ -44,9 +48,9 @@ public final class InstallTestAccess {
      */
     public static void packageManagers(
             InstallService service,
-            java.util.Set<InstallCatalog.Prereq> present,
-            java.util.function.Supplier<String> nodeVersion,
-            java.util.function.Function<java.util.List<String>, com.editora.process.ProcessRunner.Result> commands) {
+            Set<InstallCatalog.Prereq> present,
+            Supplier<String> nodeVersion,
+            Function<List<String>, ProcessRunner.Result> commands) {
         service.setPrereqsForTest(present);
         service.setNodeVersionForTest(nodeVersion);
         service.setCommandsForTest(commands);

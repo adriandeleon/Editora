@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Control;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
@@ -82,7 +83,7 @@ class RowMenusFxTest {
     }
 
     /** The control's menu, with its rows enabled or disabled as a showing would leave them. */
-    private static ContextMenu menuOf(javafx.scene.control.Control control) {
+    private static ContextMenu menuOf(Control control) {
         ContextMenu menu = control.getContextMenu();
         assertNotNull(menu, "the control has a right-click menu");
         menu.getOnShowing().handle(null);

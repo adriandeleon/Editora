@@ -1,6 +1,7 @@
 package com.editora.config;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -103,7 +104,7 @@ class HistoryStoreTrackingTest {
         assertNull(bucket.computeIfAbsent("/none", key -> null));
         assertFalse(bucket.containsKey("/none"));
         // Null rows (a damaged index) are dropped on the way in.
-        bucket.put("/n", java.util.Arrays.asList(null, rev("/n", 1, "n1"), null));
+        bucket.put("/n", Arrays.asList(null, rev("/n", 1, "n1"), null));
         assertEquals(List.of(rev("/n", 1, "n1")), bucket.get("/n"));
         assertThrows(NullPointerException.class, () -> bucket.put("/x", null));
     }

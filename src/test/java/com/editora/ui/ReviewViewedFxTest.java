@@ -3,10 +3,15 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.ScrollPane;
 
 import com.editora.config.SharedConfig;
 import com.editora.diff.DiffEngine;
@@ -57,13 +62,13 @@ class ReviewViewedFxTest {
         FxTestSupport.runOnFx(() -> review.markViewed(1, true)); // not the shown one: stays on a
         assertEquals(
                 0,
-                FxTestSupport.<javafx.scene.control.ListView<?>>field(review, "files")
+                FxTestSupport.<ListView<?>>field(review, "files")
                         .getSelectionModel()
                         .getSelectedIndex());
         FxTestSupport.runOnFx(review::toggleViewedOfShown); // a, shown, viewed: b is viewed, so c
         assertEquals(
                 2,
-                FxTestSupport.<javafx.scene.control.ListView<?>>field(review, "files")
+                FxTestSupport.<ListView<?>>field(review, "files")
                         .getSelectionModel()
                         .getSelectedIndex());
         assertEquals(
@@ -107,8 +112,8 @@ class ReviewViewedFxTest {
             pane.update(detail, patches());
         });
         assertTrue(boxes(pane).isEmpty(), "no boxes before GitHub's state is read");
-        FxTestSupport.runOnFx(() -> pane.setViewed(
-                new PrViewed.State("PR_1", java.util.Map.of("a.txt", "VIEWED", "b.txt", "UNVIEWED"), "abc1234")));
+        FxTestSupport.runOnFx(() ->
+                pane.setViewed(new PrViewed.State("PR_1", Map.of("a.txt", "VIEWED", "b.txt", "UNVIEWED"), "abc1234")));
         List<CheckBox> boxes = boxes(pane);
         assertEquals(2, boxes.size());
         assertTrue(boxes.get(0).isSelected());
@@ -124,7 +129,7 @@ class ReviewViewedFxTest {
         FxTestSupport.runOnFx(link::fire);
         assertEquals(1, since[0]);
 
-        FxTestSupport.runOnFx(() -> pane.setViewed(new PrViewed.State("PR_1", java.util.Map.of(), "def5678")));
+        FxTestSupport.runOnFx(() -> pane.setViewed(new PrViewed.State("PR_1", Map.of(), "def5678")));
         assertTrue(
                 FxTestSupport.callOnFx(() -> nodes(pane, "hyperlink").stream()
                         .noneMatch(h -> tr("github.review.sinceReview").equals(((Hyperlink) h).getText()))),
@@ -145,22 +150,22 @@ class ReviewViewedFxTest {
     }
 
     /** The nodes under {@code root} with {@code styleClass}: walked by hand, the scroll pane has no skin here. */
-    private static List<javafx.scene.Node> nodes(javafx.scene.Node root, String styleClass) {
-        List<javafx.scene.Node> out = new ArrayList<>();
+    private static List<Node> nodes(Node root, String styleClass) {
+        List<Node> out = new ArrayList<>();
         walk(root, styleClass, out);
         return out;
     }
 
-    private static void walk(javafx.scene.Node node, String styleClass, List<javafx.scene.Node> out) {
+    private static void walk(Node node, String styleClass, List<Node> out) {
         if (node.getStyleClass().contains(styleClass)) {
             out.add(node);
         }
-        if (node instanceof javafx.scene.control.ScrollPane scroll) {
+        if (node instanceof ScrollPane scroll) {
             if (scroll.getContent() != null) {
                 walk(scroll.getContent(), styleClass, out);
             }
-        } else if (node instanceof javafx.scene.Parent parent) {
-            for (javafx.scene.Node child : parent.getChildrenUnmodifiable()) {
+        } else if (node instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
                 walk(child, styleClass, out);
             }
         }

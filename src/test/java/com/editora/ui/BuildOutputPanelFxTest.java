@@ -1,11 +1,19 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
+import javafx.event.Event;
+import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Tab;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
@@ -13,6 +21,9 @@ import javafx.stage.Stage;
 
 import com.editora.build.OutputStyle;
 import com.editora.process.CommandLog;
+import com.editora.process.ProcessRunner;
+import org.fxmisc.richtext.CodeArea;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -59,8 +70,8 @@ class BuildOutputPanelFxTest {
 
     /** Whether {@code owner}'s console tab is showing its header spinner. Call on the FX thread. */
     private static boolean spinning(BuildOutputPanel p, Object owner) {
-        java.util.Map<Object, BuildToolPanel> consoles = FxTestSupport.field(p, "consoles");
-        java.util.Map<Object, Tab> tabs = FxTestSupport.field(p, "tabs");
+        Map<Object, BuildToolPanel> consoles = FxTestSupport.field(p, "consoles");
+        Map<Object, Tab> tabs = FxTestSupport.field(p, "tabs");
         ProgressIndicator busy = FxTestSupport.field(consoles.get(owner), "busy");
         boolean header = busy.isVisible() && busy.isManaged();
         boolean title = tabs.get(owner).getGraphic() instanceof ProgressIndicator;
@@ -133,9 +144,9 @@ class BuildOutputPanelFxTest {
             BuildToolPanel npm = (BuildToolPanel) p.getTabs().get(1).getContent();
             return new String[] {consoleText(maven), consoleText(npm)};
         });
-        org.junit.jupiter.api.Assertions.assertTrue(
+        Assertions.assertTrue(
                 texts[0].contains("maven") && !texts[0].contains("npm assets"), "Maven tab has only Maven output");
-        org.junit.jupiter.api.Assertions.assertTrue(
+        Assertions.assertTrue(
                 texts[1].contains("npm assets") && !texts[1].contains("maven sources"), "npm tab has only npm output");
     }
 
@@ -186,7 +197,7 @@ class BuildOutputPanelFxTest {
             BuildOutputPanel p = new BuildOutputPanel();
             int[] stops = {0};
             p.logCommand(GIT, "Git", entry("git", "status"));
-            javafx.scene.control.Button stop =
+            Button stop =
                     FxTestSupport.field((BuildToolPanel) p.getTabs().get(0).getContent(), "stopButton");
             boolean before = stop.isVisible();
             p.commandStarted(GIT, "Git", List.of("git", "fetch", "--progress"), () -> stops[0]++);
@@ -198,12 +209,7 @@ class BuildOutputPanelFxTest {
                     GIT,
                     "Git",
                     new CommandLog.Entry(
-                            List.of("git", "fetch", "--progress"),
-                            -1,
-                            "",
-                            com.editora.process.ProcessRunner.CANCELLED,
-                            900,
-                            true));
+                            List.of("git", "fetch", "--progress"), -1, "", ProcessRunner.CANCELLED, 900, true));
             return new Object[] {
                 before,
                 running,
@@ -229,7 +235,7 @@ class BuildOutputPanelFxTest {
     @Test
     void clickingAPulledFilesChangeGraphOpensItsDiffAndTheNameStillOpensTheFile() throws Exception {
         List<String> seen = FxTestSupport.callOnFx(() -> {
-            List<String> events = new java.util.ArrayList<>();
+            List<String> events = new ArrayList<>();
             BuildOutputPanel panel = new BuildOutputPanel();
             panel.setOnGitDiff(d -> events.add("diff " + d.oldRev() + ".." + d.newRev() + " " + d.newPath()));
             panel.setOnLink(l -> events.add("open " + l.file()));
@@ -254,7 +260,7 @@ class BuildOutputPanelFxTest {
                 stage.show();
                 scene.getRoot().applyCss();
                 scene.getRoot().layout();
-                org.fxmisc.richtext.CodeArea out = FxTestSupport.field(
+                CodeArea out = FxTestSupport.field(
                         (BuildToolPanel) panel.getTabs().get(0).getContent(), "output");
                 String text = out.getText();
                 boolean underlined =
@@ -274,21 +280,20 @@ class BuildOutputPanelFxTest {
     }
 
     /** A primary single click on the left part of the character at {@code offset} of a shown console. */
-    private static void click(org.fxmisc.richtext.CodeArea out, int offset) {
-        javafx.geometry.Bounds onScreen =
-                out.getCharacterBoundsOnScreen(offset, offset + 1).orElseThrow();
+    private static void click(CodeArea out, int offset) {
+        Bounds onScreen = out.getCharacterBoundsOnScreen(offset, offset + 1).orElseThrow();
         double screenX = onScreen.getMinX() + onScreen.getWidth() / 4;
         double screenY = onScreen.getMinY() + onScreen.getHeight() / 2;
-        javafx.geometry.Point2D inScene = out.localToScene(out.screenToLocal(screenX, screenY));
-        javafx.event.Event.fireEvent(
+        Point2D inScene = out.localToScene(out.screenToLocal(screenX, screenY));
+        Event.fireEvent(
                 out,
-                new javafx.scene.input.MouseEvent(
-                        javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                new MouseEvent(
+                        MouseEvent.MOUSE_CLICKED,
                         inScene.getX(),
                         inScene.getY(),
                         screenX,
                         screenY,
-                        javafx.scene.input.MouseButton.PRIMARY,
+                        MouseButton.PRIMARY,
                         1,
                         false,
                         false,
@@ -385,7 +390,7 @@ class BuildOutputPanelFxTest {
                     "Git",
                     new CommandLog.Entry(
                             List.of("git", "diff"), 0, "\tmodified:   src/App.java\n+added line\n", "", 7));
-            org.fxmisc.richtext.CodeArea out =
+            CodeArea out =
                     FxTestSupport.field((BuildToolPanel) p.getTabs().get(0).getContent(), "output");
             Collection<String> status = out.getStyleOfChar(out.getText().indexOf("modified:"));
             Collection<String> file = out.getStyleOfChar(out.getText().indexOf("src/App.java"));
@@ -416,7 +421,7 @@ class BuildOutputPanelFxTest {
                                     + " + 1234...5678 topic -> origin/topic (forced update)\n",
                             "",
                             7));
-            org.fxmisc.richtext.CodeArea out =
+            CodeArea out =
                     FxTestSupport.field((BuildToolPanel) panel.getTabs().get(0).getContent(), "output");
             String text = out.getText();
             int graph = text.indexOf("| 13 +++++----");
@@ -466,7 +471,7 @@ class BuildOutputPanelFxTest {
                 stage.show();
                 scene.getRoot().applyCss();
                 scene.getRoot().layout();
-                org.fxmisc.richtext.CodeArea out = FxTestSupport.field(
+                CodeArea out = FxTestSupport.field(
                         (BuildToolPanel) panel.getTabs().get(0).getContent(), "output");
                 Text added = out.lookupAll(".diff-inserted").stream()
                         .filter(Text.class::isInstance)
@@ -493,7 +498,7 @@ class BuildOutputPanelFxTest {
 
     /** Reads the RichTextFX console text out of a {@link BuildToolPanel} via its private {@code output} field. */
     private static String consoleText(BuildToolPanel panel) {
-        org.fxmisc.richtext.CodeArea output = FxTestSupport.field(panel, "output");
+        CodeArea output = FxTestSupport.field(panel, "output");
         return output.getText();
     }
 }

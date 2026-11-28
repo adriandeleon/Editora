@@ -5,8 +5,16 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
+import com.editora.Os;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -55,7 +63,7 @@ public class KeymapManager {
 
     /** Whether the running OS is macOS — selects the {@code .mac} keymap variant and the Cmd-based override map. */
     public static boolean isMac() {
-        return com.editora.Os.isMac();
+        return Os.isMac();
     }
 
     private final Map<String, String> bindings = new LinkedHashMap<>();
@@ -103,10 +111,9 @@ public class KeymapManager {
     }
 
     /** Bundled keymap resource → its parsed bindings: read once (PERF-01, Pauta 6.2.0), never again on a switch. */
-    private static final Map<String, Map<String, String>> PARSED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Map<String, String>> PARSED = new ConcurrentHashMap<>();
 
-    private static final java.util.concurrent.atomic.AtomicBoolean WARMING =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private static final AtomicBoolean WARMING = new AtomicBoolean();
 
     /** The parsed bindings of bundled {@code resource}, read and kept on the first ask. */
     static Map<String, String> parsed(String resource) {
@@ -114,7 +121,7 @@ public class KeymapManager {
         if (kept != null) {
             return kept;
         }
-        com.editora.perf.BlockingSites.enter("KeymapManager.parsed");
+        BlockingSites.enter("KeymapManager.parsed");
         try (InputStream in = KeymapManager.class.getResourceAsStream(resource)) {
             if (in == null) {
                 throw new IllegalArgumentException("Keymap resource not found: " + resource);
@@ -129,8 +136,7 @@ public class KeymapManager {
     }
 
     /** Completed once every bundled keymap (each platform's variant) is parsed and kept. */
-    private static final java.util.concurrent.CompletableFuture<Void> ALL_PARSED =
-            new java.util.concurrent.CompletableFuture<>();
+    private static final CompletableFuture<Void> ALL_PARSED = new CompletableFuture<>();
 
     /**
      * After the first keymap is read (start-up's, which the rule allows), reads every bundled keymap, both
@@ -179,7 +185,7 @@ public class KeymapManager {
         if (WARMING.compareAndSet(false, true)) {
             Thread.ofVirtual().name("keymaps-warm").start(KeymapManager::parseAllBundled);
         }
-        ALL_PARSED.thenRun(() -> com.editora.perf.OffFx.onFx(then));
+        ALL_PARSED.thenRun(() -> OffFx.onFx(then));
     }
 
     /** Whether every bundled keymap is parsed ({@link #whenParsed} runs at once). */
@@ -210,7 +216,7 @@ public class KeymapManager {
     }
 
     /** Bundled keymap name + platform → its stock bindings (read once; they never change while running). */
-    private static final Map<String, Map<String, String>> STOCK = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Map<String, String>> STOCK = new ConcurrentHashMap<>();
 
     /** The stock bindings of bundled keymap {@code name} on the given platform (no user or plugin layers). */
     public static Map<String, String> defaults(String name, boolean mac) {
@@ -278,8 +284,7 @@ public class KeymapManager {
      * the prefix hint (see {@link KeymapContinuations#after}). Read afresh on every call, so a keymap switch or a
      * rebinding shows the next time it is asked.
      */
-    public java.util.List<KeymapContinuations.Continuation> continuations(
-            String prefix, java.util.function.Predicate<String> known) {
+    public List<KeymapContinuations.Continuation> continuations(String prefix, Predicate<String> known) {
         return KeymapContinuations.after(bindings, prefix, known);
     }
 

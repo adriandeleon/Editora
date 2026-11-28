@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.time.Duration;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.logviewer.LogLevel;
+import com.editora.logviewer.LogQuery;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -76,8 +78,7 @@ class LogStripeFxTest {
     @Test
     void aFilteredLogMarksWhatTheFilterKept() throws Exception {
         EditorBuffer b = log(LOG);
-        FxTestSupport.runOnFx(
-                () -> b.applyLogFilter(com.editora.logviewer.LogLevel.ERROR, com.editora.logviewer.LogQuery.NONE));
+        FxTestSupport.runOnFx(() -> b.applyLogFilter(LogLevel.ERROR, LogQuery.NONE));
         FxTestSupport.awaitFxCondition(() -> marks(b).length == 1 && marks(b)[0] == 0, "only the ERROR, now line 0");
     }
 

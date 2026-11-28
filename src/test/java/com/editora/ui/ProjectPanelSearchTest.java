@@ -3,7 +3,9 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import com.editora.search.GitignoreFilter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -83,7 +85,7 @@ class ProjectPanelSearchTest {
         Files.createDirectories(root.resolve("target"));
         Files.writeString(root.resolve("target/Main.class"), "x\n");
 
-        var gi = com.editora.search.GitignoreFilter.load(root);
+        var gi = GitignoreFilter.load(root);
         // Ignored file + a file inside an ignored dir are gone; a tracked file remains.
         assertTrue(containsName(ProjectPanel.search(root, "main", false, gi), "Main.java"), "tracked file found");
         assertFalse(containsName(ProjectPanel.search(root, "app", false, gi), "app.log"), "*.log skipped");
@@ -91,7 +93,7 @@ class ProjectPanelSearchTest {
                 containsName(ProjectPanel.search(root, "main", false, gi), "Main.class"), "target/ subtree skipped");
 
         // With NONE, nothing is excluded (the pre-feature behavior).
-        var none = com.editora.search.GitignoreFilter.NONE;
+        var none = GitignoreFilter.NONE;
         assertTrue(containsName(ProjectPanel.search(root, "app", false, none), "app.log"), "no filter → *.log kept");
         assertTrue(
                 containsName(ProjectPanel.search(root, "main", false, none), "Main.class"), "no filter → target kept");
@@ -105,7 +107,7 @@ class ProjectPanelSearchTest {
         Files.writeString(root.resolve("packages/a/src/widget.js"), "x");
         Files.writeString(root.resolve("packages/a/.gitignore"), "node_modules\n");
 
-        List<Path> hits = ProjectPanel.search(root, "widget", false, com.editora.search.GitignoreFilter.load(root));
+        List<Path> hits = ProjectPanel.search(root, "widget", false, GitignoreFilter.load(root));
 
         assertEquals(List.of(root.resolve("packages/a/src/widget.js")), hits);
     }
@@ -116,8 +118,8 @@ class ProjectPanelSearchTest {
             Path dir = Files.createDirectories(root.resolve("d" + d));
             Files.writeString(dir.resolve("needle.txt"), "x");
         }
-        java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
-        var none = com.editora.search.GitignoreFilter.NONE;
+        AtomicInteger asked = new AtomicInteger();
+        var none = GitignoreFilter.NONE;
         assertEquals(
                 30,
                 ProjectPanel.search(root, "needle", false, none, () -> false).size(),

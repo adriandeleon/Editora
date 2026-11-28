@@ -3,7 +3,9 @@ package com.editora.perf;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -211,14 +213,14 @@ public final class Startup {
             }
             snapshot = List.copyOf(SAMPLES);
         }
-        java.util.Map<String, Integer> tally = new java.util.HashMap<>();
+        Map<String, Integer> tally = new HashMap<>();
         for (String s : snapshot) {
             tally.merge(s, 1, Integer::sum);
         }
         StringBuilder sb = new StringBuilder(
                 "[perf] FX-thread samples (" + snapshot.size() + " @ " + SAMPLE_INTERVAL_MS + "ms)\n");
         tally.entrySet().stream()
-                .sorted(java.util.Map.Entry.<String, Integer>comparingByValue().reversed())
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
                 .limit(40)
                 .forEach(e -> sb.append(
                         String.format("[perf]   %5d ms  %s%n", e.getValue() * SAMPLE_INTERVAL_MS, e.getKey())));

@@ -1,9 +1,18 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.StackPane;
+
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,12 +43,11 @@ class ImageViewerPaneFxTest {
     }
 
     private static Path png(Path dir, String name, int w, int h) throws Exception {
-        java.awt.image.BufferedImage bi =
-                new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        BufferedImage bi = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         bi.setRGB(0, 0, 0xFFFF0000);
         bi.setRGB(w - 1, h - 1, 0xFF00FF00);
         Path file = dir.resolve(name);
-        javax.imageio.ImageIO.write(bi, "png", file.toFile());
+        ImageIO.write(bi, "png", file.toFile());
         return file;
     }
 
@@ -63,7 +71,7 @@ class ImageViewerPaneFxTest {
         assertNotNull(pane.node(), "still renders (an error message), never throws");
         assertFalse(pane.hasImage(), "junk bytes don't decode");
         assertEquals(
-                com.editora.i18n.Messages.tr("imageviewer.loadFailed"),
+                Messages.tr("imageviewer.loadFailed"),
                 FxTestSupport.callOnFx(() -> centerMessage(pane)),
                 "the failure is shown in the tab");
     }
@@ -82,7 +90,7 @@ class ImageViewerPaneFxTest {
             return p;
         });
         assertFalse(decodedInConstructor[0], "decoding happens on a worker, not in the constructor");
-        assertEquals(com.editora.i18n.Messages.tr("imageviewer.loading"), note[0]);
+        assertEquals(Messages.tr("imageviewer.loading"), note[0]);
         pane.loadedForTest().get(30, TimeUnit.SECONDS);
         assertTrue(pane.hasImage());
     }
@@ -97,16 +105,12 @@ class ImageViewerPaneFxTest {
         });
         assertTrue(size[0] * size[1] <= 5_000, "the bitmap respects the cap: " + size[0] + "x" + size[1]);
         assertEquals(2.0, size[0] / size[1], 0.05, "aspect ratio kept");
-        String note = FxTestSupport.callOnFx(
-                () -> ((javafx.scene.control.Label) FxTestSupport.field(pane, "noteLabel")).getText());
-        assertEquals(com.editora.i18n.Messages.tr("imageviewer.reduced", 400, 200), note);
+        String note = FxTestSupport.callOnFx(() -> ((Label) FxTestSupport.field(pane, "noteLabel")).getText());
+        assertEquals(Messages.tr("imageviewer.reduced", 400, 200), note);
 
         ImageViewerPane whole = open(file, ViewerLoads.MAX_PIXELS);
         assertEquals(400.0, FxTestSupport.callOnFx(() -> whole.imageForTest().getWidth()));
-        assertEquals(
-                "",
-                FxTestSupport.callOnFx(
-                        () -> ((javafx.scene.control.Label) FxTestSupport.field(whole, "noteLabel")).getText()));
+        assertEquals("", FxTestSupport.callOnFx(() -> ((Label) FxTestSupport.field(whole, "noteLabel")).getText()));
     }
 
     @Test
@@ -124,10 +128,9 @@ class ImageViewerPaneFxTest {
     @Test
     void headerDimensionsAndTheReducedSizeAreComputedWithoutDecoding() throws Exception {
         // A 20000×20000 one-bit PNG is tiny on disk but 1.6 GB as a 32-bit bitmap.
-        java.awt.image.BufferedImage huge =
-                new java.awt.image.BufferedImage(20_000, 20_000, java.awt.image.BufferedImage.TYPE_BYTE_BINARY);
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(huge, "png", out);
+        BufferedImage huge = new BufferedImage(20_000, 20_000, BufferedImage.TYPE_BYTE_BINARY);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(huge, "png", out);
         byte[] bytes = out.toByteArray();
         assertTrue(bytes.length < 1_000_000, "small on disk: " + bytes.length);
 
@@ -147,10 +150,10 @@ class ImageViewerPaneFxTest {
 
     /** The text of the message label shown in place of the image, or null when the image is showing. */
     private static String centerMessage(ImageViewerPane pane) {
-        javafx.scene.Node center = ((javafx.scene.layout.BorderPane) pane.node()).getCenter();
-        if (center instanceof javafx.scene.layout.StackPane stack
+        Node center = ((BorderPane) pane.node()).getCenter();
+        if (center instanceof StackPane stack
                 && !stack.getChildren().isEmpty()
-                && stack.getChildren().get(0) instanceof javafx.scene.control.Label label) {
+                && stack.getChildren().get(0) instanceof Label label) {
             return label.getText();
         }
         return null;

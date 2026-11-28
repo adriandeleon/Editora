@@ -1,5 +1,6 @@
 package com.editora.config;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
@@ -7,9 +8,13 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import com.editora.secrets.EncryptedFileStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -116,7 +121,7 @@ class ConfigExporterTest {
         Files.writeString(cfg.resolve("settings.json.corrupt.bak"), "{ \"aiApiKeyLmstudio\":\"lm-FAKE\", broken");
         Files.writeString(cfg.resolve("settings.toml.migrated"), "aiApiKey = \"sk-ant-OLD\"\nfontSize = 14\n");
         Files.writeString(cfg.resolve("notes.json"), "{\"aiApiKey\":\"a note is not settings\"}");
-        new com.editora.secrets.EncryptedFileStore(cfg).write("ai-api-key.anthropic", "sk-ant-FAKE");
+        new EncryptedFileStore(cfg).write("ai-api-key.anthropic", "sk-ant-FAKE");
 
         for (boolean everything : new boolean[] {false, true}) {
             Path zip = ConfigExporter.export(cfg, home, "1.0.0", "someone", WHEN, everything, everything);
@@ -256,7 +261,7 @@ class ConfigExporterTest {
         Files.setPosixFilePermissions(secret, PosixFilePermissions.fromString("---------"));
         assumeTrue(!Files.isReadable(secret), "running as a user that can read anything");
 
-        assertThrows(java.io.IOException.class, () -> ConfigExporter.export(cfg, home, "1.0.0", "tester", WHEN));
+        assertThrows(IOException.class, () -> ConfigExporter.export(cfg, home, "1.0.0", "tester", WHEN));
 
         try (var left = Files.list(home)) {
             assertEquals(List.of(), left.toList(), "a truncated archive must not pass for a backup");
@@ -271,7 +276,7 @@ class ConfigExporterTest {
         shared.saveSettings();
         // An export first waits for pending config writes. Hold one up: a caller that did the export itself
         // (the FX thread, before) would be stuck here until the wait timed out.
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         shared.writer().enqueue(cfg.resolve("notes.json"), () -> {
             try {
                 release.await();
@@ -286,16 +291,14 @@ class ConfigExporterTest {
             assertEquals(export, shared.exportConfigAsync(home), "a second request joins the running export");
             release.countDown();
 
-            Path zip = export.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            Path zip = export.get(30, TimeUnit.SECONDS);
             List<String> entries = entryNames(zip);
             assertTrue(entries.contains("settings.json") && entries.contains("notes.json"), "exported: " + entries);
 
             // A destination that does not exist: the failure arrives through the future, not as a throw.
             var failed = shared.exportConfigAsync(home.resolve("missing"));
-            var thrown = assertThrows(
-                    java.util.concurrent.ExecutionException.class,
-                    () -> failed.get(30, java.util.concurrent.TimeUnit.SECONDS));
-            assertTrue(thrown.getCause() instanceof java.io.IOException, String.valueOf(thrown.getCause()));
+            var thrown = assertThrows(ExecutionException.class, () -> failed.get(30, TimeUnit.SECONDS));
+            assertTrue(thrown.getCause() instanceof IOException, String.valueOf(thrown.getCause()));
         } finally {
             release.countDown();
             shared.shutdown();
@@ -315,9 +318,7 @@ class ConfigExporterTest {
             assertEquals(dest, shared.exportConfig().getParent());
             assertEquals(
                     dest,
-                    shared.exportConfigAsync(false)
-                            .get(30, java.util.concurrent.TimeUnit.SECONDS)
-                            .getParent(),
+                    shared.exportConfigAsync(false).get(30, TimeUnit.SECONDS).getParent(),
                     "the command's background export follows it too");
 
             shared.setExportDirectory(null);
@@ -358,7 +359,7 @@ class ConfigExporterTest {
         assertFalse(ConfigExporter.included("plugins/notes/data/token.txt", false, false));
         assertTrue(ConfigExporter.included("plugins/notes/data/token.txt", false, true));
         assertTrue(ConfigExporter.included("plugins/notes/database.txt", false, false), "only the data folder");
-        for (String staging : java.util.List.of(
+        for (String staging : List.of(
                 "plugins/.installing-123/x.jar", "plugins/.pending-notes/plugin.json", "plugins/.remove-notes")) {
             assertFalse(ConfigExporter.included(staging, true, true), staging);
         }

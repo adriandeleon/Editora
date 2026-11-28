@@ -1,17 +1,21 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 
+import javafx.event.Event;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -141,7 +145,7 @@ class MapDebugStopFxTest {
                 assertEquals(List.of(twice), picked);
                 column.list().getSelectionModel().select(3);
                 KeyEvent enter = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false);
-                javafx.event.Event.fireEvent(column.list(), enter);
+                Event.fireEvent(column.list(), enter);
                 assertEquals(List.of(twice, library), picked);
                 // The list reuses its cells as it scrolls, so the first cell in the scene graph need not show the
                 // first row (on a macOS runner it showed row 3, and the click picked that frame). The list is made
@@ -151,7 +155,7 @@ class MapDebugStopFxTest {
                 list.layout();
                 list.scrollTo(3);
                 list.layout();
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         rowCell(list, 0),
                         new MouseEvent(
                                 MouseEvent.MOUSE_CLICKED,
@@ -213,7 +217,7 @@ class MapDebugStopFxTest {
                 MapCallStack column = view.debugCallStack();
                 KeyEvent escape =
                         new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false);
-                javafx.event.Event.fireEvent(column.list(), escape);
+                Event.fireEvent(column.list(), escape);
                 assertNull(view.debugCallStack());
                 view.setDebugStop(new MapDebugStop(twice, stack, false));
             });
@@ -323,7 +327,7 @@ class MapDebugStopFxTest {
                 column.list().applyCss();
                 column.list().layout();
                 for (Node cell : column.list().lookupAll(".list-cell")) {
-                    javafx.event.Event.fireEvent(
+                    Event.fireEvent(
                             cell,
                             new MouseEvent(
                                     MouseEvent.MOUSE_CLICKED,
@@ -345,14 +349,14 @@ class MapDebugStopFxTest {
                                     true,
                                     null));
                 }
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         column.list(),
                         new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, false, false));
                 column.list().getItems().clear(); // every cell empty
                 column.list().layout();
 
                 // Pinned, the card is kept: the next stop opens its own card and the pinned one loses its mark.
-                javafx.scene.control.ToggleButton pin = FxTestSupport.field(notesCard, "pin");
+                ToggleButton pin = FxTestSupport.field(notesCard, "pin");
                 pin.fire();
             });
             FxTestSupport.runOnFx(() -> view.setDebugStop(new MapDebugStop(add, List.of(add), false)));
@@ -391,7 +395,7 @@ class MapDebugStopFxTest {
         MapCards cards = FxTestSupport.field(view, "cards");
         FxTestSupport.runOnFx(() -> {
             try {
-                java.lang.reflect.Field checked = MapCards.class.getDeclaredField("cardsCheckedAgainst");
+                Field checked = MapCards.class.getDeclaredField("cardsCheckedAgainst");
                 checked.setAccessible(true);
                 checked.set(cards, null);
             } catch (ReflectiveOperationException e) {
@@ -407,7 +411,7 @@ class MapDebugStopFxTest {
         list.scrollTo(row);
         list.applyCss();
         list.layout();
-        List<String> seen = new java.util.ArrayList<>();
+        List<String> seen = new ArrayList<>();
         for (Node node : list.lookupAll(".list-cell")) {
             if (node instanceof ListCell<?> cell) {
                 if (cell.getIndex() == row && cell.isVisible()) {

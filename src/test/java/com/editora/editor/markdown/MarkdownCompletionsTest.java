@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.editora.completion.Completion;
 import com.editora.completion.CompletionProvider;
+import com.editora.markdown.WikiTargets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -165,7 +166,7 @@ class MarkdownCompletionsTest {
         Path root = doc.getParent();
         Files.createDirectories(root.resolve("other"));
         Files.writeString(root.resolve("other/guide.md"), "# Other guide\n");
-        com.editora.markdown.WikiTargets targets = new com.editora.markdown.WikiTargets(
+        WikiTargets targets = new WikiTargets(
                 root,
                 List.of(
                         doc,

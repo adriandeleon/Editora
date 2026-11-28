@@ -1,6 +1,10 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Random;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -72,12 +76,10 @@ class DebugValuesTest {
     /** A 1,000-element list must not become 2,000 Text nodes in one tree cell. */
     @Test
     void longValuesAreCappedToAFewRuns() {
-        String big = java.util.stream.IntStream.range(0, 1000)
-                .mapToObj(Integer::toString)
-                .collect(java.util.stream.Collectors.joining(", ", "[", "]"));
+        String big = IntStream.range(0, 1000).mapToObj(Integer::toString).collect(Collectors.joining(", ", "[", "]"));
         List<DebugValues.Run> runs = DebugValues.runs(big);
         assertTrue(runs.size() <= DebugValues.MAX_RUNS, "runs: " + runs.size());
-        assertEquals(big, runs.stream().map(DebugValues.Run::text).collect(java.util.stream.Collectors.joining()));
+        assertEquals(big, runs.stream().map(DebugValues.Run::text).collect(Collectors.joining()));
         assertNull(runs.get(runs.size() - 1).token(), "the remainder is plain");
     }
 
@@ -97,7 +99,7 @@ class DebugValuesTest {
     /** D2-2: a frame source that is not a file still gets a readable name. */
     @Test
     void sourceNameOfAUriIsItsClassFile() {
-        assertEquals("util.py", DebugValues.sourceName(java.nio.file.Path.of("/proj/util.py")));
+        assertEquals("util.py", DebugValues.sourceName(Path.of("/proj/util.py")));
         assertEquals("", DebugValues.sourceName(null));
     }
 
@@ -110,7 +112,7 @@ class DebugValuesTest {
         assertEquals(
                 "Thread.java",
                 DebugValues.sourceName(
-                        java.nio.file.Path.of(
+                        Path.of(
                                 "jdt:/contents/java.base/java.lang/Thread.java?=myapp/%5C/usr%5C/lib%5C/jvm%3Cjava.lang(Thread.class")));
     }
 
@@ -124,7 +126,7 @@ class DebugValuesTest {
 
     @Test
     void aMultiLineValueShowsItsFirstLine() {
-        // js-debug describes a function by its source (review D9)
+        // js-debug describes a function by its source
         assertEquals("ƒ next() { … }", DebugValues.display("ƒ next() {\n    count += 1;\n    return count;\n  }"));
         assertEquals("first …", DebugValues.display("\nfirst\nsecond"));
         assertEquals(" …", DebugValues.display("\n"), "only a line break");
@@ -160,7 +162,7 @@ class DebugValuesTest {
         String[] parts = {
             "\n", "\r", "\r\n", "\u2028", "\u0085", "\u000B", " ", "\t", "{", "}", ";", "};", "a", "xyz", "é", "😀"
         };
-        java.util.Random random = new java.util.Random(20261123);
+        Random random = new Random(20261123);
         for (int i = 0; i < 20_000; i++) {
             StringBuilder b = new StringBuilder();
             int n = random.nextInt(12);

@@ -5,15 +5,22 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.collections.FXCollections;
+import javafx.scene.control.Label;
 
+import com.editora.config.Settings;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.search.Ripgrep;
 import com.editora.search.SearchQuery;
 import com.editora.testkit.Await;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,7 +47,7 @@ class SearchCoordinatorSnapshotFxTest {
     private static final class RecordingHost extends CoordinatorHostStub {
         final AtomicInteger opened = new AtomicInteger();
         final AtomicInteger closed = new AtomicInteger();
-        final List<String> statuses = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> statuses = new CopyOnWriteArrayList<>();
         private volatile CountDownLatch results;
 
         @Override
@@ -236,8 +243,8 @@ class SearchCoordinatorSnapshotFxTest {
 
     /** Collects what the coordinator reports through {@code setError}. */
     private static final class ErrorHost extends CoordinatorHostStub {
-        final List<String> errors = new java.util.concurrent.CopyOnWriteArrayList<>();
-        final List<String> statuses = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> errors = new CopyOnWriteArrayList<>();
+        final List<String> statuses = new CopyOnWriteArrayList<>();
         final AtomicInteger opened = new AtomicInteger();
 
         @Override
@@ -277,9 +284,8 @@ class SearchCoordinatorSnapshotFxTest {
             assertEquals(1, host.errors.size(), "the syntax error is shown: " + host.statuses);
             assertEquals(0, host.opened.get(), "nothing was searched");
             assertFalse(host.statuses.contains(tr("search.none")));
-            String summary = FxTestSupport.callOnFx(
-                    () -> FxTestSupport.<javafx.scene.control.Label>field(coordinator.panel(), "summary")
-                            .getText());
+            String summary = FxTestSupport.callOnFx(() ->
+                    FxTestSupport.<Label>field(coordinator.panel(), "summary").getText());
             assertEquals(host.errors.get(0), summary, "and in the panel, where the result count would be");
         }
     }
@@ -295,7 +301,7 @@ class SearchCoordinatorSnapshotFxTest {
             // The replacement is checked off the FX thread (PERF-01): the answer lands there, so wait off it.
             SearchCoordinator.ReplaceResult result = FxTestSupport.callOnFx(() -> coordinator.replaceInFiles(
                             new SearchQuery("cost", true, true, false), "$cost", List.of(file)))
-                    .get(10, java.util.concurrent.TimeUnit.SECONDS);
+                    .get(10, TimeUnit.SECONDS);
 
             assertEquals(0, result.count());
             assertEquals(1, host.errors.size(), "statuses: " + host.statuses);
@@ -309,7 +315,7 @@ class SearchCoordinatorSnapshotFxTest {
     @Test
     void aReadOnlyClosedFileIsReportedNotRewritten(@TempDir Path dir) throws Exception {
         Path file = Files.writeString(dir.resolve("generated.txt"), "old value\nkeep\n");
-        org.junit.jupiter.api.Assumptions.assumeTrue(file.toFile().setWritable(false) && !Files.isWritable(file));
+        Assumptions.assumeTrue(file.toFile().setWritable(false) && !Files.isWritable(file));
         try {
             SearchCoordinator.ClosedReplace result = SearchCoordinator.replaceClosedFile(
                     file, new SearchQuery("old", true, false, false), "NEW", original -> {});
@@ -328,14 +334,13 @@ class SearchCoordinatorSnapshotFxTest {
     /** A12-23: the first (asynchronous) ripgrep detection told the panel and forgot the popup's badge. */
     @Test
     void theFirstRipgrepDetectionIsRecordedForThePopupToo(@TempDir Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                com.editora.search.Ripgrep.detect(List.of("rg")), "ripgrep is not installed");
-        com.editora.config.Settings settings = new com.editora.config.Settings();
+        Assumptions.assumeTrue(Ripgrep.detect(List.of("rg")), "ripgrep is not installed");
+        Settings settings = new Settings();
         settings.setRipgrepSearch(true);
         settings.setRipgrepCommand("");
         CoordinatorHostStub host = new CoordinatorHostStub() {
             @Override
-            public com.editora.config.Settings settings() {
+            public Settings settings() {
                 return settings;
             }
         };
@@ -351,7 +356,7 @@ class SearchCoordinatorSnapshotFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

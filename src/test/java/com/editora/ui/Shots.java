@@ -3,17 +3,53 @@ package com.editora.ui;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
 
+import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.ButtonBase;
+import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Labeled;
+import javafx.scene.control.ListView;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuBar;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SplitPane;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.stage.PopupWindow;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+
+import com.editora.App;
+import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
+import com.editora.i18n.Messages;
+import org.fxmisc.richtext.CodeArea;
 
 /**
  * The screenshot harness (DOCS-18, Pauta 6.2.0): drives the real Editora window headlessly from a command script
@@ -42,7 +78,7 @@ public final class Shots {
     private MainController ctl;
     private Window keyWindow;
     private final double scale = FxTestSupport.SHOT_SCALE;
-    private final java.util.Map<String, String> seed = new java.util.LinkedHashMap<>();
+    private final Map<String, String> seed = new LinkedHashMap<>();
 
     /** A picture written: its file, its size in pixels and the size of the scene (or window) it shows. */
     record Written(Path file, int width, int height, double sceneWidth, double sceneHeight) {}
@@ -59,7 +95,7 @@ public final class Shots {
             System.err.println("usage: Shots CONFIG_DIR SCRIPT [name=value ...]");
             Runtime.getRuntime().halt(2);
         }
-        java.util.Map<String, String> values = new java.util.HashMap<>();
+        Map<String, String> values = new HashMap<>();
         for (int i = 2; i < a.length; i++) {
             int eq = a[i].indexOf('=');
             values.put(a[i].substring(0, eq), a[i].substring(eq + 1));
@@ -80,7 +116,7 @@ public final class Shots {
      * returns how many commands failed. A failed command is reported and the script goes on, so one missing
      * button costs one picture, not the run.
      */
-    int run(List<String> lines, java.util.Map<String, String> values) throws Exception {
+    int run(List<String> lines, Map<String, String> values) throws Exception {
         List<ShotScript.Step> steps = ShotScript.parse(lines, values);
         Files.createDirectories(cfg);
         if (values.containsKey("theme")) {
@@ -90,7 +126,7 @@ public final class Shots {
         FxTestSupport.bootToolkit();
         FxTestSupport.runOnFx(() -> {
             try {
-                var m = com.editora.App.class.getDeclaredMethod("installUiFont");
+                var m = App.class.getDeclaredMethod("installUiFont");
                 m.setAccessible(true);
                 m.invoke(null);
             } catch (ReflectiveOperationException e) {
@@ -119,7 +155,7 @@ public final class Shots {
                                 for (Window win : Window.getWindows()) {
                                     if (win == stage || !win.isShowing() || win.getScene() == null) continue;
                                     for (Node n : win.getScene().getRoot().lookupAll(".list-view")) {
-                                        if (n instanceof javafx.scene.control.ListView<?> lv) {
+                                        if (n instanceof ListView<?> lv) {
                                             for (int i = 0; i < lv.getItems().size(); i++) {
                                                 Object it = lv.getItems().get(i);
                                                 if (it instanceof Enum<?> e
@@ -139,7 +175,7 @@ public final class Shots {
                                     for (Window win : Window.getWindows()) {
                                         if (win == stage || !win.isShowing() || win.getScene() == null) continue;
                                         for (Node n : win.getScene().getRoot().lookupAll(".combo-box")) {
-                                            if (n instanceof javafx.scene.control.ComboBox<?> cb
+                                            if (n instanceof ComboBox<?> cb
                                                     && cb.isVisible()
                                                     && cb.getItems().contains(language)) {
                                                 cb.getSelectionModel()
@@ -181,7 +217,7 @@ public final class Shots {
                                     if (!win.isShowing() || win.getScene() == null) continue;
                                     for (Node n : win.getScene().getRoot().lookupAll("*")) {
                                         if (!hit[0]
-                                                && n instanceof javafx.scene.control.ButtonBase b
+                                                && n instanceof ButtonBase b
                                                 && arg.equals(b.getText())
                                                 && b.isVisible()) {
                                             b.fire();
@@ -198,10 +234,10 @@ public final class Shots {
                                 try {
                                     Node target = null;
                                     for (Node n : stage.getScene().getRoot().lookupAll("*")) {
-                                        if (n instanceof org.fxmisc.richtext.CodeArea && n.isVisible()) target = n;
+                                        if (n instanceof CodeArea && n.isVisible()) target = n;
                                     }
                                     Node owner = stage.getScene().getFocusOwner();
-                                    if (owner instanceof org.fxmisc.richtext.CodeArea) target = owner;
+                                    if (owner instanceof CodeArea) target = owner;
                                     target.requestFocus();
                                     var m = Node.class.getDeclaredMethod("setFocused", boolean.class);
                                     m.setAccessible(true);
@@ -234,7 +270,7 @@ public final class Shots {
                         }
                         case "runfast" -> {
                             FxTestSupport.runOnFx(() -> {
-                                com.editora.command.CommandRegistry reg = FxTestSupport.field(ctl, "registry");
+                                CommandRegistry reg = FxTestSupport.field(ctl, "registry");
                                 reg.run(arg);
                             });
                             settle(400);
@@ -248,7 +284,7 @@ public final class Shots {
                         case "focusprompt" -> {
                             FxTestSupport.runOnFx(() -> {
                                 for (Node n : stage.getScene().getRoot().lookupAll(".text-field")) {
-                                    if (n instanceof javafx.scene.control.TextField tf
+                                    if (n instanceof TextField tf
                                             && n.isVisible()
                                             && tf.getPromptText() != null
                                             && tf.getPromptText().startsWith(arg)) {
@@ -262,8 +298,8 @@ public final class Shots {
                         case "menu" -> {
                             FxTestSupport.runOnFx(() -> {
                                 for (Node n : stage.getScene().getRoot().lookupAll(".menu-bar")) {
-                                    if (n instanceof javafx.scene.control.MenuBar mb) {
-                                        for (javafx.scene.control.Menu m : mb.getMenus()) {
+                                    if (n instanceof MenuBar mb) {
+                                        for (Menu m : mb.getMenus()) {
                                             if (arg.equals(m.getText())) m.show();
                                         }
                                     }
@@ -279,7 +315,7 @@ public final class Shots {
                                 for (Window win : Window.getWindows()) {
                                     if (!win.isShowing() || win.getScene() == null) continue;
                                     for (Node n : win.getScene().getRoot().lookupAll(z[0])) {
-                                        if (n instanceof javafx.scene.control.ChoiceBox<?> cb
+                                        if (n instanceof ChoiceBox<?> cb
                                                 && n.isVisible()
                                                 && i++ == Integer.parseInt(z[1])) {
                                             cb.getSelectionModel().select(Integer.parseInt(z[2]));
@@ -319,11 +355,11 @@ public final class Shots {
                         case "start" -> {
                             if (seed.containsKey("uiLanguage")) {
                                 String lang = seed.get("uiLanguage").replace("\"", "");
-                                FxTestSupport.runOnFx(() -> com.editora.i18n.Messages.init(lang));
+                                FxTestSupport.runOnFx(() -> Messages.init(lang));
                             }
                             if (!seed.isEmpty() && !Files.exists(cfg.resolve("settings.json"))) {
-                                StringBuilder sb = new StringBuilder(
-                                        "{\n  \"schemaVersion\" : " + com.editora.config.Settings.SCHEMA_VERSION);
+                                StringBuilder sb =
+                                        new StringBuilder("{\n  \"schemaVersion\" : " + Settings.SCHEMA_VERSION);
                                 seed.forEach((k, v) -> sb.append(",\n  \"")
                                         .append(k)
                                         .append("\" : ")
@@ -346,8 +382,8 @@ public final class Shots {
                             settle(1500);
                             if (seed.containsKey("theme")) {
                                 String th = seed.get("theme").replace("\"", "");
-                                FxTestSupport.runOnFx(() -> javafx.application.Application.setUserAgentStylesheet(
-                                        Themes.stylesheetFor(th)));
+                                FxTestSupport.runOnFx(
+                                        () -> Application.setUserAgentStylesheet(Themes.stylesheetFor(th)));
                                 settle(800);
                             }
                         }
@@ -362,7 +398,7 @@ public final class Shots {
                                     () -> FxTestSupport.<List<?>>field(fx.windowManager, "windows")
                                                     .size()
                                             > before,
-                                    java.time.Duration.ofSeconds(10));
+                                    Duration.ofSeconds(10));
                             settle(2500);
                             int fw = w, fh = h;
                             FxTestSupport.runOnFx(() -> {
@@ -390,14 +426,14 @@ public final class Shots {
                         }
                         case "run" -> {
                             // Not runOnFx: a command that opens a modal dialog would block it forever.
-                            java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
-                            javafx.application.Platform.runLater(() -> {
+                            CountDownLatch started = new CountDownLatch(1);
+                            Platform.runLater(() -> {
                                 started.countDown();
-                                com.editora.command.CommandRegistry reg = FxTestSupport.field(ctl, "registry");
+                                CommandRegistry reg = FxTestSupport.field(ctl, "registry");
                                 boolean ok = reg.run(arg);
                                 if (!ok) System.out.println("  !! command not run: " + arg);
                             });
-                            if (!started.await(30, java.util.concurrent.TimeUnit.SECONDS)) {
+                            if (!started.await(30, TimeUnit.SECONDS)) {
                                 throw new IllegalStateException("the FX thread did not take the command");
                             }
                             settle(900);
@@ -417,7 +453,7 @@ public final class Shots {
                                         return false;
                                     },
                                     css,
-                                    java.time.Duration.ofSeconds(60));
+                                    Duration.ofSeconds(60));
                             settle(300);
                         }
                         case "type" -> {
@@ -484,7 +520,7 @@ public final class Shots {
                                 System.out.println("  clicksel " + z[0] + " hits=" + hits.size());
                                 if (nth >= hits.size()) return;
                                 Node n = hits.get(nth);
-                                if (n instanceof javafx.scene.control.ButtonBase b) {
+                                if (n instanceof ButtonBase b) {
                                     b.fire();
                                     return;
                                 }
@@ -493,24 +529,24 @@ public final class Shots {
                                 var sp = n.localToScene(x, y);
                                 var scr = n.localToScreen(x, y);
                                 for (var type : List.of(
-                                        javafx.scene.input.MouseEvent.MOUSE_PRESSED,
-                                        javafx.scene.input.MouseEvent.MOUSE_RELEASED,
-                                        javafx.scene.input.MouseEvent.MOUSE_CLICKED)) {
+                                        MouseEvent.MOUSE_PRESSED,
+                                        MouseEvent.MOUSE_RELEASED,
+                                        MouseEvent.MOUSE_CLICKED)) {
                                     Event.fireEvent(
                                             n,
-                                            new javafx.scene.input.MouseEvent(
+                                            new MouseEvent(
                                                     type,
                                                     x,
                                                     y,
                                                     scr == null ? sp.getX() : scr.getX(),
                                                     scr == null ? sp.getY() : scr.getY(),
-                                                    javafx.scene.input.MouseButton.PRIMARY,
+                                                    MouseButton.PRIMARY,
                                                     1,
                                                     false,
                                                     false,
                                                     false,
                                                     false,
-                                                    type != javafx.scene.input.MouseEvent.MOUSE_RELEASED,
+                                                    type != MouseEvent.MOUSE_RELEASED,
                                                     false,
                                                     false,
                                                     true,
@@ -540,24 +576,24 @@ public final class Shots {
                                 var scr = hit.localToScreen(lp.getX(), lp.getY());
                                 for (int c = 1; c <= count; c++) {
                                     for (var type : List.of(
-                                            javafx.scene.input.MouseEvent.MOUSE_PRESSED,
-                                            javafx.scene.input.MouseEvent.MOUSE_RELEASED,
-                                            javafx.scene.input.MouseEvent.MOUSE_CLICKED)) {
+                                            MouseEvent.MOUSE_PRESSED,
+                                            MouseEvent.MOUSE_RELEASED,
+                                            MouseEvent.MOUSE_CLICKED)) {
                                         Event.fireEvent(
                                                 hit,
-                                                new javafx.scene.input.MouseEvent(
+                                                new MouseEvent(
                                                         type,
                                                         lp.getX(),
                                                         lp.getY(),
                                                         scr == null ? px : scr.getX(),
                                                         scr == null ? py : scr.getY(),
-                                                        javafx.scene.input.MouseButton.PRIMARY,
+                                                        MouseButton.PRIMARY,
                                                         c,
                                                         false,
                                                         false,
                                                         false,
                                                         false,
-                                                        type == javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+                                                        type == MouseEvent.MOUSE_PRESSED,
                                                         false,
                                                         false,
                                                         true,
@@ -589,10 +625,10 @@ public final class Shots {
                             String sel = arg.split(" ", 2)[0];
                             String txt = arg.contains(" ") ? arg.split(" ", 2)[1] : "";
                             FxTestSupport.runOnFx(() -> {
-                                for (javafx.stage.Window ww : javafx.stage.Window.getWindows()) {
+                                for (Window ww : Window.getWindows()) {
                                     if (ww.getScene() == null) continue;
                                     for (Node n : ww.getScene().getRoot().lookupAll(sel)) {
-                                        if (n instanceof javafx.scene.control.Labeled l) l.setText(txt);
+                                        if (n instanceof Labeled l) l.setText(txt);
                                     }
                                 }
                             });
@@ -603,18 +639,18 @@ public final class Shots {
                             String rx = arg.split(" => ", 2)[0];
                             String rep = arg.contains(" => ") ? arg.split(" => ", 2)[1] : "";
                             FxTestSupport.runOnFx(() -> {
-                                for (javafx.stage.Window ww : javafx.stage.Window.getWindows()) {
+                                for (Window ww : Window.getWindows()) {
                                     if (ww.getScene() == null) continue;
                                     for (Node n : ww.getScene().getRoot().lookupAll("*")) {
-                                        if (n instanceof javafx.scene.control.Labeled l
+                                        if (n instanceof Labeled l
                                                 && l.getText() != null
-                                                && java.util.regex.Pattern.compile(rx)
+                                                && Pattern.compile(rx)
                                                         .matcher(l.getText())
                                                         .find())
                                             l.setText(l.getText().replaceAll(rx, rep));
-                                        if (n instanceof javafx.scene.control.TextInputControl t
+                                        if (n instanceof TextInputControl t
                                                 && t.getText() != null
-                                                && java.util.regex.Pattern.compile(rx)
+                                                && Pattern.compile(rx)
                                                         .matcher(t.getText())
                                                         .find())
                                             t.setText(t.getText().replaceAll(rx, rep));
@@ -628,9 +664,9 @@ public final class Shots {
                             FxTestSupport.runOnFx(() -> {
                                 int i = 0;
                                 for (Node n : stage.getScene().getRoot().lookupAll(".split-pane")) {
-                                    if (n instanceof javafx.scene.control.SplitPane sp && n.isVisible()) {
+                                    if (n instanceof SplitPane sp && n.isVisible()) {
                                         System.out.println("  split " + i++ + " " + sp.getOrientation() + " "
-                                                + java.util.Arrays.toString(sp.getDividerPositions()) + " "
+                                                + Arrays.toString(sp.getDividerPositions()) + " "
                                                 + (int) sp.getWidth() + "x" + (int) sp.getHeight());
                                     }
                                 }
@@ -640,7 +676,7 @@ public final class Shots {
                             FxTestSupport.runOnFx(() -> {
                                 int i = 0;
                                 for (Node n : stage.getScene().getRoot().lookupAll(".split-pane")) {
-                                    if (n instanceof javafx.scene.control.SplitPane sp && n.isVisible()) {
+                                    if (n instanceof SplitPane sp && n.isVisible()) {
                                         if (i++ == Integer.parseInt(z[0]))
                                             sp.setDividerPosition(
                                                     z.length > 2 ? Integer.parseInt(z[2]) : 0,
@@ -656,7 +692,7 @@ public final class Shots {
                                 for (Window win : Window.getWindows()) {
                                     if (!win.isShowing() || win.getScene() == null) continue;
                                     for (Node n : win.getScene().getRoot().lookupAll(".text-field")) {
-                                        if (n instanceof javafx.scene.control.TextField tf
+                                        if (n instanceof TextField tf
                                                 && tf.getPromptText() != null
                                                 && tf.getPromptText().startsWith(pt[0])) {
                                             tf.setText(pt[1]);
@@ -667,7 +703,7 @@ public final class Shots {
                             });
                             settle(600);
                         }
-                        case "installdebuglog" -> com.editora.ui.DebugLog.install();
+                        case "installdebuglog" -> DebugLog.install();
                         case "ctxbp" -> { // ctxbp <n>: right-click the nth breakpoint glyph in the gutter (its menu
                             // opens)
                             int nth = arg.isBlank() ? 0 : Integer.parseInt(arg.trim());
@@ -688,8 +724,8 @@ public final class Shots {
                                 var scr = slot.localToScreen(x, y);
                                 Event.fireEvent(
                                         slot,
-                                        new javafx.scene.input.ContextMenuEvent(
-                                                javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                                        new ContextMenuEvent(
+                                                ContextMenuEvent.CONTEXT_MENU_REQUESTED,
                                                 x,
                                                 y,
                                                 scr == null ? sp.getX() : scr.getX(),
@@ -720,8 +756,8 @@ public final class Shots {
                                 var scr = cell.localToScreen(x, y);
                                 Event.fireEvent(
                                         cell,
-                                        new javafx.scene.input.ContextMenuEvent(
-                                                javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                                        new ContextMenuEvent(
+                                                ContextMenuEvent.CONTEXT_MENU_REQUESTED,
                                                 x,
                                                 y,
                                                 scr == null ? sp.getX() : scr.getX(),
@@ -735,9 +771,7 @@ public final class Shots {
                             boolean[] hit = new boolean[1];
                             FxTestSupport.runOnFx(() -> {
                                 for (Window pw : new ArrayList<Window>(Window.getWindows())) {
-                                    if (pw instanceof javafx.scene.control.ContextMenu cm
-                                            && cm.isShowing()
-                                            && !hit[0]) {
+                                    if (pw instanceof ContextMenu cm && cm.isShowing() && !hit[0]) {
                                         MenuItemHit.find(cm.getItems(), arg, hit);
                                         cm.hide();
                                     }
@@ -751,9 +785,7 @@ public final class Shots {
                                 for (Window cw : new ArrayList<Window>(Window.getWindows())) {
                                     if (!cw.isShowing() || cw.getScene() == null) continue;
                                     for (Node n : cw.getScene().getRoot().lookupAll(".combo-box-base")) {
-                                        if (n instanceof javafx.scene.control.ComboBox<?> cb
-                                                && cb.isEditable()
-                                                && cb.isVisible()) {
+                                        if (n instanceof ComboBox<?> cb && cb.isEditable() && cb.isVisible()) {
                                             cb.getEditor().setText(arg);
                                             System.out.println("  combotext -> " + arg);
                                         }
@@ -771,7 +803,7 @@ public final class Shots {
                                 Window top = topExtra();
                                 if (top == null) top = stage;
                                 for (Node n : top.getScene().getRoot().lookupAll("*")) {
-                                    if (hit[0] || !(n instanceof javafx.scene.control.MenuButton mb)) continue;
+                                    if (hit[0] || !(n instanceof MenuButton mb)) continue;
                                     MenuItemHit.find(mb.getItems(), arg, hit);
                                 }
                             });
@@ -813,18 +845,16 @@ public final class Shots {
                                 var scr = surface.localToScreen(x, y);
                                 var sp = surface.localToScene(x, y);
                                 for (var type : List.of(
-                                        javafx.scene.input.MouseEvent.MOUSE_ENTERED,
-                                        javafx.scene.input.MouseEvent.MOUSE_MOVED,
-                                        javafx.scene.input.MouseEvent.MOUSE_MOVED)) {
+                                        MouseEvent.MOUSE_ENTERED, MouseEvent.MOUSE_MOVED, MouseEvent.MOUSE_MOVED)) {
                                     Event.fireEvent(
                                             surface,
-                                            new javafx.scene.input.MouseEvent(
+                                            new MouseEvent(
                                                     type,
                                                     x,
                                                     y,
                                                     scr == null ? sp.getX() : scr.getX(),
                                                     scr == null ? sp.getY() : scr.getY(),
-                                                    javafx.scene.input.MouseButton.NONE,
+                                                    MouseButton.NONE,
                                                     0,
                                                     false,
                                                     false,
@@ -919,7 +949,7 @@ public final class Shots {
         String id = n.getId() == null ? "" : "#" + n.getId();
         System.out.println("  " + "  ".repeat(depth) + n.getClass().getSimpleName() + id + " " + n.getStyleClass() + " "
                 + (int) b.getMinX() + "," + (int) b.getMinY() + " " + (int) b.getWidth() + "x" + (int) b.getHeight());
-        if (n instanceof javafx.scene.Parent par) {
+        if (n instanceof Parent par) {
             for (Node c : par.getChildrenUnmodifiable()) dump(c, depth + 1, max);
         }
     }
@@ -970,7 +1000,7 @@ public final class Shots {
         }
         Path file = Path.of(s[0]);
         Files.createDirectories(file.toAbsolutePath().getParent());
-        javax.imageio.ImageIO.write(out, "png", file.toFile());
+        ImageIO.write(out, "png", file.toFile());
         System.out.println(
                 "  wrote " + file + " " + out.getWidth() + "x" + out.getHeight() + " layers=" + layers.size());
         written.add(new Written(file, out.getWidth(), out.getHeight(), sceneSize[0] / scale, sceneSize[1] / scale));
@@ -978,8 +1008,7 @@ public final class Shots {
 
     /** winshot FILE — the topmost extra Stage (a dialog or the Settings window) on its own. */
     private void winshot(String arg) throws Exception {
-        FxTestSupport.awaitFxCondition(
-                () -> topExtra() != null, "a dialog or second window", java.time.Duration.ofSeconds(10));
+        FxTestSupport.awaitFxCondition(() -> topExtra() != null, "a dialog or second window", Duration.ofSeconds(10));
         hidpi();
         settle(300);
         WritableImage[] img = new WritableImage[1];
@@ -997,7 +1026,7 @@ public final class Shots {
         Path file = Path.of(arg);
         Files.createDirectories(file.toAbsolutePath().getParent());
         BufferedImage b = toBuffered(img[0]);
-        javax.imageio.ImageIO.write(b, "png", file.toFile());
+        ImageIO.write(b, "png", file.toFile());
         System.out.println("  wrote " + file + " " + b.getWidth() + "x" + b.getHeight());
         written.add(new Written(file, b.getWidth(), b.getHeight(), size[0], size[1]));
     }
@@ -1018,12 +1047,12 @@ public final class Shots {
             for (Window ww : Window.getWindows()) {
                 if (ww.getScene() == null) continue;
                 for (Node n : ww.getScene().getRoot().lookupAll("*")) {
-                    if (n instanceof javafx.scene.control.Labeled l
+                    if (n instanceof Labeled l
                             && l.getText() != null
                             && l.getText().contains(home)) {
                         l.setText(l.getText().replace(home, HOME_ALIAS));
                     }
-                    if (n instanceof javafx.scene.control.TextInputControl t
+                    if (n instanceof TextInputControl t
                             && t.getText() != null
                             && t.getText().contains(home)) {
                         t.setText(t.getText().replace(home, HOME_ALIAS));
@@ -1042,18 +1071,17 @@ public final class Shots {
     }
 
     static final class MenuItemHit {
-        static void find(List<javafx.scene.control.MenuItem> items, String text, boolean[] hit) {
-            for (javafx.scene.control.MenuItem item : List.copyOf(items)) {
+        static void find(List<MenuItem> items, String text, boolean[] hit) {
+            for (MenuItem item : List.copyOf(items)) {
                 if (hit[0]) return;
-                if (item instanceof javafx.scene.control.Menu m) {
-                    if (m.getOnShowing() != null)
-                        m.getOnShowing().handle(new Event(javafx.scene.control.Menu.ON_SHOWING));
+                if (item instanceof Menu m) {
+                    if (m.getOnShowing() != null) m.getOnShowing().handle(new Event(Menu.ON_SHOWING));
                     find(m.getItems(), text, hit);
                 } else if (item.getText() != null
                         && item.getText().replace("_", "").startsWith(text)
                         && !item.isDisable()) {
                     System.out.println("  menuitem -> " + item.getText());
-                    if (item instanceof javafx.scene.control.CheckMenuItem c) c.setSelected(!c.isSelected());
+                    if (item instanceof CheckMenuItem c) c.setSelected(!c.isSelected());
                     item.fire();
                     hit[0] = true;
                 }
@@ -1076,7 +1104,7 @@ public final class Shots {
             size[1] = main.getHeight();
             double ox = top.getX() + main.getX(), oy = top.getY() + main.getY();
             for (Window win : Window.getWindows()) {
-                if (!(win instanceof javafx.stage.PopupWindow) || !win.isShowing() || win.getScene() == null) continue;
+                if (!(win instanceof PopupWindow) || !win.isShowing() || win.getScene() == null) continue;
                 Scene sc = win.getScene();
                 layers.add(new Object[] {snap(sc), win.getX() + sc.getX() - ox, win.getY() + sc.getY() - oy});
             }
@@ -1095,7 +1123,7 @@ public final class Shots {
         g.dispose();
         Path file = Path.of(arg);
         Files.createDirectories(file.toAbsolutePath().getParent());
-        javax.imageio.ImageIO.write(out, "png", file.toFile());
+        ImageIO.write(out, "png", file.toFile());
         System.out.println(
                 "  wrote " + file + " " + out.getWidth() + "x" + out.getHeight() + " layers=" + layers.size());
         written.add(new Written(file, out.getWidth(), out.getHeight(), size[0], size[1]));

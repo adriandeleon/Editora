@@ -1,6 +1,8 @@
 package com.editora.toolchain;
 
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -126,7 +128,7 @@ public record ToolRequest(
     private static boolean same(Path a, Path b) {
         try {
             return a.toRealPath().equals(b.toRealPath());
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return a.toAbsolutePath().normalize().equals(b.toAbsolutePath().normalize());
         }
     }
@@ -157,13 +159,13 @@ public record ToolRequest(
             return null;
         }
         if (version.isEmpty()) {
-            List<String> latest = new java.util.ArrayList<>(List.of("install", tool + "@latest"));
+            List<String> latest = new ArrayList<>(List.of("install", tool + "@latest"));
             if (vendor != null) {
                 latest.add(vendor);
             }
             return List.copyOf(latest);
         }
-        List<String> args = new java.util.ArrayList<>(List.of("install", tool + "@" + version));
+        List<String> args = new ArrayList<>(List.of("install", tool + "@" + version));
         if (vendor != null) {
             args.add(vendor);
         }

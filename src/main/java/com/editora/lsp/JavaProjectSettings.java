@@ -1,15 +1,29 @@
 package com.editora.lsp;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.editora.editorconfig.EditorConfig;
+import com.editora.perf.BlockingSites;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -53,14 +67,14 @@ public final class JavaProjectSettings {
     /**
      * As {@link #forRoot(Path)} for a server that names this machine's files by {@code toWire} (one run in a
      * container or WSL), or null for a server on this machine. Such a server cannot read a copy in this machine's
-     * temporary folder (fourth review DF2): it is given the project's own profile, by its own name for it.
+     * temporary folder: it is given the project's own profile, by its own name for it.
      */
     public static Map<String, Object> forRoot(
             @Nullable Path root, java.util.function.@Nullable UnaryOperator<String> toWire) {
-        if (root == null || com.editora.vfs.Vfs.isRemote(root)) {
+        if (root == null || Vfs.isRemote(root)) {
             return Map.of();
         }
-        com.editora.perf.BlockingSites.enter("JavaProjectSettings.forRoot");
+        BlockingSites.enter("JavaProjectSettings.forRoot");
         Map<String, Object> java = new HashMap<>();
         // A .java file at the root: the sections an IntelliJ-written .editorconfig gives Java files apply.
         Map<String, String> ij = EditorConfig.rawFor(root.resolve("Probe.java"));
@@ -96,7 +110,7 @@ public final class JavaProjectSettings {
         } else if (toWire == null) {
             // No profile: always a profile with no settings, which is jdtls's own defaults. jdtls ignores an empty
             // url and keeps the last profile in its workspace, even across restarts, so one removed in this session
-            // (re-review DN4) or while Editora was closed (fifth review DV2) kept formatting the old way.
+            // or while Editora was closed kept formatting the old way.
             Path empty = contentAddressed(emptyProfile(), "default");
             if (empty != null) {
                 java.put(
@@ -107,7 +121,7 @@ public final class JavaProjectSettings {
     }
 
     private static byte[] emptyProfile() {
-        return EMPTY_PROFILE.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return EMPTY_PROFILE.getBytes(StandardCharsets.UTF_8);
     }
 
     static final String EMPTY_NAME = "Editora default";
@@ -119,14 +133,14 @@ public final class JavaProjectSettings {
     /**
      * A copy of {@code profile} named by its content, or {@code profile} itself when it cannot be made. jdtls
      * reads a formatter profile again only when {@code java.format.settings.url} changes, so an edited profile at
-     * the same path kept formatting the old way until a restart (third review AN5); the same content keeps its
+     * the same path kept formatting the old way until a restart; the same content keeps its
      * name, so an unchanged profile is not re-read.
      */
     static Path contentAddressed(Path profile) {
         try {
-            Path copy = contentAddressed(java.nio.file.Files.readAllBytes(profile), profile.toString());
+            Path copy = contentAddressed(Files.readAllBytes(profile), profile.toString());
             return copy != null ? copy : profile;
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return profile;
         }
     }
@@ -134,48 +148,42 @@ public final class JavaProjectSettings {
     /**
      * The copy of {@code bytes} in this process's own folder, or null when it cannot be made. The folder is private
      * to this user and process and goes when it exits, and a copy is checked before it is used: one in a shared
-     * temporary folder could belong to another user, unreadable or planted, and they piled up (fourth review DF2).
+     * temporary folder could belong to another user, unreadable or planted, and they piled up.
      * The copy {@code source} had before is deleted when its content changes.
      */
     static @Nullable Path contentAddressed(byte[] bytes, String source) {
         try {
-            String hash = java.util.HexFormat.of()
-                    .formatHex(
-                            java.security.MessageDigest.getInstance("SHA-256").digest(bytes))
+            String hash = HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
                     .substring(0, 16);
             Path dir = copiesDir();
             Path copy = dir.resolve(hash + ".xml");
-            if (!java.nio.file.Files.exists(copy)
-                    || !java.util.Arrays.equals(java.nio.file.Files.readAllBytes(copy), bytes)) {
-                Path part = java.nio.file.Files.createTempFile(dir, hash, ".part");
-                java.nio.file.Files.write(part, bytes);
-                java.nio.file.Files.move(
-                        part,
-                        copy,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            if (!Files.exists(copy) || !Arrays.equals(Files.readAllBytes(copy), bytes)) {
+                Path part = Files.createTempFile(dir, hash, ".part");
+                Files.write(part, bytes);
+                Files.move(part, copy, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
                 copy.toFile().deleteOnExit();
             }
             Path before = COPY_OF.put(source, copy);
             if (before != null && !before.equals(copy) && !COPY_OF.containsValue(before)) {
-                java.nio.file.Files.deleteIfExists(before);
+                Files.deleteIfExists(before);
             }
             return copy;
-        } catch (java.io.IOException | java.security.NoSuchAlgorithmException | RuntimeException e) {
+        } catch (IOException | NoSuchAlgorithmException | RuntimeException e) {
             return null;
         }
     }
 
     /** Each profile's current copy, by the profile's path. */
-    private static final Map<String, Path> COPY_OF = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Path> COPY_OF = new ConcurrentHashMap<>();
 
     private static @Nullable Path copies;
 
     /** This process's folder of profile copies: owner-only, under a name no one can guess, deleted at exit. */
-    static synchronized Path copiesDir() throws java.io.IOException {
+    static synchronized Path copiesDir() throws IOException {
         Path dir = copies;
-        if (dir == null || !java.nio.file.Files.isDirectory(dir)) {
-            dir = java.nio.file.Files.createTempDirectory("editora-formatter-profiles-");
+        if (dir == null || !Files.isDirectory(dir)) {
+            dir = Files.createTempDirectory("editora-formatter-profiles-");
             dir.toFile().deleteOnExit(); // registered first, so deleted after the copies in it
             copies = dir;
         }
@@ -208,9 +216,9 @@ public final class JavaProjectSettings {
     /**
      * Whether a change to {@code file} can change what {@link #forRoot} reads: its style or build files, and the
      * {@code .settings} and {@code config} folders a profile lives in. A checkout writes such a folder and its
-     * profile at once, and only the folder's creation was ever seen (sixth review DN4).
+     * profile at once, and only the folder's creation was ever seen.
      */
-    public static boolean isStyleSource(java.nio.file.Path file) {
+    public static boolean isStyleSource(Path file) {
         String name = file.getFileName() == null ? "" : file.getFileName().toString();
         return name.equals(".editorconfig")
                 || name.equals(".settings")
@@ -302,16 +310,16 @@ public final class JavaProjectSettings {
     /**
      * The folders under {@code root} that a Java style is read from and that a project window must watch even when
      * the tree has them collapsed or hidden: {@code .settings}, {@code config}, and the folder of the profile the
-     * build names (fifth review DN4). Only folders that exist; never {@code root} itself.
+     * build names. Only folders that exist; never {@code root} itself.
      */
     public static List<Path> styleFolders(Path root) {
-        com.editora.perf.BlockingSites.enter("JavaProjectSettings.styleFolders");
+        BlockingSites.enter("JavaProjectSettings.styleFolders");
         StyleFolders cached = STYLE_FOLDERS.get(root);
         if (cached != null && cached.stamps().equals(stamps(cached.inputs()))) {
             return cached.folders();
         }
         List<Path> named = new ArrayList<>();
-        java.util.Set<Path> out = new java.util.LinkedHashSet<>();
+        Set<Path> out = new LinkedHashSet<>();
         out.add(root.resolve(".settings"));
         out.add(root.resolve("config"));
         Path profile = formatterProfile(root, named);
@@ -339,13 +347,13 @@ public final class JavaProjectSettings {
      * review F7): the project watcher asks on every tick, folder listing and expansion, and each answer read the
      * three build files, ran a regular expression over each and read every formatter candidate.
      */
-    private static final Map<Path, StyleFolders> STYLE_FOLDERS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Path, StyleFolders> STYLE_FOLDERS = new ConcurrentHashMap<>();
 
     /** One {@link #styleFolders} answer, and the stamps of the {@code inputs} it was worked out from. */
     private record StyleFolders(List<Path> inputs, List<@Nullable Stamp> stamps, List<Path> folders) {}
 
     /** A file or folder as it was: its modification time, size and kind; null in a stamp list for a missing one. */
-    private record Stamp(java.nio.file.attribute.FileTime modified, long size, boolean directory) {}
+    private record Stamp(FileTime modified, long size, boolean directory) {}
 
     /**
      * Everything {@link #styleFolders} reads or tests under {@code root}: the build files, the conventional profile
@@ -370,10 +378,9 @@ public final class JavaProjectSettings {
         List<@Nullable Stamp> out = new ArrayList<>(paths.size());
         for (Path p : paths) {
             try {
-                java.nio.file.attribute.BasicFileAttributes a =
-                        Files.readAttributes(p, java.nio.file.attribute.BasicFileAttributes.class);
+                BasicFileAttributes a = Files.readAttributes(p, BasicFileAttributes.class);
                 out.add(new Stamp(a.lastModifiedTime(), a.size(), a.isDirectory()));
-            } catch (java.io.IOException | RuntimeException missing) {
+            } catch (IOException | RuntimeException missing) {
                 out.add(null);
             }
         }
@@ -414,7 +421,7 @@ public final class JavaProjectSettings {
     private static @Nullable String read(Path file) {
         try {
             return Files.isRegularFile(file) && Files.size(file) < 2_000_000 ? Files.readString(file) : null;
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }

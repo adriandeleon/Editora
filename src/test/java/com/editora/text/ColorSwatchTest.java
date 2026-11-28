@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-/** Swatches move with the edits made before the server's next answer (HTML review 2 C111/B108). */
+/** Swatches move with the edits made before the server's next answer. */
 class ColorSwatchTest {
 
     private static ColorSwatch at(int line, int column) {

@@ -1,6 +1,9 @@
 package com.editora.editor;
 
+import java.util.List;
+
 import javafx.application.Platform;
+import javafx.scene.Node;
 
 import org.fxmisc.richtext.CodeArea;
 
@@ -43,7 +46,7 @@ final class BufferStickyScroll {
             scheduleStickyScroll();
         } else {
             b.stickyScroll.hide();
-            b.stickyLines = java.util.List.of(); // clear the state too, or the bar and the model disagree
+            b.stickyLines = List.of(); // clear the state too, or the bar and the model disagree
         }
     }
 
@@ -51,11 +54,11 @@ final class BufferStickyScroll {
         return stickyScrollEnabled;
     }
     /** Package-visible for the FX test: what is pinned right now, as 0-based lines. */
-    java.util.List<Integer> stickyScrollLines() {
+    List<Integer> stickyScrollLines() {
         return b.stickyLines;
     }
     /** Package-visible for the FX test: the bar node itself, so a test can assert it is actually laid out. */
-    javafx.scene.Node stickyScrollNode() {
+    Node stickyScrollNode() {
         return b.stickyScroll.node();
     }
 
@@ -63,7 +66,7 @@ final class BufferStickyScroll {
         stickyScrollPending = false;
         if (!stickyScrollEnabled) {
             b.stickyScroll.hide();
-            b.stickyLines = java.util.List.of();
+            b.stickyLines = List.of();
             return;
         }
         CodeArea a = b.focusedArea;

@@ -1,6 +1,7 @@
 package com.editora.config;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.stream.Stream;
 import com.editora.config.migration.ConfigLoadProblem;
 import com.editora.config.migration.ConfigLoadProblem.Kind;
 import com.editora.history.HistoryBlobStore;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * What happens to Editora's own stores when a file is not what the last session wrote: empty or not a store
- * at all (data-loss review C5, C8), set aside by an older build (C6), or unwritable for a while (C7).
+ * at all, set aside by an older build (C6), or unwritable for a while (C7).
  */
 class StoreIntegrityTest {
 
@@ -153,10 +155,8 @@ class StoreIntegrityTest {
     /** What an older build does to a store it cannot read: moves it aside and starts from defaults. */
     private static void downgradeOnce(Path dir, String name, String newerContent, String leftInPlace)
             throws IOException {
-        int version = new com.fasterxml.jackson.databind.ObjectMapper()
-                .readTree(newerContent)
-                .get("schemaVersion")
-                .asInt();
+        int version =
+                new ObjectMapper().readTree(newerContent).get("schemaVersion").asInt();
         Files.createDirectories(dir.resolve(name).getParent());
         Files.writeString(dir.resolve(name + ".v" + version + ".bak"), newerContent);
         if (leftInPlace != null) {
@@ -341,7 +341,7 @@ class StoreIntegrityTest {
                 Files.delete(inside);
                 Files.delete(file);
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
         };
     }

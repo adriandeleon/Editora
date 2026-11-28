@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.editora.completion.Completion;
@@ -22,6 +23,7 @@ import com.editora.markdown.MarkdownBlocks;
 import com.editora.markdown.MarkdownCompletionContext;
 import com.editora.markdown.MarkdownCompletionContext.Context;
 import com.editora.markdown.MarkdownCompletionContext.Kind;
+import com.editora.markdown.MarkdownEmoji;
 import com.editora.markdown.MarkdownLinkAt;
 import com.editora.markdown.WikiTargets;
 import com.editora.text.LanguageRegistry;
@@ -295,7 +297,7 @@ public final class MarkdownCompletions implements CompletionProvider {
         String p = ctx.partial().toLowerCase(Locale.ROOT);
         List<Completion> starts = new ArrayList<>();
         List<Completion> contains = new ArrayList<>();
-        for (var e : com.editora.markdown.MarkdownEmoji.table().entrySet()) {
+        for (var e : MarkdownEmoji.table().entrySet()) {
             String code = e.getKey();
             boolean prefix = code.startsWith(p);
             if (!prefix && !code.contains(p)) {
@@ -322,9 +324,9 @@ public final class MarkdownCompletions implements CompletionProvider {
      * The project's files as a wiki link may name them, for the document being edited: installed by the
      * window (it owns the link index), and {@link WikiTargets#EMPTY} until then or outside a project.
      */
-    private static volatile java.util.function.Function<Path, WikiTargets> wikiSource = doc -> WikiTargets.EMPTY;
+    private static volatile Function<Path, WikiTargets> wikiSource = doc -> WikiTargets.EMPTY;
 
-    public static void setWikiSource(java.util.function.Function<Path, WikiTargets> source) {
+    public static void setWikiSource(Function<Path, WikiTargets> source) {
         wikiSource = source == null ? doc -> WikiTargets.EMPTY : source;
     }
 
@@ -370,7 +372,7 @@ public final class MarkdownCompletions implements CompletionProvider {
             }
             rows.add(new String[] {(markdown ? "0" : "1") + (at == 0 ? "0" : "1") + lower, insert, rel});
         }
-        rows.sort(java.util.Comparator.comparing(r -> r[0]));
+        rows.sort(Comparator.comparing(r -> r[0]));
         List<Completion> out = new ArrayList<>();
         for (String[] r : rows) {
             if (out.size() >= MAX_ITEMS) {

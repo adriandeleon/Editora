@@ -6,11 +6,14 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.geometry.Orientation;
 import javafx.scene.control.Button;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.ToolBar;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.Region;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -40,7 +43,7 @@ class DiffUiStartupFxTest {
 
         FxWindowFixture fx = FxWindowFixture.createDiff(dir, left, right, controller -> {
             ToolBar toolBar = FxTestSupport.field(controller, "toolBar");
-            javafx.scene.layout.Region statusBar = FxTestSupport.field(controller, "statusBar");
+            Region statusBar = FxTestSupport.field(controller, "statusBar");
             TabPane tabPane = FxTestSupport.field(controller, "tabPane");
             MainMenuBar menuBar = FxTestSupport.field(controller, "menuBar");
             firstFrame.add(!toolBar.isVisible());
@@ -63,7 +66,7 @@ class DiffUiStartupFxTest {
             FxTestSupport.runOnFx(exit::fire);
 
             ToolBar toolBar = FxTestSupport.field(fx.controller, "toolBar");
-            javafx.scene.layout.Region statusBar = FxTestSupport.field(fx.controller, "statusBar");
+            Region statusBar = FxTestSupport.field(fx.controller, "statusBar");
             MainMenuBar menuBar = FxTestSupport.field(fx.controller, "menuBar");
             assertTrue(FxTestSupport.callOnFx(toolBar::isVisible));
             assertTrue(FxTestSupport.callOnFx(() -> menuBar.node().isVisible()));
@@ -98,8 +101,8 @@ class DiffUiStartupFxTest {
             assertEquals(
                     List.of("left.txt", "nested/changed.txt", "right.txt"),
                     entries.stream().map(DirectoryReviewPane.Entry::label).toList());
-            javafx.scene.control.SplitPane split = FxTestSupport.field(review, "reviewSplit");
-            assertEquals(javafx.geometry.Orientation.HORIZONTAL, split.getOrientation());
+            SplitPane split = FxTestSupport.field(review, "reviewSplit");
+            assertEquals(Orientation.HORIZONTAL, split.getOrientation());
             FxTestSupport.runOnFx(() -> split.setDividerPosition(0, 0.4));
             assertEquals(0.4, FxTestSupport.callOnFx(() -> split.getDividerPositions()[0]), 0.02);
 

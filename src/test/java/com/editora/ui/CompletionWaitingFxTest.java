@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javafx.scene.Scene;
@@ -28,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * In a 20,000–49,000-line Python file Pyright took 4–13 s to answer {@code os.}, and the completion popup showed
- * nothing at all meanwhile (Python review 2 E103). After about 300 ms it now says "Waiting for Pyright…" (with the
+ * nothing at all meanwhile. After about 300 ms it now says "Waiting for Pyright…" (with the
  * buffer's own rows, when there are any), and the server's answer replaces it.
  */
 @Tag("fx")
@@ -52,7 +53,7 @@ class CompletionWaitingFxTest {
             buffer.setLanguageOverride("python");
             buffer.setContent("import os\n");
             buffer.setLspActive(true);
-            buffer.setLspTriggerChars(java.util.Set.of('.'));
+            buffer.setLspTriggerChars(Set.of('.'));
             buffer.setCompletionDocEnabled(false);
             buffer.setLspCompletionSource(CompletionSource.named(() -> "Pyright", (line, col, kind, trigger, cb) -> {
                 pending.add(cb);

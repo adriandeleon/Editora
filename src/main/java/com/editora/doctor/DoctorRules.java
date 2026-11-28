@@ -1,5 +1,12 @@
 package com.editora.doctor;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Pattern;
+
 import com.editora.install.VersionFloor;
 import org.jspecify.annotations.Nullable;
 
@@ -79,16 +86,16 @@ public final class DoctorRules {
      * path is followed (npm links {@code bin/pyright-langserver} into the package) and up to three folders
      * above it are looked at. "" when there is none.
      */
-    public static String npmPackageVersion(java.nio.file.Path launcher) {
+    public static String npmPackageVersion(Path launcher) {
         try {
-            java.nio.file.Path dir = launcher.toRealPath().getParent();
+            Path dir = launcher.toRealPath().getParent();
             for (int i = 0; i < 3 && dir != null; i++, dir = dir.getParent()) {
-                java.nio.file.Path pkg = dir.resolve("package.json");
-                if (java.nio.file.Files.isRegularFile(pkg)) {
-                    return packageJsonVersion(java.nio.file.Files.readString(pkg));
+                Path pkg = dir.resolve("package.json");
+                if (Files.isRegularFile(pkg)) {
+                    return packageJsonVersion(Files.readString(pkg));
                 }
             }
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             // unreadable: no version, the path alone is still shown
         }
         return "";
@@ -110,17 +117,17 @@ public final class DoctorRules {
      * The Node.js {@code launcher} (its real path) is run by when it is a script for one — {@code node} for npm's
      * {@code #!/usr/bin/env node}, the path for {@code #!/usr/bin/node} — else null: a binary, a Windows {@code .cmd}
      * shim, another interpreter, anything unreadable. Such a launcher cannot start where that {@code node} is not
-     * found (Bash review A3). Reads the first line only.
+     * found. Reads the first line only.
      */
-    public static @Nullable String launcherNode(java.nio.file.Path launcher) {
-        try (java.io.InputStream in = java.nio.file.Files.newInputStream(launcher.toRealPath())) {
+    public static @Nullable String launcherNode(Path launcher) {
+        try (InputStream in = Files.newInputStream(launcher.toRealPath())) {
             byte[] head = in.readNBytes(160);
             int end = 0;
             while (end < head.length && head[end] != '\n' && head[end] != '\r') {
                 end++;
             }
-            return shebangNode(new String(head, 0, end, java.nio.charset.StandardCharsets.UTF_8));
-        } catch (java.io.IOException | RuntimeException e) {
+            return shebangNode(new String(head, 0, end, StandardCharsets.UTF_8));
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }
@@ -147,10 +154,8 @@ public final class DoctorRules {
 
     /** Pure: {@code "name version"} from a {@code package.json}'s text, or "" without a version. */
     static String packageJsonVersion(String json) {
-        var name =
-                java.util.regex.Pattern.compile("\"name\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
-        var version = java.util.regex.Pattern.compile("\"version\"\\s*:\\s*\"([^\"]+)\"")
-                .matcher(json);
+        var name = Pattern.compile("\"name\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
+        var version = Pattern.compile("\"version\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
         if (!version.find()) {
             return "";
         }

@@ -1,34 +1,73 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.StackPane;
+import javafx.scene.text.Text;
 import javafx.stage.Popup;
 
+import com.editora.config.ConfigManager;
+import com.editora.dap.JavaSourceRootFix;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.editora.lsp.RenamePreview;
+import com.editora.search.SearchEverywhere;
 import com.editora.testkit.Await;
+import com.editora.text.LspDiagnostic;
 import com.google.gson.JsonParser;
 import org.eclipse.lsp4j.CallHierarchyIncomingCall;
 import org.eclipse.lsp4j.CallHierarchyItem;
+import org.eclipse.lsp4j.CodeActionParams;
+import org.eclipse.lsp4j.CompletionItem;
+import org.eclipse.lsp4j.CompletionItemKind;
+import org.eclipse.lsp4j.CompletionItemLabelDetails;
+import org.eclipse.lsp4j.CompletionOptions;
+import org.eclipse.lsp4j.FileChangeType;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.MarkupContent;
+import org.eclipse.lsp4j.ParameterInformation;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.SignatureHelp;
+import org.eclipse.lsp4j.SignatureInformation;
 import org.eclipse.lsp4j.SymbolKind;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
+import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.TypeHierarchyItem;
 import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
@@ -153,7 +192,7 @@ class LspCoordinatorCommandsFxTest {
         assertEquals(0, fx.ops.referencesWindowOpened);
         assertEquals(new Position(1, 9), fx.server().implementations.get(0).getPosition());
 
-        // Several in files: the References window, titled as implementations (re-review BN9).
+        // Several in files: the References window, titled as implementations.
         fx.server().implementationResponse = List.of(at(impl, 1, 7), at(other, 0, 6));
         fx.run(() -> fx.coordinator.gotoImplementation());
         assertEquals(1, fx.ops.referencesWindowOpened);
@@ -168,7 +207,7 @@ class LspCoordinatorCommandsFxTest {
         fx.run(() -> fx.coordinator.gotoImplementation());
         assertEquals(3, FxTestSupport.callOnFx(fx::pickerRows).size());
         assertEquals(1, fx.ops.referencesWindowOpened, "not the References window, which would drop it");
-        FxTestSupport.runOnFx(() -> fx.choose(1)); // rows by class: Impl, Other, String (fourth review BN4)
+        FxTestSupport.runOnFx(() -> fx.choose(1)); // rows by class: Impl, Other, String
         fx.settle();
         assertEquals(new LspCoordinatorFixture.Jump(other, 0, 6), fx.ops.jumps.get(fx.ops.jumps.size() - 1));
 
@@ -199,19 +238,16 @@ class LspCoordinatorCommandsFxTest {
         fx.run(() -> fx.coordinator.gotoImplementation());
         assertEquals(2, FxTestSupport.callOnFx(fx::pickerRows).size());
         assertEquals(
-                "String",
-                ImplementationTargets.implementationLabel(
-                        new com.editora.lsp.LspManager.Target(null, 1, 0, JDT_STRING)));
+                "String", ImplementationTargets.implementationLabel(new LspManager.Target(null, 1, 0, JDT_STRING)));
         assertEquals(
                 "java.lang  ·  " + tr("structure.line", 2),
-                ImplementationTargets.implementationDetail(
-                        new com.editora.lsp.LspManager.Target(null, 1, 0, JDT_STRING), null),
+                ImplementationTargets.implementationDetail(new LspManager.Target(null, 1, 0, JDT_STRING), null),
                 "the line tells apart the classes one file holds (third review BN4)");
         assertEquals(
                 "IdentityArrayList",
-                ImplementationTargets.implementationLabel(new com.editora.lsp.LspManager.Target(
+                ImplementationTargets.implementationLabel(new LspManager.Target(
                         null, 1, 0, "jdt://contents/java.desktop/sun.awt.util/IdentityArrayList.java?=x")));
-        FxTestSupport.runOnFx(() -> fx.choose(1)); // rows by class: Other, then String (fourth review BN4)
+        FxTestSupport.runOnFx(() -> fx.choose(1)); // rows by class: Other, then String
         fx.settle();
 
         assertEquals(0, fx.ops.referencesWindowOpened);
@@ -277,8 +313,8 @@ class LspCoordinatorCommandsFxTest {
         fx.ops.readOnlyOpener = this::libraryBuffer;
         fx.server().rawResponse = "package java.lang;\n\n/**\n * Strings.\n */\npublic final class String {\n}\n";
 
-        fx.run(() -> fx.coordinator.openLibraryType(new com.editora.lsp.LspManager.WorkspaceSymbolMatch(
-                "String", "java.lang", "class", null, 0, 0, JDT_STRING)));
+        fx.run(() -> fx.coordinator.openLibraryType(
+                new LspManager.WorkspaceSymbolMatch("String", "java.lang", "class", null, 0, 0, JDT_STRING)));
 
         EditorBuffer library = fx.ops.readOnlyDocs.get(0).buffer();
         assertEquals(
@@ -290,8 +326,7 @@ class LspCoordinatorCommandsFxTest {
     @Test
     void theRightClickMenusOwnCommandsRunTheirActions() throws Exception {
         EditorBuffer b = fx.open("A.java", SOURCE);
-        java.util.function.Consumer<String> run =
-                FxTestSupport.field(FxTestSupport.field(b, "editorMenu"), "lspCommand");
+        Consumer<String> run = FxTestSupport.field(FxTestSupport.field(b, "editorMenu"), "lspCommand");
         fx.run(() -> run.accept("lsp.peekDefinition")); // what it shows is peekDefinition's own tests' business
         fx.run(() -> run.accept("lsp.refactorThis"));
         fx.run(() -> run.accept("lsp.generate"));
@@ -314,18 +349,18 @@ class LspCoordinatorCommandsFxTest {
         fx.ops.projectRoot = fx.root;
         Path from = fx.root.resolve("src/a/Strings.java");
         Path moved = fx.root.resolve("src/b/Strings.java");
-        String row = fx.coordinator.previewLabel(new com.editora.lsp.RenamePreview.FileChange(from, 1, moved));
+        String row = fx.coordinator.previewLabel(new RenamePreview.FileChange(from, 1, moved));
         assertTrue(row.startsWith(Path.of("src/a/Strings.java").toString()), row);
         assertTrue(
                 row.endsWith(
                         tr("lsp.rename.movesTo", Path.of("src/b/Strings.java").toString())),
                 "BN8: " + row);
-        String renamed = fx.coordinator.previewLabel(
-                new com.editora.lsp.RenamePreview.FileChange(from, 0, fx.root.resolve("src/a/Text.java")));
+        String renamed =
+                fx.coordinator.previewLabel(new RenamePreview.FileChange(from, 0, fx.root.resolve("src/a/Text.java")));
         assertTrue(renamed.endsWith(tr("lsp.rename.movesTo", "Text.java")), renamed);
 
         Path impl = fx.root.resolve("src/a/Impl.java");
-        var target = new com.editora.lsp.LspManager.Target(impl, 4, 0);
+        var target = new LspManager.Target(impl, 4, 0);
         assertEquals("Impl.java", ImplementationTargets.implementationLabel(target));
         assertEquals(Path.of("src/a/Impl.java") + ":5", ImplementationTargets.implementationDetail(target, fx.root));
         assertEquals(impl + ":5", ImplementationTargets.implementationDetail(target, null));
@@ -361,9 +396,7 @@ class LspCoordinatorCommandsFxTest {
         assertTrue(fx.host.statuses.contains(tr("status.lsp.libraryLoading")));
         assertEquals(
                 JDT_STRING,
-                ((org.eclipse.lsp4j.TextDocumentIdentifier)
-                                fx.server().rawRequests.get(0).params())
-                        .getUri());
+                ((TextDocumentIdentifier) fx.server().rawRequests.get(0).params()).getUri());
 
         // The same class again: its tab is re-selected, not fetched and opened a second time. A position
         // past the end of the source is clamped rather than thrown on.
@@ -472,7 +505,7 @@ class LspCoordinatorCommandsFxTest {
     // --- peek definition -------------------------------------------------------------------------------
 
     private static void awaitPeekRead() throws Exception {
-        java.lang.reflect.Field f = LspNavigation.class.getDeclaredField("PEEK_READ");
+        Field f = LspNavigation.class.getDeclaredField("PEEK_READ");
         f.setAccessible(true);
         ((ExecutorService) f.get(null)).submit(() -> {}).get(60, TimeUnit.SECONDS);
     }
@@ -498,8 +531,8 @@ class LspCoordinatorCommandsFxTest {
         assertEquals(tr("lsp.peek.title", "B.java", 2), peekTitle());
         String shown = FxTestSupport.callOnFx(() -> {
             StringBuilder all = new StringBuilder();
-            for (javafx.scene.Node text : fx.overlayCard().lookupAll(".text")) {
-                all.append(((javafx.scene.text.Text) text).getText());
+            for (Node text : fx.overlayCard().lookupAll(".text")) {
+                all.append(((Text) text).getText());
             }
             return all.toString();
         });
@@ -540,7 +573,7 @@ class LspCoordinatorCommandsFxTest {
         fx.run(() -> fx.coordinator.peekDefinition());
         assertEquals(tr("status.lsp.noDefinition"), fx.host.lastStatus());
 
-        // A class file's source is asked of the server and peeked like any file (Java review B7); no tab opens.
+        // A class file's source is asked of the server and peeked like any file; no tab opens.
         fx.server().rawResponse = "package java.lang;\n\npublic final class String {}\n";
         fx.server().definitionResponse = List.of(location(JDT_STRING, 2, 0));
         fx.run(() -> fx.coordinator.peekDefinition());
@@ -548,7 +581,7 @@ class LspCoordinatorCommandsFxTest {
         assertTrue(fx.host.overlay.isShowing(), "the peek window is up");
         assertEquals(
                 JDT_STRING,
-                ((org.eclipse.lsp4j.TextDocumentIdentifier)
+                ((TextDocumentIdentifier)
                                 FakeLanguageServer.last(fx.server().rawRequests).params())
                         .getUri());
 
@@ -741,16 +774,16 @@ class LspCoordinatorCommandsFxTest {
         Popup popup = hoverPopup();
         assertNotNull(popup);
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.Node link = popup.getScene().getRoot().lookup(".md-link");
+            Node link = popup.getScene().getRoot().lookup(".md-link");
             assertNotNull(link, "the link is rendered");
             link.getOnMouseClicked()
-                    .handle(new javafx.scene.input.MouseEvent(
-                            javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                    .handle(new MouseEvent(
+                            MouseEvent.MOUSE_CLICKED,
                             0,
                             0,
                             0,
                             0,
-                            javafx.scene.input.MouseButton.PRIMARY,
+                            MouseButton.PRIMARY,
                             1,
                             false,
                             false,
@@ -799,8 +832,7 @@ class LspCoordinatorCommandsFxTest {
         fx.server().rawResponse = null; // nothing to change
         fx.run(() -> fx.coordinator.organizeImports());
         assertEquals(tr("status.lsp.importsUnchanged"), fx.host.lastStatus());
-        var params = (org.eclipse.lsp4j.CodeActionParams)
-                fx.server().rawRequests.get(0).params();
+        var params = (CodeActionParams) fx.server().rawRequests.get(0).params();
         assertEquals(new Range(new Position(0, 0), new Position(3, 0)), params.getRange(), "the whole file");
 
         fx.server().rawResponse = JsonParser.parseString(
@@ -840,11 +872,11 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * A Java file in a folder with no build file: once the server is up, jdtls is asked for its source folders,
-     * so a guessed one can be corrected (Java review C6). A Maven project is left to its build.
+     * so a guessed one can be corrected. A Maven project is left to its build.
      */
     @Test
     void aPlainFoldersSourceRootIsCheckedWithTheServer() throws Exception {
-        java.nio.file.Files.createDirectories(fx.root.resolve("src/demo"));
+        Files.createDirectories(fx.root.resolve("src/demo"));
         fx.open("src/demo/A.java", "package demo;\n\nclass A {}\n");
         assertTrue(
                 fx.server().executedCommands.stream()
@@ -861,13 +893,13 @@ class LspCoordinatorCommandsFxTest {
         fx.settle();
         FxTestSupport.runOnFx(() -> {
             assertTrue(
-                    FxTestSupport.<java.util.Set<?>>field(fx.coordinator, "pendingProjectRecheck")
+                    FxTestSupport.<Set<?>>field(fx.coordinator, "pendingProjectRecheck")
                             .isEmpty(),
                     "no recheck is pending");
             assertFalse(
-                    FxTestSupport.<javafx.animation.PauseTransition>field(fx.coordinator, "projectRecheck")
+                    FxTestSupport.<PauseTransition>field(fx.coordinator, "projectRecheck")
                                     .getStatus()
-                            == javafx.animation.Animation.Status.RUNNING,
+                            == Animation.Status.RUNNING,
                     "no recheck is timed");
         });
         assertFalse(
@@ -889,11 +921,11 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * With another Java file of the project open, a save rechecks too: a file calling a method just renamed elsewhere
-     * showed no error until it was typed in (eighth review AQ1).
+     * showed no error until it was typed in.
      */
     @Test
     void aSaveRechecksWhileAnotherJavaFileIsOpen() throws Exception {
-        java.nio.file.Files.writeString(fx.root.resolve("pom.xml"), "<project/>");
+        Files.writeString(fx.root.resolve("pom.xml"), "<project/>");
         fx.open("B.java", "class B {}\n");
         EditorBuffer a = fx.open("A.java", SOURCE);
         fx.run(() -> fx.coordinator.notifyDocumentSaved(a, SOURCE));
@@ -908,11 +940,11 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * Outside a Maven project the other open files are re-sent, not built: jdtls compiles a Gradle project into
-     * Buildship's bin/, which then shows in `git status` (re-review CN3, tenth review CO1).
+     * Buildship's bin/, which then shows in `git status`.
      */
     @Test
     void aSaveOutsideMavenRechecksTheOpenFilesWithoutABuild() throws Exception {
-        java.nio.file.Files.writeString(fx.root.resolve("build.gradle"), "plugins { id 'java' }\n");
+        Files.writeString(fx.root.resolve("build.gradle"), "plugins { id 'java' }\n");
         EditorBuffer b = fx.open("B.java", "class B {}\n");
         EditorBuffer a = fx.open("A.java", SOURCE);
         String bUri = fx.root.resolve("B.java").toUri().toString();
@@ -943,13 +975,13 @@ class LspCoordinatorCommandsFxTest {
      */
     @Test
     void anAutosavesRecheckWaitsForALongerLull() throws Exception {
-        java.nio.file.Files.writeString(fx.root.resolve("build.gradle"), "plugins { id 'java' }\n");
+        Files.writeString(fx.root.resolve("build.gradle"), "plugins { id 'java' }\n");
         fx.open("B.java", "class B {}\n");
         EditorBuffer a = fx.open("A.java", SOURCE);
         fx.run(() -> fx.coordinator.notifyDocumentSaved(a, SOURCE, true));
         FxTestSupport.runOnFx(() -> {
-            var recheck = FxTestSupport.<javafx.animation.PauseTransition>field(fx.coordinator, "projectRecheck");
-            assertEquals(javafx.animation.Animation.Status.RUNNING, recheck.getStatus(), "a recheck still follows");
+            var recheck = FxTestSupport.<PauseTransition>field(fx.coordinator, "projectRecheck");
+            assertEquals(Animation.Status.RUNNING, recheck.getStatus(), "a recheck still follows");
             assertEquals(
                     LspCoordinator.AUTOSAVE_RECHECK_DELAY_MILLIS,
                     recheck.getDuration().toMillis());
@@ -957,15 +989,15 @@ class LspCoordinatorCommandsFxTest {
         fx.run(() -> fx.coordinator.notifyDocumentSaved(a, SOURCE, false));
         FxTestSupport.runOnFx(() -> assertEquals(
                 LspCoordinator.RECHECK_DELAY_MILLIS,
-                FxTestSupport.<javafx.animation.PauseTransition>field(fx.coordinator, "projectRecheck")
+                FxTestSupport.<PauseTransition>field(fx.coordinator, "projectRecheck")
                         .getDuration()
                         .toMillis()));
     }
 
     @Test
     void aMavenProjectsSourceRootIsLeftToItsBuild() throws Exception {
-        java.nio.file.Files.writeString(fx.root.resolve("pom.xml"), "<project/>");
-        java.nio.file.Files.createDirectories(fx.root.resolve("src/demo"));
+        Files.writeString(fx.root.resolve("pom.xml"), "<project/>");
+        Files.createDirectories(fx.root.resolve("src/demo"));
         fx.open("src/demo/A.java", "package demo;\n\nclass A {}\n");
         assertTrue(fx.server().executedCommands.stream()
                 .noneMatch(c -> c.getCommand().equals("java.project.listSourcePaths")));
@@ -984,7 +1016,7 @@ class LspCoordinatorCommandsFxTest {
         assertTrue(fx.host.statuses.contains(tr("status.lsp.buildingWorkspace")));
         assertEquals(tr("status.lsp.buildWorkspaceDone"), fx.host.lastStatus());
 
-        fx.server().rawResponse = 2; // WITH_ERROR: not "Project built" (Java review C15)
+        fx.server().rawResponse = 2; // WITH_ERROR: not "Project built"
         fx.run(() -> fx.coordinator.buildWorkspace());
         assertEquals(
                 tr("status.lsp.buildWorkspaceNotImported"),
@@ -992,9 +1024,7 @@ class LspCoordinatorCommandsFxTest {
                 "errors and not one problem: the project did not import (CN2)");
         var file = fx.root.resolve("A.java");
         FxTestSupport.runOnFx(() -> fx.coordinator.onDiagnostics(
-                file,
-                List.of(new com.editora.text.LspDiagnostic(
-                        0, 0, 0, 5, com.editora.text.LspDiagnostic.Severity.ERROR, "x", null, "jdtls"))));
+                file, List.of(new LspDiagnostic(0, 0, 0, 5, LspDiagnostic.Severity.ERROR, "x", null, "jdtls"))));
         fx.run(() -> fx.coordinator.buildWorkspace());
         assertEquals(tr("status.lsp.buildWorkspaceErrors"), fx.host.lastError());
 
@@ -1136,7 +1166,7 @@ class LspCoordinatorCommandsFxTest {
         fx.settle();
         assertTrue(fx.manager.isManaged(other));
         // The settings as applied before anything crashes: the baseline the "unrelated apply" check below compares
-        // against (JS review B112). An apply re-probes the servers, and a CI runner has no jdtls, so the probe is
+        // against. An apply re-probes the servers, and a CI runner has no jdtls, so the probe is
         // answered for the fixture's fake Java server first.
         LspTestHooks.cacheAvailability(fx.manager, "java", true);
         fx.run(() -> fx.coordinator.applySupport());
@@ -1168,20 +1198,20 @@ class LspCoordinatorCommandsFxTest {
             fx.settle();
         }
         assertTrue(fx.host.statuses.contains(loop), "a crash loop is reported instead of restarted forever");
-        // an error, so it raises the unread marker and is not lost under the next message (Bash review A11)…
+        // an error, so it raises the unread marker and is not lost under the next message…
         assertEquals(MessageLog.Severity.ERROR, StatusSeverity.of(loop));
-        // …and Doctor hears the server is given up on though it said nothing (Bash review A7)
+        // …and Doctor hears the server is given up on though it said nothing
         LspCoordinator.ServerTrouble trouble = FxTestSupport.callOnFx(() -> fx.coordinator.serverTrouble("java"));
         assertTrue(trouble != null && trouble.crashed() && trouble.detail().isEmpty(), String.valueOf(trouble));
         assertNull(FxTestSupport.callOnFx(() -> fx.coordinator.serverCrash("java")), "Settings has no words to show");
         assertFalse(fx.manager.isManaged(b.getPath()));
         assertFalse(FxTestSupport.callOnFx(b::isLspActive), "the dead server's marks are dropped");
-        // Showing or re-syncing a tab of that root does not fork it again (Node review E5)…
+        // Showing or re-syncing a tab of that root does not fork it again…
         int afterLoop = fx.fakes.size();
         FxTestSupport.runOnFx(() -> fx.coordinator.syncBuffer(b));
         fx.settle();
         assertEquals(afterLoop, fx.fakes.size(), "a crash-looped server is not restarted by a tab");
-        // …nor by a settings apply that changes nothing it could have lacked: a theme, a font (JS review B112)…
+        // …nor by a settings apply that changes nothing it could have lacked: a theme, a font…
         FxTestSupport.runOnFx(() -> fx.coordinator.applySupport());
         fx.settle();
         FxTestSupport.runOnFx(() -> fx.coordinator.syncBuffer(b));
@@ -1210,7 +1240,7 @@ class LspCoordinatorCommandsFxTest {
 
     private void watchedFlushElapsed() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.animation.PauseTransition flush = FxTestSupport.field(fx.coordinator, "watchedFlush");
+            PauseTransition flush = FxTestSupport.field(fx.coordinator, "watchedFlush");
             flush.stop();
             if (flush.getOnFinished() != null) {
                 flush.getOnFinished().handle(null);
@@ -1235,7 +1265,7 @@ class LspCoordinatorCommandsFxTest {
         assertTrue(fx.server().watchedFiles.isEmpty(), "nothing changed, nothing sent");
 
         FxTestSupport.runOnFx(() -> {
-            var changes = new java.util.ArrayList<ProjectPanel.FsChange>();
+            var changes = new ArrayList<ProjectPanel.FsChange>();
             changes.add(new ProjectPanel.FsChange(changed, ProjectPanel.FsKind.CREATED));
             changes.add(null);
             changes.add(new ProjectPanel.FsChange(null, ProjectPanel.FsKind.CHANGED));
@@ -1251,10 +1281,9 @@ class LspCoordinatorCommandsFxTest {
         assertEquals(2, events.size());
         assertEquals(changed.toUri().toString(), events.get(0).getUri());
         // Created then modified inside one burst is still a creation: a server told only "changed" about a file
-        // it never knew ignores it, and a new Python module stayed unresolved (Python review B6).
-        assertEquals(
-                org.eclipse.lsp4j.FileChangeType.Created, events.get(0).getType(), "a create is not lost to a modify");
-        assertEquals(org.eclipse.lsp4j.FileChangeType.Deleted, events.get(1).getType());
+        // it never knew ignores it, and a new Python module stayed unresolved.
+        assertEquals(FileChangeType.Created, events.get(0).getType(), "a create is not lost to a modify");
+        assertEquals(FileChangeType.Deleted, events.get(1).getType());
 
         watchedFlushElapsed();
         assertEquals(1, fx.server().watchedFiles.size(), "an empty queue sends nothing");
@@ -1340,9 +1369,9 @@ class LspCoordinatorCommandsFxTest {
         assertEquals(tr("status.settingChanged", "rust", "/opt/ra/rust-analyzer"), fx.host.lastStatus());
     }
 
-    private java.util.Map<String, Boolean> enabledStates(List<String> ids) throws Exception {
+    private Map<String, Boolean> enabledStates(List<String> ids) throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            java.util.Map<String, Boolean> out = new java.util.LinkedHashMap<>();
+            Map<String, Boolean> out = new LinkedHashMap<>();
             for (String id : ids) {
                 out.put(id, fx.coordinator.serverEnabled(id));
             }
@@ -1357,12 +1386,12 @@ class LspCoordinatorCommandsFxTest {
         for (int i = 0; i < ids.size(); i++) {
             int index = i;
             String id = ids.get(i);
-            java.util.Map<String, Boolean> before = enabledStates(ids);
+            Map<String, Boolean> before = enabledStates(ids);
             FxTestSupport.runOnFx(() -> {
                 fx.coordinator.chooseServerToggle();
                 fx.choose(index);
             });
-            java.util.Map<String, Boolean> flipped = new java.util.LinkedHashMap<>(before);
+            Map<String, Boolean> flipped = new LinkedHashMap<>(before);
             flipped.put(id, !before.get(id));
             assertEquals(flipped, enabledStates(ids), "toggling " + id + " changes that server and no other");
             FxTestSupport.runOnFx(() -> {
@@ -1384,13 +1413,12 @@ class LspCoordinatorCommandsFxTest {
         }
     }
 
-    // --- problems at the caret (Java review A6) ------------------------------------------------------
+    // --- problems at the caret ------------------------------------------------------
 
     private static final String PROBLEMS = "class A {\n    int a = x;\n    int b = y;\n    int c = 1;\n}\n";
 
-    private static com.editora.text.LspDiagnostic problem(
-            int line, int from, int to, com.editora.text.LspDiagnostic.Severity severity, String message) {
-        return new com.editora.text.LspDiagnostic(line, from, line, to, severity, message, null, "jdtls");
+    private static LspDiagnostic problem(int line, int from, int to, LspDiagnostic.Severity severity, String message) {
+        return new LspDiagnostic(line, from, line, to, severity, message, null, "jdtls");
     }
 
     private int[] caretOf(EditorBuffer b) throws Exception {
@@ -1402,9 +1430,9 @@ class LspCoordinatorCommandsFxTest {
     @Test
     void nextAndPreviousProblemWalkTheErrorsWrappingAndSayEach() throws Exception {
         EditorBuffer b = fx.open("A.java", PROBLEMS);
-        var x = problem(1, 12, 13, com.editora.text.LspDiagnostic.Severity.ERROR, "x cannot be resolved");
-        var y = problem(2, 12, 13, com.editora.text.LspDiagnostic.Severity.ERROR, "y cannot be resolved");
-        var unused = problem(3, 8, 9, com.editora.text.LspDiagnostic.Severity.WARNING, "c is never used");
+        var x = problem(1, 12, 13, LspDiagnostic.Severity.ERROR, "x cannot be resolved");
+        var y = problem(2, 12, 13, LspDiagnostic.Severity.ERROR, "y cannot be resolved");
+        var unused = problem(3, 8, 9, LspDiagnostic.Severity.WARNING, "c is never used");
         publish(b.getPath(), List.of(unused, y, x));
         fx.caret(b, 0, 0);
 
@@ -1436,16 +1464,14 @@ class LspCoordinatorCommandsFxTest {
     @Test
     void stepsThroughProblemsSelectTheRowInAnOpenProblemsWindowWithoutFocusingIt() throws Exception {
         EditorBuffer b = fx.open("A.java", PROBLEMS);
-        var x = problem(1, 12, 13, com.editora.text.LspDiagnostic.Severity.ERROR, "x cannot be resolved");
-        var y = problem(2, 12, 13, com.editora.text.LspDiagnostic.Severity.ERROR, "y cannot be resolved");
+        var x = problem(1, 12, 13, LspDiagnostic.Severity.ERROR, "x cannot be resolved");
+        var y = problem(2, 12, 13, LspDiagnostic.Severity.ERROR, "y cannot be resolved");
         publish(b.getPath(), List.of(y, x));
         ProblemsPanel panel = FxTestSupport.callOnFx(() -> fx.coordinator.problemsPanel());
-        javafx.scene.Scene window = FxTestSupport.callOnFx(
-                () -> new javafx.scene.Scene(new javafx.scene.layout.StackPane(panel), 300, 400)); // open
+        Scene window = FxTestSupport.callOnFx(() -> new Scene(new StackPane(panel), 300, 400)); // open
         @SuppressWarnings("unchecked")
-        javafx.scene.control.TreeView<Object> tree = (javafx.scene.control.TreeView<Object>)
-                FxTestSupport.<javafx.scene.control.TreeView<?>>field(panel, "tree");
-        java.util.concurrent.Callable<String> selected = () -> FxTestSupport.callOnFx(() -> {
+        TreeView<Object> tree = (TreeView<Object>) FxTestSupport.<TreeView<?>>field(panel, "tree");
+        Callable<String> selected = () -> FxTestSupport.callOnFx(() -> {
             var item = tree.getSelectionModel().getSelectedItem();
             return item == null ? null : String.valueOf(item.getValue());
         });
@@ -1466,8 +1492,8 @@ class LspCoordinatorCommandsFxTest {
     @Test
     void showProblemAtCaretSaysTheLinesProblem() throws Exception {
         EditorBuffer b = fx.open("A.java", PROBLEMS);
-        var hint = problem(1, 4, 7, com.editora.text.LspDiagnostic.Severity.HINT, "could be final");
-        var x = problem(1, 12, 13, com.editora.text.LspDiagnostic.Severity.ERROR, "x cannot be resolved");
+        var hint = problem(1, 4, 7, LspDiagnostic.Severity.HINT, "could be final");
+        var x = problem(1, 12, 13, LspDiagnostic.Severity.ERROR, "x cannot be resolved");
         publish(b.getPath(), List.of(hint, x));
 
         fx.caret(b, 1, 12);
@@ -1486,18 +1512,18 @@ class LspCoordinatorCommandsFxTest {
     private static String popupText(Popup popup) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             StringBuilder out = new StringBuilder();
-            java.util.ArrayDeque<javafx.scene.Node> todo = new java.util.ArrayDeque<>(popup.getContent());
+            ArrayDeque<Node> todo = new ArrayDeque<>(popup.getContent());
             while (!todo.isEmpty()) {
-                javafx.scene.Node n = todo.pop();
-                if (n instanceof javafx.scene.control.Labeled l) {
+                Node n = todo.pop();
+                if (n instanceof Labeled l) {
                     out.append(l.getText()).append('\n');
-                } else if (n instanceof javafx.scene.text.Text t) {
+                } else if (n instanceof Text t) {
                     out.append(t.getText()).append('\n');
                 }
-                if (n instanceof javafx.scene.control.ScrollPane sp && sp.getContent() != null) {
+                if (n instanceof ScrollPane sp && sp.getContent() != null) {
                     todo.push(sp.getContent());
                 }
-                if (n instanceof javafx.scene.Parent p) {
+                if (n instanceof Parent p) {
                     todo.addAll(p.getChildrenUnmodifiable());
                 }
             }
@@ -1507,14 +1533,13 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * lemminx's message lists what is allowed over several lines; the status line cut it at the first and
-     * hover said there was no documentation, so no keyboard user read it (XML review C6).
+     * hover said there was no documentation, so no keyboard user read it.
      */
     @Test
     void theWholeProblemAtTheCaretLeadsTheHoverCard() throws Exception {
         EditorBuffer b = fx.open("A.java", PROBLEMS);
         String message = "Invalid element name:\n - from\n\nOne of the following is expected:\n - to";
-        var x = new com.editora.text.LspDiagnostic(
-                1, 12, 1, 13, com.editora.text.LspDiagnostic.Severity.ERROR, message, "cvc-complex-type.2.4.a", "xml");
+        var x = new LspDiagnostic(1, 12, 1, 13, LspDiagnostic.Severity.ERROR, message, "cvc-complex-type.2.4.a", "xml");
         publish(b.getPath(), List.of(x));
 
         fx.caret(b, 1, 12);
@@ -1541,13 +1566,12 @@ class LspCoordinatorCommandsFxTest {
         assertEquals(tr("status.lsp.noHover"), fx.host.lastStatus(), "away from it, nothing as before");
     }
 
-    // --- Format Selection (Java review A13) ----------------------------------------------------------
+    // --- Format Selection ----------------------------------------------------------
 
     @Test
     void aSelectionIsFormattedAloneWholeLines() throws Exception {
         EditorBuffer b = fx.open("A.java", SOURCE);
-        fx.server().formattingResponse =
-                List.of(new org.eclipse.lsp4j.TextEdit(new Range(new Position(1, 0), new Position(1, 4)), "  "));
+        fx.server().formattingResponse = List.of(new TextEdit(new Range(new Position(1, 0), new Position(1, 4)), "  "));
         FxTestSupport.runOnFx(() -> b.getFocusedArea().selectRange(1, 6, 2, 0)); // ends at line 2's start
 
         fx.run(() -> fx.coordinator.formatDocument());
@@ -1559,7 +1583,7 @@ class LspCoordinatorCommandsFxTest {
         assertEquals("class A {\n  void go() {}\n}\n", FxTestSupport.callOnFx(b::getContent));
     }
 
-    // --- references that fail (Java review B13) ------------------------------------------------------
+    // --- references that fail ------------------------------------------------------
 
     @Test
     void aFailedReferencesRequestIsReportedAsAFailure() throws Exception {
@@ -1573,7 +1597,7 @@ class LspCoordinatorCommandsFxTest {
                 "not \"No references\": " + fx.host.lastError());
     }
 
-    // --- inside library source (Java review B7) ------------------------------------------------------
+    // --- inside library source ------------------------------------------------------
 
     @Test
     void hoverAndReferencesInsideLibrarySourceAskAboutItsUri() throws Exception {
@@ -1614,7 +1638,7 @@ class LspCoordinatorCommandsFxTest {
         assertEquals(1, fx.ops.jumps.size(), "the project's implementation is opened");
     }
 
-    // --- Search Everywhere's library classes (Java review E8) ----------------------------------------
+    // --- Search Everywhere's library classes ----------------------------------------
 
     @Test
     void theServersLibraryClassesBecomeSearchRowsAndOpenAsLibrarySource() throws Exception {
@@ -1626,15 +1650,13 @@ class LspCoordinatorCommandsFxTest {
                 new WorkspaceSymbol("Strings", SymbolKind.Class, Either.forLeft(at(a, 0, 6)), "demo"),
                 new WorkspaceSymbol("strip", SymbolKind.Method, Either.forLeft(location(JDT_STRING, 9, 4)), "String"),
                 new WorkspaceSymbol("Unrelated", SymbolKind.Class, Either.forLeft(location(JDT_STRING, 1, 0)), ""));
-        List<com.editora.search.SearchEverywhere.Item> rows = new java.util.ArrayList<>();
+        List<SearchEverywhere.Item> rows = new ArrayList<>();
 
         fx.run(() -> fx.coordinator.libraryTypeItems("Str", rows::addAll));
 
         assertEquals(
                 List.of("String"),
-                rows.stream()
-                        .map(com.editora.search.SearchEverywhere.Item::label)
-                        .toList(),
+                rows.stream().map(SearchEverywhere.Item::label).toList(),
                 "library types only: not the project's class, a method, or a name that does not match");
         assertEquals("java.lang", rows.get(0).detail());
 
@@ -1644,7 +1666,7 @@ class LspCoordinatorCommandsFxTest {
         assertEquals(1, fx.ops.readOnlyDocs.size());
         assertEquals("String.class", fx.ops.readOnlyDocs.get(0).title());
 
-        List<com.editora.search.SearchEverywhere.Item> none = new java.util.ArrayList<>(List.of(rows.get(0)));
+        List<SearchEverywhere.Item> none = new ArrayList<>(List.of(rows.get(0)));
         fx.run(() -> fx.coordinator.libraryTypeItems(" ", r -> {
             none.clear();
             none.addAll(r);
@@ -1652,7 +1674,7 @@ class LspCoordinatorCommandsFxTest {
         assertTrue(none.isEmpty(), "a blank query asks nothing");
     }
 
-    // --- Clean Java Workspace (Java review C14) ------------------------------------------------------
+    // --- Clean Java Workspace ------------------------------------------------------
 
     @Test
     void cleanJavaWorkspaceNeedsAJavaFileAndSaysWhatHappened() throws Exception {
@@ -1673,7 +1695,7 @@ class LspCoordinatorCommandsFxTest {
                 "a session with no workspace of Editora's own keeps it");
     }
 
-    // --- a server whose requests fail (Maven review C2) ----------------------------------------------
+    // --- a server whose requests fail ----------------------------------------------
 
     @Test
     void aFailingRequestIsSaidOnceAndAServerThatKeepsFailingIsGivenUp() throws Exception {
@@ -1700,7 +1722,7 @@ class LspCoordinatorCommandsFxTest {
         assertEquals("unknownMethod", LspCoordinator.methodLabel("unknownMethod"));
     }
 
-    // --- project-level problems after an import (Java review C19) ------------------------------------
+    // --- project-level problems after an import ------------------------------------
 
     @Test
     void anImportIsBuiltOnceSoProjectProblemsArriveAndAreSaid() throws Exception {
@@ -1724,12 +1746,12 @@ class LspCoordinatorCommandsFxTest {
                         .toList(),
                 "one quiet build per root, however many projects report");
 
-        var jdk = new com.editora.text.LspDiagnostic(
+        var jdk = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.WARNING,
+                LspDiagnostic.Severity.WARNING,
                 "Build path specifies execution environment JavaSE-1.8.",
                 null,
                 "jdtls");
@@ -1751,14 +1773,14 @@ class LspCoordinatorCommandsFxTest {
     @Test
     void aProjectMissingLombokIsOfferedItOnceAndItsServerRestartsWithIt() throws Exception {
         fx.open("A.java", SOURCE);
-        Path config = java.nio.file.Files.createDirectories(root.resolve("config"));
-        fx.ops.configManager = new com.editora.config.ConfigManager(config);
-        List<Path> asked = new java.util.ArrayList<>();
+        Path config = Files.createDirectories(root.resolve("config"));
+        fx.ops.configManager = new ConfigManager(config);
+        List<Path> asked = new ArrayList<>();
         fx.coordinator.lombokAsker = r -> {
             asked.add(r);
-            return java.util.concurrent.CompletableFuture.completedFuture(asked.size() == 1);
+            return CompletableFuture.completedFuture(asked.size() == 1);
         };
-        List<Path> installedInto = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Path> installedInto = new CopyOnWriteArrayList<>();
         fx.coordinator.lombokInstaller = dir -> {
             installedInto.add(dir);
             return dir.resolve("lombok-1.18.48.jar");
@@ -1781,11 +1803,10 @@ class LspCoordinatorCommandsFxTest {
     @Test
     void aDeclinedOrFailedLombokDownloadChangesNothingOrSaysWhy() throws Exception {
         fx.open("A.java", SOURCE);
-        fx.ops.configManager =
-                new com.editora.config.ConfigManager(java.nio.file.Files.createDirectories(root.resolve("c")));
-        fx.coordinator.lombokAsker = r -> java.util.concurrent.CompletableFuture.completedFuture(true);
+        fx.ops.configManager = new ConfigManager(Files.createDirectories(root.resolve("c")));
+        fx.coordinator.lombokAsker = r -> CompletableFuture.completedFuture(true);
         fx.coordinator.lombokInstaller = dir -> {
-            throw new java.io.IOException("offline");
+            throw new IOException("offline");
         };
         fx.run(() -> fx.coordinator.offerLombok(root.resolve("p")));
         OnFx.holdsWithin(() -> !fx.host.errors.isEmpty(), Duration.ofSeconds(10));
@@ -1806,11 +1827,11 @@ class LspCoordinatorCommandsFxTest {
         fx.host.settings.setJavaFormatOnSave(true);
         String uri = b.getPath().toUri().toString();
         fx.server().rawHandler = raw -> "java/organizeImports".equals(raw.method())
-                ? com.google.gson.JsonParser.parseString("{\"changes\":{\"" + uri + "\":[{\"range\":{\"start\":"
+                ? JsonParser.parseString("{\"changes\":{\"" + uri + "\":[{\"range\":{\"start\":"
                         + "{\"line\":1,\"character\":0},\"end\":{\"line\":2,\"character\":0}},\"newText\":\"\"}]}}")
                 : null;
         fx.server().formattingResponse =
-                List.of(new org.eclipse.lsp4j.TextEdit(new Range(new Position(3, 0), new Position(3, 2)), "    "));
+                List.of(new TextEdit(new Range(new Position(3, 0), new Position(3, 2)), "    "));
 
         fx.run(() -> fx.coordinator.afterUserSave(b));
         fx.settle();
@@ -1823,7 +1844,7 @@ class LspCoordinatorCommandsFxTest {
         fx.run(() -> fx.coordinator.afterUserSave(b)); // the save it made reaches the hook again: no new round
         assertEquals(1, fx.ops.saved.size());
 
-        // One Undo gives back what the user saved, not "organized but not formatted" (re-review AN7).
+        // One Undo gives back what the user saved, not "organized but not formatted".
         FxTestSupport.runOnFx(() -> b.getArea().getUndoManager().undo());
         assertEquals(UNTIDY, FxTestSupport.callOnFx(b::getContent));
         FxTestSupport.runOnFx(() -> b.getArea().getUndoManager().redo());
@@ -1848,7 +1869,7 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * While an import question is open no on-save action runs: a format on save changed the file under the question
-     * and its answer was dropped though the user typed nothing (eighth review AR1).
+     * and its answer was dropped though the user typed nothing.
      */
     @Test
     void noActionOnSaveRunsWhileAnImportQuestionIsOpen() throws Exception {
@@ -1857,7 +1878,7 @@ class LspCoordinatorCommandsFxTest {
         fx.host.settings.setJavaFormatOnSave(true);
         fx.host.settings.setJavaCleanupOnSave(true);
         fx.server().formattingResponse = List.of();
-        var question = com.editora.lsp.LspTestHooks.openQuestion(fx.manager, b.getPath());
+        var question = LspTestHooks.openQuestion(fx.manager, b.getPath());
         fx.run(() -> fx.coordinator.afterUserSave(b));
         fx.settle();
         assertTrue(fx.server().formattings.isEmpty() && fx.server().rawRequests.isEmpty(), "nothing while it is open");
@@ -1874,10 +1895,9 @@ class LspCoordinatorCommandsFxTest {
             "class A {\n    public String toString() {\n        return \"a\";\n    }\n}\n";
 
     private Object addOverride(EditorBuffer b) {
-        return com.google.gson.JsonParser.parseString(
-                "{\"changes\":{\"" + b.getPath().toUri() + "\":[{\"range\":{"
-                        + "\"start\":{\"line\":1,\"character\":0},\"end\":{\"line\":1,\"character\":0}},"
-                        + "\"newText\":\"    @Override\\n\"}]}}");
+        return JsonParser.parseString("{\"changes\":{\"" + b.getPath().toUri() + "\":[{\"range\":{"
+                + "\"start\":{\"line\":1,\"character\":0},\"end\":{\"line\":1,\"character\":0}},"
+                + "\"newText\":\"    @Override\\n\"}]}}");
     }
 
     @Test
@@ -1932,7 +1952,7 @@ class LspCoordinatorCommandsFxTest {
         LspManager other = new LspManager((f, d) -> {}, (t, m) -> {});
         try {
             LspTestHooks.useFakeSessions(other);
-            other.configure(true, java.util.Map.of("java", "jdtls"));
+            other.configure(true, Map.of("java", "jdtls"));
             LspTestHooks.shareServers(fx.manager, other);
             other.openDocument(file, LspTestHooks.sessionRoot(fx.manager, file), "java", SOURCE);
             FakeLanguageServer first = fx.server();
@@ -1954,19 +1974,18 @@ class LspCoordinatorCommandsFxTest {
 
     // --- Smart Type completion ----------------------------------------------------------------------
 
-    private static org.eclipse.lsp4j.CompletionItem typed(String label, String type, int relevance) {
-        var item = new org.eclipse.lsp4j.CompletionItem(label);
-        item.setKind(org.eclipse.lsp4j.CompletionItemKind.Field);
-        var details = new org.eclipse.lsp4j.CompletionItemLabelDetails();
+    private static CompletionItem typed(String label, String type, int relevance) {
+        var item = new CompletionItem(label);
+        item.setKind(CompletionItemKind.Field);
+        var details = new CompletionItemLabelDetails();
         details.setDescription(type);
         item.setLabelDetails(details);
         item.setSortText(String.valueOf(999_999_999L - relevance * 16L - 5));
         return item;
     }
 
-    private void serverOffers(org.eclipse.lsp4j.CompletionItem... items) {
-        fx.server().completionFuture =
-                java.util.concurrent.CompletableFuture.completedFuture(Either.forLeft(List.of(items)));
+    private void serverOffers(CompletionItem... items) {
+        fx.server().completionFuture = CompletableFuture.completedFuture(Either.forLeft(List.of(items)));
     }
 
     /** Waits for the completion request to reach the server, which takes a worker hop. */
@@ -1984,7 +2003,7 @@ class LspCoordinatorCommandsFxTest {
 
     @Test
     void smartTypeCompletionFiltersToTheDeclaredType() throws Exception {
-        fx.capabilities.setCompletionProvider(new org.eclipse.lsp4j.CompletionOptions());
+        fx.capabilities.setCompletionProvider(new CompletionOptions());
         EditorBuffer b = fx.open("A.java", "class A {\n    void f() {\n        String s = \n    }\n}\n");
         FxTestSupport.runOnFx(() -> fx.coordinator.wireBuffer(b)); // the completion source, as addBuffer does
         fx.caret(b, 2, 19);
@@ -2003,9 +2022,9 @@ class LspCoordinatorCommandsFxTest {
     void smartTypeCompletionAsksSignatureHelpForAnArgument() throws Exception {
         EditorBuffer b = fx.open("A.java", "class A {\n    void f() {\n        take(\n    }\n}\n");
         fx.caret(b, 2, 13);
-        var signature = new org.eclipse.lsp4j.SignatureInformation("take(int n) : void");
-        signature.setParameters(List.of(new org.eclipse.lsp4j.ParameterInformation("int n")));
-        var help = new org.eclipse.lsp4j.SignatureHelp(List.of(signature), 0, 0);
+        var signature = new SignatureInformation("take(int n) : void");
+        signature.setParameters(List.of(new ParameterInformation("int n")));
+        var help = new SignatureHelp(List.of(signature), 0, 0);
         fx.server().signatureHelpResponse = help;
         fx.run(() -> fx.coordinator.smartTypeCompletion());
         assertEquals(tr("status.lsp.smartType", "int"), fx.host.lastStatus());
@@ -2017,7 +2036,7 @@ class LspCoordinatorCommandsFxTest {
 
     @Test
     void smartTypeCompletionWithNothingExpectedOpensTheWholeList() throws Exception {
-        fx.capabilities.setCompletionProvider(new org.eclipse.lsp4j.CompletionOptions());
+        fx.capabilities.setCompletionProvider(new CompletionOptions());
         EditorBuffer b = fx.open("A.java", "class A {\n    void f() {\n        \n    }\n}\n");
         FxTestSupport.runOnFx(() -> fx.coordinator.wireBuffer(b)); // the completion source, as addBuffer does
         fx.caret(b, 2, 8);
@@ -2035,7 +2054,7 @@ class LspCoordinatorCommandsFxTest {
         assertEquals(tr("status.lsp.smartTypeJavaOnly"), fx.host.lastStatus());
     }
 
-    // --- a failed import says why (re-review CN2, CN9) -----------------------------------------------
+    // --- a failed import says why -----------------------------------------------
 
     private void awaitError(String expected) throws Exception {
         // a failure without a project diagnostic is said after up to six seconds: one naming its folder may come
@@ -2063,24 +2082,23 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * A pom.xml that does not parse when jdtls first imports it: m2e skips it with a ProjectStatus of OK, and a source
-     * file is "a non-project file". The import failed; not "Loaded and ready" (tenth review CO2).
+     * file is "a non-project file". The import failed; not "Loaded and ready".
      */
     @Test
     void aSourceFileOutsideTheProjectMeansTheImportFailed() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project><brokenTag></project>");
-        java.nio.file.Files.createDirectories(root.resolve("src/main/java/demo"));
+        Files.writeString(root.resolve("pom.xml"), "<project><brokenTag></project>");
+        Files.createDirectories(root.resolve("src/main/java/demo"));
         EditorBuffer b = fx.open("src/main/java/demo/A.java", "package demo;\n\nclass A {}\n");
         String why = "A.java is a non-project file, only syntax errors are reported";
-        var warning = new com.editora.text.LspDiagnostic(
-                0, 0, 0, 1, com.editora.text.LspDiagnostic.Severity.WARNING, why, null, "jdtls");
+        var warning = new LspDiagnostic(0, 0, 0, 1, LspDiagnostic.Severity.WARNING, why, null, "jdtls");
         publish(b.getPath(), List.of(warning));
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ServiceReady", "ServiceReady"));
         awaitStatus(tr("status.lsp.readyNotImported", "jdtls"));
-        // the build file and its parse error, not the Java file jdtls names (eleventh review CM4)
+        // the build file and its parse error, not the Java file jdtls names
         String said = fx.host.lastError();
         assertTrue(
                 said.startsWith(tr("status.lsp.importProblemWhy", "jdtls", "").replaceFirst(":.*", "")), said);
-        // its line and column through the catalog, not English glued on (twelfth review CL4)
+        // its line and column through the catalog, not English glued on
         assertTrue(
                 said.contains(
                         tr("status.lsp.pomUnreadableAt", "pom.xml", "", 1, 99).replaceFirst("99.*", "")),
@@ -2088,13 +2106,13 @@ class LspCoordinatorCommandsFxTest {
     }
 
     /**
-     * Regression (r/JavaFX dry run, 2026-11-27): completion named a JavaFX method's parameters {@code arg0} because no
+     * Regression: completion named a JavaFX method's parameters {@code arg0} because no
      * library sources were downloaded. A Maven project's first healthy import offers them once; Download Sources turns
      * the download on.
      */
     @Test
     void aMavenProjectsFirstImportOffersLibrarySourcesOnce() throws Exception {
-        java.nio.file.Files.writeString(
+        Files.writeString(
                 root.resolve("pom.xml"),
                 "<project><modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>a</artifactId><version>1</version></project>");
         EditorBuffer b = fx.open("A.java", SOURCE);
@@ -2119,22 +2137,21 @@ class LspCoordinatorCommandsFxTest {
     }
 
     /**
-     * Regression (r/JavaFX dry run, 2026-11-27): before the folder is trusted jdtls runs without its build, so every
+     * Regression: before the folder is trusted jdtls runs without its build, so every
      * file is "a non-project file". That is what the Trust Folder notice says, not an import failure: no error.
      */
     @Test
     void aNonProjectFileWhileTheBuildWaitsForTrustIsNoImportFailure() throws Exception {
-        java.nio.file.Files.writeString(
-                root.resolve("pom.xml"), "<project><modelVersion>4.0.0</modelVersion></project>");
-        java.nio.file.Files.createDirectories(root.resolve("src/main/java/demo"));
+        Files.writeString(root.resolve("pom.xml"), "<project><modelVersion>4.0.0</modelVersion></project>");
+        Files.createDirectories(root.resolve("src/main/java/demo"));
         EditorBuffer b = fx.open("src/main/java/demo/A.java", "package demo;\n\nclass A {}\n");
         LspTestHooks.startedUntrusted(fx.manager, b.getPath(), true);
-        var warning = new com.editora.text.LspDiagnostic(
+        var warning = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.WARNING,
+                LspDiagnostic.Severity.WARNING,
                 "A.java is a non-project file, only syntax errors are reported",
                 null,
                 "jdtls");
@@ -2156,19 +2173,19 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * A window that joins after a failed import gets the project's diagnostic before the import's line, both replayed:
-     * the failure is one error, not two (tenth review CP3).
+     * the failure is one error, not two.
      */
     @Test
     void aWindowJoiningAfterAFailedImportCountsOneError() throws Exception {
         EditorBuffer b = fx.open("A.java", SOURCE);
         LspTestHooks.logError(
                 fx.manager, b.getPath(), "Could not fetch model of type 'Map' using connection to Gradle");
-        var cause = new com.editora.text.LspDiagnostic(
+        var cause = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
+                LspDiagnostic.Severity.ERROR,
                 "The supplied phased action failed with an exception.\nBuild file 'build.gradle' line: 3\n"
                         + "Could not find method thisIsNotAConfiguration() for arguments [x]",
                 null,
@@ -2184,20 +2201,20 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * A reactor whose module's pom.xml does not parse: jdtls imports the others and says nothing of it, so the module's
-     * failure is said, naming its pom (eleventh review CO2, CM4).
+     * failure is said, naming its pom.
      */
     @Test
     void aModulePomThatDoesNotParseIsAFailedImport() throws Exception {
-        java.nio.file.Files.writeString(
+        Files.writeString(
                 root.resolve("pom.xml"),
                 "<project><modules><module>core</module><module>app</module></modules></project>");
-        java.nio.file.Files.createDirectories(root.resolve("core"));
-        java.nio.file.Files.writeString(root.resolve("core/pom.xml"), "<project/>");
-        java.nio.file.Files.createDirectories(root.resolve("app/src/main/java"));
-        java.nio.file.Files.writeString(root.resolve("app/pom.xml"), "<project>\n<brokenTag>\n</project>\n");
+        Files.createDirectories(root.resolve("core"));
+        Files.writeString(root.resolve("core/pom.xml"), "<project/>");
+        Files.createDirectories(root.resolve("app/src/main/java"));
+        Files.writeString(root.resolve("app/pom.xml"), "<project>\n<brokenTag>\n</project>\n");
         EditorBuffer app = fx.open("app/src/main/java/App.java", "class App {}\n");
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ServiceReady", "ServiceReady"));
-        // the module that failed is named, not the whole project (thirteenth review CK5)
+        // the module that failed is named, not the whole project
         awaitStatus(tr("status.lsp.readyNotImported", tr("status.lsp.serverInFolder", "jdtls", "app")));
         String said = fx.host.lastError();
         assertTrue(
@@ -2212,16 +2229,15 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * A loose file opened first makes jdtls put the project's files in an invisible project: "not on the classpath of
-     * project project_…" is a failed import too (eleventh review CO2).
+     * project project_…" is a failed import too.
      */
     @Test
     void anInvisibleProjectsFileMeansTheImportFailed() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project/>");
-        java.nio.file.Files.createDirectories(root.resolve("src/main/java/demo"));
+        Files.writeString(root.resolve("pom.xml"), "<project/>");
+        Files.createDirectories(root.resolve("src/main/java/demo"));
         EditorBuffer b = fx.open("src/main/java/demo/A.java", "package demo;\n\nclass A {}\n");
         String why = "A.java is not on the classpath of project project_d15135a6, only syntax errors are reported";
-        var warning = new com.editora.text.LspDiagnostic(
-                0, 0, 0, 1, com.editora.text.LspDiagnostic.Severity.WARNING, why, null, "jdtls");
+        var warning = new LspDiagnostic(0, 0, 0, 1, LspDiagnostic.Severity.WARNING, why, null, "jdtls");
         publish(b.getPath(), List.of(warning));
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ServiceReady", "ServiceReady"));
         awaitError(tr("status.lsp.importProblemWhy", "jdtls", why.replaceFirst("[.\\s]+$", "")));
@@ -2230,7 +2246,7 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * jdtls logs an Error for every workspace build that finds a compile error; an import that succeeded after it
-     * forgets it, so a later build problem is "the build has problems", not a failed import (eleventh review CM1).
+     * forgets it, so a later build problem is "the build has problems", not a failed import.
      */
     @Test
     void anErrorLoggedBeforeAGoodImportIsNoImportFailure() throws Exception {
@@ -2246,21 +2262,21 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * Two builds side by side under a project folder with no build file of its own: a failed Gradle import is that
-     * build's, and the Maven build's files stay checked (eleventh review CM2).
+     * build's, and the Maven build's files stay checked.
      */
     @Test
     void aFailedBuildBesideAnotherIsItsFoldersOwn() throws Exception {
         // the root has no build file of its own; its server imports a Gradle build in gb/, whose import fails
-        java.nio.file.Files.createDirectories(root.resolve("gb"));
+        Files.createDirectories(root.resolve("gb"));
         EditorBuffer beside = fx.open("A.java", SOURCE);
         LspTestHooks.logError(fx.manager, beside.getPath(), "Could not fetch model of type 'Map'");
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ProjectStatus", "WARNING"));
-        var cause = new com.editora.text.LspDiagnostic(
+        var cause = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
+                LspDiagnostic.Severity.ERROR,
                 "The supplied phased action failed.\nCould not find method thisIsNotAConfiguration()",
                 null,
                 "jdtls");
@@ -2269,9 +2285,9 @@ class LspCoordinatorCommandsFxTest {
                 "status.lsp.importProblemWhy",
                 tr("status.lsp.serverInFolder", "jdtls", "gb"),
                 "Could not find method thisIsNotAConfiguration()"));
-        java.util.Set<String> failed = FxTestSupport.field(fx.coordinator, "importFailed");
+        Set<String> failed = FxTestSupport.field(fx.coordinator, "importFailed");
         assertTrue(
-                FxTestSupport.callOnFx(() -> failed.stream().anyMatch(k -> k.endsWith(java.io.File.separator + "gb"))),
+                FxTestSupport.callOnFx(() -> failed.stream().anyMatch(k -> k.endsWith(File.separator + "gb"))),
                 "gb's build failed");
         Object besideNote = FxTestSupport.callOnFx(() -> FxTestSupport.field(beside.problemCounter(), "note"));
         assertEquals(null, besideNote, "the file beside it is checked");
@@ -2279,21 +2295,21 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * A failed Gradle build in tools/ under a Maven root whose own pom parses is tools/'s: the root's files stay
-     * checked (twelfth review CM2).
+     * checked.
      */
     @Test
     void aFailedBuildUnderARootWithItsOwnBuildIsItsFoldersOwn() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project/>");
-        java.nio.file.Files.createDirectories(root.resolve("tools"));
+        Files.writeString(root.resolve("pom.xml"), "<project/>");
+        Files.createDirectories(root.resolve("tools"));
         EditorBuffer main = fx.open("A.java", SOURCE);
         LspTestHooks.logError(fx.manager, main.getPath(), "Could not fetch model of type 'Map'");
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ProjectStatus", "WARNING"));
-        var cause = new com.editora.text.LspDiagnostic(
+        var cause = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
+                LspDiagnostic.Severity.ERROR,
                 "The supplied phased action failed.\nCould not find method nope()",
                 null,
                 "jdtls");
@@ -2308,12 +2324,12 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * An import that threw before jdtls said it was ready (a dependency without an artifactId) is a failed import, its
-     * files not checked: it read "Loaded and ready" (thirteenth review CK2).
+     * files not checked: it read "Loaded and ready".
      */
     @Test
     void anImportThatThrewBeforeReadyIsAFailedImport() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project/>");
-        java.nio.file.Files.createDirectories(root.resolve("src/main/java"));
+        Files.writeString(root.resolve("pom.xml"), "<project/>");
+        Files.createDirectories(root.resolve("src/main/java"));
         EditorBuffer b = fx.open("src/main/java/Main.java", "class Main {}\n");
         LspTestHooks.statusError(fx.manager, b.getPath(), "artifactId can neither be null, empty nor blank");
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ServiceReady", "ServiceReady"));
@@ -2332,24 +2348,24 @@ class LspCoordinatorCommandsFxTest {
      */
     @Test
     void aSourceFileOffItsOwnProjectsClasspathIsAFailedImport() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project/>");
-        java.nio.file.Files.createDirectories(root.resolve("src/main/java"));
+        Files.writeString(root.resolve("pom.xml"), "<project/>");
+        Files.createDirectories(root.resolve("src/main/java"));
         EditorBuffer b = fx.open("src/main/java/Main.java", "class Main {}\n");
-        var pom = new com.editora.text.LspDiagnostic(
+        var pom = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
+                LspDiagnostic.Severity.ERROR,
                 "Project build error: 'dependencies.dependency.version' for g:a:jar is missing.",
                 null,
                 "jdtls");
-        var warning = new com.editora.text.LspDiagnostic(
+        var warning = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.WARNING,
+                LspDiagnostic.Severity.WARNING,
                 "Main.java is not on the classpath of project shelf-debug-demo, only syntax errors are reported",
                 null,
                 "jdtls");
@@ -2368,16 +2384,16 @@ class LspCoordinatorCommandsFxTest {
      */
     @Test
     void aHealthyProjectsFileOffItsClasspathIsNoFailedImport() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project/>");
-        java.nio.file.Files.createDirectories(root.resolve("samples/demo/src/main/java"));
-        java.nio.file.Files.writeString(root.resolve("samples/demo/pom.xml"), "<project/>");
+        Files.writeString(root.resolve("pom.xml"), "<project/>");
+        Files.createDirectories(root.resolve("samples/demo/src/main/java"));
+        Files.writeString(root.resolve("samples/demo/pom.xml"), "<project/>");
         EditorBuffer b = fx.open("samples/demo/src/main/java/Sample.java", "class Sample {}\n");
-        var warning = new com.editora.text.LspDiagnostic(
+        var warning = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.WARNING,
+                LspDiagnostic.Severity.WARNING,
                 "Sample.java is not on the classpath of project root, only syntax errors are reported",
                 null,
                 "jdtls");
@@ -2393,17 +2409,16 @@ class LspCoordinatorCommandsFxTest {
      */
     @Test
     void anUnresolvableParentIsAFailedImport() throws Exception {
-        java.nio.file.Files.writeString(
-                root.resolve("pom.xml"), "<project><modules><module>app</module></modules></project>");
-        java.nio.file.Files.createDirectories(root.resolve("app/src/main/java"));
-        java.nio.file.Files.writeString(root.resolve("app/pom.xml"), "<project/>");
+        Files.writeString(root.resolve("pom.xml"), "<project><modules><module>app</module></modules></project>");
+        Files.createDirectories(root.resolve("app/src/main/java"));
+        Files.writeString(root.resolve("app/pom.xml"), "<project/>");
         EditorBuffer app = fx.open("app/src/main/java/App.java", "class App {}\n");
-        var parent = new com.editora.text.LspDiagnostic(
+        var parent = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
+                LspDiagnostic.Severity.ERROR,
                 "Project build error: Non-resolvable parent POM for demo:app:1.1",
                 null,
                 "jdtls");
@@ -2424,15 +2439,15 @@ class LspCoordinatorCommandsFxTest {
      */
     @Test
     void aFixedModelErrorCleansTheWorkspace() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project/>");
-        java.nio.file.Files.createDirectories(root.resolve("src/main/java"));
+        Files.writeString(root.resolve("pom.xml"), "<project/>");
+        Files.createDirectories(root.resolve("src/main/java"));
         EditorBuffer b = fx.open("src/main/java/Main.java", "class Main {}\n");
-        var model = new com.editora.text.LspDiagnostic(
+        var model = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
+                LspDiagnostic.Severity.ERROR,
                 "Project build error: 'dependencies.dependency.version' for g:a:jar is missing.",
                 null,
                 "jdtls");
@@ -2457,15 +2472,15 @@ class LspCoordinatorCommandsFxTest {
      */
     @Test
     void aModelErrorFixedOutsideEditoraCleansTheWorkspace() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project/>");
-        java.nio.file.Files.createDirectories(root.resolve("src/main/java"));
+        Files.writeString(root.resolve("pom.xml"), "<project/>");
+        Files.createDirectories(root.resolve("src/main/java"));
         EditorBuffer b = fx.open("src/main/java/Main.java", "class Main {}\n");
-        var model = new com.editora.text.LspDiagnostic(
+        var model = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
+                LspDiagnostic.Severity.ERROR,
                 "Project build error: 'dependencies.dependency.version' for g:a:jar is missing.",
                 null,
                 "jdtls");
@@ -2476,7 +2491,7 @@ class LspCoordinatorCommandsFxTest {
         fx.host.statuses.clear();
         // The fix lands on disk; the server root's own watcher reports it (the panel's copy of the event is not sent
         // again for a file that watcher covers, Bash review B16).
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project><!-- fixed --></project>");
+        Files.writeString(root.resolve("pom.xml"), "<project><!-- fixed --></project>");
         fx.run(() -> fx.coordinator.watchedFilesReloaded(List.of(root.resolve("pom.xml"))));
         // the watcher coalesces, then the batch reaches the FX thread
         OnFx.holdsWithin(
@@ -2487,8 +2502,8 @@ class LspCoordinatorCommandsFxTest {
     /** A source file of a pom-packaging module is never compiled, and says so (fourteenth check CJ3). */
     @Test
     void aPomPackagingModulesSourceIsNotChecked() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project><packaging>pom</packaging></project>");
-        java.nio.file.Files.createDirectories(root.resolve("src/main/java"));
+        Files.writeString(root.resolve("pom.xml"), "<project><packaging>pom</packaging></project>");
+        Files.createDirectories(root.resolve("src/main/java"));
         EditorBuffer b = fx.open("src/main/java/Main.java", "class Main {}\n");
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ServiceReady", "ServiceReady"));
         awaitError(tr("status.lsp.importProblemWhy", "jdtls", tr("status.lsp.pomPackaging", "pom.xml")));
@@ -2500,7 +2515,7 @@ class LspCoordinatorCommandsFxTest {
     /** A Gradle dependency it cannot fetch is a build with problems, its files checked (fourteenth check CJ4). */
     @Test
     void anUnresolvedGradleDependencyIsBuildProblems() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("build.gradle"), "plugins { id 'java' }\n");
+        Files.writeString(root.resolve("build.gradle"), "plugins { id 'java' }\n");
         EditorBuffer b = fx.open("A.java", SOURCE);
         LspTestHooks.logError(fx.manager, b.getPath(), "Unresolved dependency: com.example:does-not-exist:1.0");
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ProjectStatus", "WARNING"));
@@ -2511,23 +2526,23 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * Beside another build under a root with no build file, a pom.xml that does not parse makes its files non-project
-     * files: that build's import failed, named by its pom (twelfth review CL2).
+     * files: that build's import failed, named by its pom.
      */
     @Test
     void aBrokenPomBesideAnotherBuildIsAFailedImport() throws Exception {
-        java.nio.file.Files.createDirectories(root.resolve("shelf/src/main/java"));
-        java.nio.file.Files.writeString(root.resolve("shelf/pom.xml"), "<project>\n<brokenTag>\n</project>\n");
-        java.nio.file.Files.createDirectories(root.resolve("gradle2"));
-        java.nio.file.Files.writeString(root.resolve("gradle2/build.gradle"), "plugins { id 'java' }\n");
+        Files.createDirectories(root.resolve("shelf/src/main/java"));
+        Files.writeString(root.resolve("shelf/pom.xml"), "<project>\n<brokenTag>\n</project>\n");
+        Files.createDirectories(root.resolve("gradle2"));
+        Files.writeString(root.resolve("gradle2/build.gradle"), "plugins { id 'java' }\n");
         asProject(); // opened as the project: the server's root has no build file of its own
         EditorBuffer b = fx.open("shelf/src/main/java/Main.java", "class Main {}\n");
         assertEquals(root, FxTestSupport.callOnFx(() -> fx.manager.javaSessionRoot(b.getPath())), "precondition");
-        var warning = new com.editora.text.LspDiagnostic(
+        var warning = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.WARNING,
+                LspDiagnostic.Severity.WARNING,
                 "Main.java is a non-project file, only syntax errors are reported",
                 null,
                 "jdtls");
@@ -2548,7 +2563,7 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * jdtls logs a Java Model Exception for each request on a file outside the source folders: no import failure, so
-     * a later pom break is "the build has problems" (twelfth review CM1).
+     * a later pom break is "the build has problems".
      */
     @Test
     void aJavaModelExceptionIsNoImportFailure() throws Exception {
@@ -2566,20 +2581,20 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * Inside the project the Project panel watches only expanded folders: a module's pom.xml changed in a collapsed
-     * one still reaches jdtls, from a build-file watcher of the server root (twelfth review CL1).
+     * one still reaches jdtls, from a build-file watcher of the server root.
      */
     @Test
     void aModulesBuildFileChangeReachesTheServer() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project/>");
-        java.nio.file.Path app = java.nio.file.Files.createDirectories(root.resolve("app"));
-        java.nio.file.Files.writeString(app.resolve("pom.xml"), "<project/>");
+        Files.writeString(root.resolve("pom.xml"), "<project/>");
+        Path app = Files.createDirectories(root.resolve("app"));
+        Files.writeString(app.resolve("pom.xml"), "<project/>");
         asProject(); // inside the project: the Project panel's watcher, not the server's, covers the tree
         fx.open("A.java", SOURCE);
         String uri = app.resolve("pom.xml").toUri().toString();
         boolean seen = false;
         // Written again each second it is not heard: a watcher still being set up may miss a change.
         for (int attempt = 0; attempt < 6 && !seen; attempt++) {
-            java.nio.file.Files.writeString(app.resolve("pom.xml"), "<project><!-- " + attempt + " --></project>");
+            Files.writeString(app.resolve("pom.xml"), "<project><!-- " + attempt + " --></project>");
             seen = OnFx.holdsWithin(
                     () -> List.copyOf(fx.server().watchedFiles).stream()
                             .flatMap(p -> p.getChanges().stream())
@@ -2597,7 +2612,7 @@ class LspCoordinatorCommandsFxTest {
         fx.ops.projectRoot = root;
         FxTestSupport.runOnFx(() -> {
             try {
-                java.lang.reflect.Field applied = LspCoordinator.class.getDeclaredField("appliedProjectRoot");
+                Field applied = LspCoordinator.class.getDeclaredField("appliedProjectRoot");
                 applied.setAccessible(true);
                 applied.set(fx.coordinator, root);
             } catch (ReflectiveOperationException e) {
@@ -2609,14 +2624,14 @@ class LspCoordinatorCommandsFxTest {
     /** A Java file in no source folder of the project is a non-project file by rights: ready (CO2). */
     @Test
     void aLooseFileOutsideTheSourceFoldersIsNoFailedImport() throws Exception {
-        java.nio.file.Files.writeString(root.resolve("pom.xml"), "<project/>");
+        Files.writeString(root.resolve("pom.xml"), "<project/>");
         EditorBuffer b = fx.open("Scratch.java", "class Scratch {}\n");
-        var warning = new com.editora.text.LspDiagnostic(
+        var warning = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.WARNING,
+                LspDiagnostic.Severity.WARNING,
                 "Scratch.java is a non-project file, only syntax errors are reported",
                 null,
                 "jdtls");
@@ -2628,26 +2643,26 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * A failed import is said in the project's own words when jdtls put an error on the project, belongs to that
-     * project's folder only, and an OK import of that folder clears it (third review CT3, CT7).
+     * project's folder only, and an OK import of that folder clears it.
      */
     @Test
     void aFailedImportIsTheFoldersOwnAndSaysTheProjectsReason() throws Exception {
         EditorBuffer b = fx.open("A.java", SOURCE);
         LspTestHooks.logError(
                 fx.manager, b.getPath(), "Could not fetch model of type 'Map' using connection to Gradle");
-        var cause = new com.editora.text.LspDiagnostic(
+        var cause = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
+                LspDiagnostic.Severity.ERROR,
                 "The supplied phased action failed with an exception.\nBuild file 'build.gradle' line: 3\n"
                         + "Could not find method thisIsNotAConfiguration() for arguments [x]",
                 null,
                 "jdtls");
         publish(root, List.of(cause));
-        Path other = java.nio.file.Files.createDirectories(root.resolve("other-project"));
-        Path otherFile = java.nio.file.Files.writeString(other.resolve("B.java"), "class B {}");
+        Path other = Files.createDirectories(root.resolve("other-project"));
+        Path otherFile = Files.writeString(other.resolve("B.java"), "class B {}");
         fx.run(() -> fx.manager.openDocument(otherFile, other, "java", "class B {}")); // a live server there
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ProjectStatus", "WARNING"));
         awaitError(tr(
@@ -2656,7 +2671,7 @@ class LspCoordinatorCommandsFxTest {
                 "Could not find method thisIsNotAConfiguration() for arguments [x]"));
 
         fx.run(() -> fx.coordinator.onServerStatus("java", other, "ServiceReady", "ServiceReady"));
-        // another folder's import is not this one's failure, and with two folders each is named (fourth review CF2)
+        // another folder's import is not this one's failure, and with two folders each is named
         awaitStatus(tr("status.lsp.ready", tr("status.lsp.serverInFolder", "jdtls", "other-project")));
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ServiceReady", "ServiceReady"));
         awaitStatus(tr(
@@ -2682,12 +2697,12 @@ class LspCoordinatorCommandsFxTest {
                 fx.manager, b.getPath(), "Could not fetch model of type 'Map' using connection to Gradle");
         fx.host.errors.clear();
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ProjectStatus", "WARNING"));
-        var cause = new com.editora.text.LspDiagnostic(
+        var cause = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
+                LspDiagnostic.Severity.ERROR,
                 "The supplied phased action failed with an exception.\nBuild file 'build.gradle' line: 3\n"
                         + "Could not find method thisIsNotAConfiguration() for arguments [x]",
                 null,
@@ -2710,12 +2725,12 @@ class LspCoordinatorCommandsFxTest {
         LspTestHooks.logError(fx.manager, b.getPath(), "Could not fetch model of type 'Map'");
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ProjectStatus", "WARNING"));
         awaitError(tr("status.lsp.importProblemWhy", "jdtls", "Could not fetch model of type 'Map'"));
-        var cause = new com.editora.text.LspDiagnostic(
+        var cause = new LspDiagnostic(
                 0,
                 0,
                 0,
                 1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
+                LspDiagnostic.Severity.ERROR,
                 "The supplied phased action failed.\nCould not find method nope()",
                 null,
                 "jdtls");
@@ -2735,7 +2750,7 @@ class LspCoordinatorCommandsFxTest {
                 fx.host.statuses.contains(tr("status.lsp.importProblem", "jdtls")),
                 "said once, at ready: mid-import it came twice in two wordings (fourth review CF4)");
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ServiceReady", "ServiceReady"));
-        awaitStatus(tr("status.lsp.readyWithProblems", "jdtls")); // not "did not import" (third review CT2)
+        awaitStatus(tr("status.lsp.readyWithProblems", "jdtls")); // not "did not import"
 
         fx.host.statuses.clear();
         fx.run(() -> fx.coordinator.onServerStatus("java", root, "ProjectStatus", "OK")); // the pom was fixed
@@ -2747,14 +2762,14 @@ class LspCoordinatorCommandsFxTest {
 
     /**
      * Reload run from the build.gradle tab, which the fix and the failure message point the user to, and saving that
-     * file, both import a project that failed again (fourth review CT1): the build file has no server of its own, so
+     * file, both import a project that failed again: the build file has no server of its own, so
      * its folder's failure was missed and an update went to a project that does not exist.
      */
     @Test
     void reloadOrSaveFromTheBuildFileImportsAFailedProjectAgain() throws Exception {
         EditorBuffer b = fx.open("A.java", SOURCE);
         Path sessionRoot = LspTestHooks.sessionRoot(fx.manager, b.getPath());
-        Path buildFile = java.nio.file.Files.writeString(root.resolve("build.gradle"), "plugins { id 'java' }\n");
+        Path buildFile = Files.writeString(root.resolve("build.gradle"), "plugins { id 'java' }\n");
         EditorBuffer build = FxTestSupport.callOnFx(EditorBuffer::new); // no server edits it
         FxTestSupport.runOnFx(() -> {
             build.setPath(buildFile);
@@ -2796,11 +2811,11 @@ class LspCoordinatorCommandsFxTest {
         EditorBuffer b = fx.open("A.java", SOURCE);
         assertTrue(fx.manager.isManaged(b.getPath()));
         try {
-            FxTestSupport.runOnFx(() -> com.editora.lsp.LspManager.holdForInstall("java"));
+            FxTestSupport.runOnFx(() -> LspManager.holdForInstall("java"));
             assertFalse(fx.manager.isManaged(b.getPath()));
             assertEquals(tr("status.lsp.heldForInstall", "jdtls"), fx.host.lastStatus());
         } finally {
-            FxTestSupport.runOnFx(() -> com.editora.lsp.LspManager.releaseAfterInstall("java"));
+            FxTestSupport.runOnFx(() -> LspManager.releaseAfterInstall("java"));
         }
         OnFx.holdsWithin(() -> fx.manager.isManaged(b.getPath()), Duration.ofSeconds(10));
         assertTrue(fx.manager.isManaged(b.getPath()), "reopened without a Restart Language Servers");
@@ -2834,12 +2849,11 @@ class LspCoordinatorCommandsFxTest {
 
     @Test
     void aFilesPackageLineIsReadFromDiskWhileItsBufferIsStillEmpty() throws Exception {
-        Path hello =
-                java.nio.file.Files.createDirectories(root.resolve("src/demo")).resolve("Hello.java");
-        java.nio.file.Files.writeString(hello, "/* licence */\npackage demo;\n\nclass Hello {}\n");
+        Path hello = Files.createDirectories(root.resolve("src/demo")).resolve("Hello.java");
+        Files.writeString(hello, "/* licence */\npackage demo;\n\nclass Hello {}\n");
         assertEquals(
                 "demo",
-                com.editora.dap.JavaSourceRootFix.declaredPackage(LspCoordinator.packageSource("", hello)),
+                JavaSourceRootFix.declaredPackage(LspCoordinator.packageSource("", hello)),
                 "the server is chosen before the text loads (third review CT4)");
         assertEquals("typed", LspCoordinator.packageSource("typed", hello), "a loaded buffer is read as it is");
         assertEquals("", LspCoordinator.packageSource("", root.resolve("missing.java")));
@@ -2847,7 +2861,7 @@ class LspCoordinatorCommandsFxTest {
 
     @Test
     void aLooseJavaFileIsRootedWhereItsPackageSays() throws Exception {
-        java.nio.file.Files.createDirectories(root.resolve("src/demo"));
+        Files.createDirectories(root.resolve("src/demo"));
         EditorBuffer b = fx.open("src/demo/Hello.java", "package demo;\n\nclass Hello {}\n");
         assertEquals(
                 root.resolve("src").toAbsolutePath().normalize(),
@@ -2857,7 +2871,7 @@ class LspCoordinatorCommandsFxTest {
                 "not src/demo, where jdtls expected the default package (re-review C6)");
     }
 
-    /** Reload Project Configuration on a project that imported ends on "Loaded and ready" (fifth review CV3). */
+    /** Reload Project Configuration on a project that imported ends on "Loaded and ready". */
     @Test
     void aReloadEndsOnReady() throws Exception {
         EditorBuffer b = fx.open("A.java", SOURCE);
@@ -2874,12 +2888,12 @@ class LspCoordinatorCommandsFxTest {
     @Test
     void aReloadKeepsAnotherProjectsFailedImport() throws Exception {
         fx.open("A.java", SOURCE);
-        Path other = java.nio.file.Files.createDirectories(root.resolve("other-project"));
-        Path otherFile = java.nio.file.Files.writeString(other.resolve("B.java"), "class B {}");
+        Path other = Files.createDirectories(root.resolve("other-project"));
+        Path otherFile = Files.writeString(other.resolve("B.java"), "class B {}");
         fx.run(() -> fx.manager.openDocument(otherFile, other, "java", "class B {}"));
         LspTestHooks.logError(fx.manager, otherFile, "Could not fetch model of type 'Map'");
         fx.run(() -> fx.coordinator.onServerStatus("java", other, "ProjectStatus", "WARNING"));
-        java.util.Set<String> failed = FxTestSupport.field(fx.coordinator, "importFailed");
+        Set<String> failed = FxTestSupport.field(fx.coordinator, "importFailed");
         assertTrue(FxTestSupport.callOnFx(() -> failed.stream().anyMatch(k -> k.endsWith("other-project"))));
 
         fx.run(() -> fx.coordinator.reloadProject()); // from A.java's project
@@ -2888,23 +2902,16 @@ class LspCoordinatorCommandsFxTest {
                 "the other project's failure stands");
     }
 
-    /** Clean in one project leaves another project's build error in Problems (seventh review CR4). */
+    /** Clean in one project leaves another project's build error in Problems. */
     @Test
     void aCleanKeepsAnotherProjectsProblems() throws Exception {
         fx.open("A.java", SOURCE);
-        Path other = java.nio.file.Files.createDirectories(root.resolve("other-project"));
-        Path otherFile = java.nio.file.Files.writeString(other.resolve("B.java"), "class B {}");
+        Path other = Files.createDirectories(root.resolve("other-project"));
+        Path otherFile = Files.writeString(other.resolve("B.java"), "class B {}");
         fx.run(() -> fx.manager.openDocument(otherFile, other, "java", "class B {}"));
         fx.run(() -> fx.coordinator.onServerStatus("java", other, "ServiceReady", "ServiceReady")); // known here
-        var broken = new com.editora.text.LspDiagnostic(
-                0,
-                0,
-                0,
-                1,
-                com.editora.text.LspDiagnostic.Severity.ERROR,
-                "The supplied phased action failed",
-                null,
-                "jdtls");
+        var broken = new LspDiagnostic(
+                0, 0, 0, 1, LspDiagnostic.Severity.ERROR, "The supplied phased action failed", null, "jdtls");
         publish(other, List.of(broken));
         assertTrue(FxTestSupport.callOnFx(
                 () -> fx.coordinator.problems().keySet().stream().anyMatch(p -> p.endsWith("other-project"))));
@@ -2920,8 +2927,8 @@ class LspCoordinatorCommandsFxTest {
      * Publishes {@code diagnostics} for {@code file} as a server's reader thread hands them on: whether the path is a
      * folder is looked at there, off the FX thread (PERF-01, Pauta 6.2.0), then the FX thread takes them.
      */
-    private void publish(java.nio.file.Path file, List<com.editora.text.LspDiagnostic> diagnostics) throws Exception {
-        com.editora.lsp.LspManager.isFolder(file);
+    private void publish(Path file, List<LspDiagnostic> diagnostics) throws Exception {
+        LspManager.isFolder(file);
         fx.run(() -> fx.coordinator.onDiagnostics(file, diagnostics));
     }
 }

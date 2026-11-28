@@ -1,10 +1,13 @@
 package com.editora.history;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Set;
 
 import com.editora.config.HistoryRevision;
@@ -184,7 +187,7 @@ public final class HistoryRetention {
 
     /** Distinct bodies and their summed size: a body shared by several rows counts once. */
     private static final class Usage {
-        private final Map<String, Integer> rows = new java.util.HashMap<>();
+        private final Map<String, Integer> rows = new HashMap<>();
         private long total;
 
         void add(HistoryRevision r) {
@@ -259,8 +262,8 @@ public final class HistoryRetention {
             return; // a single file's share is the whole limit: step two is the same thing
         }
         long share = maxTotalBytes / files.size();
-        java.util.PriorityQueue<FileUse> largest = new java.util.PriorityQueue<>(
-                java.util.Comparator.comparingLong((FileUse f) -> -f.own.total).thenComparingInt(f -> f.order));
+        PriorityQueue<FileUse> largest = new PriorityQueue<>(
+                Comparator.comparingLong((FileUse f) -> -f.own.total).thenComparingInt(f -> f.order));
         for (FileUse file : files) {
             if (file.own.total > share) {
                 largest.add(file);
@@ -282,8 +285,8 @@ public final class HistoryRetention {
         // Each file offers one candidate at a time — its oldest unprotected row — through a queue ordered by
         // age, so an eviction costs a queue step rather than another pass over every file of the project.
         record Candidate(long timestamp, FileUse file) {}
-        java.util.PriorityQueue<Candidate> oldest = new java.util.PriorityQueue<>(
-                java.util.Comparator.comparingLong(Candidate::timestamp).thenComparingInt(c -> c.file().order));
+        PriorityQueue<Candidate> oldest = new PriorityQueue<>(
+                Comparator.comparingLong(Candidate::timestamp).thenComparingInt(c -> c.file().order));
         for (FileUse file : files) {
             Long timestamp = file.nextTimestamp();
             if (timestamp != null) {

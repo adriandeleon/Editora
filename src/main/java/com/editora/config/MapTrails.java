@@ -2,14 +2,19 @@ package com.editora.config;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
+import com.editora.perf.BlockingSites;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,10 +47,10 @@ public final class MapTrails {
 
     private static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
     /** The fields a trail and a stop are written with: anything else in a file is kept by keeping the file. */
-    private static final java.util.Set<String> TRAIL_FIELDS = java.util.Set.of("version", "title", "stops");
+    private static final Set<String> TRAIL_FIELDS = Set.of("version", "title", "stops");
 
-    private static final java.util.Set<String> STOP_FIELDS =
-            java.util.Set.of("file", "declaration", "startLine", "endLine", "title", "note");
+    private static final Set<String> STOP_FIELDS =
+            Set.of("file", "declaration", "startLine", "endLine", "title", "note");
 
     private MapTrails() {}
 
@@ -122,7 +127,7 @@ public final class MapTrails {
     /**
      * The file a trail named {@code name} is kept in: {@code name.json} when the folder holds a file of that name — a
      * listed trail's name is its file's, which a hand-named or renamed file ({@code Kubelet tour.json}) does not keep
-     * through {@link #fileName} (review 4 A3) — else the file-name-safe form of {@code name}.
+     * through {@link #fileName} — else the file-name-safe form of {@code name}.
      */
     public static Path fileFor(Path projectRoot, String name) {
         Path folder = folderFor(projectRoot);
@@ -144,7 +149,7 @@ public final class MapTrails {
         try {
             Path file = folder.resolve(name + SUFFIX);
             return folder.equals(file.getParent()) && Files.isRegularFile(file) ? file : null;
-        } catch (java.nio.file.InvalidPathException unusable) {
+        } catch (InvalidPathException unusable) {
             return null;
         }
     }
@@ -183,7 +188,7 @@ public final class MapTrails {
      * is not one. Empty when the folder is absent or cannot be listed. Blocking file I/O.
      */
     public static List<Listed> list(Path projectRoot) {
-        com.editora.perf.BlockingSites.enter("MapTrails.list");
+        BlockingSites.enter("MapTrails.list");
         Path folder = folderFor(projectRoot);
         if (!Files.isDirectory(folder)) {
             return List.of();
@@ -212,7 +217,7 @@ public final class MapTrails {
      * know — is read (it plays) but {@code readOnly}, with the reason as its {@code problem}.
      */
     public static Listed read(Path file) {
-        com.editora.perf.BlockingSites.enter("MapTrails.read");
+        BlockingSites.enter("MapTrails.read");
         String fileName = file.getFileName() == null ? "" : file.getFileName().toString();
         String name = fileName.endsWith(SUFFIX) ? fileName.substring(0, fileName.length() - SUFFIX.length()) : fileName;
         try {
@@ -266,8 +271,8 @@ public final class MapTrails {
         return null;
     }
 
-    private static @Nullable String unknownField(JsonNode object, java.util.Set<String> known) {
-        for (java.util.Iterator<String> names = object.fieldNames(); names.hasNext(); ) {
+    private static @Nullable String unknownField(JsonNode object, Set<String> known) {
+        for (Iterator<String> names = object.fieldNames(); names.hasNext(); ) {
             String name = names.next();
             if (!known.contains(name)) {
                 return name;
@@ -289,9 +294,9 @@ public final class MapTrails {
      * file.
      */
     public static Path save(Path projectRoot, String name, Trail trail) throws IOException {
-        com.editora.perf.BlockingSites.enter("MapTrails.save");
+        BlockingSites.enter("MapTrails.save");
         Path folder = folderFor(projectRoot);
-        Path file = listedFile(folder, name); // a listed trail's own file, whatever its name (review 4 A3)
+        Path file = listedFile(folder, name); // a listed trail's own file, whatever its name
         if (file == null) {
             String stem = fileName(name);
             if (stem.isEmpty()) {
@@ -311,7 +316,7 @@ public final class MapTrails {
      * already has that file. Returns the new file.
      */
     public static Path rename(Path projectRoot, String from, String to, Trail trail) throws IOException {
-        com.editora.perf.BlockingSites.enter("MapTrails.rename");
+        BlockingSites.enter("MapTrails.rename");
         Path source = folderFor(projectRoot).resolve(from + SUFFIX);
         String stem = fileName(to);
         if (stem.isEmpty()) {
@@ -320,7 +325,7 @@ public final class MapTrails {
         Path target = folderFor(projectRoot).resolve(stem + SUFFIX);
         refuseUnwritable(source);
         if (!target.equals(source) && Files.exists(target)) {
-            throw new java.nio.file.FileAlreadyExistsException(target.toString());
+            throw new FileAlreadyExistsException(target.toString());
         }
         Path written = save(projectRoot, stem, trail.withTitle(to));
         if (!written.equals(source)) {

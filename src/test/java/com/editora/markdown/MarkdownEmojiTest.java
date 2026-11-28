@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.commonmark.Extension;
 import org.commonmark.ext.autolink.AutolinkExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.CustomNode;
@@ -19,8 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MarkdownEmojiTest {
 
-    private static final List<org.commonmark.Extension> EXT =
-            List.of(MarkdownEmoji.extension(), AutolinkExtension.create());
+    private static final List<Extension> EXT = List.of(MarkdownEmoji.extension(), AutolinkExtension.create());
     private static final Parser PARSER = Parser.builder().extensions(EXT).build();
 
     private static List<String> emoji(String md) {

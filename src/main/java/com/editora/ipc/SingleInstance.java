@@ -13,11 +13,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -113,7 +115,7 @@ public final class SingleInstance implements AutoCloseable {
 
     private volatile @Nullable String token;
     /** Counted down when the claim has finished, either way — so a test can wait for it deterministically. */
-    private final java.util.concurrent.CountDownLatch claimed = new java.util.concurrent.CountDownLatch(1);
+    private final CountDownLatch claimed = new CountDownLatch(1);
 
     private SingleInstance(Path endpoint, @Nullable Endpoint stale) {
         this.endpoint = endpoint;
@@ -369,7 +371,7 @@ public final class SingleInstance implements AutoCloseable {
             return null;
         }
         // Constant-time-ish compare: this is a local token, but there is no reason to leak its prefix.
-        if (!java.security.MessageDigest.isEqual(
+        if (!MessageDigest.isEqual(
                 parts[1].getBytes(StandardCharsets.UTF_8), expectedToken.getBytes(StandardCharsets.UTF_8))) {
             return null;
         }

@@ -3,6 +3,8 @@ package com.editora.config;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -68,9 +70,8 @@ class SettingsFileCheckTest {
      * handed over there before this (non-FX) caller's wait ends.
      */
     private static List<SettingsFileCheck.Issue> reload(ConfigManager config) {
-        java.util.concurrent.atomic.AtomicReference<List<SettingsFileCheck.Issue>> got =
-                new java.util.concurrent.atomic.AtomicReference<>();
-        java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicReference<List<SettingsFileCheck.Issue>> got = new AtomicReference<>();
+        AtomicBoolean done = new AtomicBoolean();
         config.shared().setFxThreadForTest(Runnable::run); // no FX thread here, even when another test started one
         config.shared().reloadSettings(issues -> {
             got.set(issues);

@@ -2,13 +2,20 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import javafx.scene.control.ListCell;
 import javafx.scene.control.Tab;
+import javafx.scene.control.TextField;
 
+import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.undo.UndoHistory;
+import com.editora.search.RelatedFiles;
+import com.editora.snippet.Snippet;
+import com.editora.snippet.SnippetPreview;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -152,8 +159,8 @@ class NavigationCoordinatorFxTest {
                         .orElseThrow();
                 String row = WindowRig.row(nav.toolWindowPalette, structure);
                 assertTrue(row.startsWith(structure.getTitle() + "|"), row);
-                java.util.Map<String, String> chords = (java.util.Map<String, String>)
-                        FxTestSupport.call(w.controller, "invertBindings", new Class<?>[0]);
+                Map<String, String> chords =
+                        (Map<String, String>) FxTestSupport.call(w.controller, "invertBindings", new Class<?>[0]);
                 assertEquals(
                         structure.getTitle() + "|" + chords.getOrDefault("tool.structure", ""),
                         row,
@@ -393,35 +400,32 @@ class NavigationCoordinatorFxTest {
 
             w.open(plain);
             w.run("nav.relatedFile");
-            if (com.editora.search.RelatedFiles.candidates("LICENSE").isEmpty()) {
+            if (RelatedFiles.candidates("LICENSE").isEmpty()) {
                 assertEquals(tr("status.related.none", "LICENSE"), w.status());
             }
 
             w.open(lonely);
-            FxTestSupport.runOnFx(
-                    () -> nav.openRelated(lonely, com.editora.search.RelatedFiles.candidates("Lonely.java")));
+            FxTestSupport.runOnFx(() -> nav.openRelated(lonely, RelatedFiles.candidates("Lonely.java")));
             assertEquals(tr("status.related.none", "Lonely.java"), w.status());
 
             w.open(widget);
-            FxTestSupport.runOnFx(
-                    () -> nav.openRelated(widget, com.editora.search.RelatedFiles.candidates("Widget.java")));
+            FxTestSupport.runOnFx(() -> nav.openRelated(widget, RelatedFiles.candidates("Widget.java")));
             w.await("the test beside the class", () -> w.isActive(widgetTest));
 
             w.open(page);
             FxTestSupport.runOnFx(() -> {
-                nav.openRelated(page, com.editora.search.RelatedFiles.candidates("page.ts"));
+                nav.openRelated(page, RelatedFiles.candidates("page.ts"));
                 assertTrue(nav.relatedPalette.isShown(), "two stylesheets: only the user knows which was meant");
                 assertEquals(List.of(css, scss), WindowRig.items(nav.relatedPalette));
                 assertEquals(
-                        "page.css|" + com.editora.config.PathDisplay.collapseHome(css.toString()),
-                        WindowRig.row(nav.relatedPalette, css));
+                        "page.css|" + PathDisplay.collapseHome(css.toString()), WindowRig.row(nav.relatedPalette, css));
                 WindowRig.choose(nav.relatedPalette, scss);
             });
             w.await("the chosen counterpart", () -> w.isActive(scss));
         }
     }
 
-    /** A class with no test is offered one, created where Maven and Gradle look for it (Java review B21). */
+    /** A class with no test is offered one, created where Maven and Gradle look for it. */
     @Test
     void relatedFileOffersToCreateTheMissingTestOfAClass(@TempDir Path dir) throws Exception {
         Path shape = dir.resolve("src/main/java/demo/Shape.java");
@@ -430,19 +434,17 @@ class NavigationCoordinatorFxTest {
         Path test = dir.resolve("src/test/java/demo/ShapeTest.java");
         try (WindowRig w = new WindowRig()) {
             NavigationCoordinator nav = nav(w);
-            List<Path> asked = new java.util.ArrayList<>();
+            List<Path> asked = new ArrayList<>();
             w.open(shape);
 
             nav.createTestConfirmer = t -> asked.add(t) && false; // declined
-            FxTestSupport.runOnFx(
-                    () -> nav.openRelated(shape, com.editora.search.RelatedFiles.candidates("Shape.java")));
+            FxTestSupport.runOnFx(() -> nav.openRelated(shape, RelatedFiles.candidates("Shape.java")));
             assertEquals(List.of(test), asked);
             assertEquals(tr("status.related.none", "Shape.java"), w.status());
             assertFalse(Files.exists(test));
 
             nav.createTestConfirmer = t -> true;
-            FxTestSupport.runOnFx(
-                    () -> nav.openRelated(shape, com.editora.search.RelatedFiles.candidates("Shape.java")));
+            FxTestSupport.runOnFx(() -> nav.openRelated(shape, RelatedFiles.candidates("Shape.java")));
             w.await("the new test is opened", () -> w.isActive(test));
             String source = Files.readString(test);
             assertTrue(source.startsWith("package demo;\n"), source);
@@ -486,18 +488,16 @@ class NavigationCoordinatorFxTest {
         Path file = Files.writeString(dir.resolve("Main.java"), "");
         try (WindowRig w = new WindowRig()) {
             EditorBuffer buffer = w.open(file);
-            QuickOpen<com.editora.snippet.Snippet> picker = nav(w).snippetPalette;
+            QuickOpen<Snippet> picker = nav(w).snippetPalette;
             FxTestSupport.runOnFx(() -> {
                 picker.show(w.stage());
-                List<com.editora.snippet.Snippet> offered = WindowRig.items(picker);
+                List<Snippet> offered = WindowRig.items(picker);
                 assertFalse(offered.isEmpty(), "Java ships with snippets");
-                com.editora.snippet.Snippet first = offered.get(0);
+                Snippet first = offered.get(0);
                 assertEquals(
-                        com.editora.snippet.SnippetPreview.label(first) + "|"
-                                + com.editora.snippet.SnippetPreview.detail(first),
-                        WindowRig.row(picker, first));
+                        SnippetPreview.label(first) + "|" + SnippetPreview.detail(first), WindowRig.row(picker, first));
 
-                javafx.scene.control.TextField input = FxTestSupport.field(picker, "input");
+                TextField input = FxTestSupport.field(picker, "input");
                 input.setText(first.prefix());
                 assertTrue(WindowRig.items(picker).contains(first), "a snippet is found by its prefix");
 

@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
@@ -9,6 +10,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -63,7 +66,7 @@ final class ProjectMapDependencies {
 
     private final Map<String, List<ProjectMapImports.Edge>> out = new HashMap<>();
     private final Map<String, List<ProjectMapImports.Edge>> in = new HashMap<>();
-    private final java.util.NavigableSet<String> files;
+    private final NavigableSet<String> files;
     private final int edgeCount;
     private final boolean truncated;
 
@@ -156,7 +159,7 @@ final class ProjectMapDependencies {
 
     /**
      * The files around {@code subject}, the file or folder at that root-relative path. An interrupted thread stops
-     * early with what it found so far (the Map's overlay drops a superseded answer, perf review S5).
+     * early with what it found so far (the Map's overlay drops a superseded answer).
      */
     Neighbours neighbours(String subject, boolean folder) {
         Set<String> uses = new TreeSet<>();
@@ -362,11 +365,11 @@ final class ProjectMapDependencies {
         }
         // The first part of each component, by name, stands for it.
         int[] first = new int[count];
-        java.util.Arrays.fill(first, Integer.MAX_VALUE);
+        Arrays.fill(first, Integer.MAX_VALUE);
         for (int i = 0; i < sorted.size(); i++) {
             first[component[i]] = Math.min(first[component[i]], i);
         }
-        java.util.PriorityQueue<Integer> ready = new java.util.PriorityQueue<>(Comparator.comparingInt(c -> first[c]));
+        PriorityQueue<Integer> ready = new PriorityQueue<>(Comparator.comparingInt(c -> first[c]));
         for (int c = 0; c < count; c++) {
             if (used[c] == 0) {
                 ready.add(c);
@@ -397,7 +400,7 @@ final class ProjectMapDependencies {
         int[] number = new int[n];
         int[] component = new int[n];
         boolean[] onStack = new boolean[n];
-        java.util.Arrays.fill(number, -1);
+        Arrays.fill(number, -1);
         Deque<Integer> stack = new ArrayDeque<>();
         int counter = 0;
         int components = 0;

@@ -4,12 +4,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 
 import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
+import com.editora.run.JdkToolchain;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -109,7 +111,7 @@ class CompactSourceRunWithoutLspFxTest {
                 CommandRegistry commands = FxTestSupport.field(fx.controller, "registry");
                 commands.run("file.run");
             });
-            String executable = com.editora.run.JdkToolchain.javaExecutable(missing.toString());
+            String executable = JdkToolchain.javaExecutable(missing.toString());
             assertStatus(fx, Messages.tr("status.run.javaVersionUnreadable", executable));
             RunCoordinator run = FxTestSupport.field(fx.controller, "runCoordinator");
             List<String> command = FxTestSupport.field(run, "lastRunCommand");
@@ -157,8 +159,6 @@ class CompactSourceRunWithoutLspFxTest {
     }
 
     private static boolean isWindows() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 }

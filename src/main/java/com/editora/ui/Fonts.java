@@ -8,9 +8,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 
+import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
 import javafx.scene.text.Font;
 
+import com.editora.terminal.TerminalView;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,7 +56,7 @@ public final class Fonts {
      * (see {@link FontChoices}). Loaded with the deferred families, or at once for a terminal
      * ({@link #loadFamilyAsync}).
      */
-    public static final String ICONS = com.editora.terminal.TerminalView.ICON_FONT_FAMILY;
+    public static final String ICONS = TerminalView.ICON_FONT_FAMILY;
 
     /** Family -> its font files, in load order. */
     private static final Map<String, List<String>> FILES = files();
@@ -175,7 +179,7 @@ public final class Fonts {
      * the same two-tick rule {@code WindowSessionCoordinator.afterNextPaint} uses. FX thread.
      */
     public static void loadRemainingAfterNextPaint() {
-        new javafx.animation.AnimationTimer() {
+        new AnimationTimer() {
             private int ticks;
 
             @Override
@@ -214,7 +218,7 @@ public final class Fonts {
     }
 
     /** Run on the FX thread whenever a family the FX thread asked for has been registered off it. */
-    private static final List<Runnable> LOADED_LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<Runnable> LOADED_LISTENERS = new CopyOnWriteArrayList<>();
 
     /**
      * Runs {@code r} on the FX thread each time families the FX thread asked for ({@link #ensureFamily},
@@ -226,12 +230,12 @@ public final class Fonts {
     }
 
     private static void announceLoaded() {
-        javafx.application.Platform.runLater(() -> LOADED_LISTENERS.forEach(Runnable::run));
+        Platform.runLater(() -> LOADED_LISTENERS.forEach(Runnable::run));
     }
 
     private static boolean onFx() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }

@@ -3,6 +3,7 @@ package com.editora.git;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 
 import org.junit.jupiter.api.Test;
 
@@ -140,7 +141,7 @@ class GitGraphTest {
      * indexes. Mostly linear, with side branches that fork and merge back, like a real repository.
      */
     static List<GitLog.Entry> syntheticHistory(int n, long seed) {
-        java.util.Random random = new java.util.Random(seed);
+        Random random = new Random(seed);
         List<GitLog.Entry> commits = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             List<String> parents = new ArrayList<>();

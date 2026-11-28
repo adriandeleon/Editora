@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Typing while the quick-fix list is open narrows it to the titles containing what was typed (Java review E6). */
+/** Typing while the quick-fix list is open narrows it to the titles containing what was typed. */
 class CodeActionPopupFilterTest {
 
     private static CodeAction action(String title) {

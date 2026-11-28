@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.process.ProcessRunner;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -294,9 +296,8 @@ public final class RustLaunch {
      * Runs {@code cargoJson} (Cargo with {@code --message-format=json}) in {@code root} for the messages
      * {@link #artifacts} reads — output Editora parses, so in the C locale. Blocking: off the FX thread.
      */
-    public static com.editora.process.ProcessRunner.Result listArtifacts(
-            Path root, List<String> cargoJson, java.time.Duration timeout) {
-        return com.editora.process.ProcessRunner.run(root, timeout, cargoJson);
+    public static ProcessRunner.Result listArtifacts(Path root, List<String> cargoJson, Duration timeout) {
+        return ProcessRunner.run(root, timeout, cargoJson);
     }
 
     /** The executables Cargo's JSON {@code messages} (one per line) report built. */

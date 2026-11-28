@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -87,7 +88,7 @@ class PosixShellReapProcessTest {
         for (ProcessHandle child : group) {
             try {
                 child.onExit().get(5, TimeUnit.SECONDS);
-            } catch (java.util.concurrent.TimeoutException stillRunning) {
+            } catch (TimeoutException stillRunning) {
                 // asserted below
             }
             assertFalse(child.isAlive(), "and the rest of its group with it");

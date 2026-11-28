@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.util.List;
 
 import org.eclipse.lsp4j.ClientCapabilities;
+import org.eclipse.lsp4j.DiagnosticTag;
 import org.eclipse.lsp4j.ResourceOperationKind;
 import org.junit.jupiter.api.Test;
 
@@ -198,7 +199,7 @@ class ClientCapabilitiesTest {
         assertTrue(completion.getCompletionItem().getCommitCharactersSupport());
         assertTrue(completion.getCompletionItem().getPreselectSupport());
         assertEquals(
-                java.util.List.of("editRange", "insertTextFormat", "insertTextMode", "data", "commitCharacters"),
+                List.of("editRange", "insertTextFormat", "insertTextMode", "data", "commitCharacters"),
                 completion.getCompletionList().getItemDefaults());
     }
 
@@ -216,7 +217,7 @@ class ClientCapabilitiesTest {
     @Test
     void hoverDeclaresMarkdownThenPlaintext() {
         var hover = CAPS.getTextDocument().getHover();
-        assertEquals(java.util.List.of("markdown", "plaintext"), hover.getContentFormat());
+        assertEquals(List.of("markdown", "plaintext"), hover.getContentFormat());
         assertTrue(Boolean.TRUE.equals(hover.getDynamicRegistration()));
     }
 
@@ -242,7 +243,7 @@ class ClientCapabilitiesTest {
         var publish = CAPS.getTextDocument().getPublishDiagnostics();
         assertNotNull(publish.getTagSupport(), "tagSupport missing (review B3)");
         var tags = publish.getTagSupport().getRight().getValueSet();
-        assertTrue(tags.contains(org.eclipse.lsp4j.DiagnosticTag.Unnecessary));
-        assertTrue(tags.contains(org.eclipse.lsp4j.DiagnosticTag.Deprecated));
+        assertTrue(tags.contains(DiagnosticTag.Unnecessary));
+        assertTrue(tags.contains(DiagnosticTag.Deprecated));
     }
 }

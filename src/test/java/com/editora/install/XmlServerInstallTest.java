@@ -3,8 +3,11 @@ package com.editora.install;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.lsp.LemminxMavenGuard;
+import com.editora.run.ProgramArgs;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -14,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * What a blank XML command runs (XML review A9): Editora's own lemminx when it has one — under today's name, or the
+ * What a blank XML command runs: Editora's own lemminx when it has one — under today's name, or the
  * per-platform name an install from before the pin kept — so resetting the setting no longer disconnects it; a
  * user's own command is left alone.
  */
@@ -104,7 +107,7 @@ class XmlServerInstallTest {
     /**
      * After the install fell back to the pom server's Java lemminx (the native build cannot run here), the native
      * copy is gone and a blank command keeps the Java lemminx: "Reset to default" switched back to the binary that
-     * crash-looped (XML/pom review 2, A8).
+     * crash-looped.
      */
     @Test
     void afterTheJavaFallbackABlankCommandKeepsTheJavaLemminx() throws IOException {
@@ -120,7 +123,7 @@ class XmlServerInstallTest {
         assertEquals(java, XmlServerInstall.effectiveCommand("", config));
         assertEquals(java, XmlServerInstall.effectiveCommand("lemminx", config));
         assertEquals("/usr/bin/lemminx", XmlServerInstall.effectiveCommand("/usr/bin/lemminx", config));
-        // What an earlier fallback install stored, the bundle's whole folder, runs the plain classpath (review 3 A21)
+        // What an earlier fallback install stored, the bundle's whole folder, runs the plain classpath
         String stored = InstallCatalog.jvmClasspathCommand(maven, InstallCatalog.LEMMINX_MAIN_CLASS);
         assertEquals(java, XmlServerInstall.effectiveCommand(stored, config));
 
@@ -148,7 +151,7 @@ class XmlServerInstallTest {
     /**
      * The Java lemminx XML falls back to runs lemminx's own jars, named one by one: on the bundle's whole folder
      * lemminx-maven (a ServiceLoader extension) joined the plain XML server, resolved an untrusted pom and ran its
-     * plugins (XML/pom review 3, A21).
+     * plugins.
      */
     @Test
     void theJavaLemminxClasspathNamesLemminxsOwnJarsAndNeverTheMavenOnes() throws IOException {
@@ -157,18 +160,18 @@ class XmlServerInstallTest {
         fillBundle(maven);
         Files.writeString(maven.resolve("org.eclipse.lsp4j.jsonrpc-0.9.jar"), ""); // older: the higher one wins
 
-        java.util.List<Path> jars = XmlServerInstall.plainLemminxJars(maven);
+        List<Path> jars = XmlServerInstall.plainLemminxJars(maven);
         assertEquals(XmlServerInstall.PLAIN_LEMMINX_ARTIFACTS.size(), jars.size());
         assertTrue(jars.contains(maven.resolve("org.eclipse.lsp4j-2.0.1.jar")));
         assertTrue(jars.contains(maven.resolve("org.eclipse.lsp4j.jsonrpc-2.0.1.jar")));
         String command = XmlServerInstall.javaLemminxCommand(maven);
-        java.util.List<String> argv = com.editora.run.ProgramArgs.commandLine(command);
-        assertEquals(java.util.List.of("java", "-cp"), argv.subList(0, 2));
+        List<String> argv = ProgramArgs.commandLine(command);
+        assertEquals(List.of("java", "-cp"), argv.subList(0, 2));
         assertEquals(InstallCatalog.LEMMINX_MAIN_CLASS, argv.get(3));
-        for (String forbidden : java.util.List.of("lemminx-maven", "maven-core", "sisu", "*")) {
+        for (String forbidden : List.of("lemminx-maven", "maven-core", "sisu", "*")) {
             assertFalse(argv.get(2).contains(forbidden), forbidden + " in " + argv.get(2));
         }
-        assertFalse(com.editora.lsp.LemminxMavenGuard.loadsLemminxMaven(argv, true));
+        assertFalse(LemminxMavenGuard.loadsLemminxMaven(argv, true));
         assertTrue(XmlServerInstall.isOwnJavaLemminx(command, config));
         assertTrue(XmlServerInstall.isOwnJavaLemminx(command, null));
         assertFalse(XmlServerInstall.isOwnJavaLemminx(
@@ -181,7 +184,7 @@ class XmlServerInstallTest {
 
     /**
      * The whole-bundle command a fallback install stored before review 3 is Editora's, not the user's: Doctor offers
-     * Install, a crash gets the install tip, and a later native build is offered (review 4, A33).
+     * Install, a crash gets the install tip, and a later native build is offered.
      */
     @Test
     void theStoredWholeBundleCommandIsEditorasOwnNotTheUsers() throws IOException {
@@ -199,23 +202,21 @@ class XmlServerInstallTest {
 
     /**
      * Doctor and Settings name XML's Java fallback by the bundle's lemminx release, and an update of the bundle stops
-     * XML while it runs on that fallback (review 4, A32, A35).
+     * XML while it runs on that fallback.
      */
     @Test
     void theJavaFallbackIsNamedByItsLemminxReleaseAndRunsOnTheBundle() throws IOException {
         Path maven = Files.createDirectories(config.resolve(InstallCatalog.LEMMINX_MAVEN_DIR));
         fillBundle(maven);
-        java.util.List<String> argv =
-                com.editora.run.ProgramArgs.commandLine(XmlServerInstall.javaLemminxCommand(maven));
+        List<String> argv = ProgramArgs.commandLine(XmlServerInstall.javaLemminxCommand(maven));
 
         assertEquals("2.0.1", XmlServerInstall.javaFallbackVersion(argv, config));
-        java.util.List<String> onJdk = new java.util.ArrayList<>(argv);
+        List<String> onJdk = new ArrayList<>(argv);
         onJdk.set(0, "/opt/jdk/bin/java"); // the Maven JDK in place of a bare java
         assertEquals("2.0.1", XmlServerInstall.javaFallbackVersion(onJdk, config));
-        assertNull(XmlServerInstall.javaFallbackVersion(java.util.List.of("/usr/bin/lemminx"), config));
+        assertNull(XmlServerInstall.javaFallbackVersion(List.of("/usr/bin/lemminx"), config));
         assertNull(XmlServerInstall.javaFallbackVersion(
-                java.util.List.of(
-                        "java", "-cp", "/opt/copy/org.eclipse.lemminx-1.0.jar", InstallCatalog.LEMMINX_MAIN_CLASS),
+                List.of("java", "-cp", "/opt/copy/org.eclipse.lemminx-1.0.jar", InstallCatalog.LEMMINX_MAIN_CLASS),
                 config));
 
         assertFalse(XmlServerInstall.runsOnMavenBundle("", config), "no fallback recorded: XML runs no bundle");

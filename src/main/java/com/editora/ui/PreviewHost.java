@@ -1,11 +1,14 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
 
 import com.editora.config.ConfigManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.TabContent;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -127,17 +130,17 @@ final class PreviewHost implements PreviewCoordinator.Host {
     }
 
     @Override
-    public Tab addContentTab(com.editora.editor.TabContent content) {
+    public Tab addContentTab(TabContent content) {
         return mc.addContentTab(content, true);
     }
 
     @Override
-    public void installContentTabMenu(Tab tab, javafx.scene.control.MenuItem... own) {
+    public void installContentTabMenu(Tab tab, MenuItem... own) {
         mc.installContentTabMenu(tab, own);
     }
 
     @Override
-    public void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
+    public void promptText(String title, String label, String initial, Consumer<String> onAccept) {
         mc.promptText(title, label, initial, onAccept);
     }
 }

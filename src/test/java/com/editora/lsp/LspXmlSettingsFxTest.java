@@ -2,11 +2,13 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.editora.config.Settings;
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.ConfigurationItem;
 import org.eclipse.lsp4j.ConfigurationParams;
 import org.junit.jupiter.api.AfterEach;
@@ -22,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The XML server gets its settings for its own root through {@link LspManager}: schema downloads follow that
- * folder's trust and change when it is trusted (XML review B2), the cache goes under the config folder (D4), and
+ * folder's trust and change when it is trusted, the cache goes under the config folder (D4), and
  * lemminx's indentation question is answered from the document (B12).
  */
 @Tag("fx")
@@ -106,7 +108,7 @@ class LspXmlSettingsFxTest {
     @SuppressWarnings("unchecked")
     void formattingIsSwitchedOnInEveryWayTheServerReadsIt() throws Exception {
         // lemminx registers formatting only when xml.format.enabled is true, and reads a missing key as false
-        // (XML review 2 C1): Format Document fell back to the built-in formatter and Tab got no server indent.
+        // : Format Document fell back to the built-in formatter and Tab got no server indent.
         assertEquals(true, ask("xml.format.enabled"));
         assertEquals(2, ask("xml.format.preservedNewlines"));
         Settings wrap = new Settings();
@@ -114,11 +116,11 @@ class LspXmlSettingsFxTest {
         manager.setXmlSettings(XmlServerSettings.of(wrap, config));
         Integer width = wrap.getFillColumn();
         // the push is a notification: it lands on another thread
-        com.editora.testkit.Await.holdsWithin(
+        Await.holdsWithin(
                 () -> FakeLanguageServer.last(fakes.get(0).configurations) != null
                         && width.equals(
                                 ((Map<String, Object>) pushedXml(fakes.get(0)).get("format")).get("maxLineWidth")),
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         Map<String, Object> format =
                 (Map<String, Object>) pushedXml(fakes.get(0)).get("format");
         assertEquals(width, format.get("maxLineWidth"));

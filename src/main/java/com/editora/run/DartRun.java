@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import com.editora.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -108,7 +109,7 @@ public final class DartRun {
     /** The device a Flutter app runs on: {@code setting} when it names one, else this computer's desktop. */
     public static String device(@Nullable String setting) {
         return setting == null || setting.isBlank()
-                ? (com.editora.Os.isMac() ? "macos" : com.editora.Os.isWindows() ? "windows" : "linux")
+                ? (Os.isMac() ? "macos" : Os.isWindows() ? "windows" : "linux")
                 : setting.strip();
     }
 

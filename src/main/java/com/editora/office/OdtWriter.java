@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.CRC32;
@@ -17,7 +18,10 @@ import java.util.zip.ZipOutputStream;
 import javax.imageio.ImageIO;
 
 import com.editora.editor.markdown.MarkdownDocInfo;
+import com.editora.editor.markdown.MarkdownHtmlExport;
 import com.editora.editor.markdown.MarkdownRenderer;
+import com.editora.markdown.MarkdownAlerts;
+import com.editora.markdown.MarkdownExportTree;
 import com.editora.markdown.MarkdownMath;
 import org.commonmark.ext.footnotes.FootnoteDefinition;
 import org.commonmark.ext.gfm.tables.TableBlock;
@@ -95,9 +99,8 @@ public final class OdtWriter {
 
     static String contentXml(
             String markdown, @Nullable Path baseDir, @Nullable List<String> mmdc, List<Embedded> imageList) {
-        Node ast = com.editora.markdown.MarkdownExportTree.lower(
-                MarkdownRenderer.parseForRender(markdown),
-                com.editora.editor.markdown.MarkdownHtmlExport.wikiPaths(baseDir));
+        Node ast = MarkdownExportTree.lower(
+                MarkdownRenderer.parseForRender(markdown), MarkdownHtmlExport.wikiPaths(baseDir));
         Map<Heading, String> anchors = MarkdownDocInfo.headingAnchors(ast);
         Pictures images = new Pictures(imageList, baseDir, anchors, new HashSet<>(anchors.values()));
         StringBuilder b = new StringBuilder();
@@ -155,7 +158,7 @@ public final class OdtWriter {
             listXml(b, ol, true, baseDir, mmdc, images);
         } else if (n instanceof BlockQuote bq) {
             // An alert: its own paragraph style (a coloured rule, upright text) and a coloured title line.
-            String slug = bq instanceof com.editora.markdown.MarkdownExportTree.AlertQuote alert
+            String slug = bq instanceof MarkdownExportTree.AlertQuote alert
                     ? alert.getKind().slug()
                     : null;
             boolean title = slug != null;
@@ -176,7 +179,7 @@ public final class OdtWriter {
                 }
                 title = false;
             }
-        } else if (n instanceof com.editora.markdown.MarkdownExportTree.Indented descriptions) {
+        } else if (n instanceof MarkdownExportTree.Indented descriptions) {
             for (Node c = descriptions.getFirstChild(); c != null; c = c.getNext()) {
                 if (c instanceof Paragraph p) {
                     paragraph(b, "Definition", InlineRun.flatten(p), images);
@@ -252,9 +255,8 @@ public final class OdtWriter {
     /** A paragraph style (coloured rule) and a text style (coloured title) for each kind of alert. */
     private static String alertStyles() {
         StringBuilder sb = new StringBuilder();
-        for (com.editora.markdown.MarkdownAlerts.Kind kind : com.editora.markdown.MarkdownAlerts.Kind.values()) {
-            String color =
-                    "#" + com.editora.markdown.MarkdownExportTree.color(kind).toLowerCase(java.util.Locale.ROOT);
+        for (MarkdownAlerts.Kind kind : MarkdownAlerts.Kind.values()) {
+            String color = "#" + MarkdownExportTree.color(kind).toLowerCase(Locale.ROOT);
             sb.append("<style:style style:name=\"Alert_")
                     .append(kind.slug())
                     .append("\" style:family=\"paragraph\" style:parent-style-name=\"Standard\">")
@@ -473,9 +475,9 @@ public final class OdtWriter {
             String name = "Pictures/math" + images.list().size() + "." + OfficeImages.extension(png);
             images.list().add(new Embedded(name, png, OfficeImages.mediaType(png)));
             b.append("<draw:frame text:anchor-type=\"as-char\" svg:width=\"")
-                    .append(String.format(java.util.Locale.ROOT, "%.3fcm", wCm))
+                    .append(String.format(Locale.ROOT, "%.3fcm", wCm))
                     .append("\" svg:height=\"")
-                    .append(String.format(java.util.Locale.ROOT, "%.3fcm", hCm))
+                    .append(String.format(Locale.ROOT, "%.3fcm", hCm))
                     .append("\"><draw:image xlink:href=\"")
                     .append(escAttr(name))
                     .append("\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
@@ -509,9 +511,9 @@ public final class OdtWriter {
             String name = "Pictures/img" + images.list().size() + "." + OfficeImages.extension(bytes);
             images.list().add(new Embedded(name, bytes, OfficeImages.mediaType(bytes)));
             b.append("<draw:frame text:anchor-type=\"as-char\" svg:width=\"")
-                    .append(String.format(java.util.Locale.ROOT, "%.3fcm", wCm))
+                    .append(String.format(Locale.ROOT, "%.3fcm", wCm))
                     .append("\" svg:height=\"")
-                    .append(String.format(java.util.Locale.ROOT, "%.3fcm", hCm))
+                    .append(String.format(Locale.ROOT, "%.3fcm", hCm))
                     .append("\"><draw:image xlink:href=\"")
                     .append(escAttr(name))
                     .append("\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");

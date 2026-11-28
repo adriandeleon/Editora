@@ -1,19 +1,29 @@
 package com.editora.mcp.ide;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 import com.editora.mcp.McpBridge;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -34,15 +44,15 @@ class ClaudeIdeServerTest {
      * A bridge whose abstract methods answer {@code answers} by name (null when absent) and whose default methods do
      * what they do: the IDE tools touch only a few of them.
      */
-    private static McpBridge bridge(java.util.Map<String, java.util.function.Function<Object[], Object>> answers) {
-        return (McpBridge) java.lang.reflect.Proxy.newProxyInstance(
+    private static McpBridge bridge(Map<String, Function<Object[], Object>> answers) {
+        return (McpBridge) Proxy.newProxyInstance(
                 McpBridge.class.getClassLoader(), new Class<?>[] {McpBridge.class}, (proxy, method, args) -> {
                     var answer = answers.get(method.getName());
                     if (answer != null) {
                         return answer.apply(args);
                     }
                     if (method.isDefault()) {
-                        return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+                        return InvocationHandler.invokeDefault(proxy, method, args);
                     }
                     return method.getReturnType() == List.class ? List.of() : null;
                 });
@@ -87,7 +97,7 @@ class ClaudeIdeServerTest {
     @Test
     void claudeCodeFindsTheWindowConnectsWithTheTokenAndCallsItsTools(@TempDir Path dir) throws Exception {
         Path ide = dir.resolve("ide");
-        McpBridge bridge = bridge(java.util.Map.of(
+        McpBridge bridge = bridge(Map.of(
                 "listOpenFiles", a -> List.of(new McpBridge.OpenFile("/r/A.java", "A.java", "java", true, true))));
         try (ClaudeIdeServer server = new ClaudeIdeServer(bridge, () -> List.of(Path.of("/r")), ide, "1.0")) {
             JsonNode lock = m.readTree(Files.readString(ide.resolve(server.port() + ".lock")));
@@ -110,7 +120,7 @@ class ClaudeIdeServerTest {
             ws.sendText("{\"jsonrpc\":\"2.0\",\"method\":\"ide_connected\",\"params\":{\"pid\":1}}", true);
 
             JsonNode tools = ask(ws, client, 2, "tools/list", "{}");
-            List<String> names = new java.util.ArrayList<>();
+            List<String> names = new ArrayList<>();
             tools.at("/result/tools").forEach(t -> names.add(t.get("name").asText()));
             assertTrue(
                     names.containsAll(List.of("openDiff", "openFile", "getDiagnostics", "close_tab")),
@@ -154,7 +164,7 @@ class ClaudeIdeServerTest {
         CompletableFuture<String> proposed = new CompletableFuture<>();
         String[] outcome = {"accepted"};
         int[] saves = {0};
-        McpBridge bridge = bridge(java.util.Map.of(
+        McpBridge bridge = bridge(Map.of(
                 "listOpenFiles", a -> List.of(new McpBridge.OpenFile("/r/A.java", "A.java", "java", false, true)),
                 "reviewProposal",
                         a -> {
@@ -181,33 +191,30 @@ class ClaudeIdeServerTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): the lock file, which carries the token, was written at the umask's
+     * Regression: the lock file, which carries the token, was written at the umask's
      * permissions and only then restricted, so another user could read the token for a moment. It is owner-only from
      * the moment it exists, before the token is in it, and a folder this creates is the owner's only.
      */
     @Test
     void theLockFileIsPrivateBeforeTheTokenIsWritten(@TempDir Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 dir.getFileSystem().supportedFileAttributeViews().contains("posix"), "POSIX permissions");
         Path ide = dir.resolve("claude/ide");
-        List<String> atCreation = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> atCreation = new CopyOnWriteArrayList<>();
         ClaudeIdeServer.lockFileCreatedForTest = tmp -> {
             try {
-                atCreation.add(java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(tmp))
-                        + " " + Files.size(tmp));
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                atCreation.add(
+                        PosixFilePermissions.toString(Files.getPosixFilePermissions(tmp)) + " " + Files.size(tmp));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         };
-        try (ClaudeIdeServer server = new ClaudeIdeServer(bridge(java.util.Map.of()), List::of, ide, "1.0")) {
+        try (ClaudeIdeServer server = new ClaudeIdeServer(bridge(Map.of()), List::of, ide, "1.0")) {
             assertEquals(List.of("rw------- 0"), atCreation, "owner-only and still empty when it is created");
-            assertEquals(
-                    "rw-------",
-                    java.nio.file.attribute.PosixFilePermissions.toString(
-                            Files.getPosixFilePermissions(server.lockFile())));
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(server.lockFile())));
             assertEquals(
                     "rwx------",
-                    java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(ide)),
+                    PosixFilePermissions.toString(Files.getPosixFilePermissions(ide)),
                     "the folder this created is the owner's only");
         } finally {
             ClaudeIdeServer.lockFileCreatedForTest = null;
@@ -217,7 +224,7 @@ class ClaudeIdeServerTest {
     /** Regression: Claude Code asks for the mcp subprotocol and dropped the connection when the answer named none. */
     @Test
     void theMcpSubprotocolClaudeCodeAsksForIsAgreed(@TempDir Path dir) throws Exception {
-        try (ClaudeIdeServer server = new ClaudeIdeServer(bridge(java.util.Map.of()), List::of, dir, "1.0")) {
+        try (ClaudeIdeServer server = new ClaudeIdeServer(bridge(Map.of()), List::of, dir, "1.0")) {
             String token = m.readTree(Files.readString(server.lockFile()))
                     .get("authToken")
                     .asText();
@@ -238,8 +245,8 @@ class ClaudeIdeServerTest {
     /** Regression: the lock file named no folder when the window learned its project after the server started. */
     @Test
     void theLockFileNamesAFolderTheWindowLearnsLater(@TempDir Path dir) throws Exception {
-        List<Path> folders = new java.util.concurrent.CopyOnWriteArrayList<>();
-        try (ClaudeIdeServer server = new ClaudeIdeServer(bridge(java.util.Map.of()), () -> folders, dir, "1.0")) {
+        List<Path> folders = new CopyOnWriteArrayList<>();
+        try (ClaudeIdeServer server = new ClaudeIdeServer(bridge(Map.of()), () -> folders, dir, "1.0")) {
             assertEquals(
                     0,
                     m.readTree(Files.readString(server.lockFile()))

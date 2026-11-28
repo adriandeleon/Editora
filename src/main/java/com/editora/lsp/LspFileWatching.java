@@ -2,15 +2,26 @@ package com.editora.lsp;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import javafx.application.Platform;
 
 import com.editora.lsp.LspManager.WatchedFile;
 import com.editora.lsp.LspManager.WatchedKind;
+import com.editora.process.ExecTargets;
+import org.eclipse.lsp4j.FileChangeType;
+import org.eclipse.lsp4j.FileEvent;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
 
 /**
  * File changes made outside the editor, on their way to the servers, for {@link LspManager}: the watchers of local
@@ -35,24 +46,23 @@ final class LspFileWatching {
      * The grammar files lemminx registers to be told of ({@code **}{@code /*.xsd}, {@code *.dtd}, {@code *.rng},
      * {@code *.rnc}), plus the DTD fragments it reads ({@code .ent}, {@code .mod}).
      */
-    private static final java.util.Set<String> XML_GRAMMAR_EXTENSIONS =
-            java.util.Set.of("xsd", "dtd", "rng", "rnc", "ent", "mod");
+    private static final Set<String> XML_GRAMMAR_EXTENSIONS = Set.of("xsd", "dtd", "rng", "rnc", "ent", "mod");
 
-    /** Whether a file is one an XML server revalidates its documents against when it changes (XML review B9). */
+    /** Whether a file is one an XML server revalidates its documents against when it changes. */
     static boolean xmlGrammarFile(Path file) {
         Path name = file.getFileName();
         String n = name == null ? "" : name.toString();
         int dot = n.lastIndexOf('.');
-        return dot > 0 && XML_GRAMMAR_EXTENSIONS.contains(n.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
+        return dot > 0 && XML_GRAMMAR_EXTENSIONS.contains(n.substring(dot + 1).toLowerCase(Locale.ROOT));
     }
 
     /** The build files jdtls updates a project's configuration from when told they changed. */
-    private static final java.util.Set<String> JAVA_BUILD_FILES =
-            java.util.Set.of("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts");
+    private static final Set<String> JAVA_BUILD_FILES =
+            Set.of("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts");
 
     /**
-     * Whether a file is one a server rebuilds its model from when it changes: an XML grammar (XML review B9) or a
-     * Java build file (twelfth review CL1).
+     * Whether a file is one a server rebuilds its model from when it changes: an XML grammar or a
+     * Java build file.
      */
     static boolean modelFile(Path file) {
         Path name = file.getFileName();
@@ -63,17 +73,14 @@ final class LspFileWatching {
      * Starts watching a local server's {@code root}, the whole tree, when nothing watches it yet (any thread). The
      * Project panel watches only the folders it shows expanded, so a file changed by git, a terminal or another
      * editor in a collapsed one never reached the servers: a schema regenerated there left lemminx's errors stale
-     * (XML review B9), a module's pom.xml left jdtls's classpath stale (twelfth review CL1), a sourced library left
-     * the Bash server's lines and functions stale (Bash review B16, B7). The panel's own events are forwarded only for
+     *, a module's pom.xml left jdtls's classpath stale, a sourced library left
+     * the Bash server's lines and functions stale. The panel's own events are forwarded only for
      * the files this watcher does not report ({@link #reportsChangesTo}). One watcher per root, none for a root
      * inside one already watched, at most {@link #MAX_ROOT_WATCHERS}; each bounded by {@link RootWatcher#MAX_DIRS}
      * folders, skipping hidden, dependency and {@code .gitignore}d ones.
      */
     void ensureRootWatcher(Path root, String serverId) {
-        if (m.isClosed()
-                || root == null
-                || !com.editora.process.ExecTargets.runsHere(root)
-                || RootResolver.isBroadRoot(root)) {
+        if (m.isClosed() || root == null || !ExecTargets.runsHere(root) || RootResolver.isBroadRoot(root)) {
             return;
         }
         Path key = root.toAbsolutePath().normalize();
@@ -83,7 +90,7 @@ final class LspFileWatching {
                     || rootWatchers.values().stream().anyMatch(w -> key.startsWith(w.root()) && w.watches(key))) {
                 return;
             }
-            java.util.function.Consumer<List<WatchedFile>> sink = batch -> Platform.runLater(() -> {
+            Consumer<List<WatchedFile>> sink = batch -> Platform.runLater(() -> {
                 notifyWatchedFiles(batch);
                 m.onWatchedFiles.accept(batch);
             });
@@ -122,7 +129,7 @@ final class LspFileWatching {
 
     /**
      * Starts listing a server's folder on another machine — an SSH host, WSL, a container — when the window comes
-     * to the front, so a file {@code git pull} created there reaches the server (Python review 2, B108). Any thread.
+     * to the front, so a file {@code git pull} created there reaches the server. Any thread.
      */
     void ensureRemoteScanner(Path root) {
         if (m.isClosed() || root == null) {
@@ -161,8 +168,8 @@ final class LspFileWatching {
     }
 
     /** The remote roots being listed (tests). */
-    java.util.Set<Path> scannedRemoteRoots() {
-        return java.util.Set.copyOf(remoteScanners.keySet());
+    Set<Path> scannedRemoteRoots() {
+        return Set.copyOf(remoteScanners.keySet());
     }
 
     /**
@@ -180,7 +187,7 @@ final class LspFileWatching {
 
     /**
      * Whether a watcher of this manager's own reports changes to {@code file} (its folder is watched): the Project
-     * panel's own event for it would go out twice (twelfth review CL1, Bash review B16).
+     * panel's own event for it would go out twice.
      */
     public boolean reportsChangesTo(Path file) {
         Path at = file.toAbsolutePath().normalize();
@@ -188,8 +195,8 @@ final class LspFileWatching {
     }
 
     /** The roots watched by this manager itself (tests). */
-    java.util.Set<Path> watchedRoots() {
-        return java.util.Set.copyOf(rootWatchers.keySet());
+    Set<Path> watchedRoots() {
+        return Set.copyOf(rootWatchers.keySet());
     }
 
     /**
@@ -203,17 +210,17 @@ final class LspFileWatching {
             return;
         }
         for (LanguageServerSession s : m.sessionsByRoot.values()) {
-            List<org.eclipse.lsp4j.FileEvent> events = eventsUnderRoot(changes, s.root(), s.uris());
+            List<FileEvent> events = eventsUnderRoot(changes, s.root(), s.uris());
             if (!events.isEmpty()) {
                 s.didChangeWatchedFiles(events);
                 buildFilesChanged(s, changes);
-                m.bashReanalysis.changed(s, changes); // the Bash server ignores the notification (Bash review B7)
+                m.bashReanalysis.changed(s, changes); // the Bash server ignores the notification
                 openGrammarsChanged(s, changes);
             }
         }
         changes.stream().map(WatchedFile::file).filter(f -> f != null).forEach(this::projectStyleChanged);
         if (PythonLibraryWatchers.touchesEnvironment(changes)) {
-            m.pythonEnvironmentChanged(); // python -m venv .venv after the server started (review 2, B103)
+            m.pythonEnvironmentChanged(); // python -m venv .venv after the server started
         }
     }
 
@@ -221,19 +228,18 @@ final class LspFileWatching {
     static final long BUILD_SETTLE_MS = 2000;
 
     /** Runs a task after a delay in milliseconds; tests run the tasks themselves. */
-    private volatile java.util.function.BiConsumer<Long, Runnable> buildSettleScheduler =
-            (ms, task) -> CompletableFuture.delayedExecutor(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
-                    .execute(task);
+    private volatile BiConsumer<Long, Runnable> buildSettleScheduler = (ms, task) ->
+            CompletableFuture.delayedExecutor(ms, TimeUnit.MILLISECONDS).execute(task);
 
     /** The build files changed in a burst not yet settled, per Java session. */
     private final Map<LanguageServerSession, SettlingBuildFiles> settlingBuildFiles = new ConcurrentHashMap<>();
 
     private static final class SettlingBuildFiles {
-        final java.util.Set<Path> files = new java.util.LinkedHashSet<>();
+        final Set<Path> files = new LinkedHashSet<>();
         long generation;
     }
 
-    void setBuildSettleSchedulerForTest(java.util.function.BiConsumer<Long, Runnable> scheduler) {
+    void setBuildSettleSchedulerForTest(BiConsumer<Long, Runnable> scheduler) {
         buildSettleScheduler = scheduler;
     }
 
@@ -282,15 +288,15 @@ final class LspFileWatching {
         if (m.isClosed() || s.isDisposed() || files.isEmpty()) {
             return;
         }
-        List<org.eclipse.lsp4j.TextDocumentIdentifier> identifiers = files.stream()
-                .map(p -> new org.eclipse.lsp4j.TextDocumentIdentifier(s.uris().toWire(DocumentUris.of(p))))
+        List<TextDocumentIdentifier> identifiers = files.stream()
+                .map(p -> new TextDocumentIdentifier(s.uris().toWire(DocumentUris.of(p))))
                 .toList();
         s.rawNotify("java/projectConfigurationsUpdate", Map.of("identifiers", identifiers));
     }
 
     /**
      * lemminx revalidates the documents that use a grammar when that grammar is saved, and treats a watched-file
-     * change as a save only for a file the client does not hold open (XML/pom review 4, B31): a schema open in a tab
+     * change as a save only for a file the client does not hold open: a schema open in a tab
      * and rewritten on disk by a pull or a build left every document using it with its old errors. Such a change is
      * told as the save it is on disk; the tab's own text is the editor's to reload.
      */
@@ -304,7 +310,7 @@ final class LspFileWatching {
     }
 
     /** Pure: the changes to a grammar file ({@link #xmlGrammarFile}) still on disk whose document {@code open} holds. */
-    static List<WatchedFile> openGrammarChanges(List<WatchedFile> changes, java.util.function.Predicate<String> open) {
+    static List<WatchedFile> openGrammarChanges(List<WatchedFile> changes, Predicate<String> open) {
         return changes.stream()
                 .filter(c -> c != null && c.file() != null && c.kind() != WatchedKind.DELETED)
                 .filter(c -> xmlGrammarFile(c.file()) && open.test(LspManager.uri(c.file())))
@@ -313,7 +319,7 @@ final class LspFileWatching {
 
     /**
      * {@code file} changed (saved here, or seen by a watcher): when it is one the project's Java style is read
-     * from, the Java servers whose project holds it get the style again (re-review AN5).
+     * from, the Java servers whose project holds it get the style again.
      */
     public void projectStyleChanged(Path file) {
         if (file == null || !JavaProjectSettings.isStyleSource(file)) {
@@ -324,7 +330,7 @@ final class LspFileWatching {
         String name = at.getFileName() == null ? "" : at.getFileName().toString();
         if (name.equals(".settings") || name.equals("config")) {
             // the folder came, or went, with its profile: read again once the files in it have landed too (DN4)
-            CompletableFuture.delayedExecutor(1, java.util.concurrent.TimeUnit.SECONDS)
+            CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS)
                     .execute(() -> Platform.runLater(() -> {
                         if (!m.isClosed()) {
                             refreshStyleUnder(at);
@@ -344,14 +350,14 @@ final class LspFileWatching {
     }
 
     /** Pure: the {@code FileEvent}s for the changes under {@code root} (path-component containment). */
-    static List<org.eclipse.lsp4j.FileEvent> eventsUnderRoot(List<WatchedFile> changes, Path root) {
+    static List<FileEvent> eventsUnderRoot(List<WatchedFile> changes, Path root) {
         return eventsUnderRoot(changes, root, WireUris.LOCAL);
     }
 
     /** As above, with each file named the way {@code uris}'s server names it. */
-    static List<org.eclipse.lsp4j.FileEvent> eventsUnderRoot(List<WatchedFile> changes, Path root, WireUris uris) {
+    static List<FileEvent> eventsUnderRoot(List<WatchedFile> changes, Path root, WireUris uris) {
         Path rootNorm = root.toAbsolutePath().normalize();
-        List<org.eclipse.lsp4j.FileEvent> out = new ArrayList<>();
+        List<FileEvent> out = new ArrayList<>();
         for (WatchedFile c : changes) {
             if (c == null || c.file() == null) {
                 continue;
@@ -361,11 +367,11 @@ final class LspFileWatching {
                 continue;
             }
             var type = switch (c.kind()) {
-                case CREATED -> org.eclipse.lsp4j.FileChangeType.Created;
-                case CHANGED -> org.eclipse.lsp4j.FileChangeType.Changed;
-                case DELETED -> org.eclipse.lsp4j.FileChangeType.Deleted;
+                case CREATED -> FileChangeType.Created;
+                case CHANGED -> FileChangeType.Changed;
+                case DELETED -> FileChangeType.Deleted;
             };
-            out.add(new org.eclipse.lsp4j.FileEvent(uris.toWire(DocumentUris.of(p)), type));
+            out.add(new FileEvent(uris.toWire(DocumentUris.of(p)), type));
         }
         return out;
     }

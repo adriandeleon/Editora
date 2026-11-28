@@ -2,6 +2,7 @@ package com.editora.config;
 
 import java.util.List;
 import java.util.TreeSet;
+import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -37,7 +38,7 @@ public record Breakpoint(
         String id,
         String triggeredBy,
         String group,
-        com.editora.config.StopFilters filters) {
+        StopFilters filters) {
 
     /** Max stored length of the captured line snapshot. */
     public static final int MAX_LINE_TEXT = 200;
@@ -48,7 +49,7 @@ public record Breakpoint(
         lineText = lineText == null ? "" : lineText;
         hitCondition = hitCondition == null ? "" : hitCondition;
         group = groupName(group);
-        filters = com.editora.config.StopFilters.of(filters);
+        filters = StopFilters.of(filters);
         id = id == null ? "" : id.strip();
         triggeredBy = triggeredBy == null || triggeredBy.strip().equals(id) ? "" : triggeredBy.strip();
         if (lineText.length() > MAX_LINE_TEXT) {
@@ -95,7 +96,7 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                com.editora.config.StopFilters.NONE);
+                StopFilters.NONE);
     }
 
     /** A breakpoint in no group. */
@@ -126,7 +127,7 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 "",
-                com.editora.config.StopFilters.NONE);
+                StopFilters.NONE);
     }
 
     /** The longest group name kept. */
@@ -498,7 +499,7 @@ public record Breakpoint(
      * This breakpoint with {@code newFilters}: where a hit counts — a thread, a caller, a marked object (IntelliJ's
      * breakpoint filters). Checked by Editora at the stop.
      */
-    public Breakpoint withFilters(com.editora.config.StopFilters newFilters) {
+    public Breakpoint withFilters(StopFilters newFilters) {
         return new Breakpoint(
                 line,
                 condition,
@@ -545,7 +546,7 @@ public record Breakpoint(
 
     /** A new breakpoint id: short, random, unlikely to repeat within one project's breakpoints. */
     public static String newId() {
-        return java.util.UUID.randomUUID().toString().substring(0, 8);
+        return UUID.randomUUID().toString().substring(0, 8);
     }
 
     /** Whether a hit is recorded and the program goes on: a recording breakpoint that is not a logpoint. */

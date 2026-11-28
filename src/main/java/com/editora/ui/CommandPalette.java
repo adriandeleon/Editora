@@ -1,18 +1,26 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyEvent;
@@ -22,12 +30,19 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 
+import com.editora.AppInfo;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
+import com.editora.command.OtherIdeNames;
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.perf.BlockingSites;
 import com.editora.search.FuzzyMatch;
 import org.jspecify.annotations.Nullable;
 
@@ -50,12 +65,12 @@ public class CommandPalette {
      * {@code -SNAPSHOT} suffix is never a published docs path, so it would always 404 — the release it is
      * working toward at least resolves once that version ships.
      */
-    private static final String DOCS_BASE = com.editora.AppInfo.docsUrl() + "/commands/";
+    private static final String DOCS_BASE = AppInfo.docsUrl() + "/commands/";
 
     private final CommandRegistry registry;
     private final KeymapManager keymap;
     /** Injected: opens a URL in the system default browser (the highlighted command's docs, on C-h). */
-    private java.util.function.Consumer<String> docsOpener = url -> {};
+    private Consumer<String> docsOpener = url -> {};
 
     private Map<String, String> commandToKey;
     /**
@@ -70,20 +85,20 @@ public class CommandPalette {
      * per-command snapshot re-derives the same answer hundreds of times per keypress. See
      * {@link #enabledSnapshot}.
      */
-    private final java.util.function.Supplier<java.util.function.Predicate<Command>> enabledPolicy;
+    private final Supplier<Predicate<Command>> enabledPolicy;
 
     /** The query of the current filter pass, read by the cells to highlight the matched characters. */
     private String currentQuery = "";
 
     /** The current pass's predicate, refreshed by {@link #filter} and read by the cells while they render. */
-    private java.util.function.Predicate<Command> enabledSnapshot = c -> true;
+    private Predicate<Command> enabledSnapshot = c -> true;
 
     /**
      * Explains why a grayed-out command can't run ("Git is turned off — run …"), shown as the row's tooltip.
      * Returns null/blank when there is nothing useful to say, in which case no tooltip is installed.
      * Injected rather than derived here so {@link CommandPalette} stays free of the feature-gate model.
      */
-    private java.util.function.Function<Command, @Nullable String> disabledReason = c -> null;
+    private Function<Command, @Nullable String> disabledReason = c -> null;
 
     // The card's nodes are made by build(), on the first show(): a window that never opens the palette holds none.
     private TextField input;
@@ -114,15 +129,11 @@ public class CommandPalette {
     }
 
     /** Constant policy — the predicate never changes between passes (used by tests and the no-gate ctor). */
-    public CommandPalette(
-            CommandRegistry registry, KeymapManager keymap, java.util.function.Predicate<Command> enabled) {
+    public CommandPalette(CommandRegistry registry, KeymapManager keymap, Predicate<Command> enabled) {
         this(registry, keymap, () -> enabled);
     }
 
-    public CommandPalette(
-            CommandRegistry registry,
-            KeymapManager keymap,
-            java.util.function.Supplier<java.util.function.Predicate<Command>> enabledPolicy) {
+    public CommandPalette(CommandRegistry registry, KeymapManager keymap, Supplier<Predicate<Command>> enabledPolicy) {
         this.registry = registry;
         this.keymap = keymap;
         this.commandToKey = keymap.displayChords();
@@ -206,7 +217,7 @@ public class CommandPalette {
         input.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
         // Emacs caret movement + basic editing in the query field. Registered after onKey so the palette's own
         // list navigation / C-h docs (C-n/C-p/C-g/C-h) consume those chords first and the keymap yields to it.
-        com.editora.command.TextInputKeymap.install(input, keymap);
+        TextInputKeymap.install(input, keymap);
         // (The opening chord's own KEY_TYPED — macOS Option+x => "≈" — is swallowed by the global
         // KeyDispatcher, and TextInputKeymap drops Command/Control by-products; an Option-composed
         // character typed into the query is text and passes through.)
@@ -215,15 +226,15 @@ public class CommandPalette {
         // chord that opened the palette (so the palette introduces itself by its keyboard identity).
         prefixChip.getStyleClass().add("palette-prefix");
         input.getStyleClass().add("palette-input");
-        javafx.scene.layout.HBox inputRow = UiZoom.spacing(new javafx.scene.layout.HBox(prefixChip, input), 9);
-        inputRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        HBox inputRow = UiZoom.spacing(new HBox(prefixChip, input), 9);
+        inputRow.setAlignment(Pos.CENTER_LEFT);
         inputRow.getStyleClass().add("palette-input-row");
-        javafx.scene.layout.HBox.setHgrow(input, javafx.scene.layout.Priority.ALWAYS);
+        HBox.setHgrow(input, Priority.ALWAYS);
         // Description of the highlighted command, between the list and the navigation hint. Single line
         // with a fixed height (so the card doesn't jitter as descriptions vary in length) and ellipsis.
         desc.getStyleClass().add("palette-desc");
         desc.setMaxWidth(Double.MAX_VALUE);
-        desc.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+        desc.setTextOverrun(OverrunStyle.ELLIPSIS);
         list.getSelectionModel().selectedItemProperty().addListener((obs, old, sel) -> {
             String d = sel == null ? "" : sel.description();
             desc.setText(d.isEmpty() ? " " : d); // keep one line tall so the card never collapses/jitters
@@ -247,7 +258,7 @@ public class CommandPalette {
      * Injects the explainer for grayed-out rows (see {@link #disabledReason}). Only consulted for a command
      * that already failed the enabled predicate, so it costs nothing on the common path.
      */
-    public void setDisabledReason(java.util.function.Function<Command, @Nullable String> disabledReason) {
+    public void setDisabledReason(Function<Command, @Nullable String> disabledReason) {
         this.disabledReason = disabledReason == null ? c -> null : disabledReason;
     }
 
@@ -257,7 +268,7 @@ public class CommandPalette {
     }
 
     /** Injects the system-browser opener used by C-h to show the highlighted command's online docs. */
-    public void setDocsOpener(java.util.function.Consumer<String> docsOpener) {
+    public void setDocsOpener(Consumer<String> docsOpener) {
         this.docsOpener = docsOpener == null ? url -> {} : docsOpener;
     }
 
@@ -271,7 +282,7 @@ public class CommandPalette {
                 if (PickerKeys.navigate(list, action, this::isEnabled)) {
                     break;
                 }
-                if (docsChord == null || !docsChord.equals(com.editora.command.KeyDispatcher.chord(e))) {
+                if (docsChord == null || !docsChord.equals(KeyDispatcher.chord(e))) {
                     return;
                 }
                 openDocs();
@@ -341,7 +352,7 @@ public class CommandPalette {
         // other IDEs' names. The rows shown stay until the latest query's answer lands.
         search.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(FILTER_SITE);
+                    BlockingSites.enter(FILTER_SITE);
                     return orderedMatches(commands, q);
                 },
                 matches -> {
@@ -364,7 +375,7 @@ public class CommandPalette {
      * The canonical command ordering shared by the Command Palette and Search Everywhere. An empty query
      * preserves registry order; a real query uses fuzzy score, then shorter and alphabetical titles.
      */
-    static List<Command> orderedMatches(java.util.Collection<Command> commands, String query) {
+    static List<Command> orderedMatches(Collection<Command> commands, String query) {
         String q = query == null ? "" : query.trim();
         if (q.isEmpty()) {
             return new ArrayList<>(commands);
@@ -425,15 +436,15 @@ public class CommandPalette {
     /**
      * The score of {@code command} through what IntelliJ or VS Code call it ({@link
      * com.editora.command.OtherIdeNames}), for a query that matched neither its title nor its keywords: "optimize
-     * imports" finds Organize Imports (fourth review EN4). The query's first word must begin a word of the name, and
+     * imports" finds Organize Imports. The query's first word must begin a word of the name, and
      * it ranks below every title match.
      */
     static int otherIdeScore(Command command, String query) {
         int token = query.indexOf(' ');
-        String first = (token < 0 ? query : query.substring(0, token)).toLowerCase(java.util.Locale.ROOT);
+        String first = (token < 0 ? query : query.substring(0, token)).toLowerCase(Locale.ROOT);
         int best = FuzzyMatch.NO_SCORE;
-        for (String name : com.editora.command.OtherIdeNames.of(command.id())) {
-            String lower = name.toLowerCase(java.util.Locale.ROOT);
+        for (String name : OtherIdeNames.of(command.id())) {
+            String lower = name.toLowerCase(Locale.ROOT);
             if (first.isEmpty() || !(lower.startsWith(first) || lower.contains(" " + first))) {
                 continue;
             }
@@ -448,13 +459,13 @@ public class CommandPalette {
     /**
      * The score of {@code command} when the query is most of what IntelliJ or VS Code call it, from its start: above
      * every fuzzy title match. "go to test" is a fuzzy match of dozens of titles, so Related File, which IntelliJ
-     * calls Go to Test, came 73rd of 73 (sixth review ES1).
+     * calls Go to Test, came 73rd of 73.
      */
     static int otherIdePhraseScore(Command command, String query) {
-        String q = query.toLowerCase(java.util.Locale.ROOT);
+        String q = query.toLowerCase(Locale.ROOT);
         int best = FuzzyMatch.NO_SCORE;
-        for (String name : com.editora.command.OtherIdeNames.of(command.id())) {
-            String lower = name.toLowerCase(java.util.Locale.ROOT);
+        for (String name : OtherIdeNames.of(command.id())) {
+            String lower = name.toLowerCase(Locale.ROOT);
             if (lower.startsWith(q) && q.length() * 5 >= lower.length() * 3) {
                 int score = FuzzyMatch.scoreOf(name, query);
                 if (score != FuzzyMatch.NO_SCORE) {
@@ -468,15 +479,15 @@ public class CommandPalette {
     /**
      * The score of {@code command} when the query is most of its own title, from the start of what follows its
      * category ("LSP: "): above any other IDE's name, so "go to declaration" lists Go to Declaration before Go to
-     * Definition, whose VS Code name is "Go to Declaration or Usages" (seventh review ER4). One word only when it is
-     * the whole title: "rename" no longer chooses the terminal's Rename Tab over Rename Symbol (eighth review EQ3), and
-     * "project" or "terminal" still open their tool windows (ninth review EP4).
+     * Definition, whose VS Code name is "Go to Declaration or Usages". One word only when it is
+     * the whole title: "rename" no longer chooses the terminal's Rename Tab over Rename Symbol, and
+     * "project" or "terminal" still open their tool windows.
      */
     static int titlePhraseScore(Command command, String query) {
         String title = command.title();
         int colon = title.indexOf(": ");
-        String bare = (colon < 0 ? title : title.substring(colon + 2)).toLowerCase(java.util.Locale.ROOT);
-        String q = query.strip().toLowerCase(java.util.Locale.ROOT);
+        String bare = (colon < 0 ? title : title.substring(colon + 2)).toLowerCase(Locale.ROOT);
+        String q = query.strip().toLowerCase(Locale.ROOT);
         boolean word = q.indexOf(' ') < 0;
         if (word ? !bare.equals(q) : !bare.startsWith(q) || q.length() * 5 < bare.length() * 3) {
             return FuzzyMatch.NO_SCORE;
@@ -523,7 +534,7 @@ public class CommandPalette {
         return showing.get();
     }
 
-    public javafx.beans.value.ObservableValue<Boolean> showingProperty() {
+    public ObservableValue<Boolean> showingProperty() {
         return showing;
     }
 
@@ -532,12 +543,12 @@ public class CommandPalette {
      * that scored the row — so the highlight can never point at different characters than the ranking
      * reasoned about, which it could when the two came from separate matchers.
      */
-    private List<javafx.scene.text.Text> buildTitle(String text) {
+    private List<Text> buildTitle(String text) {
         return MatchText.runs(text, currentQuery);
     }
 
     private final class CommandCell extends ListCell<Command> {
-        private final javafx.scene.text.TextFlow title = new javafx.scene.text.TextFlow();
+        private final TextFlow title = new TextFlow();
         private final Label key = new Label();
         private final HBox box = UiZoom.spacing(new HBox(title, spacer(), key), 10);
 

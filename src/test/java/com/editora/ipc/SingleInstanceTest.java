@@ -4,9 +4,12 @@ import java.io.BufferedReader;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -349,7 +352,7 @@ class SingleInstanceTest {
     }
 
     /** Waits for a condition for up to 10 s (the delivery hop is another thread). */
-    private static boolean waitFor(java.util.function.BooleanSupplier condition) throws InterruptedException {
-        return com.editora.testkit.Await.holdsWithin(condition, java.time.Duration.ofSeconds(10));
+    private static boolean waitFor(BooleanSupplier condition) throws InterruptedException {
+        return Await.holdsWithin(condition, Duration.ofSeconds(10));
     }
 }

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.editora.dap.DapModels;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -109,10 +110,10 @@ class ValueTableTest {
 
     @Test
     void aCountPicksItsWords() {
-        com.editora.i18n.Messages.init("en");
-        assertEquals("1 element, as at this stop.", com.editora.i18n.Messages.tr("valuetable.count", 1));
-        assertEquals("2 elements, as at this stop.", com.editora.i18n.Messages.tr("valuetable.count", 2));
-        assertEquals("Loading fields: 0 of 1 element…", com.editora.i18n.Messages.tr("valuetable.loadingFields", 0, 1));
+        Messages.init("en");
+        assertEquals("1 element, as at this stop.", Messages.tr("valuetable.count", 1));
+        assertEquals("2 elements, as at this stop.", Messages.tr("valuetable.count", 2));
+        assertEquals("Loading fields: 0 of 1 element…", Messages.tr("valuetable.loadingFields", 0, 1));
     }
 
     @Test

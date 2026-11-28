@@ -3,28 +3,39 @@ package com.editora.ui;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Control;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextInputControl;
 
 import com.editora.config.Settings;
 import com.editora.config.SettingsFileCheck;
+import com.editora.config.Snapshots;
+import com.editora.perf.BlockingSites;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.introspect.AnnotatedMember;
+import com.fasterxml.jackson.databind.introspect.AnnotatedMethod;
 import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
 import org.jspecify.annotations.Nullable;
 
@@ -42,7 +53,7 @@ final class SettingsModified {
 
     /** Keys that are never marked or reset row by row: credentials, and limits whose reset could delete history. */
     static boolean marked(String key) {
-        return !key.toLowerCase(java.util.Locale.ROOT).contains("apikey") && !key.startsWith("historyMax");
+        return !key.toLowerCase(Locale.ROOT).contains("apikey") && !key.startsWith("historyMax");
     }
 
     /** Only introspects {@link Settings}' properties: no value is serialized or read as JSON here. */
@@ -113,7 +124,7 @@ final class SettingsModified {
         if (key != null && marked(key)) {
             keys.add(key);
         }
-        if (node instanceof Parent p && !(node instanceof javafx.scene.control.Control)) {
+        if (node instanceof Parent p && !(node instanceof Control)) {
             for (Node child : p.getChildrenUnmodifiable()) {
                 collect(child, keys);
             }
@@ -211,7 +222,7 @@ final class SettingsModified {
     }
 
     private static @Nullable Object copyOf(@Nullable Object value) {
-        return value == null ? null : com.editora.config.Snapshots.copy(value);
+        return value == null ? null : Snapshots.copy(value);
     }
 
     /** The defaults, a fresh {@link Settings}. */
@@ -223,20 +234,18 @@ final class SettingsModified {
     /** Each property's default value. */
     private static final Map<String, @Nullable Object> DEFAULT_VALUES = defaultValues();
 
-    private static final Map<Class<?>, Map<String, Prop>> OWN_PROPERTIES =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Class<?>, Map<String, Prop>> OWN_PROPERTIES = new ConcurrentHashMap<>();
 
     /** A property as {@code settings.json} reads and writes it: its accessor, and its mutator when it has one. */
     private record Prop(
-            com.fasterxml.jackson.databind.introspect.AnnotatedMember read,
-            com.fasterxml.jackson.databind.introspect.@Nullable AnnotatedMember write) {}
+            AnnotatedMember read, com.fasterxml.jackson.databind.introspect.@Nullable AnnotatedMember write) {}
 
     private static Map<String, Prop> properties(Class<?> type) {
-        Map<String, com.fasterxml.jackson.databind.introspect.AnnotatedMember> writes = new LinkedHashMap<>();
+        Map<String, AnnotatedMember> writes = new LinkedHashMap<>();
         for (BeanPropertyDefinition p : JSON.getDeserializationConfig()
                 .introspect(JSON.constructType(type))
                 .findProperties()) {
-            com.fasterxml.jackson.databind.introspect.AnnotatedMember m = p.getNonConstructorMutator();
+            AnnotatedMember m = p.getNonConstructorMutator();
             if (m != null) {
                 m.fixAccess(true);
                 writes.put(p.getName(), m);
@@ -246,7 +255,7 @@ final class SettingsModified {
         for (BeanPropertyDefinition p : JSON.getSerializationConfig()
                 .introspect(JSON.constructType(type))
                 .findProperties()) {
-            com.fasterxml.jackson.databind.introspect.AnnotatedMember m = p.getAccessor();
+            AnnotatedMember m = p.getAccessor();
             if (m != null) {
                 m.fixAccess(true);
                 out.put(p.getName(), new Prop(m, writes.get(p.getName())));
@@ -266,12 +275,12 @@ final class SettingsModified {
     }
 
     private static void write(Prop property, Object bean, @Nullable Object value) {
-        com.fasterxml.jackson.databind.introspect.AnnotatedMember mutator = property.write();
+        AnnotatedMember mutator = property.write();
         if (mutator == null) {
             return; // read-only: nothing writes it back from settings.json either
         }
         try {
-            if (mutator instanceof com.fasterxml.jackson.databind.introspect.AnnotatedMethod setter) {
+            if (mutator instanceof AnnotatedMethod setter) {
                 setter.callOnWith(bean, value);
             } else {
                 mutator.setValue(bean, value);
@@ -295,7 +304,7 @@ final class SettingsModified {
         }
         if (now instanceof Number a && used instanceof Number b) {
             try {
-                return new java.math.BigDecimal(a.toString()).compareTo(new java.math.BigDecimal(b.toString())) == 0;
+                return new BigDecimal(a.toString()).compareTo(new BigDecimal(b.toString())) == 0;
             } catch (NumberFormatException e) {
                 return a.equals(b);
             }
@@ -320,12 +329,12 @@ final class SettingsModified {
             return !x.hasNext() && !y.hasNext();
         }
         if (now.getClass().isArray() && used.getClass().isArray()) {
-            int n = java.lang.reflect.Array.getLength(now);
-            if (n != java.lang.reflect.Array.getLength(used)) {
+            int n = Array.getLength(now);
+            if (n != Array.getLength(used)) {
                 return false;
             }
             for (int i = 0; i < n; i++) {
-                if (!same(java.lang.reflect.Array.get(now, i), java.lang.reflect.Array.get(used, i))) {
+                if (!same(Array.get(now, i), Array.get(used, i))) {
                     return false;
                 }
             }
@@ -352,8 +361,7 @@ final class SettingsModified {
      * Marks every row of {@code rows} modified or not for {@code settings}, gives each marked row its reset
      * ({@code reset} receives the row's keys), and returns how many modified rows each page has.
      */
-    Map<Object, Integer> refresh(
-            List<SettingsSearch.Row> rows, Settings settings, java.util.function.Consumer<Set<String>> reset) {
+    Map<Object, Integer> refresh(List<SettingsSearch.Row> rows, Settings settings, Consumer<Set<String>> reset) {
         return refresh(rows, settings, reset, row -> false);
     }
 
@@ -362,10 +370,7 @@ final class SettingsModified {
      * project's value, "Use my setting") while the window edits the project.
      */
     Map<Object, Integer> refresh(
-            List<SettingsSearch.Row> rows,
-            Settings settings,
-            java.util.function.Consumer<Set<String>> reset,
-            java.util.function.Predicate<Node> lent) {
+            List<SettingsSearch.Row> rows, Settings settings, Consumer<Set<String>> reset, Predicate<Node> lent) {
         Set<String> changed = modifiedKeys(settings);
         Map<Object, Integer> perPage = new LinkedHashMap<>();
         for (SettingsSearch.Row row : rows) {
@@ -406,7 +411,7 @@ final class SettingsModified {
 
     /** The table's entries (control name → key), for the test that checks them. */
     static Map<String, String> table() {
-        com.editora.perf.BlockingSites.enter("SettingsModified.table");
+        BlockingSites.enter("SettingsModified.table");
         Properties p = new Properties();
         try (InputStream in = SettingsModified.class.getResourceAsStream("settings-controls.properties")) {
             if (in != null) {

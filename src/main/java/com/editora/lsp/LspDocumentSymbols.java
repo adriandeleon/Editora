@@ -1,17 +1,32 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
 import com.editora.lsp.LspManager.WorkspaceSymbolMatch;
+import com.editora.text.ColorSwatch;
+import com.editora.text.FoldRegions;
+import org.eclipse.lsp4j.ColorInformation;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.SymbolInformation;
+import org.eclipse.lsp4j.SymbolKind;
+import org.eclipse.lsp4j.WorkspaceSymbol;
+import org.eclipse.lsp4j.WorkspaceSymbolLocation;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -60,7 +75,7 @@ final class LspDocumentSymbols {
     }
 
     /** How long the Project Map waits for a running server's outline of a file with no tab. */
-    static final java.time.Duration CLOSED_FILE_OUTLINE_TIMEOUT = java.time.Duration.ofSeconds(8);
+    static final Duration CLOSED_FILE_OUTLINE_TIMEOUT = Duration.ofSeconds(8);
 
     /**
      * Whether the server that already runs in this window for {@code file} ({@link LspManager#runsFor}) answers the
@@ -96,7 +111,7 @@ final class LspDocumentSymbols {
             return;
         }
         s.documentSymbol(uri)
-                .orTimeout(CLOSED_FILE_OUTLINE_TIMEOUT.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+                .orTimeout(CLOSED_FILE_OUTLINE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
                 .whenComplete((result, error) -> {
                     List<SymbolNode> symbols =
                             error == null && result != null ? DocumentSymbolMapper.map(result) : null;
@@ -109,7 +124,7 @@ final class LspDocumentSymbols {
 
     /**
      * The members of {@code libraryUri} (a {@code jdt://} class file), else of {@code file}, else of {@code anchor},
-     * with their whole extents, asked on {@code anchor}'s session (Go to Super Method, eighth review BQ1).
+     * with their whole extents, asked on {@code anchor}'s session (Go to Super Method).
      */
     public void memberSpans(
             Path anchor, @Nullable Path file, @Nullable String libraryUri, Consumer<List<MemberSpan>> cb) {
@@ -139,15 +154,15 @@ final class LspDocumentSymbols {
 
     /**
      * Whether {@code libraryUri} is a JDK class ({@code jdt://contents/java.base/…jrt-fs.jar…}): a dependency's jar can
-     * be rebuilt in place ({@code mvn install} of a SNAPSHOT) under the same URI (tenth review DO4).
+     * be rebuilt in place ({@code mvn install} of a SNAPSHOT) under the same URI.
      */
     public static boolean jdkClassFile(String libraryUri) {
         return libraryUri.contains("jrt-fs.jar");
     }
 
-    /** JDK class files' outlines per session, read once: a Go to Super Method walk reads many (ninth review BP5). */
+    /** JDK class files' outlines per session, read once: a Go to Super Method walk reads many. */
     private final Map<LanguageServerSession, Map<String, List<MemberSpan>>> libraryOutlines =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
      * {@link #documentSymbols} for a caller that only ever wants the latest outline (the Structure window,
@@ -203,7 +218,7 @@ final class LspDocumentSymbols {
      * (see {@link LspFolding#toRegions}). Empty when the server has no folding provider — the caller then
      * keeps the heuristic regions rather than un-folding the file.
      */
-    public void foldingRanges(Path file, Consumer<List<com.editora.text.FoldRegions.Region>> cb) {
+    public void foldingRanges(Path file, Consumer<List<FoldRegions.Region>> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null || !foldingRangeProvider(s.capabilities())) {
             Platform.runLater(() -> cb.accept(List.of()));
@@ -217,13 +232,12 @@ final class LspDocumentSymbols {
                 true,
                 () -> s.foldingRange(uri),
                 (ranges, error) -> {
-                    List<com.editora.text.FoldRegions.Region> regions =
-                            error == null ? LspFolding.toRegions(ranges) : List.of();
+                    List<FoldRegions.Region> regions = error == null ? LspFolding.toRegions(ranges) : List.of();
                     Platform.runLater(() -> cb.accept(regions));
                 });
     }
 
-    /** True if {@code file}'s server is ready and advertises {@code colorProvider} (HTML review D9). */
+    /** True if {@code file}'s server is ready and advertises {@code colorProvider}. */
     public boolean supportsDocumentColor(Path file) {
         LanguageServerSession s = m.sessionFor(file);
         var caps = s == null ? null : s.capabilities();
@@ -234,7 +248,7 @@ final class LspDocumentSymbols {
      * Requests the document's colour literals and delivers them on the FX thread, in document order (D9). Empty
      * when the server has none or no colour provider.
      */
-    public void documentColors(Path file, Consumer<List<com.editora.text.ColorSwatch>> cb) {
+    public void documentColors(Path file, Consumer<List<ColorSwatch>> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null || !supportsDocumentColor(file)) {
             Platform.runLater(() -> cb.accept(List.of()));
@@ -248,24 +262,24 @@ final class LspDocumentSymbols {
                 true,
                 () -> s.documentColor(uri),
                 (colors, error) -> {
-                    List<com.editora.text.ColorSwatch> out = error == null ? swatches(colors) : List.of();
+                    List<ColorSwatch> out = error == null ? swatches(colors) : List.of();
                     Platform.runLater(() -> cb.accept(out));
                 });
     }
 
     /** Pure: the server's colour informations as swatches, in document order (null-safe). */
-    static List<com.editora.text.ColorSwatch> swatches(@Nullable List<org.eclipse.lsp4j.ColorInformation> colors) {
+    static List<ColorSwatch> swatches(@Nullable List<ColorInformation> colors) {
         if (colors == null || colors.isEmpty()) {
             return List.of();
         }
-        List<com.editora.text.ColorSwatch> out = new ArrayList<>(colors.size());
-        for (org.eclipse.lsp4j.ColorInformation c : colors) {
+        List<ColorSwatch> out = new ArrayList<>(colors.size());
+        for (ColorInformation c : colors) {
             if (c == null || c.getRange() == null || c.getRange().getStart() == null || c.getColor() == null) {
                 continue;
             }
             Position at = c.getRange().getStart();
             var color = c.getColor();
-            out.add(new com.editora.text.ColorSwatch(
+            out.add(new ColorSwatch(
                     at.getLine(),
                     at.getCharacter(),
                     color.getRed(),
@@ -273,8 +287,7 @@ final class LspDocumentSymbols {
                     color.getBlue(),
                     color.getAlpha()));
         }
-        out.sort(java.util.Comparator.comparingInt(com.editora.text.ColorSwatch::line)
-                .thenComparingInt(com.editora.text.ColorSwatch::column));
+        out.sort(Comparator.comparingInt(ColorSwatch::line).thenComparingInt(ColorSwatch::column));
         return List.copyOf(out);
     }
 
@@ -340,11 +353,11 @@ final class LspDocumentSymbols {
             List<WorkspaceSymbolMatch> out = new ArrayList<>();
             if (error == null && result != null) {
                 if (result.isLeft()) {
-                    for (org.eclipse.lsp4j.SymbolInformation si : result.getLeft()) {
+                    for (SymbolInformation si : result.getLeft()) {
                         addSymbol(out, si.getName(), si.getContainerName(), si.getKind(), si.getLocation(), s.uris());
                     }
                 } else if (result.getRight() != null) {
-                    for (org.eclipse.lsp4j.WorkspaceSymbol ws : result.getRight()) {
+                    for (WorkspaceSymbol ws : result.getRight()) {
                         addSymbol(out, ws.getName(), ws.getContainerName(), ws.getKind(), ws.getLocation(), s.uris());
                     }
                 }
@@ -355,7 +368,7 @@ final class LspDocumentSymbols {
 
     /**
      * The JDK and dependency types ({@code jdt://}) matching {@code query}, from the Java server of the project
-     * holding {@code underRoot} — the classes the server-free index cannot see (Java review E8). Empty without
+     * holding {@code underRoot} — the classes the server-free index cannot see. Empty without
      * one. Delivered on the FX thread.
      */
     public void javaLibraryTypes(@Nullable Path underRoot, String query, Consumer<List<WorkspaceSymbolMatch>> cb) {
@@ -380,7 +393,7 @@ final class LspDocumentSymbols {
             List<WorkspaceSymbolMatch> out,
             String name,
             String container,
-            org.eclipse.lsp4j.SymbolKind kind,
+            SymbolKind kind,
             Location loc,
             WireUris uris) {
         if (loc == null) {
@@ -404,8 +417,8 @@ final class LspDocumentSymbols {
             List<WorkspaceSymbolMatch> out,
             String name,
             String container,
-            org.eclipse.lsp4j.SymbolKind kind,
-            org.eclipse.lsp4j.jsonrpc.messages.Either<Location, org.eclipse.lsp4j.WorkspaceSymbolLocation> loc,
+            SymbolKind kind,
+            Either<Location, WorkspaceSymbolLocation> loc,
             WireUris uris) {
         if (loc == null) {
             return;
@@ -420,10 +433,9 @@ final class LspDocumentSymbols {
         }
     }
 
-    private static String kindName(org.eclipse.lsp4j.SymbolKind k) {
-        return k == null ? "" : k.toString().toLowerCase(java.util.Locale.ROOT);
+    private static String kindName(SymbolKind k) {
+        return k == null ? "" : k.toString().toLowerCase(Locale.ROOT);
     }
 
-    private static final java.util.Set<String> LIBRARY_TYPE_KINDS =
-            java.util.Set.of("class", "interface", "enum", "struct");
+    private static final Set<String> LIBRARY_TYPE_KINDS = Set.of("class", "interface", "enum", "struct");
 }

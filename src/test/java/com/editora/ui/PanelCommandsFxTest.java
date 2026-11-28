@@ -1,32 +1,46 @@
 package com.editora.ui;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.Clipboard;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.dap.DapModels;
+import com.editora.diff.DiffEngine;
+import com.editora.diff.ThreeWayMerge;
+import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
 import com.editora.http.HttpExchange;
 import com.editora.http.HttpFixtures;
+import com.editora.lsp.SymbolNode;
 import com.editora.markdown.MarkdownLint;
+import com.editora.terminal.TerminalView;
 import com.editora.text.LspDiagnostic;
 import com.editora.text.LspDiagnostic.Severity;
 import com.editora.todo.TodoComment;
 import com.editora.todo.TodoMatch;
 import com.editora.todo.TodoService;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -228,7 +242,7 @@ class PanelCommandsFxTest {
 
     @Test
     void theMergeViewsAcceptCommandsActOnTheConflictTheKeyboardIsIn() throws Exception {
-        var merge = com.editora.diff.ThreeWayMerge.merge("a\nold\nz\n", "a\nours\nz\n", "a\ntheirs\nz\n");
+        var merge = ThreeWayMerge.merge("a\nold\nz\n", "a\nours\nz\n", "a\ntheirs\nz\n");
         FxTestSupport.runOnFx(() -> {
             MergeViewerPane pane = new MergeViewerPane("merge", merge.file(), "Monospaced", 13, "\n", true, s -> {});
             Stage stage = stage(new StackPane(pane.node()));
@@ -289,7 +303,7 @@ class PanelCommandsFxTest {
             MenuItem copy = FocusCommands.row(new MenuItem("Copy Value"), "debug.copySelectedValue");
             List<String> fired = new ArrayList<>();
             copy.setOnAction(e -> fired.add("copy"));
-            javafx.scene.control.ListView<String> view = new javafx.scene.control.ListView<>();
+            ListView<String> view = new ListView<>();
             FocusCommands.menu(view, () -> List.of(copy));
             Stage stage = stage(new StackPane(view));
             try {
@@ -308,8 +322,7 @@ class PanelCommandsFxTest {
 
     @Test
     void theDiffsOptionButtonsAndApplyArrowsAreCommands() throws Exception {
-        var model = com.editora.diff.DiffEngine.compute(
-                "a\nb\nc\n", "a\nB\nc\n", com.editora.diff.DiffEngine.DiffOptions.DEFAULT);
+        var model = DiffEngine.compute("a\nb\nc\n", "a\nB\nc\n", DiffEngine.DiffOptions.DEFAULT);
         List<String> applied = new ArrayList<>();
         FxTestSupport.runOnFx(() -> {
             DiffViewerPane pane = new DiffViewerPane(
@@ -343,15 +356,11 @@ class PanelCommandsFxTest {
                 assertFalse(run("diff.applyChange", pane.node(), status));
                 assertFalse(run("diff.applyLine", pane.node(), status));
                 assertFalse(run("diff.applyResult", pane.node(), status));
-                pane.setEditable(
-                        DiffViewerPane.EditableSide.LEFT,
-                        (java.util.function.Consumer<String>) applied::add,
-                        () -> {},
-                        () -> {});
+                pane.setEditable(DiffViewerPane.EditableSide.LEFT, (Consumer<String>) applied::add, () -> {}, () -> {});
                 assertTrue(run("diff.applyChange", pane.node(), status));
                 assertEquals("a\nB\nc\n", applied.getLast(), "the change copied into the local file");
                 assertFalse(run("diff.applyLine", pane.node(), status), "the caret is in neither side");
-                org.fxmisc.richtext.CodeArea left = FxTestSupport.field(pane, "leftArea");
+                CodeArea left = FxTestSupport.field(pane, "leftArea");
                 left.requestFocus();
                 left.moveTo(1, 0);
                 boolean focused = left.isFocused(); // a headless stage need not take the keyboard
@@ -359,7 +368,7 @@ class PanelCommandsFxTest {
                         focused, FocusCommands.run("diff.applyLine", status::add, List.of(stage), List.of(), r -> {}));
                 assertEquals(focused ? 2 : 1, applied.size(), "the caret's line copied into the local file");
                 pane.setOnResultEdited(text -> {});
-                javafx.scene.control.ToggleButton edit = FxTestSupport.field(pane, "editResultButton");
+                ToggleButton edit = FxTestSupport.field(pane, "editResultButton");
                 edit.fire(); // the result editor opens
                 boolean edited = FxTestSupport.<Boolean>field(pane, "resultEditing");
                 if (edited) {
@@ -408,7 +417,7 @@ class PanelCommandsFxTest {
             try {
                 MarkdownLint.Diagnostic d = new MarkdownLint.Diagnostic(3, 1, 4, "error", "MD001", "heading level");
                 panel.setResults(Path.of("/proj/README.md"), List.of(d));
-                javafx.scene.control.ListView<MarkdownLint.Diagnostic> list = FxTestSupport.field(panel, "list");
+                ListView<MarkdownLint.Diagnostic> list = FxTestSupport.field(panel, "list");
                 list.getSelectionModel().clearSelection();
                 List<String> status = new ArrayList<>();
                 assertFalse(run("markdownLint.copySelected", panel, status), "no row selected: no menu");
@@ -466,25 +475,24 @@ class PanelCommandsFxTest {
             assertFalse(run("find.togglePreserveCase", bar, status), "no query: the option is off-limits");
             assertFalse(preserveOff.isSelected());
             status.clear();
-            FxTestSupport.<javafx.scene.control.TextField>field(bar, "findField")
-                    .setText("x");
+            FxTestSupport.<TextField>field(bar, "findField").setText("x");
             CheckBox preserve = FxTestSupport.field(bar, "preserveCase");
             assertTrue(run("find.togglePreserveCase", bar, status));
             assertTrue(run("find.toggleInSelection", bar, status));
             assertTrue(preserve.isSelected(), "Preserve Case turned on");
 
             @SuppressWarnings("unchecked")
-            GitHubPanel github = new GitHubPanel((GitHubPanel.Actions) java.lang.reflect.Proxy.newProxyInstance(
+            GitHubPanel github = new GitHubPanel((GitHubPanel.Actions) Proxy.newProxyInstance(
                     GitHubPanel.Actions.class.getClassLoader(),
                     new Class<?>[] {GitHubPanel.Actions.class},
                     (proxy, method, args) -> null));
-            javafx.scene.control.ToggleButton mine = FxTestSupport.field(github, "mineToggle");
+            ToggleButton mine = FxTestSupport.field(github, "mineToggle");
             assertTrue(run("github.toggleMine", github, status));
             assertTrue(mine.isSelected());
             assertFalse(run("github.loadMore", github, status), "no more to load");
 
             HttpClientPanel http = new HttpClientPanel(null, e -> {}, e -> {}, "monospace", 12);
-            javafx.scene.control.ToggleButton wrap = FxTestSupport.field(http, "wrapToggle");
+            ToggleButton wrap = FxTestSupport.field(http, "wrapToggle");
             boolean wrapped = wrap.isSelected();
             assertTrue(run("http.toggleResponseWrap", http, status));
             assertEquals(!wrapped, wrap.isSelected());
@@ -507,8 +515,7 @@ class PanelCommandsFxTest {
             http.showEntries(
                     List.of(new HttpHistoryEntry(exchange, null, 0, System.currentTimeMillis(), false, false, false)));
             assertTrue(run("http.showHistory", http, status), "the past responses, in the drop-down itself");
-            FxTestSupport.<javafx.scene.control.ComboBox<?>>field(http, "historyCombo")
-                    .hide();
+            FxTestSupport.<ComboBox<?>>field(http, "historyCombo").hide();
             assertFalse(clear.isDisable(), "a kept response can be cleared");
             // The command asks what the row asks, once; with nothing kept (above) there was nothing to ask.
             try (ConfirmAnswers questions = ConfirmAnswers.confirming()) {
@@ -517,12 +524,11 @@ class PanelCommandsFxTest {
             }
             assertTrue(http.history().isEmpty());
 
-            HierarchyPanel hierarchy =
-                    new HierarchyPanel((HierarchyPanel.Loader) java.lang.reflect.Proxy.newProxyInstance(
-                            HierarchyPanel.Loader.class.getClassLoader(),
-                            new Class<?>[] {HierarchyPanel.Loader.class},
-                            (proxy, method, args) -> null));
-            javafx.scene.control.ToggleButton primary = FxTestSupport.field(hierarchy, "primaryToggle");
+            HierarchyPanel hierarchy = new HierarchyPanel((HierarchyPanel.Loader) Proxy.newProxyInstance(
+                    HierarchyPanel.Loader.class.getClassLoader(),
+                    new Class<?>[] {HierarchyPanel.Loader.class},
+                    (proxy, method, args) -> null));
+            ToggleButton primary = FxTestSupport.field(hierarchy, "primaryToggle");
             assertTrue(run("hierarchy.toggleDirection", hierarchy, status));
             assertFalse(primary.isSelected(), "the other direction");
             assertTrue(run("hierarchy.toggleDirection", hierarchy, status));
@@ -540,8 +546,8 @@ class PanelCommandsFxTest {
     @Test
     void aTerminalsRowsAreTaggedForTheWindowAndBuiltAsTheKeyboardWouldHaveThem() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            com.editora.terminal.TerminalView view = new com.editora.terminal.TerminalView(13);
-            view.setRowTagger((item, row) -> com.editora.editor.MenuChords.tag(item, "terminal." + row));
+            TerminalView view = new TerminalView(13);
+            view.setRowTagger((item, row) -> MenuChords.tag(item, "terminal." + row));
             List<MenuItem> rows = view.commandMenu();
             MenuItem selectAll = FocusCommands.rowIn(rows, "terminal.selectAll", false) == null
                     ? null
@@ -566,17 +572,17 @@ class PanelCommandsFxTest {
             try {
                 List<String> status = new ArrayList<>();
                 assertFalse(run("structure.bookmarkSelected", panel, status), "no buffer, nothing selected");
-                com.editora.editor.EditorBuffer buffer = new com.editora.editor.EditorBuffer();
+                EditorBuffer buffer = new EditorBuffer();
                 buffer.setPath(Path.of("Example.java"));
                 buffer.setContent("class Example {\n  void target() {}\n}\n");
                 panel.setMarkerActions(new StructurePanel.MarkerActions() {
                     @Override
-                    public void addBookmark(com.editora.editor.EditorBuffer b, int line) {
+                    public void addBookmark(EditorBuffer b, int line) {
                         marks[0] = line;
                     }
 
                     @Override
-                    public void addPersonalNote(com.editora.editor.EditorBuffer b, int line) {
+                    public void addPersonalNote(EditorBuffer b, int line) {
                         marks[1] = line;
                     }
 
@@ -586,8 +592,7 @@ class PanelCommandsFxTest {
                     }
                 });
                 panel.attach(buffer);
-                panel.setLspSymbols(
-                        buffer, List.of(new com.editora.lsp.SymbolNode("target", "()", "method", 1, 2, List.of())));
+                panel.setLspSymbols(buffer, List.of(new SymbolNode("target", "()", "method", 1, 2, List.of())));
                 @SuppressWarnings("unchecked")
                 TreeView<Object> tree = (TreeView<Object>) FxTestSupport.<TreeView<?>>field(panel, "tree");
                 tree.getSelectionModel().clearSelection();
@@ -611,16 +616,11 @@ class PanelCommandsFxTest {
         FxTestSupport.runOnFx(() -> {
             DebugValuePopup popup = new DebugValuePopup(new DebugValuePopup.Source() {
                 @Override
-                public void evaluate(
-                        String expression, java.util.function.Consumer<com.editora.dap.DapModels.EvalResult> cb) {}
+                public void evaluate(String expression, Consumer<DapModels.EvalResult> cb) {}
 
                 @Override
                 public void children(
-                        int ref,
-                        String filter,
-                        int start,
-                        int count,
-                        java.util.function.Consumer<List<com.editora.dap.DapModels.VariableInfo>> cb) {}
+                        int ref, String filter, int start, int count, Consumer<List<DapModels.VariableInfo>> cb) {}
 
                 @Override
                 public void addWatch(String expression) {}
@@ -653,7 +653,7 @@ class PanelCommandsFxTest {
             Stage stage = stage(new StackPane(structure));
             try {
                 List<String> status = new ArrayList<>();
-                javafx.scene.control.ComboBox<?> sort = FxTestSupport.field(structure, "sortCombo");
+                ComboBox<?> sort = FxTestSupport.field(structure, "sortCombo");
                 assertTrue(run("structure.sortBy", structure, status));
                 assertTrue(sort.isShowing(), "the sort choices, in the drop-down itself");
                 sort.hide();
@@ -689,7 +689,7 @@ class PanelCommandsFxTest {
                 table.getFocusModel().focus(0, table.getColumns().get(1));
                 assertTrue(run("csv.renameColumn", panel, status));
                 assertTrue(
-                        table.getColumns().get(1).getGraphic() instanceof javafx.scene.control.TextField,
+                        table.getColumns().get(1).getGraphic() instanceof TextField,
                         "the header became its rename field, as a double-click makes it");
                 assertEquals(List.of(notOffered("csv.renameColumn")), status);
             } finally {
@@ -719,7 +719,7 @@ class PanelCommandsFxTest {
     @Test
     void theDebugWindowsThreadListIsOpenedOnlyWithThreadsInIt() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            DebugPanel panel = new DebugPanel((DebugPanel.Actions) java.lang.reflect.Proxy.newProxyInstance(
+            DebugPanel panel = new DebugPanel((DebugPanel.Actions) Proxy.newProxyInstance(
                     DebugPanel.Actions.class.getClassLoader(),
                     new Class<?>[] {DebugPanel.Actions.class},
                     (proxy, method, args) -> {
@@ -730,9 +730,8 @@ class PanelCommandsFxTest {
             try {
                 List<String> status = new ArrayList<>();
                 assertFalse(run("debug.chooseThread", panel, status), "no session: no threads to choose from");
-                javafx.scene.control.ComboBox<com.editora.dap.DapModels.ThreadInfo> threads =
-                        FxTestSupport.field(panel, "threads");
-                threads.getItems().add(new com.editora.dap.DapModels.ThreadInfo(1, "main"));
+                ComboBox<DapModels.ThreadInfo> threads = FxTestSupport.field(panel, "threads");
+                threads.getItems().add(new DapModels.ThreadInfo(1, "main"));
                 assertTrue(run("debug.chooseThread", panel, status), "the session's threads, in the drop-down itself");
                 threads.hide();
                 assertEquals(List.of(notOffered("debug.chooseThread")), status);

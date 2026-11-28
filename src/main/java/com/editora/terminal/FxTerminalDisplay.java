@@ -1,5 +1,6 @@
 package com.editora.terminal;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import javafx.application.Platform;
@@ -181,8 +182,7 @@ public final class FxTerminalDisplay implements TerminalDisplay {
     }
 
     /** Whether a title update is already queued for the FX thread; the queued one reads the latest. */
-    private final java.util.concurrent.atomic.AtomicBoolean titlesQueued =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean titlesQueued = new AtomicBoolean();
 
     /**
      * Posts the titles to the FX thread, at most one update in flight: a program that sets thousands of titles a

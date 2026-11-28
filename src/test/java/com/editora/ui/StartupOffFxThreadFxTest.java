@@ -7,12 +7,15 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.scene.image.Image;
 import javafx.stage.Stage;
 
 import com.editora.App;
@@ -21,8 +24,10 @@ import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.SharedConfig;
 import com.editora.editor.UiZoom;
+import com.editora.i18n.Messages;
 import com.editora.perf.BlockingSites;
 import com.editora.plugin.PluginManager;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -85,7 +90,7 @@ class StartupOffFxThreadFxTest {
         }
         // What the launch set process-wide, put back as the other tests in this JVM expect it.
         DebugLog.detachFileForTest();
-        com.editora.process.ProcessRegistry.setLedgerFile(null);
+        ProcessRegistry.setLedgerFile(null);
         FxTestSupport.runOnFx(() -> {
             UiZoom.init(100);
             // The launch made the user's theme the app's, at their zoom: its sheet set the whole JVM's fonts and
@@ -95,7 +100,7 @@ class StartupOffFxThreadFxTest {
         if (emptyDir != null) {
             Themes.loadUserThemes(emptyDir);
         }
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     /**
@@ -166,7 +171,7 @@ class StartupOffFxThreadFxTest {
         FxTestSupport.runOnFx(() -> {
             try {
                 UiZoom.init(shared.getSettings().getUiZoom());
-                javafx.application.Application.setUserAgentStylesheet(
+                Application.setUserAgentStylesheet(
                         Themes.userAgentStylesheetFor(shared.getSettings().getTheme()));
                 KeymapManager keymap = new KeymapManager();
                 keymap.loadNamed(shared.getSettings().getKeymap());
@@ -326,7 +331,7 @@ class StartupOffFxThreadFxTest {
     @Test
     void theIconsReadAheadAreDecodedOffTheFxThread() throws Exception {
         AppIcons.forgetForTest();
-        List<Heard> reads = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Heard> reads = new CopyOnWriteArrayList<>();
         BlockingSites.listenForTest((site, thread) -> {
             if (site.equals("AppIcons.read")) {
                 reads.add(new Heard(site, thread.getName(), Platform.isFxApplicationThread()));
@@ -351,14 +356,14 @@ class StartupOffFxThreadFxTest {
     @Test
     void theIconsAreReadOnceAndAMissingOneIsNone() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.image.Image first = AppIcons.icon(16);
+            Image first = AppIcons.icon(16);
             assertTrue(first != null && first == AppIcons.icon(16), "one image, kept");
             assertTrue(AppIcons.icon(999) == null, "a size that is not bundled");
         });
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

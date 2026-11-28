@@ -1,5 +1,6 @@
 package com.editora.build;
 
+import java.io.FileNotFoundException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -7,6 +8,7 @@ import java.util.List;
 
 import com.editora.maven.PomModel;
 import com.editora.maven.PomParser;
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -81,8 +83,8 @@ public final class BuildTrust {
             BuildTool tool, Path root, @Nullable Path wrapper, String projectOverride) {}
 
     /** What the question lists: read off the FX thread by a build's plan and by detection, from memory on it. */
-    private static final com.editora.perf.Looked<Asked, Summary> DESCRIBED = new com.editora.perf.Looked<>(
-            "BuildTrust.describe", a -> look(a.tool(), a.root(), a.wrapper(), a.projectOverride()));
+    private static final Looked<Asked, Summary> DESCRIBED =
+            new Looked<>("BuildTrust.describe", a -> look(a.tool(), a.root(), a.wrapper(), a.projectOverride()));
 
     private static Summary look(BuildTool tool, Path root, @Nullable Path wrapper, String projectOverride) {
         List<String> items = new ArrayList<>();
@@ -125,7 +127,7 @@ public final class BuildTrust {
         Path pom = root.resolve("pom.xml");
         try {
             if (!Files.isRegularFile(pom)) {
-                throw new java.io.FileNotFoundException(pom.toString());
+                throw new FileNotFoundException(pom.toString());
             }
             PomModel model = PomParser.parseFile(pom);
             for (PomModel.Plugin p : model.plugins()) {
@@ -139,7 +141,7 @@ public final class BuildTrust {
                     }
                 }
             }
-        } catch (java.io.FileNotFoundException e) {
+        } catch (FileNotFoundException e) {
             // no pom beside the wrapper: nothing to list for it
         } catch (Exception e) {
             items.add(tr("trust.item.pomUnreadable"));

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** The report folders a run polls: the standard ones, plus a pom's own (review D17). */
+/** The report folders a run polls: the standard ones, plus a pom's own. */
 class JvmReportDirsTest {
 
     @Test

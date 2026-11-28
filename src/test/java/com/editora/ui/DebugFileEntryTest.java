@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -12,7 +14,7 @@ class DebugFileEntryTest {
     void goAndRustFilesGetOneSinceRunFileCannotRunThem() {
         assertTrue(BreakpointMenus.offersOwnDebugFile("go", false, false));
         assertTrue(BreakpointMenus.offersOwnDebugFile("rust", false, false));
-        for (String language : java.util.List.of("c", "cpp", "csharp", "ruby", "php")) {
+        for (String language : List.of("c", "cpp", "csharp", "ruby", "php")) {
             assertTrue(BreakpointMenus.offersOwnDebugFile(language, false, false), language);
         }
         assertFalse(BreakpointMenus.offersOwnDebugFile("python", false, false), "Run File runs it");

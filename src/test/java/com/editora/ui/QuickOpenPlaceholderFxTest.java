@@ -12,6 +12,7 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.StackPane;
 
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class QuickOpenPlaceholderFxTest {
     @BeforeAll
     static void toolkit() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static QuickOpen<String> shown(List<String> source) {

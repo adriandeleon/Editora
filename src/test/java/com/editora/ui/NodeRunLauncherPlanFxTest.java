@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javafx.application.Platform;
 
 import com.editora.i18n.Messages;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,7 +45,7 @@ class NodeRunLauncherPlanFxTest {
                 s -> {
                     throw new IllegalStateException("the host went away");
                 });
-        com.editora.testkit.Await.until(() -> got.get() != null, "the launch heard nothing", Duration.ofSeconds(10));
+        Await.until(() -> got.get() != null, "the launch heard nothing", Duration.ofSeconds(10));
         assertTrue(onFx.get());
         assertEquals(NodeRunLauncher.PLAN_FAILED, got.get().plan().error());
         assertTrue(got.get().plan().argv().isEmpty());

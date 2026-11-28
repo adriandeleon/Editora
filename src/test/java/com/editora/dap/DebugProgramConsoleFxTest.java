@@ -2,20 +2,33 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 
 import javafx.application.Platform;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.editora.perf.BlockingSites;
+import com.editora.run.RuntimeProbe;
+import com.editora.run.RuntimeVersion;
+import com.editora.terminal.ProgramRun;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,7 +77,7 @@ class DebugProgramConsoleFxTest {
     @BeforeAll
     static void bootToolkit() throws Exception {
         FxToolkit.registerPrimaryStage();
-        com.editora.i18n.Messages.init("en"); // the terminal tab's title
+        Messages.init("en"); // the terminal tab's title
     }
 
     @TempDir
@@ -178,7 +191,7 @@ class DebugProgramConsoleFxTest {
     }
 
     private void await(String what, BooleanSupplier condition) throws Exception {
-        if (!com.editora.testkit.Await.holdsWithin(condition, java.time.Duration.ofSeconds(30))) {
+        if (!Await.holdsWithin(condition, Duration.ofSeconds(30))) {
             throw new AssertionError(
                     what + " never happened; events=" + events + " errors=" + errors + " output=" + text(null));
         }
@@ -208,7 +221,7 @@ class DebugProgramConsoleFxTest {
 
     /** java-debug's answer to that launch: "run this yourself". Returns the process the client started. */
     private ProcessHandle runInTerminal(FakeDebugAdapter.Session session) throws Exception {
-        Map<String, String> env = new java.util.HashMap<>();
+        Map<String, String> env = new HashMap<>();
         env.put("EDITORA_TEST_SET", "yes");
         env.put("EDITORA_TEST_UNSET", null);
         Integer pid = session.runInTerminal(dir.resolve("work").toString(), List.of(javaExec(), echo.toString()), env)
@@ -228,10 +241,8 @@ class DebugProgramConsoleFxTest {
         await("the debuggee's runtime", () -> !runtimes.isEmpty());
         assertEquals(List.of(List.of(javaExec())), runtimes);
         assertEquals(List.of(file.getParent()), runtimeWheres);
-        java.util.concurrent.CompletableFuture<com.editora.run.RuntimeVersion> probed =
-                new java.util.concurrent.CompletableFuture<>();
-        onFx(() ->
-                com.editora.run.RuntimeProbe.probe(runtimes.get(0), runtimeWheres.get(0), Map.of(), probed::complete));
+        CompletableFuture<RuntimeVersion> probed = new CompletableFuture<>();
+        onFx(() -> RuntimeProbe.probe(runtimes.get(0), runtimeWheres.get(0), Map.of(), probed::complete));
         assertTrue(
                 probed.get(20, TimeUnit.SECONDS).label().startsWith("Java " + System.getProperty("java.version")),
                 probed.get().label());
@@ -311,14 +322,13 @@ class DebugProgramConsoleFxTest {
     @Test
     void withATerminalTheProgramRunsThereAndItsExitEndsTheSession() throws Exception {
         List<String> asked = new CopyOnWriteArrayList<>();
-        java.util.concurrent.atomic.AtomicReference<java.util.function.IntConsumer> exit =
-                new java.util.concurrent.atomic.AtomicReference<>();
-        java.util.concurrent.atomic.AtomicBoolean running = new java.util.concurrent.atomic.AtomicBoolean(true);
-        java.util.concurrent.atomic.AtomicInteger stops = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicReference<IntConsumer> exit = new AtomicReference<>();
+        AtomicBoolean running = new AtomicBoolean(true);
+        AtomicInteger stops = new AtomicInteger();
         onFx(() -> dap.setProgramTerminal((title, where, argv, env, exited) -> {
             asked.add(title + " | " + where + " | " + argv + " | " + env.get("EDITORA_TEST_SET"));
             exit.set(exited);
-            return new com.editora.terminal.ProgramRun() {
+            return new ProgramRun() {
                 @Override
                 public long pid() {
                     return 4242;
@@ -336,7 +346,7 @@ class DebugProgramConsoleFxTest {
             };
         }));
         FakeDebugAdapter.Session session = launch();
-        Map<String, String> env = new java.util.HashMap<>();
+        Map<String, String> env = new HashMap<>();
         env.put("EDITORA_TEST_SET", "yes");
         env.put("EDITORA_TEST_UNSET", null);
         Integer pid = session.runInTerminal(dir.resolve("work").toString(), List.of(javaExec(), echo.toString()), env)
@@ -362,8 +372,8 @@ class DebugProgramConsoleFxTest {
 
     @Test
     void stoppingASessionWhoseProgramRunsInATerminalStopsThatProgram() throws Exception {
-        java.util.concurrent.atomic.AtomicInteger stops = new java.util.concurrent.atomic.AtomicInteger();
-        onFx(() -> dap.setProgramTerminal((title, where, argv, env, exited) -> new com.editora.terminal.ProgramRun() {
+        AtomicInteger stops = new AtomicInteger();
+        onFx(() -> dap.setProgramTerminal((title, where, argv, env, exited) -> new ProgramRun() {
             @Override
             public long pid() {
                 return -1; // on another machine, before its pid line
@@ -463,14 +473,14 @@ class DebugProgramConsoleFxTest {
     void theLaunchPlansAndTheProgramStartsOffTheFxThread() throws Exception {
         List<String> onFxThread = new CopyOnWriteArrayList<>();
         List<String> elsewhere = new CopyOnWriteArrayList<>();
-        com.editora.perf.BlockingSites.listenForTest((site, thread) ->
+        BlockingSites.listenForTest((site, thread) ->
                 (Platform.isFxApplicationThread() ? onFxThread : elsewhere).add(site + "@" + thread.getName()));
         try {
             FakeDebugAdapter.Session session = launch();
             runInTerminal(session);
             await("the prompt", () -> text("stdout").endsWith("first? "));
         } finally {
-            com.editora.perf.BlockingSites.listenForTest(null);
+            BlockingSites.listenForTest(null);
         }
         assertEquals(List.of(), onFxThread, "nothing planned or started on the FX thread; elsewhere: " + elsewhere);
         assertTrue(elsewhere.contains("DapManager.ownMainClass@java-launch-plan"), elsewhere.toString());

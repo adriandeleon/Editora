@@ -1,7 +1,11 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -10,13 +14,16 @@ import java.util.regex.Pattern;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
+import com.editora.perf.OffFx;
+import com.editora.text.ShellDialect;
+import com.editora.vfs.Vfs;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * What the editor does differently when bash-language-server answers (Bash review, 2026-10-27): the answers it gives
+ * What the editor does differently when bash-language-server answers: the answers it gives
  * that mean something other than what they say. Kept out of {@link LspCoordinator}, which calls in with a line each.
  *
  * <ul>
@@ -52,7 +59,7 @@ final class BashLspUi {
         String name = path == null || path.getFileName() == null
                 ? null
                 : path.getFileName().toString();
-        return com.editora.text.ShellDialect.isZsh(name, head) ? tr("editor.problemCounter.zshNotChecked") : null;
+        return ShellDialect.isZsh(name, head) ? tr("editor.problemCounter.zshNotChecked") : null;
     }
 
     // --- Format Document (B3, C3, B14) -----------------------------------------------------------------------------
@@ -139,13 +146,11 @@ final class BashLspUi {
             Path file = declared.file();
             if (file != null && !file.equals(path)) {
                 // another script's line is read off the FX thread (PERF-01, Pauta 6.2.0)
-                com.editora.perf.OffFx.then(
+                OffFx.then(
                         "bash-declaration-read",
-                        () -> java.util.Optional.ofNullable(declarationLineIn(file, declared.line())),
+                        () -> Optional.ofNullable(declarationLineIn(file, declared.line())),
                         read -> askRename(
-                                oldName,
-                                read.or(java.util.Optional.<String>empty()).orElse(null),
-                                prompt));
+                                oldName, read.or(Optional.<String>empty()).orElse(null), prompt));
                 return;
             }
             askRename(oldName, declarationLine(b, path, declared), prompt);
@@ -212,13 +217,13 @@ final class BashLspUi {
     /** Line {@code line} of a small local {@code file}, or null: off the FX thread. */
     static @Nullable String declarationLineIn(Path file, int line) {
         try {
-            if (com.editora.vfs.Vfs.isRemote(file) || java.nio.file.Files.size(file) > 512 * 1024) {
+            if (Vfs.isRemote(file) || Files.size(file) > 512 * 1024) {
                 return null;
             }
-            try (var lines = java.nio.file.Files.lines(file)) {
+            try (var lines = Files.lines(file)) {
                 return lines.skip(Math.max(0, line)).findFirst().orElse(null);
             }
-        } catch (java.io.IOException | java.io.UncheckedIOException | SecurityException e) {
+        } catch (IOException | UncheckedIOException | SecurityException e) {
             return null;
         }
     }

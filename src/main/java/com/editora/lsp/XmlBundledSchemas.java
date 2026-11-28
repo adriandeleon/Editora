@@ -3,21 +3,27 @@ package com.editora.lsp;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.perf.BlockingSites;
+import com.editora.process.BlockingTasks;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The grammars Editora ships for the XML servers, and the OASIS catalog that maps their URLs to the shipped copies
- * (XML/pom review 2, D12). Every pom names {@code http(s)://maven.apache.org/xsd/maven-4.0.0.xsd}; with schema
+ *. Every pom names {@code http(s)://maven.apache.org/xsd/maven-4.0.0.xsd}; with schema
  * downloads off (an untrusted folder, a loose pom) lemminx could not fetch it, so each pom showed two errors on line 2
  * and had no element completion. The catalog is handed to both lemminx servers before the user's own catalogs.
  *
@@ -62,7 +68,7 @@ public final class XmlBundledSchemas {
                         "https://maven.apache.org/xsd/maven-4.1.0.xsd"));
         // The schema for the xml: attributes (xml:lang, xml:space…). XMLSchema.xsd imports it by its http URL, and
         // lemminx ships only the https copy: with downloads off, its grammar-aware formatting of a generated XSD
-        // failed, and XML: Generate Grammar…'s two XSD fixes resolved to nothing (XML/pom review 3, C21).
+        // failed, and XML: Generate Grammar…'s two XSD fixes resolved to nothing.
         m.put(
                 "xml.xsd",
                 List.of(
@@ -70,7 +76,7 @@ public final class XmlBundledSchemas {
                         "https://www.w3.org/2001/xml.xsd",
                         "http://www.w3.org/2009/01/xml.xsd",
                         "https://www.w3.org/2009/01/xml.xsd"));
-        return java.util.Collections.unmodifiableMap(m);
+        return Collections.unmodifiableMap(m);
     }
 
     /** The folder the schemas and their catalog are written to, under {@code configDir}. */
@@ -91,7 +97,7 @@ public final class XmlBundledSchemas {
         if (VERIFIED.contains(catalog)) {
             return catalog; // written or checked by ensure in this run: no look at the disk
         }
-        com.editora.perf.BlockingSites.enter("XmlBundledSchemas.catalogBeside");
+        BlockingSites.enter("XmlBundledSchemas.catalogBeside");
         return Files.isRegularFile(catalog) ? catalog : null;
     }
 
@@ -133,7 +139,7 @@ public final class XmlBundledSchemas {
         if (configDir == null) {
             return null;
         }
-        com.editora.perf.BlockingSites.enter("XmlBundledSchemas.ensure");
+        BlockingSites.enter("XmlBundledSchemas.ensure");
         Path dir = dir(configDir);
         try {
             Files.createDirectories(dir);
@@ -158,7 +164,7 @@ public final class XmlBundledSchemas {
         if (configDir == null || !ENSURING.add(configDir)) {
             return;
         }
-        com.editora.process.BlockingTasks.named("xml-schemas").execute(() -> {
+        BlockingTasks.named("xml-schemas").execute(() -> {
             try {
                 ensure(configDir);
             } finally {
@@ -167,7 +173,7 @@ public final class XmlBundledSchemas {
         });
     }
 
-    private static final java.util.Set<Path> ENSURING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<Path> ENSURING = ConcurrentHashMap.newKeySet();
 
     /** Whether an {@link #ensureInBackground} run for {@code configDir} is still writing (tests wait it out). */
     public static boolean ensuringInBackground(Path configDir) {
@@ -190,10 +196,10 @@ public final class XmlBundledSchemas {
         }
     }
 
-    private static final Map<String, byte[]> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, byte[]> CACHE = new ConcurrentHashMap<>();
 
     /** Files compared byte for byte with what is shipped in this run: later applies look at the size only. */
-    private static final java.util.Set<Path> VERIFIED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<Path> VERIFIED = ConcurrentHashMap.newKeySet();
 
     private static void writeIfDifferent(Path target, byte[] data) throws IOException {
         if (Files.isRegularFile(target) && Files.size(target) == data.length) {
@@ -206,7 +212,7 @@ public final class XmlBundledSchemas {
         Files.write(tmp, data);
         try {
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+        } catch (AtomicMoveNotSupportedException e) {
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
         }
         VERIFIED.add(target);

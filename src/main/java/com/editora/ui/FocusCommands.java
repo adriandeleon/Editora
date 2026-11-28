@@ -6,6 +6,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -19,6 +20,7 @@ import javafx.scene.control.RadioMenuItem;
 import javafx.stage.PopupWindow;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 
 import com.editora.editor.MenuChords;
 import com.editora.editor.RowReasons;
@@ -150,8 +152,7 @@ class FocusCommands {
             if (menu == null) {
                 return null;
             }
-            javafx.event.Event.fireEvent(
-                    menu, new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+            Event.fireEvent(menu, new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
             return menu.getItems();
         });
     }

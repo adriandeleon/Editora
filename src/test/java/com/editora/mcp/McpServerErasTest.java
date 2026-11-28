@@ -11,12 +11,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -254,7 +256,7 @@ class McpServerErasTest {
             assertFalse(t.path("title").asText().isEmpty(), t.toString());
             assertTrue(t.at("/annotations/readOnlyHint").isBoolean(), t.toString());
         }
-        Map<String, JsonNode> byName = new java.util.HashMap<>();
+        Map<String, JsonNode> byName = new HashMap<>();
         tools.forEach(t -> byName.put(t.get("name").asText(), t.get("annotations")));
         assertTrue(byName.get("read_buffer").get("readOnlyHint").asBoolean());
         assertFalse(byName.get("edit_buffer").get("readOnlyHint").asBoolean());
@@ -354,7 +356,7 @@ class McpServerErasTest {
         stream.close();
         // The server finds out when a write fails: a notification or the keep-alive. Make some until one does
         // (the first after the close may still land in the socket's buffer).
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     server.rebind(bridge); // a write, which fails once the stream is gone
                     return server.streamCountForTest() == 0;
@@ -413,7 +415,7 @@ class McpServerErasTest {
     }
 
     private void awaitStreams(int n) throws InterruptedException {
-        com.editora.testkit.Await.until(() -> server.streamCountForTest() == n, n + " event streams open");
+        Await.until(() -> server.streamCountForTest() == n, n + " event streams open");
         assertEquals(n, server.streamCountForTest());
     }
 }

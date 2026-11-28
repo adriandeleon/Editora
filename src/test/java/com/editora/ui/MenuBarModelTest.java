@@ -1,11 +1,14 @@
 package com.editora.ui;
 
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
+import com.editora.editor.MenuTitles;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,7 +26,7 @@ class MenuBarModelTest {
     private static Properties messages() throws Exception {
         Properties p = new Properties();
         try (InputStream in = MenuBarModelTest.class.getResourceAsStream("/com/editora/i18n/messages.properties")) {
-            p.load(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+            p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         return p;
     }
@@ -449,7 +452,7 @@ class MenuBarModelTest {
         Properties p = new Properties();
         String name = "/com/editora/i18n/messages" + (lang.isEmpty() ? "" : "_" + lang) + ".properties";
         try (InputStream in = MenuBarModelTest.class.getResourceAsStream(name)) {
-            p.load(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+            p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         return p;
     }
@@ -461,7 +464,7 @@ class MenuBarModelTest {
      */
     @Test
     void noMenuRowShowsAPalettePrefixInAnyLanguage() throws Exception {
-        java.util.regex.Pattern prefix = java.util.regex.Pattern.compile("^[\\p{L}]+(?: [\\p{L}]+)?\\s?:\\s+");
+        Pattern prefix = Pattern.compile("^[\\p{L}]+(?: [\\p{L}]+)?\\s?:\\s+");
         List<String> prefixed = new ArrayList<>();
         for (String lang : List.of("", "de", "es", "fr", "it", "pt")) {
             Properties catalog = catalog(lang);
@@ -469,7 +472,7 @@ class MenuBarModelTest {
             for (String id : MenuBarModel.allCommandIds()) {
                 String own = catalog.getProperty("menutitle." + id, base.getProperty("menutitle." + id));
                 String title = catalog.getProperty("command." + id, base.getProperty("command." + id, id));
-                String shown = own != null ? own : com.editora.editor.MenuTitles.of(title);
+                String shown = own != null ? own : MenuTitles.of(title);
                 if (prefix.matcher(shown).find()) {
                     prefixed.add((lang.isEmpty() ? "en" : lang) + " " + id + " = " + shown);
                 }

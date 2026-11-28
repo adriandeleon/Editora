@@ -1,14 +1,26 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 import com.editora.config.Settings;
+import com.editora.diagram.DiagramService;
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorService;
 import com.editora.doctor.DoctorStatus;
 import com.editora.install.InstallCatalog;
+import com.editora.install.InstallReceipt;
+import com.editora.install.LatestVersions;
+import com.editora.mermaid.MaidLocator;
+import com.editora.mermaid.MermaidService;
+import com.editora.typst.TypstService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,8 +50,8 @@ class DoctorCoordinatorFxTest {
 
     private static final class FakeHost extends CoordinatorHostStub {
         final Settings settings = new Settings();
-        java.nio.file.Path config;
-        final List<String> statuses = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Path config;
+        final List<String> statuses = new CopyOnWriteArrayList<>();
 
         @Override
         public void setStatus(String message) {
@@ -52,15 +64,15 @@ class DoctorCoordinatorFxTest {
         }
 
         @Override
-        public java.nio.file.Path configDir() {
+        public Path configDir() {
             return config;
         }
     }
 
     private static final class FakeOps implements DoctorCoordinator.Ops {
-        final com.editora.mermaid.MermaidService mermaid = new com.editora.mermaid.MermaidService();
-        final com.editora.diagram.DiagramService diagram = new com.editora.diagram.DiagramService();
-        final com.editora.typst.TypstService typst = new com.editora.typst.TypstService();
+        final MermaidService mermaid = new MermaidService();
+        final DiagramService diagram = new DiagramService();
+        final TypstService typst = new TypstService();
         String installedServer;
         boolean lspEnabled = true;
         boolean debugEnabled = false;
@@ -69,21 +81,21 @@ class DoctorCoordinatorFxTest {
         String openedSettingsKey;
         boolean updateAsked;
         List<String> servers = List.of("java", "json");
-        java.util.Map<String, List<String>> argv = new java.util.HashMap<>();
-        java.nio.file.Path config; // handed to the FakeHost: the config dir comes from the window's host
+        Map<String, List<String>> argv = new HashMap<>();
+        Path config; // handed to the FakeHost: the config dir comes from the window's host
 
         @Override
-        public com.editora.mermaid.MermaidService mermaidService() {
+        public MermaidService mermaidService() {
             return mermaid;
         }
 
         @Override
-        public com.editora.diagram.DiagramService diagramService() {
+        public DiagramService diagramService() {
             return diagram;
         }
 
         @Override
-        public com.editora.typst.TypstService typstService() {
+        public TypstService typstService() {
             return typst;
         }
 
@@ -152,7 +164,7 @@ class DoctorCoordinatorFxTest {
         DoctorCoordinator doctor = FxTestSupport.callOnFx(() -> new DoctorCoordinator(host, ops));
 
         List<DoctorService.CheckSpec> specs = FxTestSupport.callOnFx(doctor::buildSpecs);
-        // A feature that is off is one row named for the feature, with a Turn on action (review A6/C5).
+        // A feature that is off is one row named for the feature, with a Turn on action.
         for (String disabledId : List.of("mermaid", "diagrams", "typst")) {
             DoctorService.CheckSpec spec = specs.stream()
                     .filter(s -> s.placeholder().id().equals(disabledId))
@@ -210,7 +222,7 @@ class DoctorCoordinatorFxTest {
 
         List<DoctorService.CheckSpec> specs = FxTestSupport.callOnFx(doctor::buildSpecs);
         DoctorCheck maid = spec(specs, "maid").probe().get(); // launches nothing: the path doesn't exist
-        // Diagrams render without it: a neutral fact, not a warning (review A2).
+        // Diagrams render without it: a neutral fact, not a warning.
         assertEquals(DoctorStatus.OPTIONAL, maid.status());
         assertEquals("doctor.tip.maidOptional", maid.tipKey());
     }
@@ -221,9 +233,8 @@ class DoctorCoordinatorFxTest {
         host.settings.setMermaidSupport(true);
         FakeOps ops = new FakeOps();
         ops.mermaid.setPaths("/nonexistent/editora-doctor-test/mmdc", ""); // blank maid: npx -y @probelabs/maid
-        java.nio.file.Path pkg = java.nio.file.Path.of("/g/lib/node_modules/@probelabs/maid");
-        ops.mermaid.setMaidLocator(
-                node -> java.util.Optional.of(new com.editora.mermaid.MaidLocator.Found(pkg, "0.0.29")));
+        Path pkg = Path.of("/g/lib/node_modules/@probelabs/maid");
+        ops.mermaid.setMaidLocator(node -> Optional.of(new MaidLocator.Found(pkg, "0.0.29")));
         DoctorCoordinator doctor = FxTestSupport.callOnFx(() -> new DoctorCoordinator(host, ops));
 
         List<DoctorService.CheckSpec> specs = FxTestSupport.callOnFx(doctor::buildSpecs);
@@ -239,7 +250,7 @@ class DoctorCoordinatorFxTest {
         host.settings.setMermaidSupport(true);
         FakeOps ops = new FakeOps();
         ops.mermaid.setPaths("/nonexistent/editora-doctor-test/mmdc", "");
-        ops.mermaid.setMaidLocator(node -> java.util.Optional.empty());
+        ops.mermaid.setMaidLocator(node -> Optional.empty());
         DoctorCoordinator doctor = FxTestSupport.callOnFx(() -> new DoctorCoordinator(host, ops));
 
         List<DoctorService.CheckSpec> specs = FxTestSupport.callOnFx(doctor::buildSpecs);
@@ -271,7 +282,7 @@ class DoctorCoordinatorFxTest {
     }
 
     @org.junit.jupiter.api.io.TempDir
-    java.nio.file.Path sandbox;
+    Path sandbox;
 
     /**
      * Editora's own Groovy server in a fresh config dir, with a receipt saying {@code version} (none when null),
@@ -279,12 +290,12 @@ class DoctorCoordinatorFxTest {
      */
     private FakeOps withEditorasGroovyServer(String name, String version) throws Exception {
         FakeOps ops = new FakeOps();
-        ops.config = java.nio.file.Files.createDirectories(sandbox.resolve(name));
-        java.nio.file.Path dir = java.nio.file.Files.createDirectories(ops.config.resolve("plugins/lsp/groovy"));
-        java.nio.file.Path launcher = java.nio.file.Files.writeString(dir.resolve("gls-launcher"), "never run");
+        ops.config = Files.createDirectories(sandbox.resolve(name));
+        Path dir = Files.createDirectories(ops.config.resolve("plugins/lsp/groovy"));
+        Path launcher = Files.writeString(dir.resolve("gls-launcher"), "never run");
         launcher.toFile().setExecutable(true);
         if (version != null) {
-            new com.editora.install.InstallReceipt("gls", version, null).write(dir);
+            new InstallReceipt("gls", version, null).write(dir);
         }
         ops.servers = List.of("groovy");
         ops.argv.put("groovy", List.of(launcher.toString()));
@@ -336,7 +347,7 @@ class DoctorCoordinatorFxTest {
     @Test
     void aServerOutsideEditorasFolderIsNotJudged() throws Exception {
         FakeOps ops = withEditorasGroovyServer("elsewhere", "0.4.1");
-        java.nio.file.Path own = java.nio.file.Files.writeString(sandbox.resolve("own-gls"), "never run");
+        Path own = Files.writeString(sandbox.resolve("own-gls"), "never run");
         own.toFile().setExecutable(true);
         ops.argv.put("groovy", List.of(own.toString()));
 
@@ -353,9 +364,9 @@ class DoctorCoordinatorFxTest {
      */
     @Test
     void checkForNewerVersionsFindsAnOlderNpmServer() throws Exception {
-        java.nio.file.Path pkg = java.nio.file.Files.createDirectories(sandbox.resolve("npm/lib/node_modules/pyright"));
-        java.nio.file.Files.writeString(pkg.resolve("package.json"), "{\"name\":\"pyright\",\"version\":\"1.1.400\"}");
-        java.nio.file.Path launcher = java.nio.file.Files.writeString(pkg.resolve("langserver.index.js"), "never run");
+        Path pkg = Files.createDirectories(sandbox.resolve("npm/lib/node_modules/pyright"));
+        Files.writeString(pkg.resolve("package.json"), "{\"name\":\"pyright\",\"version\":\"1.1.400\"}");
+        Path launcher = Files.writeString(pkg.resolve("langserver.index.js"), "never run");
         launcher.toFile().setExecutable(true);
         FakeOps ops = new FakeOps();
         ops.servers = List.of("python");
@@ -365,10 +376,10 @@ class DoctorCoordinatorFxTest {
         doctor.probeOverrideForTest = spec -> spec.placeholder().id().equals("lsp.python")
                 ? spec.probe().get()
                 : spec.placeholder().optional(""); // nothing else is installed
-        List<List<com.editora.install.LatestVersions.Source>> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<List<LatestVersions.Source>> asked = new CopyOnWriteArrayList<>();
         doctor.latestLookupForTest = sources -> {
             asked.add(sources);
-            return new com.editora.install.LatestVersions.Found(java.util.Map.of("npm:pyright", "1.1.414"), 0);
+            return new LatestVersions.Found(Map.of("npm:pyright", "1.1.414"), 0);
         };
         FxTestSupport.runOnFx(doctor::runChecks);
         assertFalse(rowOf(doctor, "lsp.python").update(), "nothing is said to be newer before anyone asks");
@@ -383,8 +394,7 @@ class DoctorCoordinatorFxTest {
         assertTrue(row.update(), String.valueOf(row));
         assertEquals(List.of("1.1.400", "1.1.414"), row.tipArgs());
         assertEquals(
-                List.of(List.of(new com.editora.install.LatestVersions.Source(
-                        com.editora.install.LatestVersions.Registry.NPM, "pyright"))),
+                List.of(List.of(new LatestVersions.Source(LatestVersions.Registry.NPM, "pyright"))),
                 asked,
                 "only the working server installed at its latest is looked up");
         assertTrue(host.statuses.contains(tr("status.doctor.newerFound", 1L)), String.valueOf(host.statuses));
@@ -489,17 +499,17 @@ class DoctorCoordinatorFxTest {
         assertEquals("git", ops.openedSettingsKey);
     }
 
-    /** jdtls's row says which Java it runs on (fourth review C5); a row that is not OK is left as it is. */
+    /** jdtls's row says which Java it runs on; a row that is not OK is left as it is. */
     @Test
     void jdtlsSaysWhichJavaItRunsOn() {
         DoctorCheck ok =
                 DoctorCheck.checking("lsp.java", "lsp", "Java", "jdtls").ok("1.63.0 — /x/bin/jdtls");
         DoctorCheck shown = DoctorCoordinator.jdtlsRuntime(ok, null, null);
-        if (shown.status() == com.editora.doctor.DoctorStatus.OK) {
+        if (shown.status() == DoctorStatus.OK) {
             assertTrue(shown.detail().startsWith("1.63.0 — /x/bin/jdtls · "), shown.detail());
             assertTrue(shown.detail().contains("Java") || shown.detail().contains("java"), shown.detail());
         } else {
-            assertEquals(com.editora.doctor.DoctorStatus.WARN, shown.status(), "no python3 or no Java 21+ here");
+            assertEquals(DoctorStatus.WARN, shown.status(), "no python3 or no Java 21+ here");
         }
         DoctorCheck missing =
                 DoctorCheck.checking("lsp.java", "lsp", "Java", "jdtls").missing("doctor.tip.notConfigured");

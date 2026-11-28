@@ -1,13 +1,23 @@
 package com.editora.plugin;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.net.ConnectException;
+import java.net.UnknownHostException;
+import java.net.http.HttpTimeoutException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
+import com.editora.io.LazyHttpClient;
 import com.editora.io.TestArchives;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -87,7 +97,7 @@ class PluginStagingTest {
         Files.writeString(source.resolve("data/notes.txt"), "mine");
         try {
             Files.createSymbolicLink(pluginsDir.resolve("dev"), source);
-        } catch (UnsupportedOperationException | java.io.IOException noLinks) {
+        } catch (UnsupportedOperationException | IOException noLinks) {
             Assumptions.abort("symbolic links are not available here");
         }
         PluginInstaller.Staging s = installer().stageBytes(zip("{\"id\":\"dev\",\"version\":\"2\"}"), null);
@@ -100,13 +110,11 @@ class PluginStagingTest {
     @Test
     void aPickedFileOverTheCapIsRefusedBeforeItIsRead() throws Exception {
         Path big = pluginsDir.getParent().resolve("big.zip");
-        try (var f = new java.io.RandomAccessFile(big.toFile(), "rw")) {
+        try (var f = new RandomAccessFile(big.toFile(), "rw")) {
             f.setLength(4096); // sparse: no memory, no disk
         }
         PluginInstaller small = new PluginInstaller(
-                new PluginManager(pluginsDir, id -> false),
-                com.editora.io.LazyHttpClient.following(java.time.Duration.ofSeconds(1)),
-                1024);
+                new PluginManager(pluginsDir, id -> false), LazyHttpClient.following(Duration.ofSeconds(1)), 1024);
         PluginInstaller.Staging s = small.stageFromZipSync(big);
         assertEquals(PluginProblem.Kind.TOO_LARGE, s.problem().kind());
         small.shutdown();
@@ -133,9 +141,8 @@ class PluginStagingTest {
      */
     @Test
     void aFolderThatCannotBeFullyDeletedKeepsItsManifest() throws Exception {
-        Assumptions.assumeTrue(java.nio.file.FileSystems.getDefault()
-                .supportedFileAttributeViews()
-                .contains("posix"));
+        Assumptions.assumeTrue(
+                FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
         Path dir = Files.createDirectories(pluginsDir.resolve("stuck"));
         Files.writeString(dir.resolve("plugin.json"), "{\"id\":\"stuck\"}");
         Path locked = Files.createDirectories(dir.resolve("a-locked"));
@@ -177,17 +184,17 @@ class PluginStagingTest {
                 PluginProblem.of(PluginProblem.Kind.HTTP_STATUS, "404").english());
         assertEquals(
                 PluginProblem.Kind.UNREACHABLE,
-                PluginProblem.network("https://plugins.example.org/x", new java.net.ConnectException("refused"))
+                PluginProblem.network("https://plugins.example.org/x", new ConnectException("refused"))
                         .kind());
         assertEquals(
                 List.of("plugins.example.org"),
                 PluginProblem.network(
                                 "https://plugins.example.org/x",
-                                new java.io.IOException(new java.net.UnknownHostException("plugins.example.org")))
+                                new IOException(new UnknownHostException("plugins.example.org")))
                         .args());
         assertEquals(
                 PluginProblem.Kind.TIMED_OUT,
-                PluginProblem.network("https://h/x", new java.net.http.HttpTimeoutException("slow"))
+                PluginProblem.network("https://h/x", new HttpTimeoutException("slow"))
                         .kind());
         assertEquals(
                 PluginProblem.Kind.FAILED,
@@ -198,7 +205,7 @@ class PluginStagingTest {
     /** D4: a body that drips in for longer than its deadline is abandoned. */
     @Test
     void aDrippingBodyIsAbandonedAtItsDeadline() {
-        java.io.InputStream drip = new java.io.InputStream() {
+        InputStream drip = new InputStream() {
             @Override
             public int read() {
                 return 'x';
@@ -211,9 +218,8 @@ class PluginStagingTest {
             }
         };
         // No cap to hit first: only the deadline can end it.
-        java.io.IOException e = org.junit.jupiter.api.Assertions.assertThrows(
-                java.io.IOException.class,
-                () -> PluginRegistry.readCapped(drip, Long.MAX_VALUE, java.time.Duration.ofMillis(60)));
+        IOException e = Assertions.assertThrows(
+                IOException.class, () -> PluginRegistry.readCapped(drip, Long.MAX_VALUE, Duration.ofMillis(60)));
         assertTrue(e.getMessage().startsWith(PluginProblem.DEADLINE), e.getMessage());
         assertEquals(
                 PluginProblem.Kind.TIMED_OUT,

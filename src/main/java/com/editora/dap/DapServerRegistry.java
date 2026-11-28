@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import com.editora.run.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -134,7 +135,7 @@ public final class DapServerRegistry {
             return List.of();
         }
         String cmd = command == null || command.isBlank() ? l.defaultInterpreter() : command;
-        return com.editora.run.ProgramArgs.commandLine(cmd);
+        return ProgramArgs.commandLine(cmd);
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.editora.dap;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -96,7 +97,7 @@ public record ExternalAdapter(
             Map<String, String> env,
             boolean stopOnEntry,
             Map<String, Object> extra) {
-        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        Map<String, Object> m = new LinkedHashMap<>();
         m.put("type", type);
         m.put("request", "launch");
         m.put("program", program);

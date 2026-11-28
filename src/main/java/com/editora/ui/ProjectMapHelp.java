@@ -9,6 +9,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import com.editora.command.KeymapManager;
 import com.editora.editor.UiZoom;
 
 import static com.editora.i18n.Messages.tr;
@@ -105,7 +106,7 @@ final class ProjectMapHelp {
         row = addRow(keys, row, key("menu") + " / " + chord("shift", "F10"), "project.map.help.menu");
         row = addRow(keys, row, key("escape"), "project.map.help.escape");
         // What the search field finds and how to move through its matches, and how to find where you are
-        // (review 3 B19): the popover said nothing about either.
+        // : the popover said nothing about either.
         row = addHeading(keys, row, "project.map.help.search");
         row = addRow(
                 keys,
@@ -170,7 +171,7 @@ final class ProjectMapHelp {
      * the same in every language, as on the key caps and in the keymaps, so they are not in the catalog.
      */
     static String modifier(String id) {
-        if (com.editora.command.KeymapManager.isMac()) {
+        if (KeymapManager.isMac()) {
             return switch (id) {
                 case "shortcut" -> "⌘";
                 case "alt" -> "⌥";
@@ -188,6 +189,6 @@ final class ProjectMapHelp {
     /** {@code modifier} with {@code key}: "Ctrl+N", "⌃N". */
     static String chord(String modifier, String key) {
         String name = modifier(modifier);
-        return com.editora.command.KeymapManager.isMac() ? name + key : name + "+" + key;
+        return KeymapManager.isMac() ? name + key : name + "+" + key;
     }
 }

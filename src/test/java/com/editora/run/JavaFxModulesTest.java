@@ -68,7 +68,7 @@ class JavaFxModulesTest {
     }
 
     /**
-     * Regression (r/JavaFX re-review, 2026-11-27): every run of a JavaFX app on JDK 24+ printed four red "restricted
+     * Regression: every run of a JavaFX app on JDK 24+ printed four red "restricted
      * method" warnings. JavaFX 24+ (which needs JDK 22+) gets native access for the modules that load native code.
      */
     @Test

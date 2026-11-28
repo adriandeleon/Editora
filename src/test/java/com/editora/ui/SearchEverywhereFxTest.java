@@ -1,14 +1,35 @@
 package com.editora.ui;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
+import javafx.collections.ObservableList;
+import javafx.event.EventHandler;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.robot.Robot;
+import javafx.stage.Stage;
 
+import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
 import com.editora.editor.ControlNames;
+import com.editora.i18n.Messages;
 import com.editora.search.SearchEverywhere;
 import com.editora.search.SearchEverywhere.Item;
 import com.editora.search.SearchEverywhere.Kind;
@@ -55,7 +76,7 @@ class SearchEverywhereFxTest {
         return FxTestSupport.field(FxTestSupport.field(fx.controller, "chrome"), "searchEverywherePopup");
     }
 
-    private javafx.scene.control.TextField queryField() {
+    private TextField queryField() {
         return FxTestSupport.field(popup(), "input");
     }
 
@@ -63,9 +84,7 @@ class SearchEverywhereFxTest {
      * Polls {@code condition} on the FX thread until it holds. After ten seconds it fails, naming {@code what}
      * and adding {@code detail} (read on the FX thread then) so a failure on a CI runner says what it found.
      */
-    private static void awaitFx(
-            String what, java.util.function.BooleanSupplier condition, java.util.function.Supplier<String> detail)
-            throws Exception {
+    private static void awaitFx(String what, BooleanSupplier condition, Supplier<String> detail) throws Exception {
         if (!Await.holdsWithin(() -> onFx(condition::getAsBoolean), Duration.ofSeconds(10))) {
             fail("timed out waiting for " + what + " (" + FxTestSupport.callOnFx(detail::get) + ")");
         }
@@ -73,8 +92,8 @@ class SearchEverywhereFxTest {
 
     /** The node with the keyboard focus in the window's scene, for a failure message. */
     private String focusOwner() {
-        javafx.stage.Stage stage = FxTestSupport.field(fx.controller, "stage");
-        javafx.scene.Node owner = stage.getScene().getFocusOwner();
+        Stage stage = FxTestSupport.field(fx.controller, "stage");
+        Node owner = stage.getScene().getFocusOwner();
         return "window focused: " + stage.isFocused() + ", focus owner: "
                 + (owner == null ? "none" : owner.getClass().getSimpleName() + owner.getStyleClass());
     }
@@ -87,14 +106,14 @@ class SearchEverywhereFxTest {
     @SuppressWarnings("unchecked")
     private List<Object> rows() throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            javafx.collections.ObservableList<Object> list = FxTestSupport.field(popup(), "rows");
-            return new java.util.ArrayList<Object>(list);
+            ObservableList<Object> list = FxTestSupport.field(popup(), "rows");
+            return new ArrayList<Object>(list);
         });
     }
 
     private void type(String query) {
         FxTestSupport.runOnFxUnchecked(() -> {
-            javafx.scene.control.TextField input = FxTestSupport.field(popup(), "input");
+            TextField input = FxTestSupport.field(popup(), "input");
             input.setText(query);
             FxTestSupport.invoke(popup(), "refresh"); // drive the debounce directly rather than race it
         });
@@ -110,7 +129,7 @@ class SearchEverywhereFxTest {
     private List<Item> items() throws Exception {
         return rows().stream()
                 .map(SearchEverywhereFxTest::itemOf)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .toList();
     }
 
@@ -118,9 +137,8 @@ class SearchEverywhereFxTest {
         return FxTestSupport.callOnFx(() -> {
             CommandPalette palette = FxTestSupport.field(fx.controller, "palette");
             FxTestSupport.call(palette, "filter", new Class<?>[] {String.class}, query);
-            javafx.collections.ObservableList<com.editora.command.Command> commands =
-                    FxTestSupport.field(palette, "items");
-            return commands.stream().map(com.editora.command.Command::title).toList();
+            ObservableList<Command> commands = FxTestSupport.field(palette, "items");
+            return commands.stream().map(Command::title).toList();
         });
     }
 
@@ -134,18 +152,18 @@ class SearchEverywhereFxTest {
 
     @Test
     void commandShiftEOpensThePopupWithTheEmacsKeymapOnMac() throws Exception {
-        if (!com.editora.command.KeymapManager.isMac()) {
+        if (!KeymapManager.isMac()) {
             return;
         }
         ConfigManager config = FxTestSupport.field(fx.controller, "config");
         String original = config.getSettings().getKeymap();
-        javafx.stage.Stage stage = FxTestSupport.field(fx.controller, "stage");
+        Stage stage = FxTestSupport.field(fx.controller, "stage");
         // What reaches the window, in order: the test waits on it, and a failure prints it.
-        List<javafx.scene.input.KeyEvent> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
-        javafx.event.EventHandler<javafx.scene.input.KeyEvent> recorder = seen::add;
+        List<KeyEvent> seen = new CopyOnWriteArrayList<>();
+        EventHandler<KeyEvent> recorder = seen::add;
         try {
             FxTestSupport.runOnFxUnchecked(() -> {
-                stage.getScene().addEventFilter(javafx.scene.input.KeyEvent.ANY, recorder);
+                stage.getScene().addEventFilter(KeyEvent.ANY, recorder);
                 config.getSettings().setKeymap("emacs");
                 fx.windowManager.reloadSharedKeymap();
                 stage.requestFocus();
@@ -181,7 +199,7 @@ class SearchEverywhereFxTest {
                     robot.keyPress(KeyCode.U);
                     robot.keyRelease(KeyCode.U);
                 });
-                javafx.scene.input.KeyEvent press = awaitPress(seen, from, KeyCode.U, 3);
+                KeyEvent press = awaitPress(seen, from, KeyCode.U, 3);
                 boolean delivered = press != null && !press.isMetaDown() && !press.isShortcutDown();
                 if (delivered || attempt == 3) {
                     awaitFx(
@@ -195,9 +213,8 @@ class SearchEverywhereFxTest {
             String query = FxTestSupport.callOnFx(() -> queryField().getText());
             // One "u" per clean U press the window saw (a retried press may arrive late, after its retry).
             long clean = seen.stream()
-                    .filter(e -> e.getEventType() == javafx.scene.input.KeyEvent.KEY_PRESSED
-                            && e.getCode() == KeyCode.U
-                            && !e.isMetaDown())
+                    .filter(e ->
+                            e.getEventType() == KeyEvent.KEY_PRESSED && e.getCode() == KeyCode.U && !e.isMetaDown())
                     .count();
             assertEquals(
                     "u".repeat((int) Math.max(1, clean)),
@@ -206,7 +223,7 @@ class SearchEverywhereFxTest {
             hide();
         } finally {
             FxTestSupport.runOnFxUnchecked(() -> {
-                stage.getScene().removeEventFilter(javafx.scene.input.KeyEvent.ANY, recorder);
+                stage.getScene().removeEventFilter(KeyEvent.ANY, recorder);
                 config.getSettings().setKeymap(original);
                 fx.windowManager.reloadSharedKeymap();
             });
@@ -214,21 +231,19 @@ class SearchEverywhereFxTest {
     }
 
     /** Whether a KEY_RELEASED of {@code code} reached the window. */
-    private static boolean released(List<javafx.scene.input.KeyEvent> seen, KeyCode code) {
-        return seen.stream()
-                .anyMatch(e -> e.getEventType() == javafx.scene.input.KeyEvent.KEY_RELEASED && e.getCode() == code);
+    private static boolean released(List<KeyEvent> seen, KeyCode code) {
+        return seen.stream().anyMatch(e -> e.getEventType() == KeyEvent.KEY_RELEASED && e.getCode() == code);
     }
 
     /** The first KEY_PRESSED of {@code code} at or after {@code from}, waited for up to {@code seconds}; or null. */
-    private static javafx.scene.input.KeyEvent awaitPress(
-            List<javafx.scene.input.KeyEvent> seen, int from, KeyCode code, int seconds) throws Exception {
+    private static KeyEvent awaitPress(List<KeyEvent> seen, int from, KeyCode code, int seconds) throws Exception {
         FxTestSupport.drainFx();
-        javafx.scene.input.KeyEvent[] found = new javafx.scene.input.KeyEvent[1];
+        KeyEvent[] found = new KeyEvent[1];
         Await.holdsWithin(
                 () -> {
                     for (int i = from; i < seen.size(); i++) {
-                        javafx.scene.input.KeyEvent e = seen.get(i);
-                        if (e.getEventType() == javafx.scene.input.KeyEvent.KEY_PRESSED && e.getCode() == code) {
+                        KeyEvent e = seen.get(i);
+                        if (e.getEventType() == KeyEvent.KEY_PRESSED && e.getCode() == code) {
                             found[0] = e;
                             return true;
                         }
@@ -240,16 +255,16 @@ class SearchEverywhereFxTest {
     }
 
     /** The recorded key events, short: {@code PRESSED U [meta]}, {@code TYPED 'u'}, for a failure message. */
-    private static String describe(List<javafx.scene.input.KeyEvent> seen) {
+    private static String describe(List<KeyEvent> seen) {
         StringBuilder sb = new StringBuilder("[");
-        for (javafx.scene.input.KeyEvent e : seen) {
+        for (KeyEvent e : seen) {
             if (sb.length() > 1) {
                 sb.append(", ");
             }
             String type = e.getEventType().getName().replace("KEY_", "");
             sb.append(type).append(' ');
             sb.append(
-                    e.getEventType() == javafx.scene.input.KeyEvent.KEY_TYPED
+                    e.getEventType() == KeyEvent.KEY_TYPED
                             ? "'" + e.getCharacter() + "'"
                             : e.getCode().getName());
             if (e.isMetaDown()) {
@@ -330,7 +345,7 @@ class SearchEverywhereFxTest {
         FxTestSupport.runOnFxUnchecked(() -> popup().show(""));
         type("");
         Item selected = FxTestSupport.callOnFx(() -> {
-            javafx.scene.control.ListView<?> list = FxTestSupport.field(popup(), "list");
+            ListView<?> list = FxTestSupport.field(popup(), "list");
             Object row = list.getSelectionModel().getSelectedItem();
             return row == null ? null : itemOf(row);
         });
@@ -356,8 +371,8 @@ class SearchEverywhereFxTest {
         Class<?> rowType = disabledRow.getClass().getInterfaces()[0];
 
         boolean[] seen = FxTestSupport.callOnFx(() -> {
-            javafx.scene.control.ListView<Object> list = FxTestSupport.field(popup(), "list");
-            javafx.scene.control.ListCell<Object> cell = list.getCellFactory().call(list);
+            ListView<Object> list = FxTestSupport.field(popup(), "list");
+            ListCell<Object> cell = list.getCellFactory().call(list);
             Class<?>[] sig = {rowType, boolean.class};
             FxTestSupport.call(cell, "updateItem", sig, disabledRow, false);
             boolean grayed = cell.getGraphic().getStyleClass().contains("palette-disabled");
@@ -379,7 +394,7 @@ class SearchEverywhereFxTest {
     /** The index the cursor sits on right now, or -1. */
     private int cursor() throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            javafx.scene.control.ListView<?> list = FxTestSupport.field(popup(), "list");
+            ListView<?> list = FxTestSupport.field(popup(), "list");
             return list.getSelectionModel().getSelectedIndex();
         });
     }
@@ -394,7 +409,7 @@ class SearchEverywhereFxTest {
         int first = cursor();
 
         FxTestSupport.runOnFxUnchecked(() -> {
-            javafx.scene.control.TextField input = FxTestSupport.field(popup(), "input");
+            TextField input = FxTestSupport.field(popup(), "input");
             input.setText("undo");
         });
         hide();
@@ -418,16 +433,8 @@ class SearchEverywhereFxTest {
         FxTestSupport.runOnFx(() -> {});
         int landed = cursor();
         // The keystroke itself: Down in the query field (the picker's cursor movement lives in PickerKeys).
-        FxTestSupport.runOnFxUnchecked(() -> FxTestSupport.<javafx.scene.control.TextField>field(popup(), "input")
-                .fireEvent(new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED,
-                        "",
-                        "",
-                        javafx.scene.input.KeyCode.DOWN,
-                        false,
-                        false,
-                        false,
-                        false)));
+        FxTestSupport.runOnFxUnchecked(() -> FxTestSupport.<TextField>field(popup(), "input")
+                .fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, false, false)));
         int moved = cursor();
         assertTrue(moved != landed, "sanity: the move actually moved the cursor");
         FxTestSupport.runOnFxUnchecked(() -> FxTestSupport.invoke(popup(), "reassertCursor"));
@@ -467,7 +474,7 @@ class SearchEverywhereFxTest {
         FxTestSupport.runOnFxUnchecked(() -> popup().show(""));
         type(">toggle");
         Object selected = FxTestSupport.callOnFx(() -> {
-            javafx.scene.control.ListView<?> list = FxTestSupport.field(popup(), "list");
+            ListView<?> list = FxTestSupport.field(popup(), "list");
             return list.getSelectionModel().getSelectedItem();
         });
         assertTrue(
@@ -491,10 +498,9 @@ class SearchEverywhereFxTest {
         assertFalse(hits.isEmpty());
         assertTrue(hits.size() < all, "typing narrows the list: " + hits.size() + " of " + all);
         assertEquals(paletteCommandTitles("undo").get(0), hits.get(0).label(), "the top row is the best match");
-        Object selected = FxTestSupport.callOnFx(
-                () -> itemOf(FxTestSupport.<javafx.scene.control.ListView<?>>field(popup(), "list")
-                        .getSelectionModel()
-                        .getSelectedItem()));
+        Object selected = FxTestSupport.callOnFx(() -> itemOf(FxTestSupport.<ListView<?>>field(popup(), "list")
+                .getSelectionModel()
+                .getSelectedItem()));
         // The cursor skips grayed rows, so it sits on the first match that can run.
         assertEquals(
                 hits.stream().filter(Item::enabled).findFirst().orElse(null),
@@ -512,7 +518,7 @@ class SearchEverywhereFxTest {
      */
     @Test
     void aWalkLandingRefiltersForTheLiveQuery() throws Exception {
-        List<Runnable> parked = new java.util.ArrayList<>();
+        List<Runnable> parked = new ArrayList<>();
         boolean[] built = {false};
         SearchEverywherePopup local = FxTestSupport.callOnFx(() -> new SearchEverywherePopup(
                 FxTestSupport.<OverlayHost>field(fx.controller, "overlayHost"), new SearchEverywherePopup.Ops() {
@@ -551,16 +557,16 @@ class SearchEverywhereFxTest {
                     @Override
                     public void openDocs(Item item) {}
                 }));
-        java.util.function.Supplier<List<String>> labels = () -> {
-            javafx.collections.ObservableList<Object> list = FxTestSupport.field(local, "rows");
+        Supplier<List<String>> labels = () -> {
+            ObservableList<Object> list = FxTestSupport.field(local, "rows");
             return list.stream()
                     .map(SearchEverywhereFxTest::itemOf)
-                    .filter(java.util.Objects::nonNull)
+                    .filter(Objects::nonNull)
                     .map(Item::label)
                     .toList();
         };
-        java.util.function.Consumer<String> typeLocal = q -> {
-            FxTestSupport.<javafx.scene.control.TextField>field(local, "input").setText(q);
+        Consumer<String> typeLocal = q -> {
+            FxTestSupport.<TextField>field(local, "input").setText(q);
             FxTestSupport.invoke(local, "refresh");
         };
         try {
@@ -587,14 +593,14 @@ class SearchEverywhereFxTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): on a big project the first Go to File said "Nothing found" while the walk
+     * Regression: on a big project the first Go to File said "Nothing found" while the walk
      * ran, and an Enter pressed then did nothing. It says the project is being indexed, and the Enter opens the top
      * file once the walk lands.
      */
     @Test
     void enterDuringTheFirstWalkOpensTheTopFileWhenItLands() throws Exception {
-        List<Runnable> parked = new java.util.ArrayList<>();
-        List<String> chosen = new java.util.ArrayList<>();
+        List<Runnable> parked = new ArrayList<>();
+        List<String> chosen = new ArrayList<>();
         boolean[] built = {false};
         SearchEverywherePopup local = FxTestSupport.callOnFx(() -> new SearchEverywherePopup(
                 FxTestSupport.<OverlayHost>field(fx.controller, "overlayHost"), new SearchEverywherePopup.Ops() {
@@ -638,13 +644,12 @@ class SearchEverywhereFxTest {
         try {
             FxTestSupport.runOnFxUnchecked(() -> {
                 local.showFiles();
-                FxTestSupport.<javafx.scene.control.TextField>field(local, "input")
-                        .setText("#Main");
+                FxTestSupport.<TextField>field(local, "input").setText("#Main");
                 FxTestSupport.invoke(local, "refresh");
             });
-            javafx.scene.control.Label status = FxTestSupport.field(local, "status");
+            Label status = FxTestSupport.field(local, "status");
             assertEquals(
-                    com.editora.i18n.Messages.tr("searchEverywhere.indexing"),
+                    Messages.tr("searchEverywhere.indexing"),
                     FxTestSupport.callOnFx(status::getText),
                     "not \"Nothing found\" while the walk runs");
             FxTestSupport.runOnFxUnchecked(() -> FxTestSupport.invoke(local, "chooseSelected")); // Enter, early
@@ -663,7 +668,7 @@ class SearchEverywhereFxTest {
     /** A language server's classes arrive after the index's own symbols and join them, for the live query only. */
     @Test
     void lateSymbolsJoinTheListForTheQueryTheyAnswer() throws Exception {
-        java.util.Map<String, java.util.function.Consumer<List<Item>>> parked = new java.util.HashMap<>();
+        Map<String, Consumer<List<Item>>> parked = new HashMap<>();
         SearchEverywherePopup local = FxTestSupport.callOnFx(() -> new SearchEverywherePopup(
                 FxTestSupport.<OverlayHost>field(fx.controller, "overlayHost"), new SearchEverywherePopup.Ops() {
                     @Override
@@ -682,7 +687,7 @@ class SearchEverywhereFxTest {
                     }
 
                     @Override
-                    public void laterSymbols(String query, java.util.function.Consumer<List<Item>> cb) {
+                    public void laterSymbols(String query, Consumer<List<Item>> cb) {
                         parked.put(query, cb);
                     }
 
@@ -702,16 +707,16 @@ class SearchEverywhereFxTest {
                     @Override
                     public void openDocs(Item item) {}
                 }));
-        java.util.function.Supplier<List<String>> labels = () -> {
-            javafx.collections.ObservableList<Object> list = FxTestSupport.field(local, "rows");
+        Supplier<List<String>> labels = () -> {
+            ObservableList<Object> list = FxTestSupport.field(local, "rows");
             return list.stream()
                     .map(SearchEverywhereFxTest::itemOf)
-                    .filter(java.util.Objects::nonNull)
+                    .filter(Objects::nonNull)
                     .map(Item::label)
                     .toList();
         };
-        java.util.function.Consumer<String> typeLocal = q -> {
-            FxTestSupport.<javafx.scene.control.TextField>field(local, "input").setText(q);
+        Consumer<String> typeLocal = q -> {
+            FxTestSupport.<TextField>field(local, "input").setText(q);
             FxTestSupport.invoke(local, "refresh");
         };
         try {
@@ -736,7 +741,7 @@ class SearchEverywhereFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

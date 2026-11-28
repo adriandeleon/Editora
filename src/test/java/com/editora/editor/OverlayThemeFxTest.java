@@ -17,6 +17,7 @@ import com.editora.editor.debug.InlineValuesOverlay;
 import com.editora.editor.lsp.LspDiagnosticOverlay;
 import com.editora.editor.markdown.MarkdownLintOverlay;
 import com.editora.editor.search.SearchHighlightOverlay;
+import com.editora.snippet.SnippetSessions;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -58,7 +59,7 @@ class OverlayThemeFxTest {
                     new MarkdownLintOverlay(area),
                     new SearchHighlightOverlay(area),
                     new InlineValuesOverlay(area),
-                    new SnippetFieldOverlay(area, new com.editora.snippet.SnippetSessions())
+                    new SnippetFieldOverlay(area, new SnippetSessions())
                 };
                 OverlayPalette.Colors light = OverlayPalette.of(Color.WHITE);
                 OverlayPalette.Colors dark = OverlayPalette.of(Color.web("#171a24"));

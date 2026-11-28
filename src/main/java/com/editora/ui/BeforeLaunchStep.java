@@ -4,6 +4,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import com.editora.build.BuildTool;
 import com.editora.config.RunConfiguration;
@@ -74,11 +76,10 @@ final class BeforeLaunchStep {
      * Asked once as each step starts: how its console lines, its end and the launch after it run — the debug window
      * runs them as the session that started the step, whichever one is shown by then. Identity by default.
      */
-    private java.util.function.Supplier<java.util.function.UnaryOperator<Runnable>> context =
-            java.util.function.UnaryOperator::identity;
+    private Supplier<UnaryOperator<Runnable>> context = UnaryOperator::identity;
 
     /** Sets {@link #context}. */
-    void setContext(java.util.function.Supplier<java.util.function.UnaryOperator<Runnable>> context) {
+    void setContext(Supplier<UnaryOperator<Runnable>> context) {
         this.context = context;
     }
 
@@ -193,7 +194,7 @@ final class BeforeLaunchStep {
             host.setStatus(tr("status.run.busy"));
             return;
         }
-        java.util.function.UnaryOperator<Runnable> in = context.get();
+        UnaryOperator<Runnable> in = context.get();
         active = true;
         stopRequested = false;
         String[] lastLine = {""};

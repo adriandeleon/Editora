@@ -3,6 +3,7 @@ package com.editora.process;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -35,7 +36,7 @@ class ProcessRegistryLedgerProcessTest {
     Path configDir;
 
     private Path legacy;
-    private final List<Process> started = new java.util.ArrayList<>();
+    private final List<Process> started = new ArrayList<>();
 
     @BeforeEach
     void pointTheLedgerAtTheTempConfigDir() {

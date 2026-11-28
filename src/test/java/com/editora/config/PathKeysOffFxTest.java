@@ -1,8 +1,10 @@
 package com.editora.config;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -11,7 +13,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import javafx.application.Platform;
 
 import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,7 +45,7 @@ class PathKeysOffFxTest {
         BlockingSites.listenForTest(null);
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> work) throws Exception {
+    private static <T> T onFx(Callable<T> work) throws Exception {
         AtomicReference<T> out = new AtomicReference<>();
         AtomicReference<Exception> failed = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
@@ -65,14 +69,14 @@ class PathKeysOffFxTest {
     void theFxThreadAnswersFromMemoryAndResolvesBehind() throws Exception {
         // The temp folder's own real path (macOS: /var is /private/var, which an earlier test may have resolved), and
         // the work on a thread of its own: a test before this one may have left it running in place.
-        com.editora.perf.OffFx.runnerForTest(null);
+        OffFx.runnerForTest(null);
         Path base = dir.toRealPath();
         Path real = Files.createDirectories(base.resolve("real"));
         Path link;
         try {
             link = Files.createSymbolicLink(base.resolve("link"), real);
-        } catch (UnsupportedOperationException | java.io.IOException | SecurityException noLinks) {
-            org.junit.jupiter.api.Assumptions.abort("no symbolic links here");
+        } catch (UnsupportedOperationException | IOException | SecurityException noLinks) {
+            Assumptions.abort("no symbolic links here");
             return;
         }
         Path file = Files.writeString(real.resolve("a.txt"), "x");

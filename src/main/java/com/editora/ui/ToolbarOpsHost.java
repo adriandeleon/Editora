@@ -1,5 +1,11 @@
 package com.editora.ui;
 
+import java.util.Map;
+
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.ToolBar;
+
 /**
  * What {@link ToolbarCoordinator} needs from a window, resolved from {@link MainController} when called. It
  * lived inside {@code MainController} as an anonymous class; it is a file of its own only because of that
@@ -14,12 +20,12 @@ final class ToolbarOpsHost implements ToolbarCoordinator.Ops {
     }
 
     @Override
-    public javafx.scene.control.ToolBar toolBar() {
+    public ToolBar toolBar() {
         return mc.toolBar;
     }
 
     @Override
-    public java.util.Map<String, javafx.scene.Node> baseWidgets() {
+    public Map<String, Node> baseWidgets() {
         return mc.toolbar.toolbarBaseWidgets();
     }
 
@@ -35,7 +41,7 @@ final class ToolbarOpsHost implements ToolbarCoordinator.Ops {
     }
 
     @Override
-    public void trackButton(javafx.scene.control.Button button, String commandId) {
+    public void trackButton(Button button, String commandId) {
         mc.toolbar.track(button, commandId);
     }
 

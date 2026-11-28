@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.CheckBox;
@@ -97,7 +98,7 @@ class SettingsRemoteHostFxTest {
                         .findFirst()
                         .orElseThrow();
                 rg.setText("/usr/local/bin/rg");
-                rg.fireEvent(new javafx.event.ActionEvent());
+                rg.fireEvent(new ActionEvent());
                 Map<String, String> saved = fx.shared.remoteTools(site.id());
                 assertFalse(saved.containsKey("git"), saved.toString());
                 assertEquals("/home/me/go/bin/gopls", saved.get("lsp.go"));
@@ -111,7 +112,7 @@ class SettingsRemoteHostFxTest {
                 // Editing the site's port keeps its host settings with it.
                 TextField port = fieldWithText(page, "22");
                 port.setText("2222");
-                port.fireEvent(new javafx.event.ActionEvent());
+                port.fireEvent(new ActionEvent());
                 String moved = "me@build.example:2222";
                 assertTrue(fx.shared.remoteExecAllowed(moved));
                 assertEquals(

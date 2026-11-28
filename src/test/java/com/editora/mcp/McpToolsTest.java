@@ -1,5 +1,6 @@
 package com.editora.mcp;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -36,7 +37,7 @@ class McpToolsTest {
         /** What commandDenial answers: null runs the command. */
         String denial;
         /** The commands run, in order. */
-        final List<String> executed = new java.util.ArrayList<>();
+        final List<String> executed = new ArrayList<>();
         /** The agent the last commandDenial was asked for. */
         String deniedFor;
 
@@ -274,7 +275,7 @@ class McpToolsTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): execute_command ran any command but plugin and trust ones unasked. The
+     * Regression: execute_command ran any command but plugin and trust ones unasked. The
      * bridge is asked first, and a command the user declines does not run.
      */
     @Test
@@ -477,7 +478,7 @@ class McpToolsTest {
         for (JsonNode t : tools.listToolsResult().get("tools")) {
             if ("edit_buffer".equals(t.get("name").asText())) {
                 JsonNode props = t.get("inputSchema").get("properties");
-                List<String> names = new java.util.ArrayList<>();
+                List<String> names = new ArrayList<>();
                 props.fieldNames().forEachRemaining(names::add);
                 assertEquals(List.of("path", "old_text", "new_text", "replace_all", "replace_whole_buffer"), names);
                 assertEquals(

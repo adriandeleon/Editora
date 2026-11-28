@@ -1,19 +1,77 @@
 package com.editora;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.collections.ListChangeListener;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Scene;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
+import com.editora.config.Project;
+import com.editora.config.SessionScan;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
+import com.editora.config.WorkspaceState;
+import com.editora.config.migration.ConfigSchema;
+import com.editora.container.ContainerBindings;
+import com.editora.editor.UiZoom;
+import com.editora.http.HttpCli;
+import com.editora.http.HttpClientService;
+import com.editora.i18n.Messages;
+import com.editora.ipc.SingleInstance;
+import com.editora.mcp.McpStdio;
+import com.editora.perf.AfterFirstPaint;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.Startup;
+import com.editora.plugin.PluginManager;
+import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRegistry;
+import com.editora.report.ReportCommand;
+import com.editora.secrets.SecretStore;
+import com.editora.secrets.SecretStores;
+import com.editora.terminal.TerminalImageCheck;
+import com.editora.ui.ContextMenuDismissal;
+import com.editora.ui.DebugLog;
+import com.editora.ui.Fonts;
+import com.editora.ui.MacAppMenu;
+import com.editora.ui.MainController;
+import com.editora.ui.MenuRowLayout;
+import com.editora.ui.SaveBackupRecovery;
+import com.editora.ui.SystemTheme;
 import com.editora.ui.Themes;
+import com.editora.ui.UserKeys;
+import com.editora.ui.WindowColorScheme;
+import com.editora.ui.WindowManager;
+import com.editora.vfs.Vfs;
+import com.editora.wsl.WslTargets;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.fxmisc.flowless.VirtualizedScrollPane;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -48,15 +106,15 @@ public class App extends Application {
 
     @Override
     public void start(Stage stage) throws IOException {
-        com.editora.perf.Startup.mark(com.editora.perf.Startup.FX_START);
-        com.editora.perf.Startup.startSampler(Thread.currentThread()); // inert unless EDITORA_PERF_SAMPLE=1
+        Startup.mark(Startup.FX_START);
+        Startup.startSampler(Thread.currentThread()); // inert unless EDITORA_PERF_SAMPLE=1
 
         // On macOS the JavaFX/AppKit (FX application) thread's context classloader can be null, which
         // breaks loading FXML-referenced classes (and other lazy class loads) when building windows at
         // runtime — the single-window app loaded its FXML once at startup and never hit this, but
         // multi-window builds a window per project. Pin a real classloader as the FXMLLoader default and
         // as this thread's context classloader so every runtime window build (and lazy load) resolves.
-        javafx.fxml.FXMLLoader.setDefaultClassLoader(App.class.getClassLoader());
+        FXMLLoader.setDefaultClassLoader(App.class.getClassLoader());
         Thread.currentThread().setContextClassLoader(App.class.getClassLoader());
 
         // Config dir precedence: --config-dir CLI arg > EDITORA_CONFIG_DIR env var > default
@@ -65,12 +123,12 @@ public class App extends Application {
         var rawArgs = getParameters().getRaw();
         // One shared resolver, so this can never disagree with the single-instance claim in main() about
         // which directory (and therefore which instance) this launch belongs to.
-        java.nio.file.Path configDir = ConfigManager.configDirFor(configDirArg(rawArgs), devFlag(rawArgs));
+        Path configDir = ConfigManager.configDirFor(configDirArg(rawArgs), devFlag(rawArgs));
         // The window icons are decoded on a thread of their own while this one waits for the config (startup R3).
-        com.editora.ui.WindowManager.readAppIconsAhead();
+        WindowManager.readAppIconsAhead();
         // The fonts the first frame shows whatever the settings say are registered while this thread would
         // otherwise only wait for them (startup R3); startWith then reads the configured editor family at most.
-        com.editora.ui.Fonts.loadSettingsIndependent();
+        Fonts.loadSettingsIndependent();
         Bootstrap boot = takeBootstrap(configDir);
         if (boot != null) {
             startWith(stage, rawArgs, boot);
@@ -99,8 +157,8 @@ public class App extends Application {
     private static void warmEditorClassesAsync() {
         Thread.ofPlatform().daemon().name("editor-warm").start(() -> {
             try {
-                org.fxmisc.richtext.CodeArea area = new org.fxmisc.richtext.CodeArea("warm\nup\n");
-                new org.fxmisc.flowless.VirtualizedScrollPane<>(area);
+                CodeArea area = new CodeArea("warm\nup\n");
+                new VirtualizedScrollPane<>(area);
                 area.selectRange(0, 2); // what a file's open does to the caret, first used here
                 area.moveTo(0);
             } catch (RuntimeException | LinkageError e) {
@@ -114,9 +172,8 @@ public class App extends Application {
      * then {@code then} on the FX thread with its result. A load that fails is logged and the app exits, as a failed
      * {@code start()} did.
      */
-    static void fallbackBootstrap(
-            java.nio.file.Path configDir, java.util.List<String> args, java.util.function.Consumer<Bootstrap> then) {
-        prefetchConfig(configDir, args, new java.util.concurrent.CountDownLatch(0))
+    static void fallbackBootstrap(Path configDir, List<String> args, Consumer<Bootstrap> then) {
+        prefetchConfig(configDir, args, new CountDownLatch(0))
                 .thenApplyAsync(
                         App::readForFirstWindow,
                         task -> Thread.ofVirtual()
@@ -143,30 +200,30 @@ public class App extends Application {
      * {@link #startWith} then finds each one read, and reads nothing.
      */
     private static Bootstrap readForFirstWindow(Bootstrap boot) {
-        com.editora.perf.BlockingSites.enter(FALLBACK_FIRST_WINDOW_SITE);
+        BlockingSites.enter(FALLBACK_FIRST_WINDOW_SITE);
         Settings settings = boot.settings();
-        com.editora.ui.Fonts.loadForFirstPaint(settings.getFontFamily());
+        Fonts.loadForFirstPaint(settings.getFontFamily());
         String language = uiLanguage(settings);
         if (!language.equals(boot.language())) {
-            com.editora.i18n.Messages.init(language);
+            Messages.init(language);
         }
         new KeymapManager().loadNamed(settings.getKeymap()); // parsed once and kept for the window's own
-        com.editora.ui.WindowManager.firstFrameFromCode();
+        WindowManager.firstFrameFromCode();
         return new Bootstrap(boot.manager(), settings, language, boot.plugins(), boot.projectWindow());
     }
 
     /** The rest of {@link #start}, once the first window's bootstrap is loaded. */
-    private void startWith(Stage stage, java.util.List<String> rawArgs, Bootstrap boot) throws IOException {
+    private void startWith(Stage stage, List<String> rawArgs, Bootstrap boot) throws IOException {
         ConfigManager bootstrap = boot.manager();
         Settings settings = boot.settings();
         SharedConfig shared = bootstrap.shared();
         sharedConfig = shared;
-        com.editora.perf.Startup.mark(com.editora.perf.Startup.CONFIG_LOADED);
+        Startup.mark(Startup.CONFIG_LOADED);
         // Register the bundled fonts the first frame can show (the UI chrome's, app.css's monospace default
         // and the configured editor family) before any UI/CSS uses them; the other families load after the
         // first painted frame (see the afterNextPaint below) — about 4 MB of TrueType that nothing on screen
         // needs yet.
-        com.editora.ui.Fonts.loadForFirstPaint(settings.getFontFamily());
+        Fonts.loadForFirstPaint(settings.getFontFamily());
         // Flush any pending off-thread settings/session writes on exit, covering paths where persistSession()
         // doesn't run (the normal quit's last save is stop() -> SharedConfig.shutdown(), which waits for the writer).
         Runtime.getRuntime().addShutdownHook(new Thread(shared::flushWrites, "config-flush"));
@@ -174,15 +231,14 @@ public class App extends Application {
         // the rest of the disk work for the first window were done by the config-prefetch thread (StartupPrep).
 
         // Commands for a remote folder run on its host only while the user's setting allows it.
-        com.editora.process.ExecTargets.setRemoteEnabled(
-                () -> shared.getSettings().isRemoteExecution());
-        com.editora.process.ExecTargets.setRemoteHostAllowed(shared::remoteExecAllowed); // once per host
-        com.editora.process.ExecTargets.setRemoteTools(shared::remoteTool);
+        ExecTargets.setRemoteEnabled(() -> shared.getSettings().isRemoteExecution());
+        ExecTargets.setRemoteHostAllowed(shared::remoteExecAllowed); // once per host
+        ExecTargets.setRemoteTools(shared::remoteTool);
         // Folders bind-mounted into a container the user works in: their tools run there once allowed.
-        com.editora.process.ExecTargets.registerMapped(com.editora.container.ContainerBindings.shared());
+        ExecTargets.registerMapped(ContainerBindings.shared());
         // Folders inside a WSL distribution (\\wsl.localhost\…): their tools run in it once allowed. Registered on
         // every OS: the resolver only reads a path's text, and only Windows has paths that begin that way.
-        com.editora.process.ExecTargets.registerMapped(com.editora.wsl.WslTargets.shared());
+        ExecTargets.registerMapped(WslTargets.shared());
 
         // Localize the UI: pick the language (explicit setting, else system, else English) and load the
         // message catalog before any UI text is created. A change takes effect on the next launch.
@@ -190,34 +246,33 @@ public class App extends Application {
         // language); this is the inline fallback for when it did not, or picked differently.
         String language = uiLanguage(settings);
         if (!language.equals(boot.language())) {
-            com.editora.i18n.Messages.init(language);
+            Messages.init(language);
         }
         // Dates and numbers keep the system's region (Messages.locale): the JVM's default changes only when a
         // language other than the system's own was chosen, and then to that bare language, which also makes
         // JavaFX word its own controls in it.
-        java.util.Locale locale =
-                com.editora.i18n.Messages.locale(settings.getUiLanguage(), SYSTEM_LOCALE, SYSTEM_FORMAT_LOCALE);
-        if (!locale.equals(java.util.Locale.getDefault(java.util.Locale.Category.FORMAT))) {
-            java.util.Locale.setDefault(locale);
+        Locale locale = Messages.locale(settings.getUiLanguage(), SYSTEM_LOCALE, SYSTEM_FORMAT_LOCALE);
+        if (!locale.equals(Locale.getDefault(Locale.Category.FORMAT))) {
+            Locale.setDefault(locale);
         }
 
         // The user-defined themes (<configDir>/themes + /editor-themes) were read by the prefetch thread, so a
         // user theme saved as the active one resolves here. The UI zoom is set before any sheet is named: every
         // window built from here on is built at it (the zoomed copies of its sheets were made by that thread).
-        com.editora.editor.UiZoom.init(settings.getUiZoom());
+        UiZoom.init(settings.getUiZoom());
         // What the OS asks of the theme, read before the first sheet is named: a saved "System" theme is its light
         // or dark Caret & Ink theme, and Windows' high-contrast mode gives the high-contrast pair (ICON-16, ACC-09).
-        com.editora.ui.SystemTheme.install();
+        SystemTheme.install();
         Application.setUserAgentStylesheet(Themes.userAgentStylesheetFor(settings.getTheme()));
         // Once the theme's stylesheet is named (a control's first use would otherwise load the default one).
         warmEditorClassesAsync();
         // Each window is told whether that theme is light or dark as it opens, so the frame and the window
         // buttons JavaFX draws follow the app theme rather than the desktop's. See WindowColorScheme.
-        com.editora.ui.WindowColorScheme.install(Themes.isDark(settings.getTheme()));
+        WindowColorScheme.install(Themes.isDark(settings.getTheme()));
 
         KeymapManager keymap = new KeymapManager();
         keymap.loadNamed(settings.getKeymap());
-        keymap.applyOverrides(com.editora.ui.UserKeys.overrides(settings));
+        keymap.applyOverrides(UserKeys.overrides(settings));
 
         // Render the UI chrome in Inter on every platform (UI Kit v1). A listener on the live window
         // list covers windows opened later, so each project window, dialog and popup picks it up.
@@ -225,20 +280,19 @@ public class App extends Application {
         installUiFont();
         // A press anywhere outside an open right-click menu closes it, including inside the control it was
         // opened on, which JavaFX's own auto-hide leaves alone. See ContextMenuDismissal.
-        com.editora.ui.ContextMenuDismissal.install();
+        ContextMenuDismissal.install();
         // Every menu keeps the menu bar's icon column, even one whose rows have no glyph. See MenuRowLayout.
-        com.editora.ui.MenuRowLayout.install();
+        MenuRowLayout.install();
 
         // Hold back the probes nothing on screen needs (login-shell PATH, rg, gh, the release check, the spell
         // dictionary) until the first content has painted; see AfterFirstPaint. Only a real launch holds —
         // a window built by a test or a later New Window runs them at once.
-        com.editora.perf.AfterFirstPaint.hold();
+        AfterFirstPaint.hold();
         // WindowManager builds each window (reusing the primary stage for the first) and, with projects
         // enabled, restores every window that was open at last quit. CLI targets go to the first window.
         // The plugin manifests were read by the prefetch thread; a discover() on FX is skipped.
-        com.editora.ui.WindowManager windows =
-                new com.editora.ui.WindowManager(shared, keymap, getHostServices(), boot.plugins());
-        com.editora.ui.WindowManager.DiffUiRequest diffUi = diffUiArg(rawArgs);
+        WindowManager windows = new WindowManager(shared, keymap, getHostServices(), boot.plugins());
+        WindowManager.DiffUiRequest diffUi = diffUiArg(rawArgs);
         if (diffUi != null) {
             windows.launchDiffUi(stage, diffUi);
         } else {
@@ -256,11 +310,11 @@ public class App extends Application {
                     singleWindowArg(rawArgs),
                     noSessionFlag(rawArgs));
             // A save that was killed while overwriting a file in place left the previous bytes in a backup.
-            com.editora.ui.SaveBackupRecovery.offerAtStartup(shared, stage);
+            SaveBackupRecovery.offerAtStartup(shared, stage);
         }
         // The bundled families the first frame did not need: parsed on a daemon thread once a frame has
         // painted, so the font picker and a font-setting change find them registered (they wait if not).
-        com.editora.ui.Fonts.loadRemainingAfterNextPaint();
+        Fonts.loadRemainingAfterNextPaint();
 
         // macOS: receive files opened via Finder's "Open With" (a CFBundleDocumentTypes association added by
         // the packaged app — written by scripts/aot_build.java's fixMacDocumentTypes, NOT jpackage's
@@ -277,8 +331,8 @@ public class App extends Application {
         // application menu (ABOUT-01, WIN-15).
         if (isMac()) {
             MacOpenFiles.install(windows);
-            String appMenu = com.editora.ui.MacAppMenu.install(windows);
-            java.util.logging.Logger.getLogger(App.class.getName()).fine(() -> "Application menu: " + appMenu);
+            String appMenu = MacAppMenu.install(windows);
+            Logger.getLogger(App.class.getName()).fine(() -> "Application menu: " + appMenu);
         }
 
         // Serve launches forwarded by a second process (see SingleInstance). Wired here, after the windows
@@ -301,7 +355,7 @@ public class App extends Application {
             sharedConfig = null;
         }
         // The last of the session log, written by its own thread (PERF-01 allows this wait at the quit).
-        com.editora.ui.DebugLog.flushWrites(1000);
+        DebugLog.flushWrites(1000);
     }
 
     /**
@@ -312,24 +366,23 @@ public class App extends Application {
      * on macOS, so a forwarded launch and an OS-delivered one cannot behave differently — the two paths
      * having drifted is exactly the bug class that produced "opens the file but reports it failed" before.
      */
-    private static void openForwardedLaunch(
-            com.editora.ui.WindowManager windows, SharedConfig shared, java.util.List<String> args) {
+    private static void openForwardedLaunch(WindowManager windows, SharedConfig shared, List<String> args) {
         try {
             // fileTargets, not a second parser: these are the argv the forwarding process would itself have
             // parsed, so they must resolve identically here.
-            com.editora.ui.WindowManager.DiffUiRequest diff = diffUiArg(args);
+            WindowManager.DiffUiRequest diff = diffUiArg(args);
             if (diff != null) {
                 windows.openExternalDiffUi(diff); // its own window, as a launch of its own would have had
                 return;
             }
-            java.util.List<com.editora.ui.MainController.OpenTarget> targets = fileTargets(args);
+            List<MainController.OpenTarget> targets = fileTargets(args);
             String newFile = newFileArg(args);
-            com.editora.config.Project project = forwardedProject(shared, projectArg(args));
+            Project project = forwardedProject(shared, projectArg(args));
             if (project != null) {
                 // --project DIR: that project's window, and the files in it — what the launch would have
                 // shown had it started its own process.
                 windows.openOrFocus(project);
-                for (com.editora.ui.MainController.OpenTarget t : targets) {
+                for (MainController.OpenTarget t : targets) {
                     windows.openInWindow(project.id(), t.file(), Math.max(0, t.line() - 1));
                 }
                 windows.presentForExternalLaunch();
@@ -359,19 +412,18 @@ public class App extends Application {
         if (projectDir == null || !shared.getSettings().isProjectSupport()) {
             return null;
         }
-        java.nio.file.Path root =
-                java.nio.file.Path.of(projectDir).toAbsolutePath().normalize();
+        Path root = Path.of(projectDir).toAbsolutePath().normalize();
         String name = root.getFileName() == null
                 ? root.toString()
                 : root.getFileName().toString();
-        com.editora.config.Project project = shared.projects().createOrGet(name, root);
+        Project project = shared.projects().createOrGet(name, root);
         shared.projects().save();
         return project;
     }
 
     /** True when running on macOS (Finder "Open With" delivers files via an Apple Event, not argv). */
     private static boolean isMac() {
-        return com.editora.Os.isMac();
+        return Os.isMac();
     }
 
     /** The UI-chrome font stylesheet (the {@code .root} Inter rule). See {@code styles/ui-font.css}. */
@@ -390,22 +442,21 @@ public class App extends Application {
      */
     private static void installUiFont() {
         // First, so a window's sheets are at the UI zoom before the font sheet joins them.
-        com.editora.editor.UiZoom.install();
-        javafx.stage.Window.getWindows().addListener((javafx.collections.ListChangeListener<javafx.stage.Window>)
-                change -> {
-                    while (change.next()) {
-                        for (javafx.stage.Window w : change.getAddedSubList()) {
-                            hookWindowFont(w);
-                        }
-                    }
-                });
-        for (javafx.stage.Window w : javafx.stage.Window.getWindows()) {
+        UiZoom.install();
+        Window.getWindows().addListener((ListChangeListener<Window>) change -> {
+            while (change.next()) {
+                for (Window w : change.getAddedSubList()) {
+                    hookWindowFont(w);
+                }
+            }
+        });
+        for (Window w : Window.getWindows()) {
             hookWindowFont(w);
         }
     }
 
     /** Attaches the UI-font stylesheet to a window's scene now and whenever its scene changes. */
-    private static void hookWindowFont(javafx.stage.Window window) {
+    private static void hookWindowFont(Window window) {
         if (window == null) {
             return;
         }
@@ -414,8 +465,8 @@ public class App extends Application {
     }
 
     /** Adds the UI-font stylesheet to a scene (idempotent). */
-    private static void addFontStylesheet(javafx.scene.Scene scene) {
-        String sheet = com.editora.editor.UiZoom.sheet(UI_FONT_CSS);
+    private static void addFontStylesheet(Scene scene) {
+        String sheet = UiZoom.sheet(UI_FONT_CSS);
         if (scene == null || scene.getStylesheets().contains(sheet)) {
             return;
         }
@@ -427,7 +478,7 @@ public class App extends Application {
      * {@code --config-dir PATH}); returns the trimmed path, or {@code null} when not given. Pure +
      * unit-testable.
      */
-    static @Nullable String configDirArg(java.util.List<String> args) {
+    static @Nullable String configDirArg(List<String> args) {
         if (args == null) {
             return null;
         }
@@ -465,23 +516,23 @@ public class App extends Application {
         // The property is process-wide: every java.net.http client in Editora (plugins, updates, GitHub) could now
         // send a Host header. Only the HTTP Client takes headers from user content; RestrictedHostHeaderTest keeps
         // every other caller from setting Host.
-        com.editora.http.HttpClientService.allowHostHeader();
+        HttpClientService.allowHostHeader();
         // `editora http FILE...` runs .http files from the command line (like JetBrains' ijhttp) and exits: no window,
         // no JavaFX toolkit, no single-instance hand-off. Only as the first argument, so `editora -- http` or
         // `editora ./http` still opens a file named http.
-        if (args.length > 0 && com.editora.http.HttpCli.COMMAND.equals(args[0])) {
-            System.exit(com.editora.http.HttpCli.main(java.util.List.of(args).subList(1, args.length)));
+        if (args.length > 0 && HttpCli.COMMAND.equals(args[0])) {
+            System.exit(HttpCli.main(List.of(args).subList(1, args.length)));
         }
         // `editora mcp` serves the MCP tools over standard input and output, relaying to the running editor's
         // endpoint, so an agent is set up once (`claude mcp add editora -- editora mcp`) and survives restarts.
         // Like `http`: first argument only, no window, no hand-off, nothing but JSON-RPC on standard output.
-        if (args.length > 0 && com.editora.mcp.McpStdio.COMMAND.equals(args[0])) {
-            System.exit(com.editora.mcp.McpStdio.main(java.util.List.of(args).subList(1, args.length)));
+        if (args.length > 0 && McpStdio.COMMAND.equals(args[0])) {
+            System.exit(McpStdio.main(List.of(args).subList(1, args.length)));
         }
-        com.editora.perf.Startup.mark(com.editora.perf.Startup.MAIN);
+        Startup.mark(Startup.MAIN);
         // Capture java.util.logging output + uncaught exceptions in-memory so a packaged build (no
         // visible stderr) can show them via the Debug Log window. Cheap; safe before launch.
-        com.editora.ui.DebugLog.install();
+        DebugLog.install();
         // --version / --help print and exit BEFORE the GUI launches (works for every entry point,
         // since the fat-jar Launcher and the jpackage module both run this main). Use System.exit, not
         // a bare return: when this Application subclass is launched in module mode (the jpackage app,
@@ -489,7 +540,7 @@ public class App extends Application {
         // keep-alive thread keeps the JVM alive after main() returns — so a plain return would print
         // the text and then hang until killed. (The fat-jar Launcher path has no toolkit and is
         // unaffected, but exit(0) is correct there too.)
-        for (String a : options(java.util.List.of(args))) {
+        for (String a : options(List.of(args))) {
             if ("--help".equals(a) || "-h".equals(a)) {
                 System.out.println(helpText());
                 System.exit(0);
@@ -501,16 +552,16 @@ public class App extends Application {
             // Diagnostic, not in --help: starts a shell on a pseudo-terminal and checks what the emulator saw.
             // CI runs it inside the jlink image, the one build where the terminal's natives can fail to load.
             if ("--check-terminal".equals(a)) {
-                System.exit(com.editora.terminal.TerminalImageCheck.runAndReport(System.out));
+                System.exit(TerminalImageCheck.runAndReport(System.out));
             }
             // A problem report from the session logs, without starting the editor — which may be the problem.
             if ("--report".equals(a)) {
-                System.exit(report(java.util.List.of(args)));
+                System.exit(report(List.of(args)));
             }
         }
         // An option Editora does not define stops the launch, before the GUI and before the launch can be
         // handed to a running editor: ignored, a mistyped --config-dir would start on the real settings.
-        String unknown = unknownOption(java.util.List.of(args));
+        String unknown = unknownOption(List.of(args));
         if (unknown != null) {
             System.err.println(AppInfo.NAME + ": unknown option: " + unknown);
             System.err.println("Run 'editora --help' for usage.");
@@ -519,18 +570,17 @@ public class App extends Application {
         // Force-kill any LSP/DAP server we spawn if the JVM exits without going through a window-close
         // teardown — a plain `kill`/SIGTERM, an OS quit, or most crashes. Without this, killing the app
         // orphaned the external servers (e.g. jdtls), which then pile up and hold their workspace locks.
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
         // Hand a plain "open these files" launch to an already-running Editora instead of starting a second
         // one. This has to happen HERE, before launch(): the whole point is to skip building a second
         // editor, and once the FX toolkit is up the cost has already been paid. On macOS the equivalent
         // routing is done by the OS (Finder's openFiles Apple Event → MacOpenFiles), so this covers the
         // platforms where a file manager can only pass argv.
         // `editora DIR` opens DIR as a project: rewritten once here, so the hand-off and the window see the same.
-        args = folderAsProject(java.util.List.of(args), java.nio.file.Files::isDirectory)
-                .toArray(String[]::new);
-        java.util.List<String> argList = java.util.List.of(args);
+        args = folderAsProject(List.of(args), Files::isDirectory).toArray(String[]::new);
+        List<String> argList = List.of(args);
         if (disablePluginsFlag(argList)) {
-            com.editora.plugin.PluginManager.disableForSession(); // before the prefetch thread discovers them
+            PluginManager.disableForSession(); // before the prefetch thread discovers them
         }
         try {
             diffUiArg(argList); // validate the two operands before starting JavaFX
@@ -539,7 +589,7 @@ public class App extends Application {
             System.err.println("Run 'editora --help' for usage.");
             System.exit(2);
         }
-        java.nio.file.Path configDir = ConfigManager.configDirFor(configDirArg(argList), devFlag(argList));
+        Path configDir = ConfigManager.configDirFor(configDirArg(argList), devFlag(argList));
         boolean forward = shouldForwardLaunch(argList);
         // What is sent is not argv: a relative FILE means "relative to where I was run", and the running
         // editor has a working directory of its own. See forwardArgs.
@@ -547,23 +597,20 @@ public class App extends Application {
         // one from before that (still running across an upgrade) would acknowledge it and show nothing.
         boolean filesOnly = !fileTargets(argList).isEmpty() && projectArg(argList) == null;
         // A new buffer or a diff window is asked of a running editor only if it says it opens them.
-        com.editora.ipc.SingleInstance.Needs needs = newFileArg(argList) != null || diffUiFlag(argList)
-                ? com.editora.ipc.SingleInstance.Needs.NEW_WINDOWS
-                : filesOnly ? com.editora.ipc.SingleInstance.Needs.FILES : com.editora.ipc.SingleInstance.Needs.ANY;
+        SingleInstance.Needs needs = newFileArg(argList) != null || diffUiFlag(argList)
+                ? SingleInstance.Needs.NEW_WINDOWS
+                : filesOnly ? SingleInstance.Needs.FILES : SingleInstance.Needs.ANY;
         // The config prefetch starts before the single-instance probe so the two overlap: a stale endpoint
         // (a crash left the file behind, and something else now holds the port) costs the probe up to its
         // connect timeout. Only the read-only warm-up runs meanwhile; the load itself waits at loadGate,
         // because loading can move files (a migration backup, a restored set-aside copy, the TOML
         // conversion) and a launch about to be handed to the running editor must not touch its directory.
-        java.util.concurrent.CountDownLatch loadGate = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch loadGate = new CountDownLatch(1);
         configPrefetch = prefetchConfig(configDir, argList, loadGate);
-        singleInstance = com.editora.ipc.SingleInstance.start(
-                configDir,
-                forward ? forwardArgs(argList, java.nio.file.Path.of("").toAbsolutePath()) : argList,
-                forward,
-                needs);
+        singleInstance = SingleInstance.start(
+                configDir, forward ? forwardArgs(argList, Path.of("").toAbsolutePath()) : argList, forward, needs);
         if (singleInstance.forwarded()) {
-            if (fileTargets(argList).isEmpty() && needs != com.editora.ipc.SingleInstance.Needs.NEW_WINDOWS) {
+            if (fileTargets(argList).isEmpty() && needs != SingleInstance.Needs.NEW_WINDOWS) {
                 // Nothing visible happens in this terminal, so say where the launch went.
                 System.err.println(AppInfo.NAME + " is already running with this configuration (" + configDir
                         + "); this launch was handed to it. Use --new-instance to start a separate editor.");
@@ -574,7 +621,7 @@ public class App extends Application {
             // Drop the endpoint on the way out so the next launch claims it immediately rather than paying a
             // connect timeout to discover we're gone. A crash skips this, which is why an unreachable
             // endpoint is treated as stale rather than trusted.
-            com.editora.ipc.SingleInstance owned = singleInstance.instance();
+            SingleInstance owned = singleInstance.instance();
             Runtime.getRuntime().addShutdownHook(new Thread(owned::close, "single-instance-close"));
         }
         // Load the shared config on a background thread, then start the toolkit, so the two overlap.
@@ -611,16 +658,14 @@ public class App extends Application {
 
     /** The UI language to load: the explicit setting, else the system language, else English. */
     private static String uiLanguage(Settings settings) {
-        return com.editora.i18n.Messages.resolve(
-                settings.getUiLanguage(), com.editora.i18n.Messages.available().keySet(), SYSTEM_LOCALE.getLanguage());
+        return Messages.resolve(settings.getUiLanguage(), Messages.available().keySet(), SYSTEM_LOCALE.getLanguage());
     }
 
     /** The locale the JVM started with, read before {@link #start} can change the default. */
-    private static final java.util.Locale SYSTEM_LOCALE = java.util.Locale.getDefault();
+    private static final Locale SYSTEM_LOCALE = Locale.getDefault();
 
     /** The locale the JVM started with for dates and numbers, which the system can set apart from its language. */
-    private static final java.util.Locale SYSTEM_FORMAT_LOCALE =
-            java.util.Locale.getDefault(java.util.Locale.Category.FORMAT);
+    private static final Locale SYSTEM_FORMAT_LOCALE = Locale.getDefault(Locale.Category.FORMAT);
 
     private static volatile @Nullable CompletableFuture<Bootstrap> configPrefetch;
 
@@ -635,8 +680,7 @@ public class App extends Application {
      * thread: the plugin manifests, the session of the project window the launch will focus, and the
      * readability of every saved session entry ({@link com.editora.config.SessionScan}).
      */
-    static CompletableFuture<Bootstrap> prefetchConfig(
-            java.nio.file.Path configDir, java.util.List<String> args, java.util.concurrent.CountDownLatch loadGate) {
+    static CompletableFuture<Bootstrap> prefetchConfig(Path configDir, List<String> args, CountDownLatch loadGate) {
         CompletableFuture<Bootstrap> future = new CompletableFuture<>();
         Thread t = new Thread(
                 () -> {
@@ -665,7 +709,7 @@ public class App extends Application {
      * Blocking, never on the FX thread: {@link #fallbackBootstrap} runs it on a thread of its own when the prefetch
      * failed.
      */
-    static Bootstrap loadForFirstWindow(java.nio.file.Path configDir, java.util.List<String> args) {
+    static Bootstrap loadForFirstWindow(Path configDir, List<String> args) {
         ConfigManager manager = new ConfigManager(configDir);
         SharedConfig shared = manager.shared();
         // Claim the config dir before anything is loaded or written in it. A launch that is not forwarded
@@ -677,13 +721,11 @@ public class App extends Application {
             // What the first window reads that depends on neither the settings nor the shared config (the build
             // information, the user's themes, the bundled tables, the folders Editora keeps here) is read on a
             // thread of its own while this one loads the settings (startup R3). After the claim: it creates folders.
-            java.util.concurrent.FutureTask<@Nullable Void> apart =
-                    new java.util.concurrent.FutureTask<>(() -> StartupPrep.apartForFirstWindow(configDir), null);
+            FutureTask<@Nullable Void> apart = new FutureTask<>(() -> StartupPrep.apartForFirstWindow(configDir), null);
             Thread.ofPlatform().daemon().name("config-prefetch-apart").start(apart);
             // The keychain's client is made beside the settings load too (loading its native library is most of
             // the keys' wait); it is asked for the keys once the settings are in, below.
-            java.util.concurrent.FutureTask<com.editora.secrets.SecretStore> keychain =
-                    new java.util.concurrent.FutureTask<>(com.editora.secrets.SecretStores::forThisMachine);
+            FutureTask<SecretStore> keychain = new FutureTask<>(SecretStores::forThisMachine);
             Thread.ofPlatform().daemon().name("config-prefetch-keychain").start(keychain);
             Settings settings;
             String language;
@@ -695,17 +737,17 @@ public class App extends Application {
                 // happens here, on a thread of its own while this one does the pieces that read neither the
                 // settings nor the shared config, which the keys may change (startup R3: it was ~70 ms of the wait
                 // in start()).
-                java.util.concurrent.FutureTask<@Nullable Void> keys = new java.util.concurrent.FutureTask<>(
-                        () -> shared.useSecretStore(awaitRethrowing(keychain)), null);
+                FutureTask<@Nullable Void> keys =
+                        new FutureTask<>(() -> shared.useSecretStore(awaitRethrowing(keychain)), null);
                 Thread.ofPlatform().daemon().name("config-prefetch-keys").start(keys);
                 try {
                     // The message catalog (a few hundred KB of properties) is parsed here too rather than on the
                     // FX thread: this thread already has the setting that selects the language. Completing the
                     // future publishes it — start() reads no message before join().
-                    com.editora.i18n.Messages.init(language);
+                    Messages.init(language);
                     // The bundled pauta.json is parsed here as well (if the warm-up has not), so About and the
                     // Pauta window read no resource on the FX thread.
-                    com.editora.PautaConformance.exceptions();
+                    PautaConformance.exceptions();
                 } finally {
                     awaitRethrowing(keys); // what the keys' thread threw is this load's failure, as it was inline
                 }
@@ -715,9 +757,9 @@ public class App extends Application {
                 throw e;
             }
             awaitRethrowing(apart); // what it threw is this load's failure, as it was inline
-            com.editora.plugin.PluginManager plugins = com.editora.ui.WindowManager.discoverPlugins(shared);
-            manager.setStartupSessionScan(com.editora.config.SessionScan.of(
-                    manager.getWorkspaceState().getOpenFiles(), com.editora.vfs.Vfs::parseStorable));
+            PluginManager plugins = WindowManager.discoverPlugins(shared);
+            manager.setStartupSessionScan(
+                    SessionScan.of(manager.getWorkspaceState().getOpenFiles(), Vfs::parseStorable));
             ConfigManager projectWindow = prefetchProjectWindow(shared, args);
             StartupPrep.forFirstWindow(shared, UI_FONT_CSS);
             return new Bootstrap(manager, settings, language, plugins, projectWindow);
@@ -734,10 +776,10 @@ public class App extends Application {
     }
 
     /** Waits for {@code task}, whatever it ends with: a load already failing reports its own failure. */
-    static void awaitQuietly(java.util.concurrent.Future<?> task) {
+    static void awaitQuietly(Future<?> task) {
         try {
             task.get();
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException e) {
+        } catch (ExecutionException | CancellationException e) {
             // the load's own failure is the one reported
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -748,10 +790,10 @@ public class App extends Application {
      * Waits for {@code task} and throws what it threw, unwrapped: a load step moved to a thread of its own fails the
      * load as it did inline. A wait interrupted is a failure too, with the interrupt kept.
      */
-    static <T extends @Nullable Object> T awaitRethrowing(java.util.concurrent.Future<T> task) {
+    static <T extends @Nullable Object> T awaitRethrowing(Future<T> task) {
         try {
             return task.get();
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             Throwable cause = e.getCause();
             if (cause instanceof RuntimeException runtime) {
                 throw runtime;
@@ -771,16 +813,16 @@ public class App extends Application {
      * files' bytes parsed and dropped, which pulls Jackson and the page cache in without creating, moving or
      * writing anything. What the load proper then does is mostly already resident.
      */
-    static void warmConfigLoad(java.nio.file.Path configDir) {
+    static void warmConfigLoad(Path configDir) {
         try {
-            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            for (String name : java.util.List.of("settings.json", "workspace-state.json", "projects.json")) {
-                java.nio.file.Path file = configDir.resolve(name);
-                if (java.nio.file.Files.isRegularFile(file)) {
-                    mapper.readTree(java.nio.file.Files.readAllBytes(file));
+            var mapper = new ObjectMapper();
+            for (String name : List.of("settings.json", "workspace-state.json", "projects.json")) {
+                Path file = configDir.resolve(name);
+                if (Files.isRegularFile(file)) {
+                    mapper.readTree(Files.readAllBytes(file));
                 }
             }
-        } catch (java.io.IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException ignored) {
             // A warm-up only; the load proper reports what is wrong with the files.
         }
     }
@@ -793,11 +835,11 @@ public class App extends Application {
      */
     static void warmBundledForLoad() {
         try {
-            com.editora.config.migration.ConfigSchema.SETTINGS.currentVersion();
+            ConfigSchema.SETTINGS.currentVersion();
             new Settings();
-            new com.editora.config.WorkspaceState();
-            com.editora.i18n.Messages.warmBase();
-            com.editora.PautaConformance.exceptions();
+            new WorkspaceState();
+            Messages.warmBase();
+            PautaConformance.exceptions();
         } catch (RuntimeException | LinkageError ignored) {
             // A warm-up only; the load proper does the same work and reports what fails.
         }
@@ -808,18 +850,15 @@ public class App extends Application {
      * {@code WindowManager.buildWindow} does not read, migrate and serialize it on the FX thread; {@code null}
      * when that window is the default one (its session is the bootstrap's) or has no session file yet.
      */
-    private static @Nullable ConfigManager prefetchProjectWindow(SharedConfig shared, java.util.List<String> args) {
+    private static @Nullable ConfigManager prefetchProjectWindow(SharedConfig shared, List<String> args) {
         boolean single = singleWindowArg(args) != null;
-        java.nio.file.Path stateFile =
-                com.editora.ui.WindowManager.primaryWindowStateFile(shared, projectArg(args), single);
+        Path stateFile = WindowManager.primaryWindowStateFile(shared, projectArg(args), single);
         if (stateFile == null) {
             return null;
         }
         // With its project's settings, so the window's project scope reads no file on the FX thread either.
-        com.editora.config.Project project =
-                com.editora.ui.WindowManager.primaryWindowProject(shared, projectArg(args), single);
-        return com.editora.ui.WindowManager.readWindowConfig(
-                shared, stateFile, project == null ? null : project.rootPath());
+        Project project = WindowManager.primaryWindowProject(shared, projectArg(args), single);
+        return WindowManager.readWindowConfig(shared, stateFile, project == null ? null : project.rootPath());
     }
 
     /**
@@ -834,7 +873,7 @@ public class App extends Application {
      * on the same arguments, so a mismatch should be impossible, and if it ever were possible, silently
      * using another directory's settings is the worst outcome available.
      */
-    private static @Nullable Bootstrap takeBootstrap(java.nio.file.Path configDir) {
+    private static @Nullable Bootstrap takeBootstrap(Path configDir) {
         CompletableFuture<Bootstrap> future = configPrefetch;
         configPrefetch = null; // one-shot: a second window must not reuse the first launch's load
         if (future != null) {
@@ -855,16 +894,16 @@ public class App extends Application {
      * in {@link #main} (before any {@code Application} instance exists) and wired to the UI in
      * {@link #start}. Null when the claim did not happen or was declined.
      */
-    private static com.editora.ipc.SingleInstance.@Nullable Result singleInstance;
+    private static SingleInstance.@Nullable Result singleInstance;
 
     /** {@code --report}: the problem report for this launch's config dir, written to the current folder. */
-    private static int report(java.util.List<String> args) {
-        java.nio.file.Path configDir = ConfigManager.configDirFor(configDirArg(args), devFlag(args));
-        return com.editora.report.ReportCommand.run(
+    private static int report(List<String> args) {
+        Path configDir = ConfigManager.configDirFor(configDirArg(args), devFlag(args));
+        return ReportCommand.run(
                 configDir,
-                java.util.Objects.requireNonNull(com.editora.ui.DebugLog.sessionFile(configDir)),
-                java.util.Objects.requireNonNull(com.editora.ui.DebugLog.previousSessionFile(configDir)),
-                java.nio.file.Path.of(""),
+                Objects.requireNonNull(DebugLog.sessionFile(configDir)),
+                Objects.requireNonNull(DebugLog.previousSessionFile(configDir)),
+                Path.of(""),
                 true,
                 System.out);
     }
@@ -916,22 +955,21 @@ public class App extends Application {
      * be opened as a file and reported "Failed to open". Not when {@code --project} is given (that names the
      * project; a folder beside it stays a target), nor for {@code --diff-ui}, whose operands may be folders.
      */
-    static java.util.List<String> folderAsProject(
-            java.util.List<String> args, java.util.function.Predicate<java.nio.file.Path> isDirectory) {
+    static List<String> folderAsProject(List<String> args, Predicate<Path> isDirectory) {
         if (args == null || projectArg(args) != null || diffUiFlag(args)) {
             return args;
         }
-        for (com.editora.ui.MainController.OpenTarget t : fileTargets(args)) {
+        for (MainController.OpenTarget t : fileTargets(args)) {
             if (t.line() > 0 || !isDirectory.test(t.file())) {
                 continue;
             }
             for (int i = 0; i < args.size(); i++) {
                 String a = args.get(i);
                 if (a != null && !a.startsWith("--") && !a.isEmpty() && pathOf(a, t.file())) {
-                    java.util.List<String> out = new java.util.ArrayList<>(args);
+                    List<String> out = new ArrayList<>(args);
                     out.remove(i);
                     out.add(0, "--project=" + a);
-                    return java.util.List.copyOf(out);
+                    return List.copyOf(out);
                 }
             }
         }
@@ -939,26 +977,26 @@ public class App extends Application {
     }
 
     /** Whether the token {@code a} names {@code file}, as {@link #fileTargets} parsed it. */
-    private static boolean pathOf(String a, java.nio.file.Path file) {
+    private static boolean pathOf(String a, Path file) {
         try {
-            return java.nio.file.Path.of(a).normalize().equals(file.normalize());
+            return Path.of(a).normalize().equals(file.normalize());
         } catch (RuntimeException notAPath) {
             return false;
         }
     }
 
     /** The {@code --project=DIR} / {@code --project DIR} value, or {@code null} when not given. */
-    static @Nullable String projectArg(java.util.List<String> args) {
+    static @Nullable String projectArg(List<String> args) {
         return optionValue(args, "--project");
     }
 
     /** True if {@code --dev} is present (dev mode: separate ~/.editora-dev config; future: more logging). */
-    static boolean devFlag(java.util.List<String> args) {
+    static boolean devFlag(List<String> args) {
         return args != null && options(args).contains("--dev");
     }
 
     /** True if {@code --new-instance} is present: start a separate editor rather than reusing a running one. */
-    static boolean newInstanceFlag(java.util.List<String> args) {
+    static boolean newInstanceFlag(List<String> args) {
         return args != null && options(args).contains("--new-instance");
     }
 
@@ -986,7 +1024,7 @@ public class App extends Application {
      * handed to is the one that hangs, with its plugins loaded. {@code --new-file} and {@code --diff-ui} are
      * forwarded: each opens its window in the running editor.
      */
-    static boolean shouldForwardLaunch(java.util.List<String> args) {
+    static boolean shouldForwardLaunch(List<String> args) {
         if (args == null || newInstanceFlag(args)) {
             return false;
         }
@@ -1006,15 +1044,12 @@ public class App extends Application {
      * typed in: that also keeps the "is this token a leaked flag value" test on the right filesystem view.
      * A token that test rejects is not forwarded at all, nor is the foreign option that introduced it.
      */
-    static java.util.List<String> forwardArgs(java.util.List<String> args, java.nio.file.Path cwd) {
-        return forwardArgs(args, cwd, java.nio.file.Files::exists);
+    static List<String> forwardArgs(List<String> args, Path cwd) {
+        return forwardArgs(args, cwd, Files::exists);
     }
 
-    static java.util.List<String> forwardArgs(
-            java.util.List<String> args,
-            java.nio.file.Path cwd,
-            java.util.function.Predicate<java.nio.file.Path> exists) {
-        java.util.List<String> out = new java.util.ArrayList<>();
+    static List<String> forwardArgs(List<String> args, Path cwd, Predicate<Path> exists) {
+        List<String> out = new ArrayList<>();
         if (zenFlag(args)) {
             out.add("--zen");
         }
@@ -1032,13 +1067,13 @@ public class App extends Application {
         if (newFile != null) {
             out.add(newFile.isEmpty() ? "--new-file" : "--new-file=" + newFile);
         }
-        com.editora.ui.WindowManager.DiffUiRequest diff = diffUiArg(args); // validated by main before this
+        WindowManager.DiffUiRequest diff = diffUiArg(args); // validated by main before this
         if (diff != null) {
             out.add("--diff-ui");
             out.add(cwd.resolve(diff.left()).normalize().toString());
             out.add(cwd.resolve(diff.right()).normalize().toString());
         }
-        for (com.editora.ui.MainController.OpenTarget t : fileTargets(args, p -> exists.test(cwd.resolve(p)))) {
+        for (MainController.OpenTarget t : fileTargets(args, p -> exists.test(cwd.resolve(p)))) {
             String position = t.line() <= 0 ? "" : ":" + t.line() + (t.column() > 0 ? ":" + t.column() : "");
             out.add(cwd.resolve(t.file()).normalize() + position);
         }
@@ -1046,27 +1081,27 @@ public class App extends Application {
     }
 
     /** True if {@code --zen} is present (a session-only Zen override — the saved session is untouched). */
-    static boolean zenFlag(java.util.List<String> args) {
+    static boolean zenFlag(List<String> args) {
         return args != null && options(args).contains("--zen");
     }
 
     /** True if {@code --expert} is present (session-only Expert mode override, like {@code --zen}). */
-    static boolean expertFlag(java.util.List<String> args) {
+    static boolean expertFlag(List<String> args) {
         return args != null && options(args).contains("--expert");
     }
 
     /** True if {@code --disable-plugins} is present (this session loads no plugin; nothing is saved). */
-    static boolean disablePluginsFlag(java.util.List<String> args) {
+    static boolean disablePluginsFlag(List<String> args) {
         return args != null && options(args).contains("--disable-plugins");
     }
 
     /** True if {@code --simple} is present (session-only Simple UI mode override). */
-    static boolean simpleFlag(java.util.List<String> args) {
+    static boolean simpleFlag(List<String> args) {
         return args != null && options(args).contains("--simple");
     }
 
     /** True when the standalone two-file diff viewer was requested. */
-    static boolean diffUiFlag(java.util.List<String> args) {
+    static boolean diffUiFlag(List<String> args) {
         return args != null && options(args).contains("--diff-ui");
     }
 
@@ -1075,7 +1110,7 @@ public class App extends Application {
      * unlike normal editor targets, diff sides do not accept a line/column suffix. A malformed request is rejected in
      * {@link #main} before the JavaFX toolkit starts.
      */
-    static com.editora.ui.WindowManager.@Nullable DiffUiRequest diffUiArg(java.util.List<String> args) {
+    static WindowManager.@Nullable DiffUiRequest diffUiArg(List<String> args) {
         if (args == null) {
             return null;
         }
@@ -1093,9 +1128,8 @@ public class App extends Application {
             throw new IllegalArgumentException("--diff-ui requires LEFT and RIGHT paths");
         }
         try {
-            return new com.editora.ui.WindowManager.DiffUiRequest(
-                    java.nio.file.Path.of(left), java.nio.file.Path.of(right));
-        } catch (java.nio.file.InvalidPathException e) {
+            return new WindowManager.DiffUiRequest(Path.of(left), Path.of(right));
+        } catch (InvalidPathException e) {
             throw new IllegalArgumentException("--diff-ui received an invalid path: " + e.getInput(), e);
         }
     }
@@ -1109,7 +1143,7 @@ public class App extends Application {
      * user didn't ask to see. Session-only: the saved session is left untouched, so the next normal launch
      * restores everything as usual.
      */
-    static boolean noSessionFlag(java.util.List<String> args) {
+    static boolean noSessionFlag(List<String> args) {
         return args != null && options(args).contains("--no-session");
     }
 
@@ -1119,7 +1153,7 @@ public class App extends Application {
      * {@code NAME} ({@code --new-file=foo.txt}) ⇒ an unsaved buffer titled NAME (highlighted by its
      * extension). Pure + unit-testable.
      */
-    static @Nullable String newFileArg(java.util.List<String> args) {
+    static @Nullable String newFileArg(List<String> args) {
         if (args == null) {
             return null;
         }
@@ -1145,7 +1179,7 @@ public class App extends Application {
      * to the no-project window if no project matches). Session-only — it doesn't change the saved layout.
      * Pure + unit-testable.
      */
-    static @Nullable String singleWindowArg(java.util.List<String> args) {
+    static @Nullable String singleWindowArg(List<String> args) {
         if (args == null) {
             return null;
         }
@@ -1164,7 +1198,7 @@ public class App extends Application {
         return null;
     }
 
-    private static @Nullable String optionValue(java.util.List<String> args, String name) {
+    private static @Nullable String optionValue(List<String> args, String name) {
         if (args == null) {
             return null;
         }
@@ -1195,7 +1229,7 @@ public class App extends Application {
      * goes through this, so {@code editora -- --zen} opens a file called {@code --zen} and does not enter Zen
      * mode.
      */
-    static java.util.List<String> options(java.util.List<String> args) {
+    static List<String> options(List<String> args) {
         int end = args.indexOf(END_OF_OPTIONS);
         return end < 0 ? args : args.subList(0, end);
     }
@@ -1206,8 +1240,8 @@ public class App extends Application {
      * (the next argument, or after {@code =} in the same one): never refused, since they are not the user's
      * mistake, and the value is never opened as a file.
      */
-    private static final java.util.Set<String> LAUNCHER_OPTIONS =
-            java.util.Set.of("--add-exports", "--add-opens", "-p", "--enable-native-access");
+    private static final Set<String> LAUNCHER_OPTIONS =
+            Set.of("--add-exports", "--add-opens", "-p", "--enable-native-access");
 
     /** Whether {@code a} is a launcher's JVM option, alone or with its value after {@code =}. */
     static boolean isLauncherOption(String a) {
@@ -1222,11 +1256,11 @@ public class App extends Application {
      * flag was typed to avoid. One dash or two makes no difference. A lone {@code -} and everything after
      * {@code --} are files.
      */
-    static @Nullable String unknownOption(java.util.List<String> args) {
+    static @Nullable String unknownOption(List<String> args) {
         if (args == null) {
             return null;
         }
-        java.util.List<String> options = options(args);
+        List<String> options = options(args);
         for (int i = 0; i < options.size(); i++) {
             String a = options.get(i);
             if (a == null || !a.startsWith("-") || a.equals("-")) {
@@ -1248,11 +1282,11 @@ public class App extends Application {
     }
 
     /** Editora's own two-token options — the token after one of these is its value, never a file. */
-    private static final java.util.Set<String> VALUE_OPTIONS = java.util.Set.of("--config-dir", "--project");
+    private static final Set<String> VALUE_OPTIONS = Set.of("--config-dir", "--project");
 
     /** Editora's own options that consume no separate value token (the bare forms of the optional-value ones
      *  included: {@code --new-file} / {@code --single-window} mean "blank" / "no project" on their own). */
-    private static final java.util.Set<String> KNOWN_FLAGS = java.util.Set.of(
+    private static final Set<String> KNOWN_FLAGS = Set.of(
             "--dev",
             "--zen",
             "--expert",
@@ -1272,8 +1306,8 @@ public class App extends Application {
             "-h");
 
     /** Prefixes of Editora's own single-token {@code --option=value} spellings. */
-    private static final java.util.List<String> KNOWN_PREFIXES =
-            java.util.List.of("--config-dir=", "--project=", "--new-file=", "--single-window=");
+    private static final List<String> KNOWN_PREFIXES =
+            List.of("--config-dir=", "--project=", "--new-file=", "--single-window=");
 
     /** Whether {@code a} is an option Editora itself defines (any spelling). Anything else starting with a
      *  dash is foreign — a JVM/launcher flag whose arity we cannot know. */
@@ -1318,15 +1352,14 @@ public class App extends Application {
      * whose name starts with a dash is opened at all. The option scanners all stop at {@code --}
      * ({@link #options}), so {@code editora -- --zen} opens a file and does not enter Zen mode.
      */
-    static java.util.List<com.editora.ui.MainController.OpenTarget> fileTargets(java.util.List<String> args) {
-        return fileTargets(args, java.nio.file.Files::exists);
+    static List<MainController.OpenTarget> fileTargets(List<String> args) {
+        return fileTargets(args, Files::exists);
     }
 
     /** {@link #fileTargets(java.util.List)} with the on-disk check injected, so the decision stays pure and
      *  unit-testable (the {@code PathKeys.findKeyByIdentity} idiom). */
-    static java.util.List<com.editora.ui.MainController.OpenTarget> fileTargets(
-            java.util.List<String> args, java.util.function.Predicate<java.nio.file.Path> exists) {
-        java.util.List<com.editora.ui.MainController.OpenTarget> out = new java.util.ArrayList<>();
+    static List<MainController.OpenTarget> fileTargets(List<String> args, Predicate<Path> exists) {
+        List<MainController.OpenTarget> out = new ArrayList<>();
         if (args == null) {
             return out;
         }
@@ -1364,10 +1397,10 @@ public class App extends Application {
                 afterForeignOption = !isEditoraOption(a);
                 continue;
             }
-            com.editora.ui.MainController.OpenTarget target;
+            MainController.OpenTarget target;
             try {
                 target = parseTarget(a);
-            } catch (java.nio.file.InvalidPathException e) {
+            } catch (InvalidPathException e) {
                 // A leaked flag value need not be representable as a path at all (illegal characters on
                 // Windows). Skipping beats propagating out of start() and failing the launch outright.
                 afterForeignOption = false;
@@ -1394,28 +1427,27 @@ public class App extends Application {
      * meant the suffix, while an Apple Event delivers whatever was passed to the launcher, so only this side
      * needs the check — and paying for a filesystem probe on every command-line argument would be worse.
      */
-    static com.editora.ui.MainController.@Nullable OpenTarget externalTarget(
-            String arg, java.util.function.Predicate<java.nio.file.Path> exists) {
-        java.nio.file.Path literal;
+    static MainController.@Nullable OpenTarget externalTarget(String arg, Predicate<Path> exists) {
+        Path literal;
         try {
-            literal = java.nio.file.Path.of(arg);
-        } catch (java.nio.file.InvalidPathException e) {
+            literal = Path.of(arg);
+        } catch (InvalidPathException e) {
             // Not a legal filename on this platform (a colon, on Windows), so no file is called that: the
             // suffix can only be a position.
             try {
                 return parseTarget(arg);
-            } catch (java.nio.file.InvalidPathException stillNotAPath) {
+            } catch (InvalidPathException stillNotAPath) {
                 return null;
             }
         }
         if (exists.test(literal)) {
-            return new com.editora.ui.MainController.OpenTarget(literal, 0, 0);
+            return new MainController.OpenTarget(literal, 0, 0);
         }
         return parseTarget(arg);
     }
 
-    static com.editora.ui.MainController.@Nullable OpenTarget externalTarget(String arg) {
-        return externalTarget(arg, java.nio.file.Files::exists);
+    static MainController.@Nullable OpenTarget externalTarget(String arg) {
+        return externalTarget(arg, Files::exists);
     }
 
     /**
@@ -1424,15 +1456,14 @@ public class App extends Application {
      * {@code :digits[:digits]} is the position; everything before it is the path, so Windows paths like
      * {@code C:\dir} (no trailing {@code :digits}) and {@code C:\dir:10} parse correctly.
      */
-    static com.editora.ui.MainController.OpenTarget parseTarget(String arg) {
-        java.util.regex.Matcher m =
-                java.util.regex.Pattern.compile("^(.+?):(\\d+)(?::(\\d+))?$").matcher(arg);
+    static MainController.OpenTarget parseTarget(String arg) {
+        Matcher m = Pattern.compile("^(.+?):(\\d+)(?::(\\d+))?$").matcher(arg);
         if (m.matches()) {
             int line = boundedInt(m.group(2));
             int col = m.group(3) != null ? boundedInt(m.group(3)) : 0;
-            return new com.editora.ui.MainController.OpenTarget(java.nio.file.Path.of(m.group(1)), line, col);
+            return new MainController.OpenTarget(Path.of(m.group(1)), line, col);
         }
-        return new com.editora.ui.MainController.OpenTarget(java.nio.file.Path.of(arg), 0, 0);
+        return new MainController.OpenTarget(Path.of(arg), 0, 0);
     }
 
     /**

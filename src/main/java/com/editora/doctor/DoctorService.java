@@ -1,6 +1,7 @@
 package com.editora.doctor;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -71,7 +72,7 @@ public final class DoctorService {
                 }
                 DoctorCheck resolved;
                 try {
-                    resolved = java.util.Objects.requireNonNull(spec.probe(), "live specs have a probe")
+                    resolved = Objects.requireNonNull(spec.probe(), "live specs have a probe")
                             .get();
                 } catch (RuntimeException e) {
                     // A probe must never sink the run; surface the failure as a missing row with the reason.

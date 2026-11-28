@@ -1,9 +1,12 @@
 package com.editora.build;
 
+import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
 import com.editora.maven.MavenPluginGoals;
+import com.editora.maven.MavenReactor;
 import com.editora.maven.PomModel;
 import org.junit.jupiter.api.Test;
 
@@ -70,8 +73,7 @@ class MavenActionsProviderTest {
         var p = new MavenActionsProvider(pom());
         assertEquals(List.of(), p.toggleArgs(Set.of()));
         assertEquals(List.of("-Pdist"), p.toggleArgs(Set.of("dist")));
-        assertEquals(
-                List.of("-Pdist,release"), p.toggleArgs(new java.util.LinkedHashSet<>(List.of("dist", "release"))));
+        assertEquals(List.of("-Pdist,release"), p.toggleArgs(new LinkedHashSet<>(List.of("dist", "release"))));
     }
 
     /**
@@ -104,9 +106,8 @@ class MavenActionsProviderTest {
     void aModuleOfAReactorGetsTheReactorToggleFirstAndItsArgsBeforeTheProfiles() {
         // An absolute root on every OS (C:\\repo on Windows); the label is compared through tr() on both sides,
         // so the test does not depend on whether another test initialised the message catalog in this JVM.
-        java.nio.file.Path repo =
-                java.nio.file.Path.of("/repo").toAbsolutePath().normalize();
-        var reactor = new com.editora.maven.MavenReactor.Reactor(repo, repo.resolve("pom.xml"), "services/api");
+        Path repo = Path.of("/repo").toAbsolutePath().normalize();
+        var reactor = new MavenReactor.Reactor(repo, repo.resolve("pom.xml"), "services/api");
         MavenActionsProvider p = new MavenActionsProvider(pom(), List.of(), reactor, null);
         var sections = p.sections(Set.of());
         assertEquals(tr("mavenpopup.reactor"), sections.get(0).title());
@@ -122,7 +123,7 @@ class MavenActionsProviderTest {
                 p.toggleArgs(Set.of(MavenActionsProvider.REACTOR_TOGGLE)));
         assertEquals(
                 List.of("-f", rootPom, "-pl", "services/api", "-am", "-Pdist"),
-                p.toggleArgs(new java.util.LinkedHashSet<>(List.of(MavenActionsProvider.REACTOR_TOGGLE, "dist"))),
+                p.toggleArgs(new LinkedHashSet<>(List.of(MavenActionsProvider.REACTOR_TOGGLE, "dist"))),
                 "the reactor switch never leaks into -P");
         // The root pom is named as the machine the build runs on names it (a remote host's path).
         assertEquals(
@@ -194,7 +195,7 @@ class MavenActionsProviderTest {
     @Test
     void anExplicitlyOffProfileBecomesMinusPBang() {
         var p = new MavenActionsProvider(pom());
-        assertEquals(List.of("-Pdist,!dev"), p.toggleArgs(new java.util.LinkedHashSet<>(List.of("dist", "!dev"))));
+        assertEquals(List.of("-Pdist,!dev"), p.toggleArgs(new LinkedHashSet<>(List.of("dist", "!dev"))));
         assertEquals(List.of("-P!dev"), p.toggleArgs(Set.of("!dev")));
         assertEquals(
                 List.of(),

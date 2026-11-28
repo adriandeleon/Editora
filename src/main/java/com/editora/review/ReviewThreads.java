@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 import com.editora.config.ReviewAuthor;
 import com.editora.config.ReviewComment;
@@ -170,7 +171,7 @@ public final class ReviewThreads {
     }
 
     private static List<ReviewThread> map(
-            List<ReviewThread> threads, String threadId, java.util.function.UnaryOperator<ReviewThread> change) {
+            List<ReviewThread> threads, String threadId, UnaryOperator<ReviewThread> change) {
         List<ReviewThread> out = new ArrayList<>(threads.size());
         for (ReviewThread th : threads) {
             out.add(th.id().equals(threadId) ? change.apply(th) : th);

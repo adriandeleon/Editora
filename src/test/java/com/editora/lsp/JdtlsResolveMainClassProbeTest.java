@@ -2,21 +2,29 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
 import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.InitializedParams;
+import org.eclipse.lsp4j.MessageActionItem;
+import org.eclipse.lsp4j.MessageParams;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
+import org.eclipse.lsp4j.ShowMessageRequestParams;
 import org.eclipse.lsp4j.TextDocumentItem;
 import org.eclipse.lsp4j.WorkspaceFolder;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
 import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.LanguageServer;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -44,13 +52,13 @@ class JdtlsResolveMainClassProbeTest {
 
     @Test
     void probe() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: pass -Dlsp.probe=true");
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(JDTLS), "needs a local jdtls at " + JDTLS);
+        Assumptions.assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: pass -Dlsp.probe=true");
+        Assumptions.assumeTrue(Files.isExecutable(JDTLS), "needs a local jdtls at " + JDTLS);
 
         Path project = Path.of(System.getProperty(
                 "lsp.probe.project",
                 Path.of(System.getProperty("user.home"), "src/adl/adltest").toString()));
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isDirectory(project), "needs a Maven project: " + project);
+        Assumptions.assumeTrue(Files.isDirectory(project), "needs a Maven project: " + project);
 
         Path file;
         try (var walk = Files.walk(project.resolve("src/main/java"))) {
@@ -100,7 +108,7 @@ class JdtlsResolveMainClassProbeTest {
 
             // The project import is asynchronous; ask again until it answers rather than sleeping an interval.
             int[] attempts = {0};
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         int attempt = ++attempts[0];
                         Object res;
@@ -129,7 +137,7 @@ class JdtlsResolveMainClassProbeTest {
                         }
                         return false;
                     },
-                    java.time.Duration.ofSeconds(120));
+                    Duration.ofSeconds(120));
         } finally {
             proc.destroyForcibly();
         }
@@ -148,20 +156,19 @@ class JdtlsResolveMainClassProbeTest {
         public void telemetryEvent(Object object) {}
 
         @Override
-        public void publishDiagnostics(org.eclipse.lsp4j.PublishDiagnosticsParams diagnostics) {}
+        public void publishDiagnostics(PublishDiagnosticsParams diagnostics) {}
 
         @Override
-        public void showMessage(org.eclipse.lsp4j.MessageParams messageParams) {
+        public void showMessage(MessageParams messageParams) {
             System.out.println("[showMessage] " + messageParams.getMessage());
         }
 
         @Override
-        public java.util.concurrent.CompletableFuture<org.eclipse.lsp4j.MessageActionItem> showMessageRequest(
-                org.eclipse.lsp4j.ShowMessageRequestParams requestParams) {
-            return java.util.concurrent.CompletableFuture.completedFuture(new org.eclipse.lsp4j.MessageActionItem());
+        public CompletableFuture<MessageActionItem> showMessageRequest(ShowMessageRequestParams requestParams) {
+            return CompletableFuture.completedFuture(new MessageActionItem());
         }
 
         @Override
-        public void logMessage(org.eclipse.lsp4j.MessageParams message) {}
+        public void logMessage(MessageParams message) {}
     }
 }

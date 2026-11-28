@@ -2,7 +2,10 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 
 import com.editora.build.BuildTool;
 import com.editora.config.Settings;
@@ -84,17 +87,17 @@ class BuildToolReenableFxTest {
 
     /** Polls until the coordinator's cached detection reaches {@code want}, then reports what it settled on. */
     private static boolean awaitDetected(boolean want) throws Exception {
-        java.util.concurrent.Callable<Boolean> detected = () -> FxTestSupport.callOnFx(() -> {
+        Callable<Boolean> detected = () -> FxTestSupport.callOnFx(() -> {
             BuildCoordinator c = (BuildCoordinator)
                     FxTestSupport.invokeWith(fx.controller, "buildCoordinator", BuildTool.class, BuildTool.MAVEN);
             return c != null && c.isDetected();
         });
-        Await.holdsWithin(holds(() -> detected.call() == want), java.time.Duration.ofSeconds(5));
+        Await.holdsWithin(holds(() -> detected.call() == want), Duration.ofSeconds(5));
         return detected.call();
     }
 
     /** {@code condition} for {@link Await}, a checked exception it throws rethrown unchecked. */
-    private static java.util.function.BooleanSupplier holds(java.util.concurrent.Callable<Boolean> condition) {
+    private static BooleanSupplier holds(Callable<Boolean> condition) {
         return () -> {
             try {
                 return condition.call();

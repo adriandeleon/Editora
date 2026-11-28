@@ -2,6 +2,7 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,7 +23,7 @@ class JavaLibrarySourcesTest {
 
     @Test
     void theDownloadSwitchesGoIntoTheJavaSettingsAndTheInitializeOptions() {
-        Map<String, Object> java = new java.util.HashMap<>(Map.of("maven", Map.of("updateSnapshots", false)));
+        Map<String, Object> java = new HashMap<>(Map.of("maven", Map.of("updateSnapshots", false)));
         JavaLibrarySources.into(java, true);
         assertEquals(Map.of("updateSnapshots", false, "downloadSources", true), java.get("maven"), "kept beside");
         assertEquals(Map.of("downloadSources", true), java.get("eclipse"), "Gradle's");

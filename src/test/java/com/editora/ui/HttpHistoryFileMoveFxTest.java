@@ -4,7 +4,10 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -74,7 +77,7 @@ class HttpHistoryFileMoveFxTest {
     }
 
     private MainController window(Path... files) throws Exception {
-        List<MainController.OpenTarget> targets = java.util.Arrays.stream(files)
+        List<MainController.OpenTarget> targets = Arrays.stream(files)
                 .map(f -> new MainController.OpenTarget(f, 2, 1))
                 .toList();
         fx = FxWindowFixture.create(config, false, false, false, targets, true, c -> {});
@@ -85,8 +88,8 @@ class HttpHistoryFileMoveFxTest {
         return c;
     }
 
-    private static void await(java.util.concurrent.Callable<Boolean> check) throws Exception {
-        FxTestSupport.awaitFxCondition(check, "the condition", java.time.Duration.ofSeconds(WAIT_SECONDS));
+    private static void await(Callable<Boolean> check) throws Exception {
+        FxTestSupport.awaitFxCondition(check, "the condition", Duration.ofSeconds(WAIT_SECONDS));
     }
 
     private static void run(MainController c, int line) throws Exception {

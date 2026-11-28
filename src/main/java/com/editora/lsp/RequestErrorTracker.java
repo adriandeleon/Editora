@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * What to tell the user about a request a language server answered with an <em>error</em> — the decision behind
- * {@link LspManager}'s "a broken server must not look like a quiet one" (Maven review C2).
+ * {@link LspManager}'s "a broken server must not look like a quiet one".
  *
  * <p>Every request path used to map a JSON-RPC error to "nothing to show": empty completion, "No documentation
  * at the caret", no definition, an empty outline — exactly what a server with nothing to say produces, so a

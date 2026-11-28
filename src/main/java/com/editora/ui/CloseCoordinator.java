@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -180,7 +181,7 @@ final class CloseCoordinator {
      * The words of "Quit?", naming the terminals ({@code busy}, "title (program)") that quitting ends. Its answer:
      * Quit (0).
      */
-    static Confirm.Choice quitQuestion(java.util.List<String> busy) {
+    static Confirm.Choice quitQuestion(List<String> busy) {
         return Confirm.choice(
                 tr("dialog.quit.title"),
                 tr("dialog.quit.header"),
@@ -207,11 +208,11 @@ final class CloseCoordinator {
     }
 
     boolean confirmQuit() {
-        return confirmQuit(java.util.List.of());
+        return confirmQuit(List.of());
     }
 
     /** "Quit?", saying which terminals ({@code busy}, "title (program)") quitting ends. */
-    boolean confirmQuit(java.util.List<String> busy) {
+    boolean confirmQuit(List<String> busy) {
         Confirm.Choice words = quitQuestion(busy);
         Alert alert = Dialogs.styled(new Alert(Alert.AlertType.CONFIRMATION));
         alert.initOwner(stage);

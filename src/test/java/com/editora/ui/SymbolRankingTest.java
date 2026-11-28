@@ -1,16 +1,19 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.LspManager.WorkspaceSymbolMatch;
+import com.editora.search.SearchEverywhere;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Go to Symbol's and Search Everywhere's class ranking (Java re-review EN2). */
+/** Go to Symbol's and Search Everywhere's class ranking. */
 class SymbolRankingTest {
 
     private static WorkspaceSymbolMatch library(String name, String container) {
@@ -87,8 +90,7 @@ class SymbolRankingTest {
     @Test
     void jdtlsInitializeScopesAreShownInTheUiLanguage() {
         assertEquals(
-                com.editora.i18n.Messages.tr("picker.refactor.scope.method"),
-                LspCoordinator.initializeScopeLabel("Current method"));
+                Messages.tr("picker.refactor.scope.method"), LspCoordinator.initializeScopeLabel("Current method"));
         assertEquals("Something new", LspCoordinator.initializeScopeLabel("Something new"));
     }
 
@@ -113,7 +115,7 @@ class SymbolRankingTest {
     /** Search Everywhere's library rows tie as Ctrl+N's do: Map.Entry in the 8-row group for "Entry" (EV3). */
     @Test
     void searchEverywhereListsMapEntryAmongTheFirstEntryRows() {
-        List<WorkspaceSymbolMatch> matches = new java.util.ArrayList<>();
+        List<WorkspaceSymbolMatch> matches = new ArrayList<>();
         for (String c : List.of(
                 "java.util.Hashtable",
                 "java.util.IdentityHashMap.EntryIterator",
@@ -128,7 +130,7 @@ class SymbolRankingTest {
         }
         var mapEntry = library("Entry", "java.util.Map");
         matches.add(mapEntry);
-        var groups = com.editora.search.SearchEverywhere.merge(LspCoordinator.libraryRows(matches, "Entry"));
+        var groups = SearchEverywhere.merge(LspCoordinator.libraryRows(matches, "Entry"));
         assertEquals(mapEntry, groups.get(0).items().get(0).payload());
     }
 }

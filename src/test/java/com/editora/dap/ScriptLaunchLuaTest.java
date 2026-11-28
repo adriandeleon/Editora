@@ -1,6 +1,7 @@
 package com.editora.dap;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -46,7 +47,7 @@ class ScriptLaunchLuaTest {
 
     @Test
     void noLuaFoundKeepsTheBareNameAndALaunchJsonsOwnValuesStay() {
-        Map<String, Object> own = new java.util.LinkedHashMap<>();
+        Map<String, Object> own = new LinkedHashMap<>();
         own.put("type", "lua-local");
         own.put("program", Map.of("lua", "/opt/luajit/bin/luajit", "file", "x.lua"));
         own.put("extensionPath", "/mine");

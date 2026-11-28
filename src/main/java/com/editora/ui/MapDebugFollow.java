@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -8,10 +9,15 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 import com.editora.config.Breakpoint;
+import com.editora.dap.CodeLessLines;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DapServerRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.debug.BreakpointDescription;
+import com.editora.editor.debug.BreakpointManager;
+import com.editora.editor.debug.LineFunctions;
+import com.editora.process.ExecTargets;
 import com.editora.vfs.Vfs;
 
 import static com.editora.i18n.Messages.tr;
@@ -29,7 +35,7 @@ final class MapDebugFollow {
         this.d = d;
     }
 
-    // --- The Project Map follows the debugger (Map gaps round 3, item 2) ---
+    // --- The Project Map follows the debugger ---
 
     /** Told each frame the editor shows, and when nothing is paused any more. */
     private Consumer<MapDebugStop> onMapStop = stop -> {};
@@ -70,7 +76,7 @@ final class MapDebugFollow {
         }
     }
 
-    // --- Project Map cards' gutters (Map gaps round 3, item 1) ---
+    // --- Project Map cards' gutters ---
 
     /**
      * Whether a Map card of {@code file} has a breakpoint strip: debugging is on, and the file's language debugs where
@@ -84,11 +90,11 @@ final class MapDebugFollow {
         if (open != null) {
             return d.isDebuggableBuffer(open);
         }
-        String language = com.editora.editor.debug.LineFunctions.languageOf(file);
+        String language = LineFunctions.languageOf(file);
         if (language == null || !DapServerRegistry.isDebuggable(language)) {
             return false;
         }
-        return Vfs.isLocal(file) && com.editora.process.ExecTargets.runsHere(file)
+        return Vfs.isLocal(file) && ExecTargets.runsHere(file)
                 || DapManager.debuggableOnHost(language) && RemoteExec.runsFor(file);
     }
 
@@ -97,7 +103,7 @@ final class MapDebugFollow {
      * says of them, or the stored ones of a file with no tab (or a narrowed one).
      */
     Map<Integer, MapCardGutter.Breakpoint> cardBreakpoints(Path file) {
-        Map<Integer, MapCardGutter.Breakpoint> out = new java.util.HashMap<>();
+        Map<Integer, MapCardGutter.Breakpoint> out = new HashMap<>();
         EditorBuffer open = d.ops.bufferForPath(file);
         if (open != null && !open.isNarrowed()) {
             var manager = open.getBreakpointManager();
@@ -114,11 +120,11 @@ final class MapDebugFollow {
         String muted = d.breakpointsMuted() ? tr("debug.breakpoint.muted") : null;
         for (Breakpoint bp : d.ops.breakpointMap().getOrDefault(d.key(file), List.of())) {
             boolean waits = bp.isTriggered() && d.triggered.labelOf(bp.triggeredBy()) != null;
-            String classes = com.editora.editor.debug.BreakpointManager.kindClasses(bp, waits);
+            String classes = BreakpointManager.kindClasses(bp, waits);
             if (muted != null) {
                 classes = classes == null ? "muted" : classes + " muted";
             }
-            String tip = com.editora.editor.debug.BreakpointDescription.tooltip(bp, null, d.triggered::labelOf);
+            String tip = BreakpointDescription.tooltip(bp, null, d.triggered::labelOf);
             tip = muted == null ? tip : tip == null || tip.isBlank() ? muted : muted + "\n" + tip;
             out.put(bp.line(), new MapCardGutter.Breakpoint(classes, tip == null ? "" : tip));
         }
@@ -148,8 +154,8 @@ final class MapDebugFollow {
         String key = d.key(file);
         boolean set =
                 d.ops.breakpointMap().getOrDefault(key, List.of()).stream().anyMatch(bp -> bp.line() == line);
-        String language = com.editora.editor.debug.LineFunctions.languageOf(file);
-        if (!set && com.editora.dap.CodeLessLines.isCodeLess(text, line, language == null ? "" : language)) {
+        String language = LineFunctions.languageOf(file);
+        if (!set && CodeLessLines.isCodeLess(text, line, language == null ? "" : language)) {
             d.host.setStatus(tr("status.debug.noCodeOnLine"));
             return;
         }

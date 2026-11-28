@@ -4,9 +4,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.editora.lsp.LspManager.WatchedFile;
 import com.editora.lsp.LspManager.WatchedKind;
+import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,13 +41,13 @@ class JavaBuildFilesSettleFxTest {
 
     private LspManager manager;
     private List<FakeLanguageServer> fakes;
-    private final List<Runnable> scheduled = new java.util.concurrent.CopyOnWriteArrayList<>();
-    private final List<Long> delays = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<Runnable> scheduled = new CopyOnWriteArrayList<>();
+    private final List<Long> delays = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception {
         manager = new LspManager((f, d) -> {}, (t, s) -> {});
-        fakes = LspTestHooks.useFakeSessionsWithRawRequests(manager, new org.eclipse.lsp4j.ServerCapabilities());
+        fakes = LspTestHooks.useFakeSessionsWithRawRequests(manager, new ServerCapabilities());
         manager.setBuildSettleSchedulerForTest((ms, task) -> {
             delays.add(ms);
             scheduled.add(task);
@@ -73,11 +76,8 @@ class JavaBuildFilesSettleFxTest {
 
     private static List<String> uris(FakeLanguageServer.Raw update) {
         @SuppressWarnings("unchecked")
-        var ids = (List<org.eclipse.lsp4j.TextDocumentIdentifier>)
-                ((Map<String, Object>) update.params()).get("identifiers");
-        return ids.stream()
-                .map(org.eclipse.lsp4j.TextDocumentIdentifier::getUri)
-                .toList();
+        var ids = (List<TextDocumentIdentifier>) ((Map<String, Object>) update.params()).get("identifiers");
+        return ids.stream().map(TextDocumentIdentifier::getUri).toList();
     }
 
     @Test

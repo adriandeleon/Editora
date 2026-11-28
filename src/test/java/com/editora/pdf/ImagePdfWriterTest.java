@@ -2,11 +2,17 @@ package com.editora.pdf;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import javax.imageio.ImageIO;
 
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.contentstream.operator.Operator;
+import org.apache.pdfbox.cos.COSNumber;
+import org.apache.pdfbox.pdfparser.PDFStreamParser;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.junit.jupiter.api.Test;
@@ -49,7 +55,7 @@ class ImagePdfWriterTest {
     }
 
     private static List<PDImageXObject> images(PDDocument doc, int page) throws Exception {
-        List<PDImageXObject> out = new java.util.ArrayList<>();
+        List<PDImageXObject> out = new ArrayList<>();
         var res = doc.getPage(page).getResources();
         for (var name : res.getXObjectNames()) {
             if (res.getXObject(name) instanceof PDImageXObject img) {
@@ -108,12 +114,11 @@ class ImagePdfWriterTest {
 
     /** The width, in points, the first image of a page is drawn at (the {@code cm} before its {@code Do}). */
     private static double drawnWidth(PDDocument doc, int page) throws Exception {
-        var parser = new org.apache.pdfbox.pdfparser.PDFStreamParser(doc.getPage(page));
-        java.util.List<Object> tokens = parser.parse();
+        var parser = new PDFStreamParser(doc.getPage(page));
+        List<Object> tokens = parser.parse();
         for (int i = 6; i < tokens.size(); i++) {
-            if (tokens.get(i) instanceof org.apache.pdfbox.contentstream.operator.Operator op
-                    && "cm".equals(op.getName())) {
-                return ((org.apache.pdfbox.cos.COSNumber) tokens.get(i - 6)).floatValue();
+            if (tokens.get(i) instanceof Operator op && "cm".equals(op.getName())) {
+                return ((COSNumber) tokens.get(i - 6)).floatValue();
             }
         }
         throw new AssertionError("no image drawn on page " + page);
@@ -146,8 +151,8 @@ class ImagePdfWriterTest {
 
     @Test
     void pngChunksOfARowListShareAPageAndAreNotAllDecodedAtOnce(@TempDir Path dir) throws Exception {
-        java.io.ByteArrayOutputStream a = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(solid(200, 300), "png", a);
+        ByteArrayOutputStream a = new ByteArrayOutputStream();
+        ImageIO.write(solid(200, 300), "png", a);
         byte[] png = a.toByteArray();
         assertEquals(200, PageImage.of(png).source().pixelWidth(), "read from the PNG header");
         assertEquals(300, PageImage.of(png).source().pixelHeight());

@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -20,11 +21,10 @@ class HostToolsTest {
                         "python = basedpyright-langserver --stdio\n\n# a note\ngo=/home/u/go/bin/gopls\n"));
     }
 
-    /** A host names its Maven beside its JDK (review D10); the page shows the field after the JDK's. */
+    /** A host names its Maven beside its JDK; the page shows the field after the JDK's. */
     @Test
     void mavenIsANamedHostTool() {
-        java.util.List<String> ids =
-                HostTools.NAMED.stream().map(HostTools.Tool::id).toList();
+        List<String> ids = HostTools.NAMED.stream().map(HostTools.Tool::id).toList();
         assertEquals(ids.indexOf("jdk.home") + 1, ids.indexOf("maven"), ids.toString());
         assertEquals(
                 "settings.remote.tool.maven",

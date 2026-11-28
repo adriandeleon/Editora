@@ -1,11 +1,13 @@
 package com.editora.ui;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.highlight.TextMateHighlighter.Symbol;
 import com.editora.lsp.SymbolNode;
+import com.editora.text.FoldRegions;
 import com.editora.text.FoldRegions.Region;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -131,9 +133,8 @@ class StructureOutlineFxTest {
             shell.setLanguageOverride("shell");
             shell.setContent(sh);
             setSymbols(shell, List.of(new Symbol(2, "usage", "function"), new Symbol(6, "main", "function")));
-            java.util.List<Region> regions =
-                    new java.util.ArrayList<>(com.editora.text.FoldRegions.detect(sh, "shell"));
-            regions.addAll(com.editora.text.FoldRegions.markers(sh, "shell"));
+            List<Region> regions = new ArrayList<>(FoldRegions.detect(sh, "shell"));
+            regions.addAll(FoldRegions.markers(sh, "shell"));
             shell.getFoldManager().setServerRegions(regions);
             StructurePanel panel = new StructurePanel();
             panel.attach(shell);
@@ -144,7 +145,7 @@ class StructureOutlineFxTest {
             python.setLanguageOverride("python");
             python.setContent(py);
             setSymbols(python, List.of(new Symbol(1, "load", "function"), new Symbol(4, "save", "function")));
-            python.getFoldManager().setServerRegions(com.editora.text.FoldRegions.markers(py, "python"));
+            python.getFoldManager().setServerRegions(FoldRegions.markers(py, "python"));
             panel.attach(python);
             return List.of(first, outline(panel));
         });

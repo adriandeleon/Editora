@@ -1,8 +1,12 @@
 package com.editora.dap;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -47,10 +51,7 @@ class CoreDumpsTest {
         byte[] padding = new byte[(1 << 20) - 5]; // the marker straddles the first and second chunk
         Path go = dir.resolve("go");
         Files.write(go, padding);
-        Files.write(
-                go,
-                "\u00ff Go buildinf:".getBytes(StandardCharsets.ISO_8859_1),
-                java.nio.file.StandardOpenOption.APPEND);
+        Files.write(go, "\u00ff Go buildinf:".getBytes(StandardCharsets.ISO_8859_1), StandardOpenOption.APPEND);
         assertEquals(DebugLanguages.GO, CoreDumps.languageOf(go));
         Path rust = Files.writeString(dir.resolve("rust"), "panicked at /rustc/1234abcd/library/core/src/option.rs");
         assertEquals(DebugLanguages.RUST, CoreDumps.languageOf(rust));
@@ -92,7 +93,7 @@ class CoreDumpsTest {
 
     /** A note of a big-endian core: name "CORE", {@code desc} padded to four bytes. */
     private static byte[] note32(int type, byte[] desc) {
-        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(12 + 8 + ((desc.length + 3) & ~3));
+        ByteBuffer b = ByteBuffer.allocate(12 + 8 + ((desc.length + 3) & ~3));
         b.putInt(5).putInt(desc.length).putInt(type);
         b.put("CORE".getBytes(StandardCharsets.US_ASCII)).put(new byte[4]);
         b.put(desc);
@@ -101,8 +102,8 @@ class CoreDumpsTest {
 
     /** {@code NT_FILE}'s description of a 32-bit core mapping {@code mapped}. */
     private static byte[] files32(List<String> mapped) {
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        java.nio.ByteBuffer head = java.nio.ByteBuffer.allocate(8 + mapped.size() * 12);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteBuffer head = ByteBuffer.allocate(8 + mapped.size() * 12);
         head.putInt(mapped.size()).putInt(4096);
         for (int i = 0; i < mapped.size(); i++) {
             head.putInt(0x8000 + i).putInt(0x9000 + i).putInt(0);
@@ -117,7 +118,7 @@ class CoreDumpsTest {
 
     @Test
     void aBigEndian32BitCoreIsReadPastSegmentsAndNotesItDoesNotUse(@TempDir Path dir) throws Exception {
-        java.io.ByteArrayOutputStream notes = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream notes = new ByteArrayOutputStream();
         notes.writeBytes(note32(3, new byte[8])); // a process note too short to hold the name
         byte[] info = new byte[44];
         byte[] name = "shelf".getBytes(StandardCharsets.UTF_8);
@@ -129,7 +130,7 @@ class CoreDumpsTest {
 
         int phoff = 52;
         int notesAt = phoff + 3 * 32;
-        java.nio.ByteBuffer elf = java.nio.ByteBuffer.allocate(notesAt + notes.size());
+        ByteBuffer elf = ByteBuffer.allocate(notesAt + notes.size());
         elf.put(new byte[] {0x7f, 'E', 'L', 'F', 1, 2, 1, 0}).put(new byte[8]);
         elf.putShort((short) 4).putShort((short) 8).putInt(1); // ET_CORE, MIPS, version
         elf.putInt(0).putInt(phoff).putInt(0); // entry, phoff, shoff
@@ -176,17 +177,17 @@ class CoreDumpsTest {
 
     @Test
     void aFileNoteThatIsCutShortListsWhatItHas() {
-        java.nio.ByteBuffer tiny = java.nio.ByteBuffer.allocate(4);
+        ByteBuffer tiny = ByteBuffer.allocate(4);
         assertEquals(List.of(), CoreDumps.mappedFiles(tiny, false), "not even the count");
-        java.nio.ByteBuffer none = java.nio.ByteBuffer.allocate(16);
+        ByteBuffer none = ByteBuffer.allocate(16);
         assertEquals(List.of(), CoreDumps.mappedFiles(none, true), "no mappings");
-        java.nio.ByteBuffer claims = java.nio.ByteBuffer.allocate(16);
+        ByteBuffer claims = ByteBuffer.allocate(16);
         claims.putLong(0, 5);
         assertEquals(List.of(), CoreDumps.mappedFiles(claims, true), "more mappings than it holds");
         byte[] cut = files32(List.of("/a", "/b"));
-        java.nio.ByteBuffer unterminated = java.nio.ByteBuffer.wrap(java.util.Arrays.copyOf(cut, cut.length - 1));
+        ByteBuffer unterminated = ByteBuffer.wrap(Arrays.copyOf(cut, cut.length - 1));
         assertEquals(List.of("/a", "/b"), CoreDumps.mappedFiles(unterminated, false), "the last name runs to the end");
-        java.nio.ByteBuffer fewer = java.nio.ByteBuffer.wrap(java.util.Arrays.copyOf(cut, cut.length - 3));
+        ByteBuffer fewer = ByteBuffer.wrap(Arrays.copyOf(cut, cut.length - 3));
         assertEquals(List.of("/a"), CoreDumps.mappedFiles(fewer, false), "names that are not there are not listed");
         assertNull(CoreDumps.pick(List.of(" "), ""), "a blank name is no program");
         assertNull(CoreDumps.pick(List.of("bad\u0000name"), ""));

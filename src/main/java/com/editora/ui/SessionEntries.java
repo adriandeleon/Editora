@@ -7,7 +7,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
+import com.editora.config.SessionScan;
 import com.editora.config.WorkspaceState;
+import com.editora.vfs.SftpUri;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -28,7 +31,7 @@ final class SessionEntries {
      * callers and tests.
      */
     static boolean keepUnreadable(Path file, Predicate<Path> isDirectory, Predicate<Path> notExists) {
-        return com.editora.config.SessionScan.keepUnreadable(file, isDirectory, notExists);
+        return SessionScan.keepUnreadable(file, isDirectory, notExists);
     }
 
     /**
@@ -43,11 +46,11 @@ final class SessionEntries {
      * @param projectRoot the window's project root as stored, or null
      */
     static boolean retainUnreachable(String stored, boolean resolves, @Nullable String projectRoot) {
-        if (resolves || !com.editora.vfs.Vfs.isRemoteUri(stored)) {
+        if (resolves || !Vfs.isRemoteUri(stored)) {
             return true;
         }
-        com.editora.vfs.SftpUri entry = com.editora.vfs.SftpUri.parse(stored);
-        com.editora.vfs.SftpUri root = projectRoot == null ? null : com.editora.vfs.SftpUri.parse(projectRoot);
+        SftpUri entry = SftpUri.parse(stored);
+        SftpUri root = projectRoot == null ? null : SftpUri.parse(projectRoot);
         return entry != null && root != null && entry.authority().equals(root.authority());
     }
 

@@ -19,6 +19,7 @@ import javafx.stage.Window;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.logviewer.LogLevel;
+import com.editora.logviewer.LogQuery;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -290,11 +291,10 @@ class LogViewerCommandsFxTest {
         fx(() -> FxTestSupport.call(
                 logs,
                 "applyFilter",
-                new Class<?>[] {EditorBuffer.class, LogLevel.class, com.editora.logviewer.LogQuery.class, boolean.class
-                },
+                new Class<?>[] {EditorBuffer.class, LogLevel.class, LogQuery.class, boolean.class},
                 b,
                 LogLevel.ERROR,
-                com.editora.logviewer.LogQuery.NONE,
+                LogQuery.NONE,
                 true));
         host.await(tr("status.log.filtered")::equals);
         assertEquals(

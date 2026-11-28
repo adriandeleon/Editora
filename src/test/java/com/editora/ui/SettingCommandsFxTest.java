@@ -8,6 +8,7 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 
+import com.editora.ai.AiProvider;
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
 import org.junit.jupiter.api.AfterAll;
@@ -164,8 +165,7 @@ class SettingCommandsFxTest {
             assertInstanceOf(PasswordField.class, fields.get(0));
             OverlayTestKit.submitForm(scene(), "sk-test-key");
         });
-        com.editora.ai.AiProvider provider =
-                com.editora.ai.AiProvider.from(settings().getAiProvider());
+        AiProvider provider = AiProvider.from(settings().getAiProvider());
         assertEquals("sk-test-key", settings().getApiKeyFor(provider));
         assertFalse(echo().contains("sk-test-key"), "the status line does not show the key: " + echo());
         FxTestSupport.runOnFx(() -> settings().setApiKeyFor(provider, ""));

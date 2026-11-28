@@ -4,7 +4,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Text pasted into a Java string literal, escaped as IntelliJ's "Escape text on paste in string literals" does: a
- * pasted {@code C:\temp "x"} silently became a tab and broke the literal (thirteenth review AK2). Backslashes, quotes
+ * pasted {@code C:\temp "x"} silently became a tab and broke the literal. Backslashes, quotes
  * and control characters are escaped, and each line break ends the literal and goes on in a concatenated one. Text
  * copied from inside a string literal is escaped already and pastes as it is. Pure, but for the one remembered copy.
  */

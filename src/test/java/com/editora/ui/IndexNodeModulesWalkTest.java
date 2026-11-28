@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.index.Symbol;
 import com.editora.search.GitignoreFilter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,7 +43,7 @@ class IndexNodeModulesWalkTest {
         assertFalse(walked.truncated(), "the cap is not spent on node_modules");
         List<String> symbols = walked.scanned().stream()
                 .flatMap(s -> s.symbols().stream())
-                .map(com.editora.index.Symbol::name)
+                .map(Symbol::name)
                 .toList();
         assertTrue(symbols.contains("greet"), symbols.toString());
         assertTrue(symbols.stream().noneMatch(n -> n.startsWith("dep")), "dependencies are not read: " + symbols);

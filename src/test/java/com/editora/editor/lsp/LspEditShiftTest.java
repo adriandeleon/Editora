@@ -1,5 +1,6 @@
 package com.editora.editor.lsp;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.text.LspTextEdit;
@@ -122,7 +123,7 @@ class LspEditShiftTest {
     // --- caretAfterEdits: keeping the caret put while an import is spliced in above it (#834) ---
 
     private static List<int[]> ranges(int... pairs) {
-        List<int[]> out = new java.util.ArrayList<>();
+        List<int[]> out = new ArrayList<>();
         for (int i = 0; i < pairs.length; i += 2) {
             out.add(new int[] {pairs[i], pairs[i + 1]});
         }
@@ -179,7 +180,7 @@ class LspEditShiftTest {
 
     @Test
     void aNullReplacementCountsAsADeletion() {
-        List<String> withNull = new java.util.ArrayList<>();
+        List<String> withNull = new ArrayList<>();
         withNull.add(null);
         assertEquals(45, LspEditShift.caretAfterEdits(50, ranges(0, 5), withNull));
     }

@@ -2,7 +2,11 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
+import javafx.application.Platform;
+import javafx.beans.InvalidationListener;
+import javafx.beans.WeakInvalidationListener;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -17,7 +21,9 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.TextAlignment;
 
+import com.editora.Os;
 import com.editora.editor.UiZoom;
 import com.editora.editor.crypto.EncryptionState;
 import org.jspecify.annotations.Nullable;
@@ -222,13 +228,13 @@ final class EncryptionViews {
      * must not take the focus from the editor the user is looking at.
      */
     static void focusWhenShown(Node root, Node target) {
-        javafx.beans.InvalidationListener check = o -> javafx.application.Platform.runLater(() -> {
+        InvalidationListener check = o -> Platform.runLater(() -> {
             if (showing(root) && !root.isDisabled()) {
                 target.requestFocus();
             }
         });
         root.getProperties().put("editora.focusWhenShown", check); // the weak listeners below hold it through this
-        javafx.beans.WeakInvalidationListener weak = new javafx.beans.WeakInvalidationListener(check);
+        WeakInvalidationListener weak = new WeakInvalidationListener(check);
         root.sceneProperty().addListener((o, was, scene) -> {
             if (scene == null) {
                 return;
@@ -259,7 +265,7 @@ final class EncryptionViews {
         Label l = new Label(text);
         l.getStyleClass().add("encryption-locked-body");
         l.setWrapText(true);
-        l.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        l.setTextAlignment(TextAlignment.CENTER);
         return l;
     }
 
@@ -311,10 +317,10 @@ final class EncryptionViews {
 
     /** The install line for this OS, in the reader's language. */
     static String installHint() {
-        if (com.editora.Os.isMac()) {
+        if (Os.isMac()) {
             return tr("encryption.install.mac");
         }
-        if (com.editora.Os.isWindows()) {
+        if (Os.isWindows()) {
             return tr("encryption.install.windows");
         }
         return tr("encryption.install.linux");
@@ -502,7 +508,7 @@ final class EncryptionViews {
     }
 
     private static VBox section(String title) {
-        Label l = new Label(title.toUpperCase(java.util.Locale.ROOT));
+        Label l = new Label(title.toUpperCase(Locale.ROOT));
         l.getStyleClass().add("encryption-info-section");
         return UiZoom.spacing(new VBox(l), 4);
     }

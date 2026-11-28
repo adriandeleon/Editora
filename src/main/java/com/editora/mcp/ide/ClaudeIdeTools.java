@@ -1,5 +1,6 @@
 package com.editora.mcp.ide;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Supplier;
@@ -181,7 +182,7 @@ final class ClaudeIdeTools {
         ArrayNode out = m.createArrayNode();
         String only = uri.isBlank()
                 ? null
-                : uri.startsWith("file:") ? Path.of(java.net.URI.create(uri)).toString() : uri;
+                : uri.startsWith("file:") ? Path.of(URI.create(uri)).toString() : uri;
         for (McpBridge.OpenFile f : bridge.listOpenFiles()) {
             if (f.path() == null || (only != null && !only.equals(f.path()))) {
                 continue;

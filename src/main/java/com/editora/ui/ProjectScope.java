@@ -1,14 +1,33 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
+import javafx.application.Platform;
+
+import com.editora.Os;
+import com.editora.build.BuildTool;
 import com.editora.config.ConfigManager;
 import com.editora.config.ProjectSettings;
 import com.editora.config.Settings;
+import com.editora.config.TrustStore;
+import com.editora.editor.spell.SpellDictionaries;
+import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.lsp.JavaRuntimes;
+import com.editora.process.BlockingTasks;
+import com.editora.process.ExecTargets;
+import com.editora.toolchain.JkitInstalls;
+import com.editora.toolchain.ProjectFiles;
 import com.editora.toolchain.ProjectToolchain;
+import com.editora.toolchain.SdkmanInstalls;
+import com.editora.toolchain.ToolInstall;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -66,25 +85,22 @@ final class ProjectScope {
      * How the installs are found (a seam: a test stands in for the disk): jkit's and SDKMAN's folders and the
      * machine's other JDKs.
      */
-    java.util.function.Supplier<ProjectToolchain.Installs> installs = () -> ProjectToolchain.scan(
-            com.editora.toolchain.JkitInstalls.home(),
-            com.editora.toolchain.SdkmanInstalls.dir(),
-            com.editora.lsp.JavaRuntimes.discover().stream()
-                    .map(com.editora.lsp.JavaRuntimes.Jdk::path)
-                    .toList());
+    Supplier<ProjectToolchain.Installs> installs = () -> ProjectToolchain.scan(
+            JkitInstalls.home(),
+            SdkmanInstalls.dir(),
+            JavaRuntimes.discover().stream().map(JavaRuntimes.Jdk::path).toList());
 
     /**
      * How the project files' requests are read (a seam: a test stands in for jkit): jkit's {@code jkit status}
      * when jkit is installed, else the {@code .sdkmanrc}.
      */
-    java.util.function.Function<Path, java.util.List<ProjectToolchain.FilePin>> filePins =
-            com.editora.toolchain.ProjectFiles::pins;
+    Function<Path, List<ProjectToolchain.FilePin>> filePins = ProjectFiles::pins;
 
     /** Where a toolchain read runs: a thread of its own (a seam: a test may read in place). */
-    java.util.concurrent.Executor toolchainReads = com.editora.process.BlockingTasks.named("project-toolchain-read");
+    Executor toolchainReads = BlockingTasks.named("project-toolchain-read");
 
     /** Where a read runs: a thread of its own (a seam: a test may read in place). */
-    java.util.concurrent.Executor reads = com.editora.process.BlockingTasks.named("project-settings-read");
+    Executor reads = BlockingTasks.named("project-settings-read");
 
     ProjectScope(Supplier<Path> root, Supplier<ConfigManager> config) {
         this.root = root;
@@ -138,15 +154,14 @@ final class ProjectScope {
         long generation = ++readGeneration;
         readingRoot = r; // before the toolchain read, which may land in place and ask settings() again
         startToolchainRead(r);
-        java.util.concurrent.CompletableFuture.supplyAsync(() -> ProjectSettings.load(r), reads)
-                .whenComplete((read, failure) -> {
-                    Runnable land = () -> landRead(generation, r, read);
-                    if (javafx.application.Platform.isFxApplicationThread()) {
-                        land.run(); // read in place (a test's seam)
-                    } else {
-                        javafx.application.Platform.runLater(land);
-                    }
-                });
+        CompletableFuture.supplyAsync(() -> ProjectSettings.load(r), reads).whenComplete((read, failure) -> {
+            Runnable land = () -> landRead(generation, r, read);
+            if (Platform.isFxApplicationThread()) {
+                land.run(); // read in place (a test's seam)
+            } else {
+                Platform.runLater(land);
+            }
+        });
     }
 
     private void landRead(long generation, Path r, @Nullable ProjectSettings read) {
@@ -168,7 +183,7 @@ final class ProjectScope {
     private void startToolchainRead(Path r) {
         long generation = ++toolchainGeneration;
         toolchainReading = r;
-        if (!com.editora.process.ExecTargets.runsHere(r)) {
+        if (!ExecTargets.runsHere(r)) {
             // Nothing to resolve here: the same answer as before any read, so nobody is told (telling them asks
             // settings(), which would start this read again).
             toolchainReading = null;
@@ -177,11 +192,11 @@ final class ProjectScope {
             toolchainFileOnly = ProjectToolchain.Resolution.NONE;
             return;
         }
-        java.util.function.Supplier<ProjectToolchain.Installs> scan = installs;
-        java.util.function.Function<Path, java.util.List<ProjectToolchain.FilePin>> readPins = filePins;
-        java.util.concurrent.CompletableFuture.supplyAsync(
+        Supplier<ProjectToolchain.Installs> scan = installs;
+        Function<Path, List<ProjectToolchain.FilePin>> readPins = filePins;
+        CompletableFuture.supplyAsync(
                         () -> {
-                            java.util.List<ProjectToolchain.FilePin> rc = readPins.apply(r);
+                            List<ProjectToolchain.FilePin> rc = readPins.apply(r);
                             Map<String, String> own = ProjectSettings.load(r).getToolchain();
                             boolean asks =
                                     !rc.isEmpty() || own.values().stream().anyMatch(v -> v != null && !v.isBlank());
@@ -195,10 +210,10 @@ final class ProjectScope {
                     ProjectToolchain.Resolution trusted = read == null ? ProjectToolchain.Resolution.NONE : read[0];
                     ProjectToolchain.Resolution fileOnly = read == null ? ProjectToolchain.Resolution.NONE : read[1];
                     Runnable land = () -> landToolchain(generation, r, trusted, fileOnly);
-                    if (javafx.application.Platform.isFxApplicationThread()) {
+                    if (Platform.isFxApplicationThread()) {
                         land.run();
                     } else {
-                        javafx.application.Platform.runLater(land);
+                        Platform.runLater(land);
                     }
                 });
     }
@@ -236,7 +251,7 @@ final class ProjectScope {
      * ({@link #toolchain}) when it names one that is installed, else the user's Default JDK (blank: PATH's java).
      */
     String jdkHome(Settings user) {
-        String own = toolchain().home(com.editora.toolchain.ToolInstall.JDK);
+        String own = toolchain().home(ToolInstall.JDK);
         if (own != null) {
             return own;
         }
@@ -246,10 +261,10 @@ final class ProjectScope {
 
     /** Whether the project names its own JDK and it is installed, so {@link #jdkHome} is the project's. */
     boolean projectJdk() {
-        return toolchain().home(com.editora.toolchain.ToolInstall.JDK) != null;
+        return toolchain().home(ToolInstall.JDK) != null;
     }
 
-    private final List<Runnable> changeListeners = new java.util.ArrayList<>();
+    private final List<Runnable> changeListeners = new ArrayList<>();
 
     /** Runs {@code listener} after a {@link #reload} that changed what applies (the values, or the trust). */
     void addChangeListener(Runnable listener) {
@@ -322,8 +337,8 @@ final class ProjectScope {
     }
 
     /** A copy of the trust list, for a check made off the FX thread (Doctor's ESLint/Prettier rows). */
-    com.editora.config.TrustStore trustSnapshot() {
-        com.editora.config.TrustStore copy = new com.editora.config.TrustStore();
+    TrustStore trustSnapshot() {
+        TrustStore copy = new TrustStore();
         ConfigManager c = config.get();
         if (c != null) {
             copy.roots.putAll(c.getTrustStore().roots);
@@ -375,26 +390,25 @@ final class ProjectScope {
                 .spellLanguage(
                         user.getSpellLanguage(),
                         trusted(),
-                        id -> com.editora.editor.spell.SpellDictionaries.available()
-                                .contains(id));
+                        id -> SpellDictionaries.available().contains(id));
     }
 
     /** The command build tool {@code tool} runs here (blank = the tool's own default lookup). */
-    String buildCommand(com.editora.build.BuildTool tool, Settings user) {
+    String buildCommand(BuildTool tool, Settings user) {
         String own = settings().buildCommand(toolId(tool), "", trusted());
         if (!own.isBlank()) {
             return own;
         }
         String toolchainTool = switch (tool) {
-            case MAVEN -> com.editora.toolchain.ToolInstall.MAVEN;
-            case GRADLE -> com.editora.toolchain.ToolInstall.GRADLE;
-            case SBT -> com.editora.toolchain.ToolInstall.SBT;
+            case MAVEN -> ToolInstall.MAVEN;
+            case GRADLE -> ToolInstall.GRADLE;
+            case SBT -> ToolInstall.SBT;
             default -> null;
         };
         String home = toolchainTool == null ? null : toolchain().home(toolchainTool);
         if (toolchainTool != null && home != null) {
             // the Maven or Gradle the project names (.sdkmanrc's maven=, …); the project's wrapper still wins
-            return ProjectToolchain.executable(toolchainTool, home, com.editora.Os.isWindows());
+            return ProjectToolchain.executable(toolchainTool, home, Os.isWindows());
         }
         return tool.commandIn(user);
     }
@@ -404,7 +418,7 @@ final class ProjectScope {
      * build trust prompt names, since trusting the folder is what would apply it. Never the user's Settings
      * command, unlike {@link #buildCommand}.
      */
-    String projectBuildCommand(com.editora.build.BuildTool tool) {
+    String projectBuildCommand(BuildTool tool) {
         return settings().ownBuildCommand(toolId(tool));
     }
 
@@ -414,23 +428,22 @@ final class ProjectScope {
     }
 
     /** A build tool's key in the project file: its enum name in lower case ({@code maven}, {@code npm}, …). */
-    static String toolId(com.editora.build.BuildTool tool) {
-        return tool.name().toLowerCase(java.util.Locale.ROOT);
+    static String toolId(BuildTool tool) {
+        return tool.name().toLowerCase(Locale.ROOT);
     }
 
     /**
      * {@code properties} with the project's save rules filled in where the file's {@code .editorconfig} says
      * nothing: an {@code .editorconfig} rule wins, as it does over every user setting.
      */
-    com.editora.editorconfig.EditorConfigProperties saveRules(
-            com.editora.editorconfig.EditorConfigProperties properties) {
+    EditorConfigProperties saveRules(EditorConfigProperties properties) {
         Boolean trim = trimTrailingWhitespace();
         Boolean finalNewline = insertFinalNewline();
         if ((trim == null || properties.trimTrailingWhitespace() != null)
                 && (finalNewline == null || properties.insertFinalNewline() != null)) {
             return properties;
         }
-        return new com.editora.editorconfig.EditorConfigProperties(
+        return new EditorConfigProperties(
                 properties.insertSpaces(),
                 properties.indentSize(),
                 properties.tabWidth(),

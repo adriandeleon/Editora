@@ -1,6 +1,11 @@
 package com.editora.ui;
 
+import java.util.List;
+import java.util.function.Supplier;
+
+import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
+import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.canvas.GraphicsContext;
@@ -56,19 +61,19 @@ final class ProjectMapTrailNote extends VBox implements CardAttachment {
     private double dragLayoutX;
     private double dragLayoutY;
     /** What the sheet keeps below (the trail bar, in the map area's pixels), or null. */
-    private java.util.function.Supplier<javafx.geometry.@Nullable Bounds> avoid = () -> null;
+    private Supplier<javafx.geometry.@Nullable Bounds> avoid = () -> null;
     /** The columns on screen, {@code {x, y, w, h, …}} in the map area's pixels: the side covering less is taken. */
-    private final java.util.function.Supplier<java.util.List<double[]>> columns;
+    private final Supplier<List<double[]>> columns;
     /** Pans the map sideways by so many pixels, the cards with it; null where the sheet may not move the map. */
     private final java.util.function.@Nullable DoubleConsumer panMap;
 
     ProjectMapTrailNote(
             ProjectMapPreview card, Pane host, String header, String note, int anchorLine, Runnable onMoved) {
-        this(card, host, header, note, anchorLine, onMoved, java.util.List::of, null);
+        this(card, host, header, note, anchorLine, onMoved, List::of, null);
     }
 
     /**
-     * {@code columns}: the map's columns on screen, which the sheet keeps off when a side has room (review 4 A8).
+     * {@code columns}: the map's columns on screen, which the sheet keeps off when a side has room.
      * {@code panMap}: pans the map sideways, for a card that opened centred with no room left beside it for the sheet.
      */
     ProjectMapTrailNote(
@@ -78,14 +83,14 @@ final class ProjectMapTrailNote extends VBox implements CardAttachment {
             String note,
             int anchorLine,
             Runnable onMoved,
-            java.util.function.@Nullable Supplier<java.util.List<double[]>> columns,
+            java.util.function.@Nullable Supplier<List<double[]>> columns,
             java.util.function.@Nullable DoubleConsumer panMap) {
         this.card = card;
         this.panMap = panMap;
         this.host = host;
         this.anchorLine = anchorLine;
         this.onMoved = onMoved == null ? () -> {} : onMoved;
-        this.columns = columns == null ? java.util.List::of : columns;
+        this.columns = columns == null ? List::of : columns;
         getStyleClass().addAll("project-map-sticky-note", "project-map-trail-note");
         setManaged(false);
         zoom.xProperty().bind(card.mapScaleProperty());
@@ -134,7 +139,7 @@ final class ProjectMapTrailNote extends VBox implements CardAttachment {
         follow();
         // The card may still settle (its height, the room made for it) after it opened: the side is chosen once more
         // where it then stands, unless the reader has dragged the sheet meanwhile.
-        javafx.application.Platform.runLater(this::viewsReplace);
+        Platform.runLater(this::viewsReplace);
     }
 
     /**
@@ -197,7 +202,7 @@ final class ProjectMapTrailNote extends VBox implements CardAttachment {
 
     /**
      * Beside the card on the right, else the left (the side with room in the map area), level with its line. When
-     * both sides have room, the one that covers less of the map's columns (review 4 A8): the note must not hide the
+     * both sides have room, the one that covers less of the map's columns: the note must not hide the
      * rows the stop is about.
      */
     private void place() {
@@ -268,7 +273,7 @@ final class ProjectMapTrailNote extends VBox implements CardAttachment {
             double y,
             double height,
             double sheetWidth,
-            java.util.List<double[]> columns) {
+            List<double[]> columns) {
         if (panelWidth <= 0 || right - left + room > panelWidth) {
             return null;
         }
@@ -296,7 +301,7 @@ final class ProjectMapTrailNote extends VBox implements CardAttachment {
             double y,
             double height,
             double sheetWidth,
-            java.util.List<double[]> columns) {
+            List<double[]> columns) {
         Side side = CardAttachment.side(left, right, room, panelWidth, false);
         if (side != Side.RIGHT || left < room) {
             return side;
@@ -308,7 +313,7 @@ final class ProjectMapTrailNote extends VBox implements CardAttachment {
     }
 
     /** The area of {@code columns} a rectangle covers. Pure. */
-    private static double covered(double x, double y, double w, double h, java.util.List<double[]> columns) {
+    private static double covered(double x, double y, double w, double h, List<double[]> columns) {
         double area = 0;
         for (double[] column : columns) {
             double across = Math.min(x + w, column[0] + column[2]) - Math.max(x, column[0]);
@@ -339,7 +344,7 @@ final class ProjectMapTrailNote extends VBox implements CardAttachment {
             x = sheetX(scale);
         }
         double y = card.getLayoutY() + dy * scale;
-        javafx.geometry.Bounds bar = avoid.get();
+        Bounds bar = avoid.get();
         if (bar != null && x < bar.getMaxX() && x + WIDTH * scale > bar.getMinX() && y < bar.getMaxY() + 4) {
             y = bar.getMaxY() + 4; // its header is never under the trail bar
         }

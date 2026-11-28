@@ -2,6 +2,7 @@ package com.editora.process;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
@@ -62,7 +63,7 @@ final class LocalExecTarget implements ExecTarget {
 
     @Override
     public String toTargetPath(@Nullable Path path) {
-        return java.util.Objects.requireNonNull(path, "path").toString();
+        return Objects.requireNonNull(path, "path").toString();
     }
 
     @Override

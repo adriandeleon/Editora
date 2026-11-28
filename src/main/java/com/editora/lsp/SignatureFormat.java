@@ -1,5 +1,6 @@
 package com.editora.lsp;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.lsp4j.ParameterInformation;
@@ -40,7 +41,7 @@ public final class SignatureFormat {
         String doc = documentationOf(sig);
         String paramDoc = activeParamDocumentation(sig, help.getActiveParameter());
         if (!paramDoc.isBlank()) {
-            // jdtls 1.62+ moves each @param into its parameter: "the greeting text" never showed (re-review D2)
+            // jdtls 1.62+ moves each @param into its parameter: "the greeting text" never showed
             String name = span[1] > span[0] ? label.substring(span[0], span[1]) : "";
             String line = name.isEmpty() ? paramDoc.strip() : "`" + name + "` — " + paramDoc.strip();
             doc = doc.isBlank() ? line : line + "\n\n" + doc;
@@ -54,7 +55,7 @@ public final class SignatureFormat {
     /**
      * The parameter at the caret in every overload that has one, the active overload first: before an argument is
      * typed, which overload jdtls calls active is arbitrary ({@code println(char[])}), so Smart Type read only it and
-     * offered nothing for {@code println(count)} (fourth review AF2). A varargs parameter covers every later index.
+     * offered nothing for {@code println(count)}. A varargs parameter covers every later index.
      */
     public static List<Parameter> parametersAtCaret(@Nullable SignatureHelp help) {
         return parametersAtCaret(help, null);
@@ -63,7 +64,7 @@ public final class SignatureFormat {
     /**
      * As {@link #parametersAtCaret(SignatureHelp)}; {@code argument}: the argument the caret is in, counted from the
      * text, for when jdtls names no active parameter. It names none when no overload fits the arguments so far, and
-     * the first parameter of every overload was read for the second argument (fifth review AV8).
+     * the first parameter of every overload was read for the second argument.
      */
     public static List<Parameter> parametersAtCaret(@Nullable SignatureHelp help, @Nullable Integer argument) {
         if (help == null || help.getSignatures() == null || help.getSignatures().isEmpty()) {
@@ -71,7 +72,7 @@ public final class SignatureFormat {
         }
         List<SignatureInformation> sigs = help.getSignatures();
         int active = clamp(help.getActiveSignature() == null ? 0 : help.getActiveSignature(), sigs.size());
-        java.util.List<Parameter> out = new java.util.ArrayList<>();
+        List<Parameter> out = new ArrayList<>();
         for (int k = 0; k < sigs.size(); k++) {
             SignatureInformation sig = sigs.get(k == 0 ? active : k <= active ? k - 1 : k);
             if (sig == null

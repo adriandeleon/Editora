@@ -7,13 +7,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.Set;
 import javax.imageio.ImageIO;
 
 import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.mermaid.Mermaid;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.junit.jupiter.api.Assumptions;
@@ -225,13 +228,9 @@ class MarkdownPdfPicturesTest {
         // Rendered at several pixels per point, so it stays sharp.
         try (PDDocument doc = Loader.loadPDF(out.toFile())) {
             int widest = 0;
-            for (org.apache.pdfbox.cos.COSName name :
-                    doc.getPage(0).getResources().getXObjectNames()) {
+            for (COSName name : doc.getPage(0).getResources().getXObjectNames()) {
                 widest = Math.max(
-                        widest,
-                        ((org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject)
-                                        doc.getPage(0).getResources().getXObject(name))
-                                .getWidth());
+                        widest, ((PDImageXObject) doc.getPage(0).getResources().getXObject(name)).getWidth());
             }
             assertTrue(widest >= x.width() * 3f, "at least 3 px per point: " + widest + " px for " + x.width());
         }
@@ -276,12 +275,12 @@ class MarkdownPdfPicturesTest {
         write(dir, "```java\npublic class A { int x = 1; } // note\n```\n", null, false);
         Path out = dir.resolve("out.pdf");
         assertTrue(PdfProbe.text(out).contains("public class A { int x = 1; } // note"), PdfProbe.text(out));
-        java.util.Set<String> coloured = PdfProbe.fillColors(out);
+        Set<String> coloured = PdfProbe.fillColors(out);
         assertTrue(coloured.contains(rgb(PdfTheme.hex("#cf222e"))), "keywords are red: " + coloured);
         assertTrue(coloured.contains(rgb(PdfTheme.hex("#6e7781"))), "comments are grey: " + coloured);
 
         write(dir, "```\npublic class A { int x = 1; }\n```\n\n```nosuchlanguage\nint x;\n```\n", null, false);
-        java.util.Set<String> plain = PdfProbe.fillColors(out);
+        Set<String> plain = PdfProbe.fillColors(out);
         assertFalse(plain.contains(rgb(PdfTheme.hex("#cf222e"))), "no language, no colour: " + plain);
     }
 

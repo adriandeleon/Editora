@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -242,7 +243,7 @@ class GitCommitOptionsFxTest {
             String shortHash = repo.git("rev-parse", "--short", "HEAD").text().strip();
 
             CountDownLatch undone = w.watchStatus(tr("status.git.undoCommit.done", shortHash)::equals);
-            javafx.application.Platform.runLater(() -> w.git.commits().undoLastCommit());
+            Platform.runLater(() -> w.git.commits().undoLastCommit());
             String prompt = answerDialog(ButtonBar.ButtonData.OK_DONE);
             async.await(undone, "the undo");
 
@@ -281,7 +282,7 @@ class GitCommitOptionsFxTest {
             showCommitWindow(w);
             String shortHash = repo.git("rev-parse", "--short", "HEAD").text().strip();
 
-            javafx.application.Platform.runLater(() -> w.git.commits().undoLastCommit());
+            Platform.runLater(() -> w.git.commits().undoLastCommit());
             String prompt = answerDialog(ButtonBar.ButtonData.CANCEL_CLOSE);
             assertEquals(tr("dialog.undoCommit.pushed", shortHash, "second", "origin/main"), prompt);
             settle(async, w);
@@ -420,7 +421,7 @@ class GitCommitOptionsFxTest {
 
             CountDownLatch discarded = w.watchStatus(tr(
                     "status.git.discardedAll", plan.tracked(), plan.untracked().size())::equals);
-            javafx.application.Platform.runLater(w.git::gitDiscardAll);
+            Platform.runLater(w.git::gitDiscardAll);
             String prompt = answerDialog(ButtonBar.ButtonData.OK_DONE);
             async.await(discarded, "Discard All");
 

@@ -2,25 +2,53 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.completion.CompletionResult;
+import com.editora.testkit.Await;
+import com.editora.text.LspDiagnostic;
+import com.editora.text.LspTextEdit;
+import com.editora.text.SemanticToken;
+import com.google.gson.JsonParser;
+import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.CodeActionParams;
+import org.eclipse.lsp4j.Command;
+import org.eclipse.lsp4j.CompletionItem;
+import org.eclipse.lsp4j.CompletionList;
+import org.eclipse.lsp4j.CompletionTriggerKind;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticRegistrationOptions;
+import org.eclipse.lsp4j.DocumentDiagnosticReport;
+import org.eclipse.lsp4j.DocumentOnTypeFormattingOptions;
+import org.eclipse.lsp4j.DocumentSymbol;
+import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PrepareRenameResult;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.RelatedFullDocumentDiagnosticReport;
 import org.eclipse.lsp4j.SemanticTokens;
 import org.eclipse.lsp4j.SemanticTokensLegend;
 import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.WorkspaceEdit;
+import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.eclipse.lsp4j.jsonrpc.messages.Either3;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -112,12 +140,12 @@ class LspManagerRequestsFxTest {
      */
     @Test
     void pulledDiagnosticsReachTheCodeActionContext() throws Exception {
-        capabilities.setDiagnosticProvider(new org.eclipse.lsp4j.DiagnosticRegistrationOptions());
+        capabilities.setDiagnosticProvider(new DiagnosticRegistrationOptions());
         capabilities.setCodeActionProvider(true);
         FakeLanguageServer fake = open();
-        var diagnostic = new org.eclipse.lsp4j.Diagnostic(new Range(new Position(0, 0), new Position(0, 5)), "typo");
-        fake.diagnosticResponse = new org.eclipse.lsp4j.DocumentDiagnosticReport(
-                new org.eclipse.lsp4j.RelatedFullDocumentDiagnosticReport(List.of(diagnostic)));
+        var diagnostic = new Diagnostic(new Range(new Position(0, 0), new Position(0, 5)), "typo");
+        fake.diagnosticResponse =
+                new DocumentDiagnosticReport(new RelatedFullDocumentDiagnosticReport(List.of(diagnostic)));
 
         manager.pullDiagnostics(file);
         var drained = new CountDownLatch(1);
@@ -132,7 +160,7 @@ class LspManagerRequestsFxTest {
 
     @Test
     void staleVersionedPushDiagnosticsAreDropped() throws Exception {
-        var delivered = new CopyOnWriteArrayList<List<com.editora.text.LspDiagnostic>>();
+        var delivered = new CopyOnWriteArrayList<List<LspDiagnostic>>();
         var sessionRef = new AtomicReference<LanguageServerSession>();
         LspManager local = new LspManager((path, diagnostics) -> delivered.add(diagnostics), (t, m) -> {});
         local.setSessionStarterForTest(session -> {
@@ -143,24 +171,23 @@ class LspManagerRequestsFxTest {
         local.openDocument(file, root, "java", "class A {}");
         local.changeDocument(file, "class A { int n; }");
 
-        var stale = new org.eclipse.lsp4j.PublishDiagnosticsParams(
+        var stale = new PublishDiagnosticsParams(
                 file.toUri().toString(),
-                List.of(new org.eclipse.lsp4j.Diagnostic(new Range(new Position(0, 0), new Position(0, 1)), "stale")));
+                List.of(new Diagnostic(new Range(new Position(0, 0), new Position(0, 1)), "stale")));
         stale.setVersion(1);
         sessionRef.get().publishDiagnostics(stale);
-        var current =
-                new org.eclipse.lsp4j.PublishDiagnosticsParams(file.toUri().toString(), List.of());
+        var current = new PublishDiagnosticsParams(file.toUri().toString(), List.of());
         current.setVersion(2);
         sessionRef.get().publishDiagnostics(current);
 
-        com.editora.testkit.Await.holdsWithin(() -> !delivered.isEmpty(), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> !delivered.isEmpty(), Duration.ofSeconds(10));
         assertEquals(1, delivered.size(), "only diagnostics for the current document version should arrive");
         local.shutdownAll();
     }
 
     @Test
     void queuedPushDiagnosticsCannotReappearAfterDocumentClose() throws Exception {
-        var delivered = new CopyOnWriteArrayList<List<com.editora.text.LspDiagnostic>>();
+        var delivered = new CopyOnWriteArrayList<List<LspDiagnostic>>();
         var sessionRef = new AtomicReference<LanguageServerSession>();
         LspManager local = new LspManager((path, diagnostics) -> delivered.add(diagnostics), (t, m) -> {});
         local.setSessionStarterForTest(session -> {
@@ -169,9 +196,9 @@ class LspManagerRequestsFxTest {
         });
         local.configure(true, Map.of("java", "jdtls"));
         local.openDocument(file, root, "java", "class A {}");
-        var params = new org.eclipse.lsp4j.PublishDiagnosticsParams(
+        var params = new PublishDiagnosticsParams(
                 file.toUri().toString(),
-                List.of(new org.eclipse.lsp4j.Diagnostic(new Range(new Position(0, 0), new Position(0, 1)), "old")));
+                List.of(new Diagnostic(new Range(new Position(0, 0), new Position(0, 1)), "old")));
         params.setVersion(1);
 
         CountDownLatch closeQueued = new CountDownLatch(1);
@@ -364,7 +391,7 @@ class LspManagerRequestsFxTest {
         var fake = open();
         capabilitiesWithOnTypeTrigger();
 
-        List<com.editora.text.LspTextEdit> edits = await(cb -> manager.onTypeFormatting(file, 7, 3, ';', 2, false, cb));
+        List<LspTextEdit> edits = await(cb -> manager.onTypeFormatting(file, 7, 3, ';', 2, false, cb));
 
         assertNotNull(edits);
         var sent = FakeLanguageServer.last(fake.onTypeFormattings);
@@ -382,7 +409,7 @@ class LspManagerRequestsFxTest {
         var edit = new TextEdit(new Range(new Position(3, 0), new Position(3, 4)), "  ");
         fake.onTypeFormattingResponse = List.of(edit);
 
-        List<com.editora.text.LspTextEdit> mapped = await(cb -> manager.onTypeFormatting(file, 3, 5, '}', 4, true, cb));
+        List<LspTextEdit> mapped = await(cb -> manager.onTypeFormatting(file, 3, 5, '}', 4, true, cb));
 
         assertEquals(1, mapped.size());
         assertEquals(3, mapped.get(0).startLine());
@@ -395,7 +422,7 @@ class LspManagerRequestsFxTest {
     void onTypeFormattingIsNotSentWhenTheServerHasNoProvider() throws Exception {
         var fake = open();
 
-        List<com.editora.text.LspTextEdit> edits = await(cb -> manager.onTypeFormatting(file, 1, 1, ';', 4, true, cb));
+        List<LspTextEdit> edits = await(cb -> manager.onTypeFormatting(file, 1, 1, ';', 4, true, cb));
 
         assertTrue(edits.isEmpty());
         assertTrue(fake.onTypeFormattings.isEmpty(), "an unsupported server must not be asked");
@@ -407,15 +434,14 @@ class LspManagerRequestsFxTest {
         capabilitiesWithOnTypeTrigger();
         fake.failEverything = true;
 
-        List<com.editora.text.LspTextEdit> edits = await(cb -> manager.onTypeFormatting(file, 1, 1, ';', 4, true, cb));
+        List<LspTextEdit> edits = await(cb -> manager.onTypeFormatting(file, 1, 1, ';', 4, true, cb));
 
         assertTrue(edits.isEmpty());
     }
 
     /** Gives the already-open session a provider, the way a server does once it reports ready. */
     private void capabilitiesWithOnTypeTrigger() {
-        capabilities.setDocumentOnTypeFormattingProvider(
-                new org.eclipse.lsp4j.DocumentOnTypeFormattingOptions(";", List.of("\n", "}")));
+        capabilities.setDocumentOnTypeFormattingProvider(new DocumentOnTypeFormattingOptions(";", List.of("\n", "}")));
     }
 
     // --- jdtls project commands (#744, #745) ---------------------------------------------------------
@@ -514,7 +540,7 @@ class LspManagerRequestsFxTest {
         var sent = FakeLanguageServer.last(fake.rawRequests);
         assertNotNull(sent);
         assertEquals("java/organizeImports", sent.method());
-        var params = (org.eclipse.lsp4j.CodeActionParams) sent.params();
+        var params = (CodeActionParams) sent.params();
         assertEquals(new Position(0, 0), params.getRange().getStart());
         assertEquals(new Position(9, 4), params.getRange().getEnd());
         assertEquals(file.toUri().toString(), params.getTextDocument().getUri());
@@ -583,7 +609,7 @@ class LspManagerRequestsFxTest {
         var fake = open();
         fake.formattingResponse = List.of(new TextEdit(new Range(new Position(0, 0), new Position(0, 4)), "    "));
 
-        List<com.editora.text.LspTextEdit> edits = await(cb -> manager.formatDocument(file, 2, true, cb));
+        List<LspTextEdit> edits = await(cb -> manager.formatDocument(file, 2, true, cb));
 
         assertEquals(1, edits.size());
         assertEquals(0, edits.get(0).startLine());
@@ -602,7 +628,7 @@ class LspManagerRequestsFxTest {
         edit.setRange(new Range(new Position(0, 0), new Position(0, 1)));
         fake.formattingResponse = List.of(edit);
 
-        List<com.editora.text.LspTextEdit> edits = await(cb -> manager.formatDocument(file, 4, true, cb));
+        List<LspTextEdit> edits = await(cb -> manager.formatDocument(file, 4, true, cb));
 
         assertEquals("", edits.get(0).newText());
     }
@@ -625,8 +651,7 @@ class LspManagerRequestsFxTest {
         var fake = open();
         fake.semanticTokensResponse = new SemanticTokens(List.of(0, 0, 3, 1, 0));
 
-        List<com.editora.text.SemanticToken> tokens =
-                await(cb -> manager.requestSemanticTokens(file, 0, 26, 27, 0, cb));
+        List<SemanticToken> tokens = await(cb -> manager.requestSemanticTokens(file, 0, 26, 27, 0, cb));
 
         assertEquals(1, fake.semanticRanges.size(), "a range-capable server must get the range request");
         assertTrue(fake.semanticFulls.isEmpty());
@@ -644,8 +669,7 @@ class LspManagerRequestsFxTest {
         var fake = open();
         fake.semanticTokensResponse = new SemanticTokens(List.of(0, 0, 3, 1, 0));
 
-        List<com.editora.text.SemanticToken> ignored =
-                await(cb -> manager.requestSemanticTokens(file, 0, 26, 27, 0, cb));
+        List<SemanticToken> ignored = await(cb -> manager.requestSemanticTokens(file, 0, 26, 27, 0, cb));
         assertNotNull(ignored);
 
         assertTrue(fake.semanticRanges.isEmpty(), "a range-less server must not get a range request");
@@ -658,8 +682,7 @@ class LspManagerRequestsFxTest {
         capabilities = new ServerCapabilities();
         var fake = open();
 
-        List<com.editora.text.SemanticToken> tokens =
-                await(cb -> manager.requestSemanticTokens(file, 0, 10, 11, 0, cb));
+        List<SemanticToken> tokens = await(cb -> manager.requestSemanticTokens(file, 0, 10, 11, 0, cb));
 
         assertTrue(tokens.isEmpty());
         assertTrue(fake.semanticRanges.isEmpty() && fake.semanticFulls.isEmpty());
@@ -670,8 +693,8 @@ class LspManagerRequestsFxTest {
     @Test
     void inlayHintsAreMappedToSpansAndBlankLabelsDropped() throws Exception {
         var fake = open();
-        var withLabel = new org.eclipse.lsp4j.InlayHint(new Position(6, 38), Either.forLeft("name:"));
-        var blank = new org.eclipse.lsp4j.InlayHint(new Position(7, 10), Either.forLeft("   "));
+        var withLabel = new InlayHint(new Position(6, 38), Either.forLeft("name:"));
+        var blank = new InlayHint(new Position(7, 10), Either.forLeft("   "));
         fake.inlayHintResponse = List.of(withLabel, blank);
 
         List<LspManager.InlayHintSpan> spans = await(cb -> manager.requestInlayHints(file, 0, 26, 27, 0, cb));
@@ -687,14 +710,14 @@ class LspManagerRequestsFxTest {
     @Test
     void documentSymbolsAreMappedToTheNeutralTree() throws Exception {
         var fake = open();
-        var method = new org.eclipse.lsp4j.DocumentSymbol(
+        var method = new DocumentSymbol(
                 "greet",
-                org.eclipse.lsp4j.SymbolKind.Method,
+                SymbolKind.Method,
                 new Range(new Position(3, 0), new Position(5, 1)),
                 new Range(new Position(3, 8), new Position(3, 13)));
-        var cls = new org.eclipse.lsp4j.DocumentSymbol(
+        var cls = new DocumentSymbol(
                 "A",
-                org.eclipse.lsp4j.SymbolKind.Class,
+                SymbolKind.Class,
                 new Range(new Position(0, 0), new Position(9, 1)),
                 new Range(new Position(0, 6), new Position(0, 7)));
         cls.setChildren(List.of(method));
@@ -714,10 +737,8 @@ class LspManagerRequestsFxTest {
         var fake = open();
         Path other = root.resolve("B.java");
         Files.writeString(other, "class B {}");
-        var ws = new org.eclipse.lsp4j.WorkspaceSymbol(
-                "B",
-                org.eclipse.lsp4j.SymbolKind.Class,
-                Either.forLeft(location(other.toUri().toString(), 0, 6)));
+        var ws = new WorkspaceSymbol(
+                "B", SymbolKind.Class, Either.forLeft(location(other.toUri().toString(), 0, 6)));
         fake.workspaceSymbolResponse = List.of(ws);
 
         List<LspManager.WorkspaceSymbolMatch> matches = await(cb -> manager.workspaceSymbols(file, "B", cb));
@@ -734,9 +755,8 @@ class LspManagerRequestsFxTest {
     @Test
     void prepareRenameMapsThePlaceholderShape() throws Exception {
         var fake = open();
-        var prep =
-                new org.eclipse.lsp4j.PrepareRenameResult(new Range(new Position(2, 4), new Position(2, 9)), "greet");
-        fake.prepareRenameResponse = org.eclipse.lsp4j.jsonrpc.messages.Either3.forSecond(prep);
+        var prep = new PrepareRenameResult(new Range(new Position(2, 4), new Position(2, 9)), "greet");
+        fake.prepareRenameResponse = Either3.forSecond(prep);
 
         LspManager.RenamePrep result = await(cb -> manager.prepareRename(file, 2, 5, cb));
 
@@ -758,11 +778,11 @@ class LspManagerRequestsFxTest {
     void failedCodeActionEditDoesNotExecuteItsTrailingCommand() throws Exception {
         FakeLanguageServer fake = open();
         manager.setApplyEditHandler((mapped, done) -> done.accept(false));
-        var action = new org.eclipse.lsp4j.CodeAction("edit then command");
-        action.setEdit(new org.eclipse.lsp4j.WorkspaceEdit(Map.of(
+        var action = new CodeAction("edit then command");
+        action.setEdit(new WorkspaceEdit(Map.of(
                 file.toUri().toString(),
                 List.of(new TextEdit(new Range(new Position(0, 0), new Position(0, 0)), "// edit\n")))));
-        action.setCommand(new org.eclipse.lsp4j.Command("follow up", "java.followUp", List.of()));
+        action.setCommand(new Command("follow up", "java.followUp", List.of()));
 
         Boolean applied = await(cb -> manager.applyCodeAction(file, action, cb));
 
@@ -775,8 +795,8 @@ class LspManagerRequestsFxTest {
         open();
         Path closed = root.resolve("Closed.java");
         Files.writeString(closed, "class Closed {}\n");
-        var action = new org.eclipse.lsp4j.CodeAction("change closed file");
-        action.setEdit(new org.eclipse.lsp4j.WorkspaceEdit(Map.of(
+        var action = new CodeAction("change closed file");
+        action.setEdit(new WorkspaceEdit(Map.of(
                 closed.toUri().toString(),
                 List.of(new TextEdit(new Range(new Position(0, 6), new Position(0, 12)), "Changed")))));
         var applyCalled = new AtomicReference<>(false);
@@ -808,7 +828,7 @@ class LspManagerRequestsFxTest {
         List<LspManager.Target> refs = await(cb -> manager.references(file, 1, 1, cb));
         List<SymbolNode> docSyms = await(cb -> manager.documentSymbols(file, cb));
         List<LspManager.WorkspaceSymbolMatch> wsSyms = await(cb -> manager.workspaceSymbols(file, "q", cb));
-        List<com.editora.text.LspTextEdit> fmt = await(cb -> manager.formatDocument(file, 4, true, cb));
+        List<LspTextEdit> fmt = await(cb -> manager.formatDocument(file, 4, true, cb));
         List<LspManager.InlayHintSpan> hints = await(cb -> manager.requestInlayHints(file, 0, 5, 6, 0, cb));
         LspManager.RenamePrep prep = await(cb -> manager.prepareRename(file, 1, 1, cb));
 
@@ -830,7 +850,7 @@ class LspManagerRequestsFxTest {
         List<LspManager.Target> defs = await(cb -> manager.definition(unopened, 0, 0, cb));
         List<SymbolNode> syms = await(cb -> manager.documentSymbols(unopened, cb));
         List<LspManager.InlayHintSpan> hints = await(cb -> manager.requestInlayHints(unopened, 0, 1, 2, 0, cb));
-        List<com.editora.text.LspTextEdit> fmt = await(cb -> manager.formatDocument(unopened, 4, true, cb));
+        List<LspTextEdit> fmt = await(cb -> manager.formatDocument(unopened, 4, true, cb));
 
         assertTrue(defs.isEmpty());
         assertTrue(syms.isEmpty());
@@ -856,11 +876,11 @@ class LspManagerRequestsFxTest {
     @Test
     void completionPreservesIncompleteAndMapsOffFx() throws Exception {
         var fake = open();
-        var item = new org.eclipse.lsp4j.CompletionItem("String");
-        fake.completionFuture = java.util.concurrent.CompletableFuture.completedFuture(
-                Either.forRight(new org.eclipse.lsp4j.CompletionList(true, List.of(item))));
-        var mappedOnFx = new java.util.concurrent.atomic.AtomicBoolean(true);
-        com.editora.completion.CompletionResult result = await(cb -> manager.completion(
+        var item = new CompletionItem("String");
+        fake.completionFuture =
+                CompletableFuture.completedFuture(Either.forRight(new CompletionList(true, List.of(item))));
+        var mappedOnFx = new AtomicBoolean(true);
+        CompletionResult result = await(cb -> manager.completion(
                 file,
                 0,
                 3,
@@ -875,15 +895,15 @@ class LspManagerRequestsFxTest {
         assertEquals("String", result.items().getFirst().label());
         assertFalse(mappedOnFx.get());
         assertEquals(
-                org.eclipse.lsp4j.CompletionTriggerKind.TriggerForIncompleteCompletions,
+                CompletionTriggerKind.TriggerForIncompleteCompletions,
                 fake.completions.getFirst().getContext().getTriggerKind());
     }
 
     @Test
     void cancellationReachesWireFutureAndSuppressesCallback() throws Exception {
         var fake = open();
-        fake.completionFuture = new java.util.concurrent.CompletableFuture<>();
-        var called = new java.util.concurrent.atomic.AtomicBoolean();
+        fake.completionFuture = new CompletableFuture<>();
+        var called = new AtomicBoolean();
         Runnable cancel = manager.completion(file, 0, 3, 1, null, null, r -> called.set(true));
         cancel.run();
         assertTrue(fake.completionFuture.isCancelled());
@@ -895,7 +915,7 @@ class LspManagerRequestsFxTest {
 
     @Test
     void diagnosticsQueuedBeforeANewerEditAreRejectedOnFxDelivery() throws Exception {
-        var delivered = new CopyOnWriteArrayList<List<com.editora.text.LspDiagnostic>>();
+        var delivered = new CopyOnWriteArrayList<List<LspDiagnostic>>();
         var fake = new FakeLanguageServer();
         var session = new AtomicReference<LanguageServerSession>();
         var local = new LspManager((path, diagnostics) -> delivered.add(diagnostics), (t, m) -> {});
@@ -917,10 +937,9 @@ class LspManagerRequestsFxTest {
                 }
             });
             assertTrue(entered.await(5, TimeUnit.SECONDS));
-            var params = new org.eclipse.lsp4j.PublishDiagnosticsParams(
+            var params = new PublishDiagnosticsParams(
                     file.toUri().toString(),
-                    List.of(new org.eclipse.lsp4j.Diagnostic(
-                            new Range(new Position(0, 0), new Position(0, 1)), "old")));
+                    List.of(new Diagnostic(new Range(new Position(0, 0), new Position(0, 1)), "old")));
             params.setVersion(1);
             session.get().publishDiagnostics(params);
             local.changeDocument(file, "class A { int n; }");
@@ -939,12 +958,12 @@ class LspManagerRequestsFxTest {
         }
     }
 
-    /** Go to Super Method asks jdtls's java/findLinks for the super implementation (sixth review E1). */
+    /** Go to Super Method asks jdtls's java/findLinks for the super implementation. */
     @Test
     void goToSuperMethodAsksForTheSuperImplementation() throws Exception {
         FakeLanguageServer fake = open();
         Path parent = root.resolve("Base.java");
-        fake.rawResponse = com.google.gson.JsonParser.parseString("[{\"uri\":\"" + parent.toUri()
+        fake.rawResponse = JsonParser.parseString("[{\"uri\":\"" + parent.toUri()
                 + "\",\"range\":{\"start\":{\"line\":3,\"character\":9},\"end\":{\"line\":3,\"character\":13}},"
                 + "\"displayName\":\"area\",\"kind\":\"method\"}]");
         List<LspManager.Target> targets = await(cb -> manager.superMethodAt(file, null, 0, 6, cb, null));
@@ -961,7 +980,7 @@ class LspManagerRequestsFxTest {
         fake.rawHandler = raw -> {
             if (raw.method().equals("java/organizeImports")) {
                 manager.changeDocument(file, "class A { int typedMeanwhile; }"); // typed while the question was open
-                return com.google.gson.JsonParser.parseString("{\"changes\":{\"" + uri
+                return JsonParser.parseString("{\"changes\":{\"" + uri
                         + "\":[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,"
                         + "\"character\":0}},\"newText\":\"import java.util.Date;\\n\"}]}}");
             }

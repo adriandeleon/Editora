@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** A real Git repository in a temp directory, driven by the installed {@code git}, for integration tests. */
 final class GitTestRepo {
@@ -36,9 +37,7 @@ final class GitTestRepo {
     }
 
     static boolean windows() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 
     Path write(String name, String content) throws IOException {

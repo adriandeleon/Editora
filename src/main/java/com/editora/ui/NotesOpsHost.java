@@ -1,5 +1,13 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import javafx.scene.control.TextInputControl;
+
+import com.editora.command.TextInputKeymap;
+import com.editora.config.PersonalNote;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
@@ -17,7 +25,7 @@ final class NotesOpsHost implements NotesCoordinator.Ops {
     }
 
     @Override
-    public void openPath(java.nio.file.Path file) {
+    public void openPath(Path file) {
         mc.fileWorkflows.openPath(file);
     }
 
@@ -27,7 +35,7 @@ final class NotesOpsHost implements NotesCoordinator.Ops {
     }
 
     @Override
-    public void openInProjectWindow(String projectKey, java.nio.file.Path file, int line) {
+    public void openInProjectWindow(String projectKey, Path file, int line) {
         mc.openInProjectWindow(projectKey, file, line);
     }
 
@@ -42,13 +50,13 @@ final class NotesOpsHost implements NotesCoordinator.Ops {
     }
 
     @Override
-    public @Nullable EditorBuffer bufferForPath(java.nio.file.Path file) {
+    public @Nullable EditorBuffer bufferForPath(Path file) {
         return MainController.bufferOf(mc.tabForPath(file));
     }
 
     @Override
-    public void installEmacsKeys(javafx.scene.control.TextInputControl control) {
-        com.editora.command.TextInputKeymap.install(control, mc.keymap);
+    public void installEmacsKeys(TextInputControl control) {
+        TextInputKeymap.install(control, mc.keymap);
     }
 
     @Override
@@ -57,12 +65,12 @@ final class NotesOpsHost implements NotesCoordinator.Ops {
     }
 
     @Override
-    public java.util.Map<String, java.util.List<com.editora.config.PersonalNote>> notes() {
+    public Map<String, List<PersonalNote>> notes() {
         return mc.config.getNotes();
     }
 
     @Override
-    public java.util.Map<String, java.util.Map<String, java.util.List<com.editora.config.PersonalNote>>> allNotes() {
+    public Map<String, Map<String, List<PersonalNote>>> allNotes() {
         return mc.config.getAllNotes();
     }
 
@@ -82,7 +90,7 @@ final class NotesOpsHost implements NotesCoordinator.Ops {
     }
 
     @Override
-    public void notesStored(java.util.Map<String, ?> bucket, @Nullable String fileKey) {
+    public void notesStored(Map<String, ?> bucket, @Nullable String fileKey) {
         mc.marksStored(MarkMerge.Kind.NOTES, bucket, fileKey);
     }
 }

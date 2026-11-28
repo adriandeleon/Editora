@@ -1,5 +1,6 @@
 package com.editora.config;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -84,7 +85,7 @@ class DeploymentTest {
 
         SharedRunConfigs.save(MAPPER, root, List.of(c));
         assertFalse(
-                java.nio.file.Files.readString(SharedRunConfigs.fileFor(root)).contains("deployments"),
+                Files.readString(SharedRunConfigs.fileFor(root)).contains("deployments"),
                 "a project without deployments writes what it always did");
         assertEquals(
                 List.of("dev", "prod"),

@@ -2,6 +2,7 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -11,6 +12,8 @@ import java.util.concurrent.TimeUnit;
 
 import javafx.application.Platform;
 
+import com.editora.doctor.DoctorProbes;
+import com.editora.testkit.Await;
 import com.editora.text.LspTextEdit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -24,11 +27,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Opt-in probe against the real vscode-html-language-server (HTML review B2, A3): Format Document leaves the
+ * Opt-in probe against the real vscode-html-language-server: Format Document leaves the
  * content of {@code <pre>} and {@code <textarea>} byte for byte and keeps the file's final newline. With the
  * {@code {}} answer Editora gave before, the server re-spaced both and dropped the newline. The final newline is
  * Editora's to keep (the server's own option added a blank line before {@code </style>}), and an inline script gets
- * VS Code's brace spacing (HTML review 2, B104, B105).
+ * VS Code's brace spacing.
  *
  * <p>Locally: {@code ./mvnw test -Dtest=HtmlServerFormatNodeProbeFxTest -Dgroups=node -Dnode.probe=true}, with
  * {@code vscode-html-language-server} (vscode-langservers-extracted) and {@code node} on the PATH.
@@ -58,7 +61,7 @@ class HtmlServerFormatNodeProbeFxTest {
     void formatDocumentKeepsPreTextareaAndTheFinalNewline(@TempDir Path dir) throws Exception {
         assumeTrue(Boolean.getBoolean("node.probe"), "opt-in: -Dnode.probe=true");
         assumeTrue(
-                com.editora.doctor.DoctorProbes.onPath(List.of("vscode-html-language-server")),
+                DoctorProbes.onPath(List.of("vscode-html-language-server")),
                 "vscode-html-language-server is not on the PATH");
         Path root = Files.createDirectories(dir.resolve("site"));
         Path file = root.resolve("messy.html");
@@ -76,8 +79,7 @@ class HtmlServerFormatNodeProbeFxTest {
             manager.setOnStartFailed((serverId, sessionRoot) -> failed.complete("start failed: " + serverId));
             manager.setOnSessionCrashed((serverId, sessionRoot) -> failed.complete("crashed: " + serverId));
             Platform.runLater(() -> manager.openDocument(file, root, "html", MESSY));
-            com.editora.testkit.Await.holdsWithin(
-                    () -> manager.supportsFormatting(file) || failed.isDone(), java.time.Duration.ofSeconds(60));
+            Await.holdsWithin(() -> manager.supportsFormatting(file) || failed.isDone(), Duration.ofSeconds(60));
             assertTrue(manager.supportsFormatting(file), "the HTML server did not come up: " + failed + "\n" + status);
 
             // No .editorconfig: the text's own final newline is kept.

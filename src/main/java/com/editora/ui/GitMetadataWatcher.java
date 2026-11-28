@@ -23,6 +23,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 
+import com.editora.Os;
 import com.editora.io.WatchServices;
 import org.jspecify.annotations.Nullable;
 
@@ -112,7 +113,7 @@ final class GitMetadataWatcher {
          * when they exist. Reads the disk.
          */
         Map<Path, Kind> watched() {
-            return watched(watchesRefSubfolders(com.editora.Os.isWindows()), MAX_REF_FOLDERS);
+            return watched(watchesRefSubfolders(Os.isWindows()), MAX_REF_FOLDERS);
         }
 
         /**
@@ -258,7 +259,7 @@ final class GitMetadataWatcher {
     private final int maxRefFolders;
 
     GitMetadataWatcher() {
-        this(watchesRefSubfolders(com.editora.Os.isWindows()), MAX_REF_FOLDERS);
+        this(watchesRefSubfolders(Os.isWindows()), MAX_REF_FOLDERS);
     }
 
     /** A watcher that watches the folders under {@code refs/heads} or not, and at most so many of them (tests). */

@@ -4,6 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
 
@@ -40,7 +42,7 @@ class EncryptedFileStoreTest {
                 again.readAll());
         String raw = new String(Files.readAllBytes(store.dataFile()), StandardCharsets.ISO_8859_1);
         assertFalse(raw.contains("or-FAKE"), "encrypted");
-        assertFalse(raw.contains(java.util.HexFormat.of().formatHex("or-FAKE".getBytes(StandardCharsets.UTF_8))));
+        assertFalse(raw.contains(HexFormat.of().formatHex("or-FAKE".getBytes(StandardCharsets.UTF_8))));
         assertEquals(cfg.resolve("keys"), store.dir(), "beside Torrenta's keys/<name>.key, outside settings");
 
         again.delete("ai-api-key.openai");
@@ -56,7 +58,7 @@ class EncryptedFileStoreTest {
         store.write("a", "same");
         byte[] first = Files.readAllBytes(store.dataFile());
         store.write("a", "same");
-        assertFalse(java.util.Arrays.equals(first, Files.readAllBytes(store.dataFile())));
+        assertFalse(Arrays.equals(first, Files.readAllBytes(store.dataFile())));
     }
 
     @Test

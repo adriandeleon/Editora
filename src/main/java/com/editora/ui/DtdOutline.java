@@ -8,7 +8,7 @@ import com.editora.structured.DtdDeclarations.Decl;
 import com.editora.text.FoldRegions.Region;
 
 /**
- * The Structure window's outline of a DTD without a language server (XML review 2 C11): a row per element, with
+ * The Structure window's outline of a DTD without a language server: a row per element, with
  * its attributes under it, per entity ({@code %name;} for a parameter entity, {@code &name;} for a general one)
  * and per notation, from {@link DtdDeclarations}. Pure; any thread.
  */

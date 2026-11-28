@@ -1,12 +1,14 @@
 package com.editora.ui;
 
+import java.util.Locale;
+
 import com.editora.config.Settings;
 import com.editora.lsp.XmlServerSettings;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * Settings → LSP, the XML card's own rows: lemminx's settings (XML review D3, B2, D2, B6, B7, C9, A13). Built here
+ * Settings → LSP, the XML card's own rows: lemminx's settings. Built here
  * so that {@link SettingsWindow} stays under the file-size limit; the rows are its own kinds, keyed
  * {@code lsp.xml.*}.
  */
@@ -31,7 +33,7 @@ final class SettingsXmlRows {
     private static String titles(String... keys) {
         StringBuilder sb = new StringBuilder();
         for (String key : keys) {
-            sb.append(' ').append(tr("settings.lsp.xml." + key).toLowerCase(java.util.Locale.ROOT));
+            sb.append(' ').append(tr("settings.lsp.xml." + key).toLowerCase(Locale.ROOT));
         }
         return sb.toString();
     }
@@ -81,7 +83,7 @@ final class SettingsXmlRows {
                         ? null
                         : tr("settings.lsp.xml.fileAssociations.invalid"),
                 WORDS + "file association pattern glob bind");
-        w.widenField("lsp.xml.fileAssociations", 440); // a pattern and a schema path (XML/pom review 4, C36)
+        w.widenField("lsp.xml.fileAssociations", 440); // a pattern and a schema path
         w.cardSubheading(
                 c,
                 cat,

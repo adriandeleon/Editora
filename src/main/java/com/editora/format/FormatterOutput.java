@@ -7,7 +7,7 @@ package com.editora.format;
  * configured for CRLF (Ruff's {@code line-ending = "cr-lf"}, or {@code "native"} on Windows; Prettier's
  * {@code endOfLine: "crlf"}; ESLint's {@code linebreak-style: windows}) prints {@code \r\n}. Diffed as it came, the
  * changed span ended between a {@code \r} and its {@code \n}, and the lone {@code \r} became an extra line break
- * (Python review 2, A103).
+ *.
  */
 public final class FormatterOutput {
 

@@ -2,9 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 
 import com.editora.config.Project;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,9 +55,8 @@ class GitWindowProjectRootFxTest {
 
     /** The refresh runs git off the FX thread; an answer of "not a repository" sets the root to null. */
     private static void awaitRepoRoot(MainController window, Path expected) throws Exception {
-        com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.fxCondition(() -> expected.equals(window.git.repoRoot())),
-                java.time.Duration.ofSeconds(30));
+        Await.holdsWithin(
+                FxTestSupport.fxCondition(() -> expected.equals(window.git.repoRoot())), Duration.ofSeconds(30));
         assertEquals(expected, FxTestSupport.callOnFx(window.git::repoRoot));
     }
 

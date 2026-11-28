@@ -6,6 +6,15 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import com.editora.config.SharedConfig;
+import com.editora.container.ContainerExecTarget;
+import com.editora.dap.DebugAdapterLocator;
+import com.editora.mcp.McpServer;
+import com.editora.process.ProcessRegistry;
+import com.editora.process.ProcessRunner;
+import com.editora.run.ReadPromptShim;
+import com.editora.ui.DebugLog;
+import com.editora.ui.FirstWindowPrep;
+import com.editora.wsl.WslExecTarget;
 
 /**
  * The launch's disk work besides the settings, done on the config-prefetch thread with them (PERF-01, Pauta
@@ -34,42 +43,39 @@ final class StartupPrep {
     static void beforeAnyServer(SharedConfig shared) {
         Path configDir = shared.getConfigDir();
         // Where Editora installs java-debug, for the adapter search (here: forFirstWindow looks for it).
-        com.editora.dap.DebugAdapterLocator.setEditoraConfigDir(configDir);
+        DebugAdapterLocator.setEditoraConfigDir(configDir);
         // Mirror captured logs to a session file in the config dir so a packaged build's log survives a crash
         // and can be attached to a bug report (the in-memory capture was installed in main()).
-        step("session log", () -> com.editora.ui.DebugLog.attachFile(configDir));
+        step("session log", () -> DebugLog.attachFile(configDir));
         // Point the spawned-server ledger at the config dir and reap any LSP/DAP server leaked by a previous run
         // that died too hard for the shutdown hook to fire (SIGKILL, power loss). Before any window is built
         // (which can start servers), so a fresh server's start is not raced. Only a dead owner's children are
         // reaped: a live second instance's servers are left alone.
         step("orphaned servers", () -> {
-            com.editora.process.ProcessRegistry.setLedgerFile(configDir.resolve("spawned-servers.txt"));
+            ProcessRegistry.setLedgerFile(configDir.resolve("spawned-servers.txt"));
             // Programs a crashed run left in a container or a WSL distribution: ending the launcher here did not
             // end them there. Each row says how to reach them; the target checks the pid is still the one recorded.
-            com.editora.process.ProcessRegistry.registerOrphanReaper(
-                    com.editora.container.ContainerExecTarget.ORPHAN_KIND,
-                    com.editora.container.ContainerExecTarget::reapOrphan);
-            com.editora.process.ProcessRegistry.registerOrphanReaper(
-                    com.editora.wsl.WslExecTarget.ORPHAN_KIND, com.editora.wsl.WslExecTarget::reapOrphan);
-            com.editora.process.ProcessRegistry.reapOrphans();
+            ProcessRegistry.registerOrphanReaper(ContainerExecTarget.ORPHAN_KIND, ContainerExecTarget::reapOrphan);
+            ProcessRegistry.registerOrphanReaper(WslExecTarget.ORPHAN_KIND, WslExecTarget::reapOrphan);
+            ProcessRegistry.reapOrphans();
         });
         // Delete a mcp-endpoint.json left by a crashed run — it advertises a dead port with a live-looking token.
         // Reaped by the stamped pid + start instant, before any MCP server starts this session (#464).
-        step("stale MCP endpoint", () -> com.editora.mcp.McpServer.reapStaleEndpoint(configDir));
+        step("stale MCP endpoint", () -> McpServer.reapStaleEndpoint(configDir));
         // The login shell's PATH, on a thread of its own: Run, Build and Debug find it built (PERF-01, Pauta 6.2.0).
-        step("PATH warm-up", com.editora.process.ProcessRunner::warmAugmentedPathAsync);
+        step("PATH warm-up", ProcessRunner::warmAugmentedPathAsync);
         step(
                 "read prompt shim",
-                () -> Thread.ofVirtual().name("read-prompt-shim").start(com.editora.run.ReadPromptShim::prepare));
+                () -> Thread.ofVirtual().name("read-prompt-shim").start(ReadPromptShim::prepare));
     }
 
     /**
      * What the first window is built from that reads neither the settings nor the shared config: the build
      * information and {@link com.editora.ui.FirstWindowPrep#prepareApart}. Blocking.
      */
-    static void apartForFirstWindow(java.nio.file.Path configDir) {
+    static void apartForFirstWindow(Path configDir) {
         step("build information", AppInfo::load);
-        com.editora.ui.FirstWindowPrep.prepareApart(configDir);
+        FirstWindowPrep.prepareApart(configDir);
     }
 
     /**
@@ -77,7 +83,7 @@ final class StartupPrep {
      * {@code uiFontSheet} is the UI font's stylesheet. Blocking.
      */
     static void forFirstWindow(SharedConfig shared, String uiFontSheet) {
-        com.editora.ui.FirstWindowPrep.prepareWithSettings(shared, List.of(uiFontSheet));
+        FirstWindowPrep.prepareWithSettings(shared, List.of(uiFontSheet));
     }
 
     static void step(String what, Runnable work) {

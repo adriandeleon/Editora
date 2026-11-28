@@ -4,6 +4,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -56,7 +58,7 @@ class DapManagerCodeChangesFxTest {
     private List<FakeLanguageServer> fakes;
     private final List<String> errors = new CopyOnWriteArrayList<>();
     private final List<String> events = new ArrayList<>();
-    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new java.util.HashMap<>();
+    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new HashMap<>();
     /** What jdtls answers {@code java/buildWorkspace} with (1 = SUCCEED, 2 = WITH_ERROR). */
     private volatile Object buildAnswer = 1;
 
@@ -118,7 +120,7 @@ class DapManagerCodeChangesFxTest {
 
     private int count(String event) {
         synchronized (events) {
-            return java.util.Collections.frequency(events, event);
+            return Collections.frequency(events, event);
         }
     }
 

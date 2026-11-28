@@ -1,6 +1,7 @@
 package com.editora.lsp;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -8,7 +9,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What an XML document's prolog and root start tag say about its grammar (XML review 2 C7, C8): whether it is
+ * What an XML document's prolog and root start tag say about its grammar: whether it is
  * already bound — a DOCTYPE with an external DTD, an {@code <?xml-model?>} instruction, or an
  * {@code xsi:noNamespaceSchemaLocation}/{@code xsi:schemaLocation} on the root — whether it has a DOCTYPE at all, and
  * where the root element's name is.
@@ -109,14 +110,14 @@ public final class XmlGrammarBinding {
     }
 
     /**
-     * A Schematron rule set: rules checked on top of a grammar, not a grammar (XML/pom review 3, C27). Its
+     * A Schematron rule set: rules checked on top of a grammar, not a grammar. Its
      * {@code xml-model} does not bind the document, so Bind to Grammar… and Generate Grammar… are still offered.
      */
     static boolean isSchematron(String href, String schematypens) {
         String ns = schematypens.trim();
         return ns.equals("http://purl.oclc.org/dsdl/schematron")
                 || ns.equals("http://www.ascc.net/xml/schematron")
-                || (ns.isEmpty() && href.toLowerCase(java.util.Locale.ROOT).endsWith(".sch"));
+                || (ns.isEmpty() && href.toLowerCase(Locale.ROOT).endsWith(".sch"));
     }
 
     private static String value(Matcher m) {

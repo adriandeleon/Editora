@@ -1,12 +1,15 @@
 package com.editora.ui;
 
+import javafx.scene.input.KeyCode;
+
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A hover is as wide as its code needs (Python review B12): Pyright's signature block scrolled sideways in a
+ * A hover is as wide as its code needs: Pyright's signature block scrolled sideways in a
  * popup sized to the docstring's prose.
  */
 class LspHoverWidthTest {
@@ -23,7 +26,7 @@ class LspHoverWidthTest {
         assertEquals(HoverCard.MAX_WIDTH, HoverCard.codeWidth("```\n" + "x".repeat(400) + "\n```"));
     }
 
-    /** A man page (bash-language-server's command hover) gets its 80 columns uncut (Bash review C7). */
+    /** A man page (bash-language-server's command hover) gets its 80 columns uncut. */
     @Test
     void aManPageWidensTheCardToEightyColumns() {
         String man = "``` man\n" + "x".repeat(80) + "\n```";
@@ -36,28 +39,21 @@ class LspHoverWidthTest {
     /** The card pages from the keyboard; every other key is the editor's (C7). */
     @Test
     void pageKeysScrollTheCardAndEscapeClosesIt() {
-        assertEquals(
-                HoverCard.Key.CLOSE, HoverCard.keyFor(javafx.scene.input.KeyCode.ESCAPE, false, false, false, false));
-        assertEquals(
-                HoverCard.Key.PAGE_DOWN,
-                HoverCard.keyFor(javafx.scene.input.KeyCode.PAGE_DOWN, false, false, false, false));
-        assertEquals(
-                HoverCard.Key.PAGE_DOWN, HoverCard.keyFor(javafx.scene.input.KeyCode.V, true, false, false, false));
-        assertEquals(HoverCard.Key.PAGE_UP, HoverCard.keyFor(javafx.scene.input.KeyCode.V, false, true, false, false));
-        assertEquals(
-                HoverCard.Key.PAGE_UP,
-                HoverCard.keyFor(javafx.scene.input.KeyCode.PAGE_UP, false, false, false, false));
-        assertEquals(HoverCard.Key.NONE, HoverCard.keyFor(javafx.scene.input.KeyCode.V, false, false, false, false));
-        assertEquals(
-                HoverCard.Key.NONE, HoverCard.keyFor(javafx.scene.input.KeyCode.PAGE_DOWN, false, false, false, true));
+        assertEquals(HoverCard.Key.CLOSE, HoverCard.keyFor(KeyCode.ESCAPE, false, false, false, false));
+        assertEquals(HoverCard.Key.PAGE_DOWN, HoverCard.keyFor(KeyCode.PAGE_DOWN, false, false, false, false));
+        assertEquals(HoverCard.Key.PAGE_DOWN, HoverCard.keyFor(KeyCode.V, true, false, false, false));
+        assertEquals(HoverCard.Key.PAGE_UP, HoverCard.keyFor(KeyCode.V, false, true, false, false));
+        assertEquals(HoverCard.Key.PAGE_UP, HoverCard.keyFor(KeyCode.PAGE_UP, false, false, false, false));
+        assertEquals(HoverCard.Key.NONE, HoverCard.keyFor(KeyCode.V, false, false, false, false));
+        assertEquals(HoverCard.Key.NONE, HoverCard.keyFor(KeyCode.PAGE_DOWN, false, false, false, true));
         assertEquals("nav.pageDown", HoverCard.SCROLL_CHORDS.get("C-v"), "handed over only while it means paging");
     }
 
     /** "1 symbols" (C16). */
     @Test
     void oneSymbolIsSingular() {
-        com.editora.i18n.Messages.init("en");
-        assertEquals("1 symbol", com.editora.i18n.Messages.tr("lsp.workspaceSymbols.count", 1));
-        assertEquals("3 symbols", com.editora.i18n.Messages.tr("lsp.workspaceSymbols.count", 3));
+        Messages.init("en");
+        assertEquals("1 symbol", Messages.tr("lsp.workspaceSymbols.count", 1));
+        assertEquals("3 symbols", Messages.tr("lsp.workspaceSymbols.count", 3));
     }
 }

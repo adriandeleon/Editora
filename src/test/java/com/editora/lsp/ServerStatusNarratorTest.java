@@ -67,7 +67,7 @@ class ServerStatusNarratorTest {
     }
 
     /**
-     * A Gradle import, as jdtls 1.61 sent it (Java review C8): "Starting" lines keep coming after the worded
+     * A Gradle import, as jdtls 1.61 sent it: "Starting" lines keep coming after the worded
      * ServiceReady and no ready word follows, so readiness waited for ever. Percentages past 100 are dropped
      * (C17) and the run of identical lines they leave collapses.
      */

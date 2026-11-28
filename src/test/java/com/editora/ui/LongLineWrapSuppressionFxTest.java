@@ -7,6 +7,7 @@ import java.util.concurrent.Callable;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.WordWrap;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,7 +34,7 @@ class LongLineWrapSuppressionFxTest {
         FxTestSupport.bootToolkit();
         Path file = dir.resolve("minified.js");
         // A line of words past the wrap limit: held off like a giant line, yet cheap enough to wrap when asked to.
-        String content = "word ".repeat(com.editora.editor.WordWrap.MAX_WRAPPED_LINE / 5 + 4);
+        String content = "word ".repeat(WordWrap.MAX_WRAPPED_LINE / 5 + 4);
         Files.writeString(file, content);
         FxWindowFixture fx = FxWindowFixture.create();
         try {

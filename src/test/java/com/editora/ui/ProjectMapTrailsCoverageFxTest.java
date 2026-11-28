@@ -1,11 +1,17 @@
 package com.editora.ui;
 
+import java.net.URI;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -13,6 +19,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
@@ -34,6 +41,7 @@ import com.editora.config.MapTrails;
 import com.editora.config.ProjectMapState;
 import com.editora.config.ProjectMapWorkingSet;
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.ui.ProjectMapView.FlowDirection;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
@@ -192,11 +200,9 @@ class ProjectMapTrailsCoverageFxTest {
                 assertTrue(item(items, tr("project.map.trails.none")).isDisable());
                 assertEquals(
                         tr("row.unavailable.noCodeCard"),
-                        com.editora.editor.RowReasons.reasonOf(item(items, tr("project.map.trails.addStop"))));
-                assertNull(
-                        com.editora.editor.RowReasons.reasonOf(item(items, tr("project.map.trails.none"))),
-                        "a placeholder is a label");
-                assertTrue(com.editora.editor.RowReasons.isPlaceholder(item(items, tr("project.map.trails.none"))));
+                        RowReasons.reasonOf(item(items, tr("project.map.trails.addStop"))));
+                assertNull(RowReasons.reasonOf(item(items, tr("project.map.trails.none"))), "a placeholder is a label");
+                assertTrue(RowReasons.isPlaceholder(item(items, tr("project.map.trails.none"))));
                 assertTrue(items.stream().noneMatch(i -> i instanceof Menu), "nothing to edit: no Edit submenu");
             });
             tour(project);
@@ -270,8 +276,7 @@ class ProjectMapTrailsCoverageFxTest {
         newer(project);
         broken(project);
         MapTrails.Stop one = stop("a/f0.txt", 1, 1, "", "");
-        MapTrails.save(
-                project, "Full", new MapTrails.Trail("Full", java.util.Collections.nCopies(MapTrails.MAX_STOPS, one)));
+        MapTrails.save(project, "Full", new MapTrails.Trail("Full", Collections.nCopies(MapTrails.MAX_STOPS, one)));
         try (Harness h = open(project)) {
             FxTestSupport.runOnFx(() -> {
                 ProjectMapTrails trails = h.trails();
@@ -823,8 +828,8 @@ class ProjectMapTrailsCoverageFxTest {
 
     @Test
     void onARemoteFolderTrailsAndWorkingSetsAreOfferedForLocalFoldersOnly() throws Exception {
-        try (java.nio.file.FileSystem zip = java.nio.file.FileSystems.newFileSystem(
-                java.net.URI.create("jar:" + temp.resolve("remote.zip").toUri()), java.util.Map.of("create", "true"))) {
+        try (FileSystem zip = FileSystems.newFileSystem(
+                URI.create("jar:" + temp.resolve("remote.zip").toUri()), Map.of("create", "true"))) {
             Path remote = Files.createDirectories(zip.getPath("/project"));
             Files.writeString(remote.resolve("a.txt"), "a");
             List<String> said = new CopyOnWriteArrayList<>();
@@ -892,7 +897,7 @@ class ProjectMapTrailsCoverageFxTest {
                 cells.add(cell);
             }
         }
-        cells.sort(java.util.Comparator.comparingInt(ListCell::getIndex));
+        cells.sort(Comparator.comparingInt(ListCell::getIndex));
         return cells.stream().map(Node::getAccessibleText).toList();
     }
 
@@ -901,17 +906,12 @@ class ProjectMapTrailsCoverageFxTest {
     }
 
     private static MouseEvent mouse(
-            javafx.event.EventType<MouseEvent> type, MouseButton button, double x, double y, boolean primaryDown) {
+            EventType<MouseEvent> type, MouseButton button, double x, double y, boolean primaryDown) {
         return mouse(type, button, x, y, primaryDown, 1);
     }
 
     private static MouseEvent mouse(
-            javafx.event.EventType<MouseEvent> type,
-            MouseButton button,
-            double x,
-            double y,
-            boolean primaryDown,
-            int clicks) {
+            EventType<MouseEvent> type, MouseButton button, double x, double y, boolean primaryDown, int clicks) {
         return new MouseEvent(
                 type,
                 x,

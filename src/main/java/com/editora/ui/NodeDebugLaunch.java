@@ -5,7 +5,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.build.BuildExecutable;
+import com.editora.build.NpmPackageManager;
 import com.editora.config.RunConfiguration;
+import com.editora.dap.DapManager;
+import com.editora.dap.JsLaunch;
+import com.editora.process.ExecTargets;
+import com.editora.run.ProgramArgs;
+import com.editora.run.RunTrust;
+import com.editora.run.ScriptRunCommand;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -36,15 +44,15 @@ final class NodeDebugLaunch {
         List<String> args;
         List<String> nodeOptions;
         try {
-            args = com.editora.run.ProgramArgs.parse(cfg.args());
-        } catch (com.editora.run.ProgramArgs.UnclosedQuoteException e) {
+            args = ProgramArgs.parse(cfg.args());
+        } catch (ProgramArgs.UnclosedQuoteException e) {
             d.host.setStatus(tr("status.run.argsUnclosedQuote", String.valueOf(e.quote())));
             d.ops.editConfiguration(name);
             return;
         }
         try {
-            nodeOptions = com.editora.run.ProgramArgs.parse(cfg.interpreterOptions());
-        } catch (com.editora.run.ProgramArgs.UnclosedQuoteException e) {
+            nodeOptions = ProgramArgs.parse(cfg.interpreterOptions());
+        } catch (ProgramArgs.UnclosedQuoteException e) {
             d.host.setStatus(tr("status.run.optionsUnclosedQuote", name, String.valueOf(e.quote())));
             d.ops.editConfiguration(name);
             return;
@@ -70,7 +78,7 @@ final class NodeDebugLaunch {
             d.ops.editConfiguration(name);
             return;
         }
-        if (!com.editora.process.ExecTargets.runsHere(cwd)) {
+        if (!ExecTargets.runsHere(cwd)) {
             d.host.setStatus(tr("status.debug.nodeConfigRemote", tr("settings.runConfig.type." + cfg.type())));
             return;
         }
@@ -79,8 +87,8 @@ final class NodeDebugLaunch {
         }
         Map<String, String> env = read.env();
         d.s().relaunch = () -> d.debugConfig(d.currentConfiguration(name, cfg));
-        if (com.editora.run.ScriptRunCommand.NPM.equals(cfg.type())) {
-            com.editora.run.RunTrust.Gate npmGate = com.editora.run.RunTrust.npm(cwd);
+        if (ScriptRunCommand.NPM.equals(cfg.type())) {
+            RunTrust.Gate npmGate = RunTrust.npm(cwd);
             if (!d.factsKnown(
                             "debug-npm-trust-look",
                             d.facts.gate(npmGate),
@@ -94,16 +102,15 @@ final class NodeDebugLaunch {
                 return; // not reached: an npm configuration's plan detects its manager
             }
             String override = d.host.settings().getNpmCommand();
-            List<String> manager = com.editora.build.BuildExecutable.resolve(
+            List<String> manager = BuildExecutable.resolve(
                     List.of(),
-                    com.editora.build.NpmPackageManager.overrideApplies(override, detected.manager()) ? override : "",
+                    NpmPackageManager.overrideApplies(override, detected.manager()) ? override : "",
                     detected.manager());
             Map<String, String> npmEnv = new LinkedHashMap<>(NpmRunSupport.environment(System.getenv("NO_COLOR")));
             npmEnv.putAll(env);
             startJsProgram(
                     cwd.resolve("package.json"),
-                    NodeDebugConfigs.forPackageManager(
-                            com.editora.run.ScriptRunCommand.npm(manager, cfg.target(), args), cwd, npmEnv),
+                    NodeDebugConfigs.forPackageManager(ScriptRunCommand.npm(manager, cfg.target(), args), cwd, npmEnv),
                     name);
             return;
         }
@@ -157,7 +164,7 @@ final class NodeDebugLaunch {
     }
 
     private void debugNodeFile(Path file, List<String> fileArgs, List<String> nodeArgs) {
-        String problem = com.editora.dap.JsLaunch.launchProblemKey(String.valueOf(file.getFileName()), null);
+        String problem = JsLaunch.launchProblemKey(String.valueOf(file.getFileName()), null);
         NodeRunLauncher.plan(
                 new NodeRunLauncher.Spec(
                         file,
@@ -192,7 +199,7 @@ final class NodeDebugLaunch {
     }
 
     /** Starts a planned JavaScript session called {@code label}, anchored at {@code anchor} (FX thread). */
-    private void startJsProgram(Path anchor, com.editora.dap.DapManager.@Nullable JsProgram program, String label) {
+    private void startJsProgram(Path anchor, DapManager.@Nullable JsProgram program, String label) {
         if (program == null) {
             return;
         }

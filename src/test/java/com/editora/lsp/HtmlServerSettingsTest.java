@@ -1,7 +1,10 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.editora.config.Settings;
 import com.editora.editorconfig.EditorConfigProperties;
@@ -101,7 +104,7 @@ class HtmlServerSettingsTest {
                 Boolean.FALSE, user.finalNewline(indent.withDocument(null, true).withSaveRules(null, false)));
         assertNull(user.finalNewline(indent), "unknown text (Tab re-indent): left as the server made it");
         assertNull(user.finalNewline(indent.withSaveRules(null, true)), "nor for a save rule alone");
-        for (var doc : java.util.List.of(indent.withDocument(null, true), indent.withSaveRules(null, true))) {
+        for (var doc : List.of(indent.withDocument(null, true), indent.withSaveRules(null, true))) {
             assertEquals(Boolean.FALSE, format(user.section(doc)).get("endWithNewline"));
         }
     }
@@ -158,7 +161,7 @@ class HtmlServerSettingsTest {
                 "autoClosingTags",
                 false,
                 "customData",
-                java.util.List.of("x.json")); // paths: not taken
+                List.of("x.json")); // paths: not taken
         var settings = HtmlServerSettings.defaults().withProject(project);
         Map<String, Object> html = settings.section(null);
         assertEquals("force", format(html).get("wrapAttributes"));
@@ -177,9 +180,9 @@ class HtmlServerSettingsTest {
         assertEquals(Boolean.FALSE, settings.finalNewline(indent.withSaveRules(null, false)));
         // A107: what was not taken is named, as dotted keys.
         assertEquals(
-                java.util.Set.of("format.templating", "format.nonsense", "autoClosingTags", "customData"),
-                java.util.Set.copyOf(settings.ignoredProjectKeys()));
-        assertEquals(java.util.List.of(), HtmlServerSettings.defaults().ignoredProjectKeys());
+                Set.of("format.templating", "format.nonsense", "autoClosingTags", "customData"),
+                Set.copyOf(settings.ignoredProjectKeys()));
+        assertEquals(List.of(), HtmlServerSettings.defaults().ignoredProjectKeys());
     }
 
     /**
@@ -211,7 +214,7 @@ class HtmlServerSettingsTest {
      */
     @Test
     void dottedKeysAreTakenLikeNestedOnes() {
-        Map<String, Object> project = new java.util.LinkedHashMap<>();
+        Map<String, Object> project = new LinkedHashMap<>();
         project.put("format", Map.of("wrapLineLength", 90));
         project.put("format.wrapAttributes", "force-expand-multiline");
         project.put("validate.styles", false);
@@ -223,7 +226,7 @@ class HtmlServerSettingsTest {
         assertEquals("force-expand-multiline", format(html).get("wrapAttributes"));
         assertEquals(Map.of("scripts", true, "styles", false), html.get("validate"));
         assertEquals(Boolean.FALSE, settings.finalNewline(new FormattingIndent(2, true).withDocument(null, true)));
-        assertEquals(java.util.List.of("format.wrapAtributes"), settings.ignoredProjectKeys());
+        assertEquals(List.of("format.wrapAtributes"), settings.ignoredProjectKeys());
         assertEquals(
                 Map.of("a", Map.of("b", 1, "c", 2)),
                 HtmlServerSettings.unflatten(Map.of("a", Map.of("b", 1), "a.c", 2)),
@@ -280,7 +283,7 @@ class HtmlServerSettingsTest {
     @Test
     void thePushCarriesTheSectionAndTheEmbeddedSections() {
         Map<String, Object> push = HtmlServerSettings.defaults().push();
-        assertEquals(java.util.Set.of("html", "css", "javascript"), push.keySet());
+        assertEquals(Set.of("html", "css", "javascript"), push.keySet());
         assertEquals(HtmlServerSettings.defaults().answer("css", null), push.get("css"));
         assertEquals(HtmlServerSettings.defaults().answer("javascript", null), push.get("javascript"));
         assertEquals(HtmlServerSettings.defaults().section(null), push.get("html"));

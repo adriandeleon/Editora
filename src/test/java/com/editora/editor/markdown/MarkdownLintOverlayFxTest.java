@@ -1,16 +1,19 @@
 package com.editora.editor.markdown;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
 import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.SnapshotParameters;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.CornerRadii;
+import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
@@ -56,7 +59,7 @@ class MarkdownLintOverlayFxTest {
     /** The y-bands (runs of pixel rows) the overlay paints on, each as {@code {top, bottom, minX, maxX}}. */
     private static List<int[]> bands(EditorBuffer buffer) throws Exception {
         // The overlay repaints on a later pulse than the layout that sizes it: read until two looks agree.
-        List<List<int[]>> last = new java.util.ArrayList<>(List.of(List.of()));
+        List<List<int[]>> last = new ArrayList<>(List.of(List.of()));
         Await.holdsWithin(
                 EditorFx.check(() -> {
                     List<int[]> now = paintedBands(buffer);
@@ -64,7 +67,7 @@ class MarkdownLintOverlayFxTest {
                     last.set(0, now);
                     return agree;
                 }),
-                java.time.Duration.ofSeconds(3));
+                Duration.ofSeconds(3));
         return last.get(0);
     }
 
@@ -123,7 +126,7 @@ class MarkdownLintOverlayFxTest {
         double[][] now = {squiggleAndText(buffer)};
         Await.holdsWithin(
                 EditorFx.check(() -> Math.abs((now[0] = squiggleAndText(buffer))[0] - now[0][1]) <= 2),
-                java.time.Duration.ofSeconds(3));
+                Duration.ofSeconds(3));
         return now[0];
     }
 
@@ -162,7 +165,7 @@ class MarkdownLintOverlayFxTest {
         // is not laid out again — only the lines are. This is what the first paint of a freshly opened file can
         // race with (the gutter is sized a pulse after the squiggles arrive).
         EditorFx.onFx(() -> buffer[0].getArea().setParagraphGraphicFactory(line -> {
-            javafx.scene.layout.Region wide = new javafx.scene.layout.Region();
+            Region wide = new Region();
             wide.setMinWidth(120);
             wide.setPrefWidth(120);
             return wide;
@@ -176,7 +179,7 @@ class MarkdownLintOverlayFxTest {
         // on the pulses after a paint is what puts it right.
         EditorFx.onFx(() -> {
             MarkdownLintOverlay overlay = EditorFx.field(buffer[0], "mdLintOverlay");
-            javafx.scene.canvas.Canvas canvas = EditorFx.field(overlay, "canvas");
+            Canvas canvas = EditorFx.field(overlay, "canvas");
             canvas.getGraphicsContext2D().clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
             AfterLayoutPaint afterLayout = EditorFx.field(overlay, "afterLayout");
             EditorFx.setField(afterLayout, "paintedX", -1000.0);
@@ -205,7 +208,7 @@ class MarkdownLintOverlayFxTest {
         // The gutter is sized on a later pulse than the first paint, and the text moves right when it is: a
         // squiggle read off that first paint sits where the text used to start. Look again until the overlay
         // has repainted for the settled layout (it never would if it failed to repaint, and the test fails).
-        List<List<int[]>> seen = new java.util.ArrayList<>(List.of(List.of()));
+        List<List<int[]>> seen = new ArrayList<>(List.of(List.of()));
         double[][] seenBox = {new double[3]};
         Await.holdsWithin(
                 EditorFx.check(() -> {
@@ -266,7 +269,7 @@ class MarkdownLintOverlayFxTest {
                     painted.set(0, paintedBands(buffer[0]));
                     return painted.get(0).size() == seenRows[0] + 1;
                 }),
-                java.time.Duration.ofSeconds(5));
+                Duration.ofSeconds(5));
         List<int[]> bands = painted.get(0);
         int rows = seenRows[0];
         assertTrue(rows >= 3, "the fixture wraps: " + rows);

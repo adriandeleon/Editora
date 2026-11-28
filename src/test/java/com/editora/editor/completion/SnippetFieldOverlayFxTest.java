@@ -1,5 +1,8 @@
 package com.editora.editor.completion;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -13,6 +16,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
+import com.editora.editor.EditorFx;
 import com.editora.snippet.SnippetParser;
 import com.editora.snippet.SnippetSessions;
 import org.fxmisc.flowless.VirtualizedScrollPane;
@@ -35,7 +39,7 @@ class SnippetFieldOverlayFxTest {
         FxToolkit.registerPrimaryStage();
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> task) throws Exception {
+    private static <T> T onFx(Callable<T> task) throws Exception {
         AtomicReference<T> out = new AtomicReference<>();
         AtomicReference<Throwable> failure = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
@@ -58,7 +62,7 @@ class SnippetFieldOverlayFxTest {
     /** Lets queued runLaters and a layout pulse or two run. */
     private static void settle() throws Exception {
         onFx(() -> null);
-        com.editora.editor.EditorFx.awaitPulses(2);
+        EditorFx.awaitPulses(2);
         onFx(() -> null);
     }
 
@@ -136,11 +140,11 @@ class SnippetFieldOverlayFxTest {
 
     @Test
     void theMarksSayWhatEachRangeIs() throws Exception {
-        java.util.List<String> marks = onFx(() -> {
+        List<String> marks = onFx(() -> {
             CodeArea area = new CodeArea();
             SnippetSessions sessions = new SnippetSessions();
             sessions.start(area, SnippetParser.parse("${1:a} $1 ${2:b}$0", name -> null), 0, 0, "");
-            java.util.List<String> out = new java.util.ArrayList<>();
+            List<String> out = new ArrayList<>();
             sessions.marks((start, end, kind) -> out.add(start + "-" + end + ":" + kind));
             sessions.next();
             sessions.marks((start, end, kind) -> out.add(start + "-" + end + ":" + kind));
@@ -151,7 +155,7 @@ class SnippetFieldOverlayFxTest {
             return out;
         });
         assertEquals(
-                java.util.List.of(
+                List.of(
                         "0-1:0", "2-3:2", "4-5:1", "5-5:3", // field 1 active, its mirror, field 2 waiting, $0
                         "0-1:1", "2-3:2", "4-5:0", "5-5:3"),
                 marks);

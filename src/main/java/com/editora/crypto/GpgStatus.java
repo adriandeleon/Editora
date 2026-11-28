@@ -1,5 +1,7 @@
 package com.editora.crypto;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -169,7 +171,7 @@ public final class GpgStatus {
         if (s.indexOf('%') < 0) {
             return s;
         }
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream(s.length());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(s.length());
         int i = 0;
         while (i < s.length()) {
             char c = s.charAt(i);
@@ -183,11 +185,11 @@ public final class GpgStatus {
                 }
             }
             int cp = s.codePointAt(i);
-            byte[] chunk = new String(Character.toChars(cp)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] chunk = new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8);
             bytes.write(chunk, 0, chunk.length);
             i += Character.charCount(cp);
         }
-        return bytes.toString(java.nio.charset.StandardCharsets.UTF_8);
+        return bytes.toString(StandardCharsets.UTF_8);
     }
 
     private @Nullable Line firstOf(String... keywords) {

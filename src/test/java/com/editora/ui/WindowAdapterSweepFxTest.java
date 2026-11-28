@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 
@@ -102,7 +103,7 @@ class WindowAdapterSweepFxTest {
                             || isExtractedAdapter(value.getClass())) {
                         found.put(value, path);
                     }
-                    if (depth < 2 && name.startsWith("com.editora.ui.") && !(value instanceof javafx.scene.Node)) {
+                    if (depth < 2 && name.startsWith("com.editora.ui.") && !(value instanceof Node)) {
                         queue.add(new Object[] {value, path, depth + 1});
                     }
                 }

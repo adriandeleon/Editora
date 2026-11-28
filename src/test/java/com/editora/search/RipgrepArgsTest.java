@@ -24,7 +24,7 @@ class RipgrepArgsTest {
         assertTrue(a.contains("-F"), "literal → fixed-strings");
         assertFalse(a.contains("-w"));
         assertFalse(a.contains("--no-ignore"), "respects .gitignore by default");
-        // No user globs: the only -g is the built-in node_modules exclude (review E1).
+        // No user globs: the only -g is the built-in node_modules exclude.
         assertEquals(List.of("-g", "!node_modules/"), a.subList(a.indexOf("-g"), a.indexOf("-g") + 2));
         assertEquals(a.indexOf("-g"), a.lastIndexOf("-g"), "no user globs → one -g");
         // pattern passed via -e, last, so a leading-dash query is safe.

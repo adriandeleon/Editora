@@ -2,6 +2,8 @@ package com.editora.process;
 
 import java.io.IOException;
 
+import com.editora.perf.BlockingSites;
+
 /**
  * Starts a local process, waiting out {@code ETXTBSY} ("Text file busy") instead of failing on it.
  *
@@ -30,7 +32,7 @@ public final class BusyExecutable {
 
     /** {@code pb.start()}, retried while the executable is busy; any other failure is thrown at once. */
     public static Process start(ProcessBuilder pb) throws IOException {
-        com.editora.perf.BlockingSites.enter("process start");
+        BlockingSites.enter("process start");
         return start(pb, ATTEMPTS, FIRST_WAIT_MS);
     }
 

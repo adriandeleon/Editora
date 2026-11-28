@@ -1,11 +1,16 @@
 package com.editora.lsp;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.editora.perf.BlockingSites;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -129,7 +134,7 @@ public final class JavaLibrarySources {
         }
         String raw = classFileUri.substring(q + 1);
         try {
-            raw = java.net.URLDecoder.decode(raw.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8);
+            raw = URLDecoder.decode(raw.replace("+", "%2B"), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             // not percent-encoded as expected: read as it is
         }
@@ -177,8 +182,8 @@ public final class JavaLibrarySources {
             if (sourcesPath == null || sourcesPath.isBlank()) {
                 return false;
             }
-            com.editora.perf.BlockingSites.enter("JavaLibrarySources.attached");
-            return java.nio.file.Files.exists(java.nio.file.Path.of(sourcesPath));
+            BlockingSites.enter("JavaLibrarySources.attached");
+            return Files.exists(Path.of(sourcesPath));
         }
     }
 

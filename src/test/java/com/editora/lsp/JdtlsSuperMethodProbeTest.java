@@ -1,16 +1,18 @@
 package com.editora.lsp;
 
 import java.nio.file.*;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.*;
 import org.junit.jupiter.api.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Opt-in: what a real jdtls answers where Go to Super Method asks (eighth review BQ1, BQ2, BR2): a method's
+ * Opt-in: what a real jdtls answers where Go to Super Method asks: a method's
  * {@code @Override} line, an anonymous class's method, a lambda's arrow, an interface default method, a constructor's
  * {@code super(...)} call, and a method two interfaces declare.
  */
@@ -98,7 +100,7 @@ class JdtlsSuperMethodProbeTest {
         try {
             assertTrue(s.start());
             s.didOpen(uri, "java", SOURCE);
-            com.editora.testkit.Await.holdsWithin(s::isInitialized, java.time.Duration.ofSeconds(70));
+            Await.holdsWithin(s::isInitialized, Duration.ofSeconds(70));
             assertTrue(s.isInitialized(), "real handshake");
             var symbols = get(s.documentSymbol(uri));
             record("documentSymbols", symbols);

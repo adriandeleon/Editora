@@ -2,6 +2,9 @@ package com.editora.maven;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
@@ -130,7 +133,7 @@ class CentralVersionsTest {
 
     @Test
     void theParallelLookupAnswersInCoordinateOrderAndStopsAfterTheRepositoryProvesUnreachable() throws Exception {
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+        ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
             Map<String, String> answers =
                     CentralVersions.latest(List.of(COMPILER, "nope:nope", SUREFIRE, "bad"), REPO, pool, () -> false);
@@ -138,12 +141,12 @@ class CentralVersionsTest {
             assertEquals("3.14.0", answers.get(COMPILER));
 
             // The first connect failure stops the rest: nothing after it is asked.
-            java.util.List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<String> asked = new CopyOnWriteArrayList<>();
             Function<String, String> down = path -> {
                 asked.add(path);
                 throw new CentralVersions.Unreachable("no route");
             };
-            java.util.concurrent.ExecutorService one = java.util.concurrent.Executors.newSingleThreadExecutor();
+            ExecutorService one = Executors.newSingleThreadExecutor();
             try {
                 assertTrue(CentralVersions.latest(List.of(COMPILER, SUREFIRE, "g:a", "g:b"), down, one, () -> false)
                         .isEmpty());
@@ -153,7 +156,7 @@ class CentralVersionsTest {
             }
 
             // Cancelled before it ran: no lookups at all, and an empty (not failed) answer.
-            java.util.List<String> askedAfterCancel = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<String> askedAfterCancel = new CopyOnWriteArrayList<>();
             assertTrue(CentralVersions.latest(
                             List.of(COMPILER, SUREFIRE),
                             path -> {

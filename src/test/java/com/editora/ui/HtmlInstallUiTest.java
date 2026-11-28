@@ -2,10 +2,13 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 
 import com.editora.doctor.DoctorCheck;
+import com.editora.i18n.Messages;
 import com.editora.lsp.FormatFailure;
+import com.editora.lsp.LspServerRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,7 +22,7 @@ class HtmlInstallUiTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en"); // run alone, nothing else has loaded the catalog
+        Messages.init("en"); // run alone, nothing else has loaded the catalog
     }
 
     /** A5: a failed format is not "Already formatted". */
@@ -74,7 +77,7 @@ class HtmlInstallUiTest {
         Path node =
                 Files.writeString(Files.createDirectories(dir.resolve("bin")).resolve("node"), "");
         assertTrue(DoctorCoordinator.nodeChosen(node.toString()));
-        assertTrue(com.editora.lsp.LspServerRegistry.isSupported("html"));
+        assertTrue(LspServerRegistry.isSupported("html"));
     }
 
     /** C15: the first HTML or CSS file asks to turn code intelligence on, in words that name Node.js. */
@@ -108,12 +111,11 @@ class HtmlInstallUiTest {
                 .toString();
         assertEquals(
                 tr("doctor.command.editorasCopy", "vscode-css-language-server --stdio"),
-                DoctorCoordinator.shownCommand(java.util.List.of(launcher, "--stdio"), config));
-        assertEquals(
-                launcher + " --stdio", DoctorCoordinator.shownCommand(java.util.List.of(launcher, "--stdio"), null));
+                DoctorCoordinator.shownCommand(List.of(launcher, "--stdio"), config));
+        assertEquals(launcher + " --stdio", DoctorCoordinator.shownCommand(List.of(launcher, "--stdio"), null));
         assertEquals(
                 "vscode-css-language-server --stdio",
-                DoctorCoordinator.shownCommand(java.util.List.of("vscode-css-language-server", "--stdio"), config));
-        assertEquals("", DoctorCoordinator.shownCommand(java.util.List.of(), config));
+                DoctorCoordinator.shownCommand(List.of("vscode-css-language-server", "--stdio"), config));
+        assertEquals("", DoctorCoordinator.shownCommand(List.of(), config));
     }
 }

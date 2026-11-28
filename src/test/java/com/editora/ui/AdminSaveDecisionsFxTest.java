@@ -1,6 +1,8 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -10,6 +12,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.scene.control.Label;
+
+import com.editora.Os;
 import com.editora.config.ConfigManager;
 import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
@@ -37,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("fx")
 class AdminSaveDecisionsFxTest {
 
-    private static final com.editora.Os.Kind OS = com.editora.Os.current();
+    private static final Os.Kind OS = Os.current();
 
     @TempDir
     Path dir;
@@ -71,7 +76,7 @@ class AdminSaveDecisionsFxTest {
                 settings(fx).getSettings().setAdminSave(true);
                 workflows.adminToolAvailable = false;
                 StatusBar status = FxTestSupport.field(fx.controller, "statusBar");
-                FxTestSupport.<javafx.scene.control.Label>field(status, "echo").setText(""); // the first answer
+                FxTestSupport.<Label>field(status, "echo").setText(""); // the first answer
             });
             SaveDecisionsFxTest.run(fx, "file.saveAsAdmin");
             SaveDecisionsFxTest.settle(async, workflows);
@@ -130,7 +135,7 @@ class AdminSaveDecisionsFxTest {
             enableAdminSave(fx, workflows);
             List<String> written = new CopyOnWriteArrayList<>();
             workflows.elevatedWriter = (target, bytes) -> {
-                written.add(target + " <- " + new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+                written.add(target + " <- " + new String(bytes, StandardCharsets.UTF_8));
                 Files.write(target, bytes);
                 return new FileWorkflowCoordinator.AdminResult(
                         0, "", Files.getLastModifiedTime(target).toMillis(), Files.size(target));
@@ -164,7 +169,7 @@ class AdminSaveDecisionsFxTest {
             FxTestSupport.runOnFx(() -> buffer.getArea().appendText("edited\n"));
             enableAdminSave(fx, workflows);
             // What pkexec (exit 126) and osascript ("User canceled. (-128)") report for a dismissed prompt.
-            workflows.elevatedWriter = (target, bytes) -> (OS == com.editora.Os.Kind.MAC)
+            workflows.elevatedWriter = (target, bytes) -> (OS == Os.Kind.MAC)
                     ? new FileWorkflowCoordinator.AdminResult(1, "execution error: User canceled. (-128)", -1, -1)
                     : new FileWorkflowCoordinator.AdminResult(126, "", -1, -1);
 
@@ -234,7 +239,7 @@ class AdminSaveDecisionsFxTest {
 
     @Test
     void theElevatedCopyRewritesTheFileInPlaceThroughAPrivateTempFile() throws Exception {
-        Assumptions.assumeTrue((OS == com.editora.Os.Kind.LINUX), "runs the pkexec form of the elevated script");
+        Assumptions.assumeTrue((OS == Os.Kind.LINUX), "runs the pkexec form of the elevated script");
         Assumptions.assumeTrue(dir.getFileSystem().supportedFileAttributeViews().contains("posix"));
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
@@ -251,7 +256,7 @@ class AdminSaveDecisionsFxTest {
                     tempFiles.add(temp + " " + PosixFilePermissions.toString(Files.getPosixFilePermissions(temp)) + " "
                             + Files.readString(temp).replace("\n", "|"));
                 } catch (IOException e) {
-                    throw new java.io.UncheckedIOException(e);
+                    throw new UncheckedIOException(e);
                 }
                 return withoutPrivileges(argv);
             };
@@ -278,12 +283,12 @@ class AdminSaveDecisionsFxTest {
 
     @Test
     void theElevatedCopyReportsWhatTheToolReportedAndAlwaysRemovesItsTempFile() throws Exception {
-        Assumptions.assumeTrue((OS == com.editora.Os.Kind.LINUX), "runs the pkexec form of the elevated script");
+        Assumptions.assumeTrue((OS == Os.Kind.LINUX), "runs the pkexec form of the elevated script");
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             FileWorkflowCoordinator workflows = SaveDecisionsFxTest.workflows(fx);
             Path file = Files.writeString(dir.resolve("conf"), "v1\n");
-            byte[] bytes = "v2 from the editor\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] bytes = "v2 from the editor\n".getBytes(StandardCharsets.UTF_8);
             List<List<String>> launched = new CopyOnWriteArrayList<>();
 
             // The prompt was dismissed: the tool never ran the script.
@@ -337,7 +342,7 @@ class AdminSaveDecisionsFxTest {
 
     @Test
     void theToolIsProbedOnlyWhenTheFeatureIsOnAndItsAnswerDecidesTheOffer() throws Exception {
-        Assumptions.assumeTrue((OS == com.editora.Os.Kind.LINUX), "macOS always has osascript; Linux probes pkexec");
+        Assumptions.assumeTrue((OS == Os.Kind.LINUX), "macOS always has osascript; Linux probes pkexec");
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             FileWorkflowCoordinator workflows = SaveDecisionsFxTest.workflows(fx);

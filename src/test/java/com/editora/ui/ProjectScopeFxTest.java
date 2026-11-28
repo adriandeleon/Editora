@@ -1,13 +1,26 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
+import com.editora.Os;
+import com.editora.build.BuildTool;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
 import com.editora.config.ProjectSettings;
+import com.editora.config.ProjectSettingsFile;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.OffFx;
+import com.editora.toolchain.JkitCli;
+import com.editora.toolchain.ProjectToolchain;
+import com.editora.toolchain.SdkmanRc;
+import com.editora.toolchain.ToolInstall;
+import com.editora.toolchain.ToolRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,12 +48,12 @@ class ProjectScopeFxTest {
         FxTestSupport.bootToolkit();
         // The project file is written in place here, so a step sees it as it returns (the app writes it on a thread
         // of its own, PERF-01, Pauta 6.2.0).
-        com.editora.config.ProjectSettingsFile.writeInPlaceForTest(true);
+        ProjectSettingsFile.writeInPlaceForTest(true);
     }
 
     @org.junit.jupiter.api.AfterAll
     static void writeOffThreadAgain() {
-        com.editora.config.ProjectSettingsFile.writeInPlaceForTest(false);
+        ProjectSettingsFile.writeInPlaceForTest(false);
     }
 
     @BeforeEach
@@ -90,31 +103,29 @@ class ProjectScopeFxTest {
         Files.writeString(ProjectSettings.fileFor(project), """
                 {"version": 2, "toolchain": {"jdk": "25"}, "buildCommands": {"maven": "./tools/mvn"}}
                 """);
-        com.editora.toolchain.ToolInstall jdk21 = new com.editora.toolchain.ToolInstall(
+        ToolInstall jdk21 = new ToolInstall(
                 "jdk", "21.0.9+10", "temurin", false, Path.of("/jk/jdk21"), "jkit", "21.0.9+10-temurin");
-        com.editora.toolchain.ToolInstall jdk25 = new com.editora.toolchain.ToolInstall(
-                "jdk", "25.0.1+8", "temurin", false, Path.of("/jk/jdk25"), "jkit", "25.0.1+8-temurin");
-        com.editora.toolchain.ToolInstall maven = new com.editora.toolchain.ToolInstall(
-                "maven", "3.9.11", null, false, Path.of("/jk/mvn"), "jkit", "3.9.11");
+        ToolInstall jdk25 =
+                new ToolInstall("jdk", "25.0.1+8", "temurin", false, Path.of("/jk/jdk25"), "jkit", "25.0.1+8-temurin");
+        ToolInstall maven = new ToolInstall("maven", "3.9.11", null, false, Path.of("/jk/mvn"), "jkit", "3.9.11");
         FxTestSupport.runOnFx(() -> {
             config.getSettings().setMavenJdkHome("/mine/jdk");
             config.getSettings().setMavenCommand("");
             ProjectScope scope = scope();
             scope.reads = Runnable::run;
             scope.toolchainReads = Runnable::run;
-            scope.installs = () -> new com.editora.toolchain.ProjectToolchain.Installs(
-                    List.of(jdk21, jdk25), List.of(maven), List.of());
-            scope.filePins = r -> com.editora.toolchain.ProjectToolchain.sdkmanrcPins(
-                    com.editora.toolchain.SdkmanRc.read(r)); // as without jkit, whatever this machine has
+            scope.installs = () -> new ProjectToolchain.Installs(List.of(jdk21, jdk25), List.of(maven), List.of());
+            scope.filePins =
+                    r -> ProjectToolchain.sdkmanrcPins(SdkmanRc.read(r)); // as without jkit, whatever this machine has
             scope.reload();
             assertEquals(
                     Path.of("/jk/jdk21").toString(),
                     scope.jdkHome(config.getSettings()),
                     "untrusted: .sdkmanrc's java=");
             assertEquals(
-                    Path.of("/jk/mvn", "bin", com.editora.Os.isWindows() ? "mvn.cmd" : "mvn")
+                    Path.of("/jk/mvn", "bin", Os.isWindows() ? "mvn.cmd" : "mvn")
                             .toString(),
-                    scope.buildCommand(com.editora.build.BuildTool.MAVEN, config.getSettings()),
+                    scope.buildCommand(BuildTool.MAVEN, config.getSettings()),
                     "untrusted: .sdkmanrc's maven=, not the project file's command");
 
             config.getTrustStore().trust(project);
@@ -123,7 +134,7 @@ class ProjectScopeFxTest {
                     Path.of("/jk/jdk25").toString(),
                     scope.jdkHome(config.getSettings()),
                     "trusted: the project file's toolchain.jdk");
-            assertEquals("./tools/mvn", scope.buildCommand(com.editora.build.BuildTool.MAVEN, config.getSettings()));
+            assertEquals("./tools/mvn", scope.buildCommand(BuildTool.MAVEN, config.getSettings()));
         });
         Files.delete(project.resolve(".sdkmanrc"));
         Files.writeString(ProjectSettings.fileFor(project), "{\"version\": 2}");
@@ -140,36 +151,32 @@ class ProjectScopeFxTest {
     @Test
     void jkitsPinsChooseTheProjectsJdkAndSbt() throws Exception {
         Files.writeString(project.resolve("jkit.toml"), "[tools]\njdk = \"21\"\nsbt = \"1.11\"\n");
-        com.editora.toolchain.ToolInstall picked = new com.editora.toolchain.ToolInstall(
-                "jdk", "21.0.9+10", "zulu", false, Path.of("/jk/zulu21"), "jkit", "21.0.9+10-zulu");
-        com.editora.toolchain.ToolInstall sbt = new com.editora.toolchain.ToolInstall(
-                "sbt", "1.11.7", null, false, Path.of("/jk/sbt"), "jkit", "1.11.7");
+        ToolInstall picked =
+                new ToolInstall("jdk", "21.0.9+10", "zulu", false, Path.of("/jk/zulu21"), "jkit", "21.0.9+10-zulu");
+        ToolInstall sbt = new ToolInstall("sbt", "1.11.7", null, false, Path.of("/jk/sbt"), "jkit", "1.11.7");
         FxTestSupport.runOnFx(() -> {
             config.getSettings().setMavenJdkHome("/mine/jdk");
             ProjectScope scope = scope();
             scope.reads = Runnable::run;
             scope.toolchainReads = Runnable::run;
-            scope.installs = () ->
-                    new com.editora.toolchain.ProjectToolchain.Installs(List.of(), List.of(), List.of(), List.of(sbt));
+            scope.installs = () -> new ProjectToolchain.Installs(List.of(), List.of(), List.of(), List.of(sbt));
             scope.filePins = r -> List.of(
-                    new com.editora.toolchain.ProjectToolchain.FilePin(
-                            com.editora.toolchain.ToolRequest.of(
-                                    new com.editora.toolchain.JkitCli.PinSpec("jdk", "21", null, false)),
-                            com.editora.toolchain.ProjectToolchain.Origin.JKIT,
+                    new ProjectToolchain.FilePin(
+                            ToolRequest.of(new JkitCli.PinSpec("jdk", "21", null, false)),
+                            ProjectToolchain.Origin.JKIT,
                             "jkit.toml",
                             picked),
-                    new com.editora.toolchain.ProjectToolchain.FilePin(
-                            com.editora.toolchain.ToolRequest.of(
-                                    new com.editora.toolchain.JkitCli.PinSpec("sbt", "1.11", null, false)),
-                            com.editora.toolchain.ProjectToolchain.Origin.JKIT,
+                    new ProjectToolchain.FilePin(
+                            ToolRequest.of(new JkitCli.PinSpec("sbt", "1.11", null, false)),
+                            ProjectToolchain.Origin.JKIT,
                             "jkit.toml",
                             null));
             scope.reload();
             assertEquals(Path.of("/jk/zulu21").toString(), scope.jdkHome(config.getSettings()), "the JDK jkit picked");
             assertEquals(
-                    Path.of("/jk/sbt", "bin", com.editora.Os.isWindows() ? "sbt.bat" : "sbt")
+                    Path.of("/jk/sbt", "bin", Os.isWindows() ? "sbt.bat" : "sbt")
                             .toString(),
-                    scope.buildCommand(com.editora.build.BuildTool.SBT, config.getSettings()),
+                    scope.buildCommand(BuildTool.SBT, config.getSettings()),
                     "the sbt jkit.toml pins, matched among the installs");
         });
     }
@@ -195,7 +202,7 @@ class ProjectScopeFxTest {
             assertEquals(2, buffer.getTabSize(), "the project's tab size");
             assertEquals(List.of(100), FxTestSupport.call(buffer, "rulerColumnsInForce", new Class<?>[] {}));
             ProjectScope scope = scope();
-            assertEquals("./tools/mvn", scope.buildCommand(com.editora.build.BuildTool.MAVEN, config.getSettings()));
+            assertEquals("./tools/mvn", scope.buildCommand(BuildTool.MAVEN, config.getSettings()));
             assertEquals("/opt/project-python", scope.debugTool("python", ""));
             assertSame(
                     scope,
@@ -209,7 +216,7 @@ class ProjectScopeFxTest {
         SettingsRig.awaitFx("the save", () -> {
             try {
                 return Files.readString(source).equals("trailing\nspaces\n");
-            } catch (java.io.IOException e) {
+            } catch (IOException e) {
                 return false;
             }
         });
@@ -240,13 +247,13 @@ class ProjectScopeFxTest {
             scope().reload();
             CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
             // The fixes are worked out off the FX thread (PERF-01); here in place, so they land now.
-            com.editora.perf.OffFx.runnerForTest((name, task) -> task.run());
-            java.util.concurrent.Executor look = MarkdownLintActions.configExec;
+            OffFx.runnerForTest((name, task) -> task.run());
+            Executor look = MarkdownLintActions.configExec;
             MarkdownLintActions.configExec = Runnable::run;
             try {
                 registry.run("markdownLint.fix");
             } finally {
-                com.editora.perf.OffFx.runnerForTest(null);
+                OffFx.runnerForTest(null);
                 MarkdownLintActions.configExec = look;
             }
             assertEquals("# Title\n\nword  after\n", buffer.getContent(), "two spaces: the project's tab size");
@@ -260,17 +267,15 @@ class ProjectScopeFxTest {
      */
     @Test
     void aProjectFileWrittenElsewhereAppliesWhenTheWatcherSeesIt() throws Exception {
-        com.editora.toolchain.ToolInstall jdk21 = new com.editora.toolchain.ToolInstall(
+        ToolInstall jdk21 = new ToolInstall(
                 "jdk", "21.0.9+10", "temurin", false, Path.of("/jk/jdk21"), "jkit", "21.0.9+10-temurin");
         FxTestSupport.runOnFx(() -> {
             config.getSettings().setMavenJdkHome("/mine/jdk");
             ProjectScope scope = scope();
             scope.reads = Runnable::run;
             scope.toolchainReads = Runnable::run;
-            scope.installs =
-                    () -> new com.editora.toolchain.ProjectToolchain.Installs(List.of(jdk21), List.of(), List.of());
-            scope.filePins =
-                    r -> com.editora.toolchain.ProjectToolchain.sdkmanrcPins(com.editora.toolchain.SdkmanRc.read(r));
+            scope.installs = () -> new ProjectToolchain.Installs(List.of(jdk21), List.of(), List.of());
+            scope.filePins = r -> ProjectToolchain.sdkmanrcPins(SdkmanRc.read(r));
             scope.reload();
             assertEquals("/mine/jdk", scope.jdkHome(config.getSettings()), "nothing named yet: the Default JDK");
         });
@@ -278,11 +283,10 @@ class ProjectScopeFxTest {
         Files.writeString(sdkmanrc, "java=21.0.9-tem\n"); // by another program: Editora saved nothing
         FxTestSupport.runOnFx(() -> {
             ProjectPanel panel = FxTestSupport.field(fx.controller, "projectPanel");
-            java.util.function.Consumer<ProjectWatchChanges.Plan> watcher =
-                    FxTestSupport.field(panel, "onExternalChange");
+            Consumer<ProjectWatchChanges.Plan> watcher = FxTestSupport.field(panel, "onExternalChange");
             watcher.accept(new ProjectWatchChanges.Plan(
                     false,
-                    java.util.Set.of(project),
+                    Set.of(project),
                     List.of(),
                     List.of(new ProjectPanel.FsChange(sdkmanrc, ProjectPanel.FsKind.CREATED)),
                     false));

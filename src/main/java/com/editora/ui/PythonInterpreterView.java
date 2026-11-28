@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
+import com.editora.run.ProgramArgs;
 import com.editora.run.PythonInterpreters;
 import com.editora.run.PythonInterpreters.PythonInterpreter;
 import com.editora.run.PythonInterpreters.Source;
@@ -56,8 +58,7 @@ final class PythonInterpreterView {
         if (versionLine == null) {
             return "";
         }
-        var m = java.util.regex.Pattern.compile("Python\\s+(\\d+(?:\\.\\d+)*\\S*)")
-                .matcher(versionLine.strip());
+        var m = Pattern.compile("Python\\s+(\\d+(?:\\.\\d+)*\\S*)").matcher(versionLine.strip());
         return m.find() ? m.group(1) : "";
     }
 
@@ -101,12 +102,12 @@ final class PythonInterpreterView {
      * worse).
      */
     static @Nullable String pythonPathForServer(PythonInterpreter interp) {
-        return pythonPathForServer(interp, name -> java.util.Optional.empty());
+        return pythonPathForServer(interp, name -> Optional.empty());
     }
 
     /**
      * As above, a bare name ({@code python3.12}, or {@code python3 -X dev}'s {@code python3}) looked up with {@code
-     * onPath}: Run used it while Pyright was told nothing and analysed with another Python (review 2, D104). The
+     * onPath}: Run used it while Pyright was told nothing and analysed with another Python. The
      * arguments are Run's; Pyright is told only the interpreter.
      */
     static @Nullable String pythonPathForServer(PythonInterpreter interp, Function<String, Optional<String>> onPath) {
@@ -141,7 +142,7 @@ final class PythonInterpreterView {
 
     /**
      * What a pick stores in the project's state: the whole command — an {@code env NAME=value} prefix and arguments
-     * such as {@code -X dev} or {@code py.exe -3} kept (Python review 2, D107) — as one line {@code ProgramArgs.tokenize}
+     * such as {@code -X dev} or {@code py.exe -3} kept — as one line {@code ProgramArgs.tokenize}
      * reads back, a token with a space quoted. An executable inside the project root is kept relative (so the project
      * folder can move, and a teammate's checkout means the same thing), anything else absolute.
      */
@@ -149,7 +150,7 @@ final class PythonInterpreterView {
         if (command == null || command.isBlank()) {
             return "";
         }
-        List<String> tokens = new ArrayList<>(com.editora.run.ProgramArgs.tokenize(command));
+        List<String> tokens = new ArrayList<>(ProgramArgs.tokenize(command));
         int exe = PythonInterpreters.executableIndex(tokens);
         if (projectRoot != null) {
             try {

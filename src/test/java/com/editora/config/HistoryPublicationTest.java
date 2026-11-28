@@ -6,12 +6,15 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRetention;
 import com.editora.history.HistoryRetention.RetentionPolicy;
 import com.editora.history.HistoryService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -176,12 +179,12 @@ class HistoryPublicationTest {
         HistoryStore mine = new HistoryStore();
         mine.bucket("").put("/a", List.of(new HistoryRevision("/a", 1, 1, "own", "SAVE")));
         mine.bucket("").put("/b", List.of(new HistoryRevision("/b", 2, 1, "both", "SAVE")));
-        var merged = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+        var merged = new ObjectMapper().readTree("""
                         {"byProject":{"":{
                           "/a":[{"sha256":"own"}],
                           "/b":[{"sha256":"both"}],
                           "/c":[{"sha256":"both"},{"sha256":"theirs"},{"sha256":""}]}}}""");
-        assertEquals(java.util.Set.of("both", "theirs"), SharedConfig.foreignHashes(merged, mine.snapshot()));
+        assertEquals(Set.of("both", "theirs"), SharedConfig.foreignHashes(merged, mine.snapshot()));
     }
 
     // --- A4 ------------------------------------------------------------------------------------------------
@@ -207,7 +210,7 @@ class HistoryPublicationTest {
                 merged.stream().map(HistoryRevision::timestamp).toList());
         assertEquals(
                 List.of(4000L, 3000L),
-                com.editora.history.HistoryRetention.prune(merged, 2, 0, 5000).stream()
+                HistoryRetention.prune(merged, 2, 0, 5000).stream()
                         .map(HistoryRevision::timestamp)
                         .toList(),
                 "the cap keeps the newest two");
@@ -336,14 +339,13 @@ class HistoryPublicationTest {
     void backupHashesReadsWhatIsLegibleAndSaysWhenABackupIsNotWhole() throws Exception {
         Path index = Files.createDirectories(dir.resolve("history")).resolve("index.json");
         assertEquals(
-                new HistoryIndexGuard.BackupHashes(java.util.Set.of(), Long.MIN_VALUE),
-                HistoryIndexGuard.backupHashes(index));
+                new HistoryIndexGuard.BackupHashes(Set.of(), Long.MIN_VALUE), HistoryIndexGuard.backupHashes(index));
         assertTrue(HistoryIndexGuard.backupHashes(index).allowsCollection(0));
 
         Files.writeString(
                 index.resolveSibling("index.json.v9.bak"), "{\"byProject\":{\"\":{\"/a\":[{\"sha256\" : \"h1\"}]}}}");
         HistoryIndexGuard.BackupHashes whole = HistoryIndexGuard.backupHashes(index);
-        assertEquals(java.util.Set.of("h1"), whole.hashes());
+        assertEquals(Set.of("h1"), whole.hashes());
         assertEquals(Long.MIN_VALUE, whole.incompleteSince());
 
         Path torn = Files.writeString(
@@ -353,7 +355,7 @@ class HistoryPublicationTest {
         Path empty = Files.writeString(index.resolveSibling("index.json.corrupt.bak.2"), "");
         Files.setLastModifiedTime(empty, FileTime.fromMillis(9_000));
         HistoryIndexGuard.BackupHashes both = HistoryIndexGuard.backupHashes(index);
-        assertEquals(java.util.Set.of("h1", "h2"), both.hashes());
+        assertEquals(Set.of("h1", "h2"), both.hashes());
         assertEquals(
                 5_000,
                 both.incompleteSince(),
@@ -361,15 +363,14 @@ class HistoryPublicationTest {
         assertFalse(both.allowsCollection(5_000 + HistoryIndexGuard.INCOMPLETE_BACKUP_GRACE_MILLIS));
         assertTrue(both.allowsCollection(5_001 + HistoryIndexGuard.INCOMPLETE_BACKUP_GRACE_MILLIS));
         assertEquals(
-                java.util.Set.of("index.json.corrupt.bak", "index.json.corrupt.bak.2", "index.json.v9.bak"),
+                Set.of("index.json.corrupt.bak", "index.json.corrupt.bak.2", "index.json.v9.bak"),
                 HistoryIndexGuard.backupNames(index));
 
         Files.delete(empty);
         Files.createDirectory(empty); // a backup that cannot be read at all
         assertNull(HistoryIndexGuard.backupHashes(index), "cannot tell: nothing may be collected");
         assertEquals(
-                java.util.Set.of(),
-                HistoryIndexGuard.backupNames(dir.resolve("nowhere").resolve("index.json")));
+                Set.of(), HistoryIndexGuard.backupNames(dir.resolve("nowhere").resolve("index.json")));
     }
 
     // --- A13 -----------------------------------------------------------------------------------------------

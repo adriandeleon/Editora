@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
@@ -55,7 +56,7 @@ class ToolbarMenuFontFxTest {
             return -1;
         }
         skinNode.applyCss();
-        if (skinNode instanceof javafx.scene.Parent p) {
+        if (skinNode instanceof Parent p) {
             p.layout();
         }
         for (Node n : skinNode.lookupAll(".label")) {

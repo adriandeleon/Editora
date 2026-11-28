@@ -1,6 +1,8 @@
 package com.editora.config;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -45,8 +47,7 @@ class SessionScanTest {
                         + " known about either; a deleted file's is not");
         assertTrue(scan.covers(files));
         assertFalse(
-                scan.covers(new java.util.ArrayList<>(files)),
-                "the scan is of the list object it was given, not an equal one");
+                scan.covers(new ArrayList<>(files)), "the scan is of the list object it was given, not an equal one");
     }
 
     @Test
@@ -71,7 +72,7 @@ class SessionScanTest {
 
     @Test
     void realFilesystemScan(@TempDir Path dir) throws Exception {
-        Path present = java.nio.file.Files.writeString(dir.resolve("present.txt"), "x");
+        Path present = Files.writeString(dir.resolve("present.txt"), "x");
         var a = new WorkspaceState.OpenFile(present.toString(), 0, false);
         var b = new WorkspaceState.OpenFile(dir.resolve("deleted.txt").toString(), 0, false);
         var c = new WorkspaceState.OpenFile(dir.resolve("no-such-dir/file.txt").toString(), 0, false);

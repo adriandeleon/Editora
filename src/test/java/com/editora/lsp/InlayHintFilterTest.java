@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.editora.lsp.InlayHintFilter.Mode;
 import com.editora.lsp.LspManager.InlayHintSpan;
+import org.eclipse.lsp4j.InlayHintKind;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -192,8 +193,8 @@ class InlayHintFilterTest {
         assertTrue(LspInlineHints.isParameterHint(null, "x ="));
         assertFalse(LspInlineHints.isParameterHint(null, "String"), "jdtls's unkinded lambda-parameter type");
         assertFalse(LspInlineHints.isParameterHint(null, ": List<Integer>"));
-        assertTrue(LspInlineHints.isParameterHint(org.eclipse.lsp4j.InlayHintKind.Parameter, ": odd"));
-        assertFalse(LspInlineHints.isParameterHint(org.eclipse.lsp4j.InlayHintKind.Type, "count:"));
+        assertTrue(LspInlineHints.isParameterHint(InlayHintKind.Parameter, ": odd"));
+        assertFalse(LspInlineHints.isParameterHint(InlayHintKind.Type, "count:"));
     }
 
     @Test

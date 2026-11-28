@@ -2,7 +2,15 @@ package com.editora.config;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
+import com.editora.markdown.MarkdownLint;
+import com.editora.markdown.MarkdownLintOptions;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -197,16 +205,16 @@ class MarkdownSettingsTest {
         s.setMarkdownLintRuleOn("MD009", false);
         assertTrue(s.isMarkdownLintRuleOn("MD013"));
         assertFalse(s.isMarkdownLintRuleOn("MD009"));
-        assertEquals(java.util.List.of("MD013"), s.getMarkdownLintEnabledRules());
-        assertEquals(java.util.List.of("MD009"), s.getMarkdownLintDisabledRules());
+        assertEquals(List.of("MD013"), s.getMarkdownLintEnabledRules());
+        assertEquals(List.of("MD009"), s.getMarkdownLintDisabledRules());
 
         s.setMarkdownLintRuleOn("MD013", false);
         s.setMarkdownLintRuleOn("MD009", true);
-        assertEquals(java.util.List.of(), s.getMarkdownLintEnabledRules(), "back to the default leaves no entry");
-        assertEquals(java.util.List.of(), s.getMarkdownLintDisabledRules());
+        assertEquals(List.of(), s.getMarkdownLintEnabledRules(), "back to the default leaves no entry");
+        assertEquals(List.of(), s.getMarkdownLintDisabledRules());
 
         // hand-edited lists: case, spaces, nulls
-        s.setMarkdownLintEnabledRules(new java.util.ArrayList<>(java.util.Arrays.asList(" md033 ", null)));
+        s.setMarkdownLintEnabledRules(new ArrayList<>(Arrays.asList(" md033 ", null)));
         assertTrue(s.isMarkdownLintRuleOn("MD033"));
         s.setMarkdownLintEnabledRules(null);
         assertFalse(s.isMarkdownLintRuleOn("MD033"));
@@ -220,10 +228,10 @@ class MarkdownSettingsTest {
         s.setMarkdownLintSeverity("MD040", "hint");
         assertEquals("error", s.markdownLintSeverity("MD009"));
         assertEquals("hint", s.markdownLintSeverity("md040"));
-        assertEquals(java.util.Map.of("MD009", "error", "MD040", "hint"), s.getMarkdownLintSeverities());
+        assertEquals(Map.of("MD009", "error", "MD040", "hint"), s.getMarkdownLintSeverities());
         s.setMarkdownLintSeverity("MD009", "warning");
         assertFalse(s.getMarkdownLintSeverities().containsKey("MD009"), "the default is stored as no entry");
-        s.setMarkdownLintSeverities(new java.util.LinkedHashMap<>(java.util.Map.of("MD001", "fatal")));
+        s.setMarkdownLintSeverities(new LinkedHashMap<>(Map.of("MD001", "fatal")));
         assertEquals("warning", s.markdownLintSeverity("MD001"), "an unknown stored value");
         s.setMarkdownLintSeverities(null);
         assertEquals("warning", s.markdownLintSeverity("MD001"));
@@ -232,9 +240,8 @@ class MarkdownSettingsTest {
 
     @Test
     void settingsAndTheLinterAgreeOnWhichRulesAreOffByDefault() {
-        assertEquals(com.editora.markdown.MarkdownLint.DEFAULT_OFF, Settings.MARKDOWN_LINT_DEFAULT_OFF);
-        assertEquals(
-                com.editora.markdown.MarkdownLintOptions.SEVERITIES, java.util.Set.copyOf(Settings.LINT_SEVERITIES));
+        assertEquals(MarkdownLint.DEFAULT_OFF, Settings.MARKDOWN_LINT_DEFAULT_OFF);
+        assertEquals(MarkdownLintOptions.SEVERITIES, Set.copyOf(Settings.LINT_SEVERITIES));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.editora.editops;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.OptionalInt;
 
@@ -79,7 +80,7 @@ class MarkRingTest {
             point = t.getAsInt();
             visited[i] = point;
         }
-        assertEquals("[30, 20, 10, 99]", java.util.Arrays.toString(visited), "walks all marks, then back to origin");
+        assertEquals("[30, 20, 10, 99]", Arrays.toString(visited), "walks all marks, then back to origin");
     }
 
     @Test

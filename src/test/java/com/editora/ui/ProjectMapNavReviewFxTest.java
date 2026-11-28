@@ -1,22 +1,31 @@
 package com.editora.ui;
 
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.AnimationTimer;
+import javafx.animation.PauseTransition;
 import javafx.event.Event;
+import javafx.event.EventHandler;
 import javafx.event.EventType;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
@@ -45,8 +54,11 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.robot.Robot;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
+import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
+import com.editora.command.KeymapManager;
 import com.editora.git.GitFileStatus;
 import com.editora.i18n.Messages;
 import com.editora.ui.ProjectMapView.FlowDirection;
@@ -608,7 +620,7 @@ class ProjectMapNavReviewFxTest {
                 assertEquals(
                         tr(
                                 "project.map.accessible.withStates",
-                                // The row's folder, so one of several same-named files is told apart (review 3 B11).
+                                // The row's folder, so one of several same-named files is told apart.
                                 tr(
                                         "project.map.accessible.inFolder",
                                         tr("project.map.accessible.file", "f1.txt", 1, 1),
@@ -689,7 +701,7 @@ class ProjectMapNavReviewFxTest {
                 assertTrue(hideNotes.isSelected(), "the ⋯ option is not a filter");
                 assertTrue(searchCleared.get(), "the search is cleared with the filters");
                 assertTrue(tr("project.map.filter.clear.help")
-                        .toLowerCase(java.util.Locale.ROOT)
+                        .toLowerCase(Locale.ROOT)
                         .contains("search"));
             });
         }
@@ -760,7 +772,7 @@ class ProjectMapNavReviewFxTest {
         ProjectPanel panel = FxTestSupport.field(fx.controller, "projectPanel");
         ProjectMapView view = FxTestSupport.field(panel, "mapView");
         Region surface = FxTestSupport.field(view, "surface");
-        com.editora.command.CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+        CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
         FxTestSupport.runOnFx(() -> {
             fx.shared.getSettings().setKeymap("intellij"); // Shift+Enter is "insert line below" there
             fx.windowManager.reloadSharedKeymap();
@@ -777,23 +789,20 @@ class ProjectMapNavReviewFxTest {
         Scene scene = FxTestSupport.callOnFx(surface::getScene);
         FxTestSupport.runOnFx(() -> {
             surface.requestFocus();
-            assertTrue(ProjectMapView.claimedChords(com.editora.command.KeymapManager.isMac())
-                    .contains("S-enter"));
-            assertTrue(
-                    ((java.util.Set<?>) surface.getProperties().get(KeyDispatcher.CLAIMED_KEYS)).contains("S-enter"));
+            assertTrue(ProjectMapView.claimedChords(KeymapManager.isMac()).contains("S-enter"));
+            assertTrue(((Set<?>) surface.getProperties().get(KeyDispatcher.CLAIMED_KEYS)).contains("S-enter"));
             Map<Path, ProjectMapPreview> previews = FxTestSupport.field(view, "previews");
             KeyEvent shiftEnter = pressShift(surface, KeyCode.ENTER);
             assertTrue(shiftEnter.isConsumed());
             assertEquals(1, previews.size(), "the map got Shift+Enter, not the keymap");
         });
 
-        // Escape clears the search and keeps the place; one Back returns to the selection before it (review 3 B2).
+        // Escape clears the search and keeps the place; one Back returns to the selection before it.
         TextField search = FxTestSupport.field(panel, "mapFilterField");
         FxTestSupport.runOnFx(() -> {
             press(surface, KeyCode.ESCAPE); // closes the card first
             search.setText("README");
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
             FxTestSupport.invoke(panel, "searchMap");
         });
         waitForFx(() -> readme.equals(selected(surface)));
@@ -801,8 +810,7 @@ class ProjectMapNavReviewFxTest {
             surface.requestFocus();
             press(surface, KeyCode.ESCAPE);
             assertEquals("", search.getText());
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
             FxTestSupport.invoke(panel, "searchMap");
             assertSame(surface, scene.getFocusOwner());
         });
@@ -819,13 +827,13 @@ class ProjectMapNavReviewFxTest {
     /**
      * Waits until the Map holding {@code surface} has no load in flight and no paint pending, then for two
      * pulses more: a condition rather than a fixed sleep, which passed or failed with the machine's load
-     * (Map review 3 D11).
+     *.
      */
     private static void settle(Region surface) throws Exception {
         FxTestSupport.drainFx();
         waitForFx(() -> mapIdle(surface));
-        java.util.concurrent.CountDownLatch pulses = new java.util.concurrent.CountDownLatch(2);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        CountDownLatch pulses = new CountDownLatch(2);
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 pulses.countDown();
@@ -842,7 +850,7 @@ class ProjectMapNavReviewFxTest {
     }
 
     private static boolean mapIdle(Region surface) {
-        for (javafx.scene.Node node = surface; node != null; node = node.getParent()) {
+        for (Node node = surface; node != null; node = node.getParent()) {
             if (node instanceof ProjectMapView view) {
                 return !FxTestSupport.<Boolean>field(view, "loadInFlight")
                         && !FxTestSupport.<Boolean>field(surface, "viewportRepaintPending");
@@ -857,7 +865,7 @@ class ProjectMapNavReviewFxTest {
 
     private static void setField(Object target, String name, Object value) {
         try {
-            java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+            Field field = target.getClass().getDeclaredField(name);
             field.setAccessible(true);
             field.set(target, value);
         } catch (ReflectiveOperationException e) {
@@ -869,7 +877,7 @@ class ProjectMapNavReviewFxTest {
         Properties properties = new Properties();
         try (InputStream in = ProjectMapNavReviewFxTest.class.getResourceAsStream(
                 "/com/editora/i18n/messages_" + lang + ".properties")) {
-            properties.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+            properties.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         return properties;
     }
@@ -1062,8 +1070,8 @@ class ProjectMapNavReviewFxTest {
     /** Dispatches {@code event} at {@code target} and returns an event whose consumed state is the outcome. */
     private static KeyEvent dispatch(Node target, KeyEvent event) {
         boolean[] reachedEnd = {false};
-        javafx.event.EventHandler<KeyEvent> probe = seen -> reachedEnd[0] = true;
-        javafx.stage.Window window = target.getScene().getWindow();
+        EventHandler<KeyEvent> probe = seen -> reachedEnd[0] = true;
+        Window window = target.getScene().getWindow();
         window.addEventHandler(event.getEventType(), probe);
         try {
             Event.fireEvent(target, event);

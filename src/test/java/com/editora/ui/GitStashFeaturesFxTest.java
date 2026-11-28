@@ -3,7 +3,9 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.scene.input.KeyCode;
 
@@ -37,8 +39,7 @@ class GitStashFeaturesFxTest {
     }
 
     private static List<StashEntry> entries(GitFeatureFx w, Path root) throws Exception {
-        java.util.concurrent.atomic.AtomicReference<List<StashEntry>> listed =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<List<StashEntry>> listed = new AtomicReference<>();
         FxTestSupport.runOnFx(() -> w.git.service().stashList(root, listed::set));
         GitFeatureFx.await("the stash list", () -> listed.get() != null);
         return listed.get();
@@ -277,7 +278,7 @@ class GitStashFeaturesFxTest {
         repo.commitAll("experiment"); // reachable from the detached HEAD only
         String detached = repo.git("rev-parse", "HEAD").text().strip();
 
-        List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Confirm.Question> asked = new CopyOnWriteArrayList<>();
         try (AsyncTestScope async = new AsyncTestScope()) {
             Confirm.answerWith(question -> {
                 asked.add(question);

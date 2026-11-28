@@ -11,7 +11,7 @@ import static com.editora.i18n.Messages.tr;
 /**
  * What the status line says when a feature is on but the active file's language server does not give it: Pyright
  * has no inlay hints, semantic tokens or code lenses, and turning one on in a Python file showed nothing and said
- * nothing; the inlay-hint filter offered its choices there too (Python review 2 C107 / E108).
+ * nothing; the inlay-hint filter offered its choices there too.
  */
 final class LspFeatureNotice {
 

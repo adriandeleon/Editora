@@ -1,16 +1,20 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -29,6 +33,9 @@ import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.http.HttpLineResult;
+import com.editora.i18n.Messages;
+import com.editora.testkit.Await;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -63,7 +70,7 @@ class HttpInlineResultsFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @BeforeEach
@@ -79,8 +86,7 @@ class HttpInlineResultsFxTest {
         coordinator = new HttpClientCoordinator(host, new Ops());
     }
 
-    private static void answer(com.sun.net.httpserver.HttpExchange ex, int status, String text)
-            throws java.io.IOException {
+    private static void answer(HttpExchange ex, int status, String text) throws IOException {
         byte[] body = text.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().add("Content-Type", "text/plain");
         ex.sendResponseHeaders(status, body.length);
@@ -130,14 +136,14 @@ class HttpInlineResultsFxTest {
     }
 
     private static <T> T await(Callable<T> read, Predicate<T> done, String what) throws Exception {
-        java.util.concurrent.atomic.AtomicReference<T> last = new java.util.concurrent.atomic.AtomicReference<>();
-        boolean held = com.editora.testkit.Await.holdsWithin(
+        AtomicReference<T> last = new AtomicReference<>();
+        boolean held = Await.holdsWithin(
                 FxTestSupport.fxCondition(() -> {
                     T value = read.call();
                     last.set(value);
                     return done.test(value);
                 }),
-                java.time.Duration.ofSeconds(WAIT_SECONDS));
+                Duration.ofSeconds(WAIT_SECONDS));
         assertTrue(held, what + ": " + last.get());
         return last.get();
     }
@@ -217,7 +223,7 @@ class HttpInlineResultsFxTest {
         Node first = FxTestSupport.awaitFxValue(
                 () -> resultLabel(b, "200 OK"),
                 "the first request's result to be a node in its paragraph",
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         FxTestSupport.runOnFx(() -> Event.fireEvent(b.getArea(), click(b, first)));
 
         assertEquals(
@@ -278,7 +284,7 @@ class HttpInlineResultsFxTest {
         b.getNode().applyCss();
         b.getNode().layout();
         List<Node> labels = new ArrayList<>(b.getArea().lookupAll(".inlay"));
-        labels.sort(java.util.Comparator.comparingDouble(
+        labels.sort(Comparator.comparingDouble(
                 n -> n.localToScene(n.getBoundsInLocal()).getMinY()));
         List<String> out = new ArrayList<>();
         for (Node n : labels) {

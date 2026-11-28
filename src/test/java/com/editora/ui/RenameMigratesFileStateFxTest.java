@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -8,6 +9,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 
 import com.editora.config.Bookmark;
+import com.editora.config.ConfigManager;
 import com.editora.config.FileIdentity;
 import com.editora.config.NoteScope;
 import com.editora.config.PathKeys;
@@ -52,13 +54,11 @@ class RenameMigratesFileStateFxTest {
     }
 
     private static Map<String, List<Bookmark>> bookmarks(FxWindowFixture fx) {
-        return FxTestSupport.<com.editora.config.ConfigManager>field(fx.controller, "config")
-                .getBookmarks();
+        return FxTestSupport.<ConfigManager>field(fx.controller, "config").getBookmarks();
     }
 
     private static Map<String, List<PersonalNote>> notes(FxWindowFixture fx) {
-        return FxTestSupport.<com.editora.config.ConfigManager>field(fx.controller, "config")
-                .getNotes();
+        return FxTestSupport.<ConfigManager>field(fx.controller, "config").getNotes();
     }
 
     private static PersonalNote note(Path file, int line, String body) {
@@ -214,7 +214,7 @@ class RenameMigratesFileStateFxTest {
         Path link;
         try {
             link = Files.createSymbolicLink(dir.resolve("link"), real);
-        } catch (java.io.IOException | UnsupportedOperationException e) {
+        } catch (IOException | UnsupportedOperationException e) {
             Assumptions.abort("symbolic links cannot be created here");
             return;
         }

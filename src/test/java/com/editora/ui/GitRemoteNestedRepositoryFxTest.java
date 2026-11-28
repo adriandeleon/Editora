@@ -3,10 +3,12 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.testkit.Await;
 import com.editora.vfs.EmbeddedSftpFixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.testfx.api.FxToolkit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -30,7 +33,7 @@ class GitRemoteNestedRepositoryFxTest {
 
     @BeforeAll
     static void bootToolkit() throws Exception {
-        org.testfx.api.FxToolkit.registerPrimaryStage();
+        FxToolkit.registerPrimaryStage();
     }
 
     @AfterEach
@@ -39,7 +42,7 @@ class GitRemoteNestedRepositoryFxTest {
     }
 
     private static String git(Path dir, String... args) {
-        List<String> argv = new java.util.ArrayList<>(List.of("git"));
+        List<String> argv = new ArrayList<>(List.of("git"));
         argv.addAll(List.of(args));
         ProcessRunner.Result r = ProcessRunner.run(dir, Duration.ofSeconds(30), argv);
         assertTrue(r.ok(), String.join(" ", argv) + ": " + r.message());
@@ -74,8 +77,7 @@ class GitRemoteNestedRepositoryFxTest {
 
             GitPathScope.learnRemote(remoteOuter, true);
             // the scan runs on its own virtual thread and leaves only the answer behind
-            com.editora.testkit.Await.holdsWithin(
-                    () -> GitPathScope.knowsRemote(remoteOuter), java.time.Duration.ofSeconds(10));
+            Await.holdsWithin(() -> GitPathScope.knowsRemote(remoteOuter), Duration.ofSeconds(10));
             assertTrue(GitPathScope.knowsRemote(remoteOuter), "the host answered");
             assertEquals(GitPathScope.OTHER, GitPathScope.of(remoteInnerFile, remoteOuter));
             assertEquals(GitPathScope.ACTIVE, GitPathScope.of(sftp.remotePath("proj/a.txt"), remoteOuter));
@@ -90,10 +92,10 @@ class GitRemoteNestedRepositoryFxTest {
 
             FxTestSupport.runOnFx(() -> w.git.gitStagePath(remoteInnerFile)); // the Project tree's Stage
             // the stage runs on the host after a save check and a scope lookup: the index is what tells
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     FxTestSupport.unchecked(
                             () -> !git(inner, "diff", "--cached", "--name-only").isBlank()),
-                    java.time.Duration.ofSeconds(10));
+                    Duration.ofSeconds(10));
             String staged = git(inner, "diff", "--cached", "--name-only");
             assertEquals("b.txt", staged.strip(), "staged in the nested repository on the host");
             assertEquals("", git(outer, "diff", "--cached", "--name-only").strip(), "not in the outer one");

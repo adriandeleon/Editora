@@ -2,8 +2,13 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Pane;
@@ -50,12 +55,11 @@ class ToolWindowRedockFxTest {
         }
 
         /** The ids on a stripe, in the order their buttons actually sit there. */
-        java.util.List<String> shown(ToolWindow.Side side) {
-            java.util.List<String> ids = new java.util.ArrayList<>();
+        List<String> shown(ToolWindow.Side side) {
+            List<String> ids = new ArrayList<>();
             for (var node : stripe(side).getChildren()) {
-                for (ToolWindow tw : java.util.List.of(a, b, c)) {
-                    if (FxTestSupport.<java.util.Map<ToolWindow, javafx.scene.control.Button>>field(
-                                            manager, "stripeButtons")
+                for (ToolWindow tw : List.of(a, b, c)) {
+                    if (FxTestSupport.<Map<ToolWindow, Button>>field(manager, "stripeButtons")
                                     .get(tw)
                             == node) {
                         ids.add(tw.getId());
@@ -97,8 +101,8 @@ class ToolWindowRedockFxTest {
             r.manager().dockOnto(r.a(), r.c(), false); // alpha (left) onto gamma (bottom)
 
             assertEquals(ToolWindow.Side.BOTTOM, r.manager().currentSide(r.a()));
-            assertEquals(java.util.List.of("alpha", "gamma"), r.shown(ToolWindow.Side.BOTTOM));
-            assertEquals(java.util.List.of("beta"), r.shown(ToolWindow.Side.LEFT), "the button left its old stripe");
+            assertEquals(List.of("alpha", "gamma"), r.shown(ToolWindow.Side.BOTTOM));
+            assertEquals(List.of("beta"), r.shown(ToolWindow.Side.LEFT), "the button left its old stripe");
         });
     }
 
@@ -122,7 +126,7 @@ class ToolWindowRedockFxTest {
             r.manager().dockToSideEnd(r.a(), ToolWindow.Side.BOTTOM);
 
             assertEquals(ToolWindow.Side.BOTTOM, r.manager().currentSide(r.a()));
-            assertEquals(java.util.List.of("gamma", "alpha"), r.shown(ToolWindow.Side.BOTTOM));
+            assertEquals(List.of("gamma", "alpha"), r.shown(ToolWindow.Side.BOTTOM));
         });
     }
 
@@ -131,11 +135,11 @@ class ToolWindowRedockFxTest {
     void aSameSideDropStillReorders() throws Exception {
         Rig r = rig();
         FxTestSupport.runOnFx(() -> {
-            assertEquals(java.util.List.of("alpha", "beta"), r.shown(ToolWindow.Side.LEFT));
+            assertEquals(List.of("alpha", "beta"), r.shown(ToolWindow.Side.LEFT));
 
             r.manager().dockOnto(r.b(), r.a(), false); // beta before alpha
 
-            assertEquals(java.util.List.of("beta", "alpha"), r.shown(ToolWindow.Side.LEFT));
+            assertEquals(List.of("beta", "alpha"), r.shown(ToolWindow.Side.LEFT));
             assertEquals(ToolWindow.Side.LEFT, r.manager().currentSide(r.b()), "a same-side drop is not a move");
         });
     }
@@ -207,7 +211,7 @@ class ToolWindowRedockFxTest {
             }
             assertEquals(
                     1,
-                    java.util.Collections.frequency(stripe.getStyleClass(), DROP_TARGET),
+                    Collections.frequency(stripe.getStyleClass(), DROP_TARGET),
                     "the highlight class stacked up, so one removal cannot clear it");
 
             markDropTarget(r, stripe, false);

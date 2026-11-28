@@ -8,8 +8,10 @@ import java.util.Locale;
 
 import com.editora.github.ChecksParser.CheckRun;
 import com.editora.github.ChecksParser.ChecksSummary;
+import com.editora.github.GitHubService;
 import com.editora.github.IssueListParser.Issue;
 import com.editora.github.PrListParser.PullRequest;
+import com.editora.github.PrViewParser;
 import com.editora.github.RunListParser.WorkflowRun;
 import com.editora.ui.GitHubPanel.RowAction;
 import com.editora.ui.GitHubPanel.RowAnswer;
@@ -168,8 +170,8 @@ class GitHubUiDecisionsTest {
 
     // --- round 3 ----------------------------------------------------------------------------------
 
-    private static com.editora.github.PrViewParser.PrDetail head(String oid) {
-        return new com.editora.github.PrViewParser.PrDetail(
+    private static PrViewParser.PrDetail head(String oid) {
+        return new PrViewParser.PrDetail(
                 7, "Fix", "", "alice", "main", "fix", "OPEN", "https://github.com/o/r/pull/7", 1, 1, oid);
     }
 
@@ -204,19 +206,16 @@ class GitHubUiDecisionsTest {
     /** R3-G8: another repository's checks were announced as "none" even when its pull request had some. */
     @Test
     void anotherRepositorysChecksAreAnnouncedAsTheyAre() {
-        com.editora.github.GitHubService.BranchChecks some = new com.editora.github.GitHubService.BranchChecks(
+        GitHubService.BranchChecks some = new GitHubService.BranchChecks(
                 true,
                 head("abc"),
                 List.of(new CheckRun("build", "CI", "pass", ""), new CheckRun("lint", "CI", "fail", "")));
         assertEquals(
                 tr("status.github.checksElsewhere", 7, tr("github.checks.summary", 1, 1, 0, 0)),
                 GitHubCoordinator.checksElsewhereLine(some));
-        assertEquals(
-                tr("github.checks.none"),
-                GitHubCoordinator.checksElsewhereLine(com.editora.github.GitHubService.BranchChecks.NONE));
+        assertEquals(tr("github.checks.none"), GitHubCoordinator.checksElsewhereLine(GitHubService.BranchChecks.NONE));
         assertEquals(
                 tr("status.github.checksFailed") + ": HTTP 502",
-                GitHubCoordinator.checksElsewhereLine(
-                        com.editora.github.GitHubService.BranchChecks.failed("HTTP 502")));
+                GitHubCoordinator.checksElsewhereLine(GitHubService.BranchChecks.failed("HTTP 502")));
     }
 }

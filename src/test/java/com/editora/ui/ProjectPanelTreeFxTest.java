@@ -1,15 +1,26 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TreeItem;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Region;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -140,13 +151,13 @@ class ProjectPanelTreeFxTest {
     void thePanelsFieldDrivesTheTreeAndTheMapWindowsFieldDrivesTheMap(@TempDir Path dir) throws Exception {
         try (ProjectPanelRig r = new ProjectPanelRig(dir)) {
             FxTestSupport.runOnFx(() -> {
-                javafx.event.Event.fireEvent(r.filter, key(KeyCode.N, true));
+                Event.fireEvent(r.filter, key(KeyCode.N, true));
                 assertEquals(r.root, r.selected(), "C-n from the panel's filter moved the tree selection");
                 r.panel.openMapWindow(false);
                 assertTrue(r.panel.isMapShowing());
             });
             ProjectMapView map = FxTestSupport.field(r.panel, "mapView");
-            javafx.scene.layout.Region surface = FxTestSupport.field(map, "surface");
+            Region surface = FxTestSupport.field(map, "surface");
             r.await("the map to list the project", () -> mapContains(surface, r.beta));
             FxTestSupport.runOnFx(() -> {
                 // With the Map open the tree keeps its own keys: it is still the panel's view.
@@ -156,19 +167,19 @@ class ProjectPanelTreeFxTest {
                 r.opened.clear();
 
                 FxTestSupport.call(surface, "select", new Class<?>[] {Path.class}, r.alpha);
-                javafx.event.Event.fireEvent(r.mapFilter, key(KeyCode.N, true));
+                Event.fireEvent(r.mapFilter, key(KeyCode.N, true));
                 assertEquals(r.beta, mapSelection(surface), "C-n in the Map's field moves the Map's selection");
-                javafx.event.Event.fireEvent(r.mapFilter, key(KeyCode.P, true));
+                Event.fireEvent(r.mapFilter, key(KeyCode.P, true));
                 assertEquals(r.alpha, mapSelection(surface), "and C-p moves it back");
-                javafx.event.Event.fireEvent(r.mapFilter, key(KeyCode.N, false));
-                javafx.event.Event.fireEvent(r.mapFilter, key(KeyCode.P, false));
+                Event.fireEvent(r.mapFilter, key(KeyCode.N, false));
+                Event.fireEvent(r.mapFilter, key(KeyCode.P, false));
                 assertEquals(r.alpha, mapSelection(surface), "bare letters are typed, not navigation");
                 r.select(r.beta); // the tree's selection is not what the Map's Enter opens
 
-                javafx.event.Event.fireEvent(r.mapFilter, key(KeyCode.ENTER, false));
+                Event.fireEvent(r.mapFilter, key(KeyCode.ENTER, false));
                 assertEquals(List.of(r.alpha), r.opened, "Enter in the Map's field opens the Map's selection");
 
-                javafx.event.Event.fireEvent(r.mapFilter, key(KeyCode.DOWN, false));
+                Event.fireEvent(r.mapFilter, key(KeyCode.DOWN, false));
                 assertTrue(
                         isWithin(map.getScene().getFocusOwner(), map),
                         "Down hands the keyboard to the Map, in its window");
@@ -180,7 +191,7 @@ class ProjectPanelTreeFxTest {
     void f2RenamesTheSelectedRowOnDiskAndTellsTheWindow(@TempDir Path dir) throws Exception {
         try (ProjectPanelRig r = new ProjectPanelRig(dir)) {
             Path target = dir.resolve("renamed.txt");
-            r.answerDialogs(javafx.scene.control.ButtonBar.ButtonData.OK_DONE); // the taken name says so
+            r.answerDialogs(ButtonBar.ButtonData.OK_DONE); // the taken name says so
             FxTestSupport.runOnFx(() -> {
                 r.select(r.alpha);
                 assertTrue(r.press(r.tree, KeyCode.F2, false).isConsumed());
@@ -227,8 +238,8 @@ class ProjectPanelTreeFxTest {
     @Test
     void aRenameAsksItsParticipantFirstAndCanBeStopped(@TempDir Path dir) throws Exception {
         try (ProjectPanelRig r = new ProjectPanelRig(dir)) {
-            java.util.List<String> asked = new java.util.ArrayList<>();
-            java.util.concurrent.atomic.AtomicBoolean go = new java.util.concurrent.atomic.AtomicBoolean(false);
+            List<String> asked = new ArrayList<>();
+            AtomicBoolean go = new AtomicBoolean(false);
             FxTestSupport.runOnFx(() -> {
                 r.panel.setRenameParticipant((from, to, proceed) -> {
                     asked.add(from.getFileName() + ">" + to.getFileName() + " exists=" + Files.exists(to));
@@ -238,7 +249,7 @@ class ProjectPanelTreeFxTest {
                 r.press(r.tree, KeyCode.F2, false);
             });
             FxTestSupport.runOnFx(() -> r.promptAccept.accept("gamma.txt"));
-            assertEquals(java.util.List.of("alpha.txt>gamma.txt exists=false"), asked, "asked before the move");
+            assertEquals(List.of("alpha.txt>gamma.txt exists=false"), asked, "asked before the move");
             assertTrue(Files.exists(r.alpha), "the participant said no: nothing moves");
             assertTrue(r.renamed.isEmpty());
 
@@ -314,7 +325,7 @@ class ProjectPanelTreeFxTest {
             assertEquals(List.of(tr("project.newFolderExists", "docs")), List.copyOf(r.dialogs));
 
             // A folder cannot be created underneath a regular file.
-            String under = "alpha.txt" + java.io.File.separator + "inside";
+            String under = "alpha.txt" + File.separator + "inside";
             FxTestSupport.runOnFx(() -> r.promptAccept.accept(under));
             assertEquals(2, r.dialogs.size());
             assertTrue(
@@ -419,18 +430,17 @@ class ProjectPanelTreeFxTest {
     private static String read(Path file) {
         try {
             return Files.readString(file);
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
-    private static javafx.scene.input.KeyEvent key(KeyCode code, boolean control) {
-        return new javafx.scene.input.KeyEvent(
-                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, control, false, false);
+    private static KeyEvent key(KeyCode code, boolean control) {
+        return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, control, false, false);
     }
 
-    private static boolean isWithin(javafx.scene.Node node, javafx.scene.Node ancestor) {
-        for (javafx.scene.Node n = node; n != null; n = n.getParent()) {
+    private static boolean isWithin(Node node, Node ancestor) {
+        for (Node n = node; n != null; n = n.getParent()) {
             if (n == ancestor) {
                 return true;
             }
@@ -440,14 +450,13 @@ class ProjectPanelTreeFxTest {
 
     /** The path of the Map surface's selected entry, or null while it has none. */
     @SuppressWarnings("unchecked")
-    private static Path mapSelection(javafx.scene.layout.Region surface) {
-        return ((java.util.Optional<ProjectMapModel.Entry>)
-                        FxTestSupport.call(surface, "selectedEntry", new Class<?>[0]))
+    private static Path mapSelection(Region surface) {
+        return ((Optional<ProjectMapModel.Entry>) FxTestSupport.call(surface, "selectedEntry", new Class<?>[0]))
                 .map(ProjectMapModel.Entry::path)
                 .orElse(null);
     }
 
-    private static boolean mapContains(javafx.scene.layout.Region surface, Path path) {
+    private static boolean mapContains(Region surface, Path path) {
         return (boolean) FxTestSupport.call(surface, "contains", new Class<?>[] {Path.class}, path);
     }
 
@@ -475,7 +484,7 @@ class ProjectPanelTreeFxTest {
 
     /** Menu lookups that may legitimately find nothing. */
     private static final class RigMenus {
-        static javafx.scene.control.MenuItem entryOrNull(ContextMenu menu, String key) {
+        static MenuItem entryOrNull(ContextMenu menu, String key) {
             return ProjectPanelRig.entry(menu.getItems(), key);
         }
     }

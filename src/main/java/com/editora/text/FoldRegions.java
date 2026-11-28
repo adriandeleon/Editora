@@ -2,12 +2,23 @@ package com.editora.text;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.editops.PythonScan;
 import com.editora.editops.RegexLiterals;
+import com.editora.editops.ScalaIndent;
+import com.editora.editops.ShellScan;
+import com.editora.http.HttpFile;
+import com.editora.markdown.MarkdownBlocks;
+import com.editora.markdown.MarkdownLine;
+import com.editora.markdown.MarkdownOutline;
 import com.editora.typst.TypstOutline;
 import org.jspecify.annotations.Nullable;
 
@@ -115,20 +126,20 @@ public final class FoldRegions {
      * not end a block, and trailing blank lines are left outside it.
      */
     static List<Region> python(String text) {
-        List<com.editora.editops.PythonScan.Line> lines = com.editora.editops.PythonScan.scan(text);
+        List<PythonScan.Line> lines = PythonScan.scan(text);
         List<Region> out = new ArrayList<>();
         int n = lines.size();
         for (int i = 0; i < n; i++) {
-            com.editora.editops.PythonScan.Line l = lines.get(i);
+            PythonScan.Line l = lines.get(i);
             if (!l.statement()) {
                 continue;
             }
-            int end = com.editora.editops.PythonScan.statementEnd(lines, i);
-            com.editora.editops.PythonScan.Line last = lines.get(end);
+            int end = PythonScan.statementEnd(lines, i);
+            PythonScan.Line last = lines.get(end);
             if (last.lastCode() == ':' && last.depthAtEnd() == 0 && !last.stringAtEnd()) {
                 int w = pythonIndentWidth(text, l);
                 for (int j = end + 1; j < n; j++) {
-                    com.editora.editops.PythonScan.Line m = lines.get(j);
+                    PythonScan.Line m = lines.get(j);
                     if (m.blank() || (m.commentOnly() && pythonIndentWidth(text, m) <= w)) {
                         continue;
                     }
@@ -146,7 +157,7 @@ public final class FoldRegions {
     }
 
     /** A line's indent width as Python measures it (a tab advances to the next multiple of 8). */
-    private static int pythonIndentWidth(String text, com.editora.editops.PythonScan.Line line) {
+    private static int pythonIndentWidth(String text, PythonScan.Line line) {
         int w = 0;
         for (int k = line.start(); k < line.indentEnd(); k++) {
             w = text.charAt(k) == '\t' ? (w / 8 + 1) * 8 : w + 1;
@@ -157,8 +168,7 @@ public final class FoldRegions {
     /** Shell blocks that span lines, from the function/statement header to the closing line. */
     static List<Region> shell(String text) {
         List<Region> out = new ArrayList<>();
-        for (com.editora.editops.ShellScan.Block b :
-                com.editora.editops.ShellScan.scan(text).blocks()) {
+        for (ShellScan.Block b : ShellScan.scan(text).blocks()) {
             if (b.closeLine() > b.headerLine()) {
                 out.add(new Region(b.headerLine(), b.closeLine()));
             }
@@ -167,7 +177,7 @@ public final class FoldRegions {
     }
 
     /** Languages whose block comments are {@code /* *}{@code /} — the same set {@link #detect} braces-folds. */
-    private static final java.util.Set<String> SLASH_STAR_LANGUAGES = java.util.Set.of(
+    private static final Set<String> SLASH_STAR_LANGUAGES = Set.of(
             "java",
             "json",
             "c",
@@ -329,9 +339,9 @@ public final class FoldRegions {
     public static List<Region> canonicalOrder(List<Region> regions) {
         return regions.stream()
                 .distinct()
-                .sorted(java.util.Comparator.comparingInt(Region::endLine)
-                        .thenComparing(java.util.Comparator.comparingInt(Region::startLine)
-                                .reversed()))
+                .sorted(Comparator.comparingInt(Region::endLine)
+                        .thenComparing(
+                                Comparator.comparingInt(Region::startLine).reversed()))
                 .toList();
     }
 
@@ -517,11 +527,11 @@ public final class FoldRegions {
     /**
      * JavaScript, JSX and TSX: the brackets (parentheses too in a script, so {@code return (} … {@code );} and a
      * wrapped call fold), plus every JSX element written over several lines, from its opening tag to the closing
-     * tag (or {@code />}) at the same indent — how formatted JSX is laid out (JS/TS review A107). Regions with the
+     * tag (or {@code />}) at the same indent — how formatted JSX is laid out. Regions with the
      * same lines are kept once.
      */
     static List<Region> jsx(String text, String language) {
-        java.util.LinkedHashSet<Region> out = new java.util.LinkedHashSet<>(braces(text, Syntax.of(language)));
+        LinkedHashSet<Region> out = new LinkedHashSet<>(braces(text, Syntax.of(language)));
         String[] lines = text.split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
             String name = jsxOpeningTag(lines[i].strip());
@@ -591,7 +601,7 @@ public final class FoldRegions {
             } else if (close >= 0) {
                 inComment = false;
             }
-            if (wasInComment || !com.editora.editops.ScalaIndent.opensIndentedBlock(line)) {
+            if (wasInComment || !ScalaIndent.opensIndentedBlock(line)) {
                 continue;
             }
             int width = indentWidth(line);
@@ -609,9 +619,7 @@ public final class FoldRegions {
             if (end == i) {
                 continue;
             }
-            if (j < lines.length
-                    && indentWidth(lines[j]) == width
-                    && com.editora.editops.ScalaIndent.isEndMarker(lines[j])) {
+            if (j < lines.length && indentWidth(lines[j]) == width && ScalaIndent.isEndMarker(lines[j])) {
                 end = j;
             }
             out.add(new Region(i, end));
@@ -698,7 +706,7 @@ public final class FoldRegions {
      * Element regions by matched tags. In HTML ({@code html}) names match whatever their case ({@code <DIV>} …
      * {@code </div>}), void elements open nothing, and the content of a raw-text element ({@code <script>},
      * {@code <style>}, {@code <textarea>}…) is skipped to its own end tag, so {@code if (a<b)} in a script is not read
-     * as a tag that swallows the {@code </script>} (HTML review C11).
+     * as a tag that swallows the {@code </script>}.
      */
     private static List<Region> xml(String text, boolean html) {
         List<Region> out = new ArrayList<>();
@@ -718,7 +726,7 @@ public final class FoldRegions {
             }
             int line = lineOf(newlines, m.start());
             if (html) {
-                name = name.toLowerCase(java.util.Locale.ROOT);
+                name = name.toLowerCase(Locale.ROOT);
                 if (!closing && HtmlElements.isVoid(name)) {
                     continue;
                 }
@@ -784,7 +792,7 @@ public final class FoldRegions {
     static List<Region> http(String text) {
         List<Region> out = new ArrayList<>();
         String[] lines = text.split("\n", -1);
-        for (com.editora.http.HttpFile.Request r : com.editora.http.HttpFile.parse(text)) {
+        for (HttpFile.Request r : HttpFile.parse(text)) {
             int start = r.startLine();
             if (start > 0 && lines[start - 1].strip().startsWith("###")) {
                 start--; // the separator (with its title) is the fold header
@@ -816,22 +824,21 @@ public final class FoldRegions {
      * a {@code #} line in code or in a commented-out section opens none.
      */
     private static List<Region> markdown(String text) {
-        com.editora.markdown.MarkdownBlocks blocks = com.editora.markdown.MarkdownBlocks.scan(text);
+        MarkdownBlocks blocks = MarkdownBlocks.scan(text);
         int count = blocks.lineCount();
         List<Region> out = new ArrayList<>();
         if (blocks.frontMatterEnd() > 0) {
             out.add(new Region(0, blocks.frontMatterEnd()));
         }
-        for (com.editora.markdown.MarkdownBlocks.Fence fence : blocks.fences()) {
+        for (MarkdownBlocks.Fence fence : blocks.fences()) {
             if (fence.lastLine() > fence.openLine()) {
                 out.add(new Region(fence.openLine(), fence.lastLine()));
             }
         }
         for (int i = 0; i < count; i++) {
-            if (blocks.kind(i) == com.editora.markdown.MarkdownBlocks.Kind.HTML_COMMENT) {
+            if (blocks.kind(i) == MarkdownBlocks.Kind.HTML_COMMENT) {
                 int end = i;
-                while (end + 1 < count
-                        && blocks.kind(end + 1) == com.editora.markdown.MarkdownBlocks.Kind.HTML_COMMENT) {
+                while (end + 1 < count && blocks.kind(end + 1) == MarkdownBlocks.Kind.HTML_COMMENT) {
                     end++;
                 }
                 if (end > i) {
@@ -840,8 +847,7 @@ public final class FoldRegions {
                 i = end;
             }
         }
-        List<com.editora.markdown.MarkdownOutline.Heading> headings =
-                com.editora.markdown.MarkdownOutline.headings(text);
+        List<MarkdownOutline.Heading> headings = MarkdownOutline.headings(text);
         for (int h = 0; h < headings.size(); h++) {
             int start = headings.get(h).line();
             int end = count - 1;
@@ -867,9 +873,9 @@ public final class FoldRegions {
      * (wrapped text, a nested list, a code block inside it). An item ends at the next line indented no deeper
      * than its marker; trailing blank lines stay outside the fold.
      */
-    private static void markdownQuotesAndItems(com.editora.markdown.MarkdownBlocks blocks, List<Region> out) {
+    private static void markdownQuotesAndItems(MarkdownBlocks blocks, List<Region> out) {
         int count = blocks.lineCount();
-        java.util.ArrayDeque<int[]> open = new java.util.ArrayDeque<>(); // {indent, startLine}
+        ArrayDeque<int[]> open = new ArrayDeque<>(); // {indent, startLine}
         int lastContent = -1;
         int quoteStart = -1;
         for (int i = 0; i <= count; i++) {
@@ -897,7 +903,7 @@ public final class FoldRegions {
                     out.add(new Region(item[1], lastContent));
                 }
             }
-            if (text && com.editora.markdown.MarkdownLine.parse(line).isListItem()) {
+            if (text && MarkdownLine.parse(line).isListItem()) {
                 open.push(new int[] {indent, i});
             }
             lastContent = i;

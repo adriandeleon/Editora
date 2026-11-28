@@ -1,21 +1,44 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
+import com.editora.Os;
+import com.editora.ai.AiProvider;
+import com.editora.config.ConfigManager;
+import com.editora.config.ProjectSettings;
 import com.editora.config.Settings;
+import com.editora.diagram.DiagramService;
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorService;
 import com.editora.doctor.DoctorStatus;
+import com.editora.i18n.Messages;
 import com.editora.install.InstallCatalog;
+import com.editora.install.InstallTestAccess;
+import com.editora.install.WebServerInstall;
+import com.editora.install.XmlServerInstall;
+import com.editora.io.PollingWatchService;
+import com.editora.io.WatchServices;
+import com.editora.mermaid.MermaidService;
+import com.editora.process.ElevatedSave;
+import com.editora.process.ProcessRunner;
+import com.editora.run.PythonInterpreters;
+import com.editora.typst.TypstService;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
@@ -67,9 +90,9 @@ class DoctorCatalogFxTest {
     }
 
     private static class Ops implements DoctorCoordinator.Ops {
-        final com.editora.mermaid.MermaidService mermaid = new com.editora.mermaid.MermaidService();
-        final com.editora.diagram.DiagramService diagram = new com.editora.diagram.DiagramService();
-        final com.editora.typst.TypstService typst = new com.editora.typst.TypstService();
+        final MermaidService mermaid = new MermaidService();
+        final DiagramService diagram = new DiagramService();
+        final TypstService typst = new TypstService();
         boolean git = true;
         boolean lsp = true;
         boolean javaDebugFromServer;
@@ -87,7 +110,7 @@ class DoctorCatalogFxTest {
         String openedSettings;
         Path root;
         Set<String> configured = Set.of();
-        final List<String> commandsRun = new java.util.ArrayList<>();
+        final List<String> commandsRun = new ArrayList<>();
 
         @Override
         public Path projectRoot() {
@@ -105,17 +128,17 @@ class DoctorCatalogFxTest {
         }
 
         @Override
-        public com.editora.mermaid.MermaidService mermaidService() {
+        public MermaidService mermaidService() {
             return mermaid;
         }
 
         @Override
-        public com.editora.diagram.DiagramService diagramService() {
+        public DiagramService diagramService() {
             return diagram;
         }
 
         @Override
-        public com.editora.typst.TypstService typstService() {
+        public TypstService typstService() {
             return typst;
         }
 
@@ -151,10 +174,10 @@ class DoctorCatalogFxTest {
 
         final Map<String, String> failures = new HashMap<>();
 
-        /** Servers that exit before they are ready, by id → what they said (XML review A4). */
+        /** Servers that exit before they are ready, by id → what they said. */
         final Map<String, String> crashes = new HashMap<>();
 
-        /** Servers Editora would not start, by id → what the status line said (review 4, A32). */
+        /** Servers Editora would not start, by id → what the status line said. */
         final Map<String, String> refused = new HashMap<>();
 
         @Override
@@ -196,7 +219,7 @@ class DoctorCatalogFxTest {
      * the Doctor shows both, by the command the server is told to run, with an Install action (C2).
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // runs a sh script
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // runs a sh script
     void shellCheckAndShfmtAreCheckedWhileTheBashServerIsOn(@TempDir Path dir) throws Exception {
         Host host = new Host();
         Path shellcheck = executable(dir.resolve("bin/shellcheck"), "#!/bin/sh\necho 'version: 0.11.0'\n");
@@ -231,23 +254,22 @@ class DoctorCatalogFxTest {
     }
 
     /**
-     * The Python rows (Python review B16, decision 4): the interpreter Pyright analyses with, by version and
+     * The Python rows (decision 4): the interpreter Pyright analyses with, by version and
      * reason, beside the Pyright row; and the Ruff/Black formatter, shown with the language server off too.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // runs a sh script
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // runs a sh script
     void thePythonInterpreterAndFormatterAreChecked(@TempDir Path dir) throws Exception {
         Host host = new Host();
         Path venv = Files.createDirectories(dir.resolve(".venv"));
         Files.writeString(venv.resolve("pyvenv.cfg"), "home = /usr\n");
         Path python = executable(venv.resolve("bin/python"), "#!/bin/sh\necho Python 3.99.1\n");
         executable(venv.resolve("bin/ruff"), "#!/bin/sh\necho ruff 0.99.0\n");
-        var interp = new com.editora.run.PythonInterpreters.PythonInterpreter(
-                List.of(python.toString()), com.editora.run.PythonInterpreters.Source.PROJECT_VENV, venv);
+        var interp = new PythonInterpreters.PythonInterpreter(
+                List.of(python.toString()), PythonInterpreters.Source.PROJECT_VENV, venv);
         Ops ops = new Ops() {
             @Override
-            public java.util.function.Supplier<com.editora.run.PythonInterpreters.PythonInterpreter>
-                    pythonInterpreter() {
+            public Supplier<PythonInterpreters.PythonInterpreter> pythonInterpreter() {
                 return () -> interp;
             }
         };
@@ -272,14 +294,13 @@ class DoctorCatalogFxTest {
     @Test
     void aRemoteInterpreterIsNamedNotProbed() throws Exception {
         Host host = new Host();
-        var remote = new com.editora.run.PythonInterpreters.PythonInterpreter(
+        var remote = new PythonInterpreters.PythonInterpreter(
                 List.of("/home/u/proj/.venv/bin/python"),
-                com.editora.run.PythonInterpreters.Source.PROJECT_VENV,
-                java.nio.file.Path.of("/home/u/proj/.venv"));
+                PythonInterpreters.Source.PROJECT_VENV,
+                Path.of("/home/u/proj/.venv"));
         Ops ops = new Ops() {
             @Override
-            public java.util.function.Supplier<com.editora.run.PythonInterpreters.PythonInterpreter>
-                    pythonInterpreter() {
+            public Supplier<PythonInterpreters.PythonInterpreter> pythonInterpreter() {
                 return () -> remote;
             }
 
@@ -297,25 +318,25 @@ class DoctorCatalogFxTest {
     @Test
     void theFileWatchingRowSaysWhenTheSystemRefusesAWatcher() throws Exception {
         String limit = "User limit of inotify instances reached or too many open files";
-        com.editora.io.WatchServices.Opener previous = com.editora.io.WatchServices.setOpenerForTest(() -> {
-            throw new java.io.IOException(limit);
+        WatchServices.Opener previous = WatchServices.setOpenerForTest(() -> {
+            throw new IOException(limit);
         });
         try {
             DoctorCheck row =
                     spec(specs(new Host(), new Ops()), "fileWatch").probe().get();
-            assertEquals(com.editora.doctor.DoctorStatus.WARN, row.status());
+            assertEquals(DoctorStatus.WARN, row.status());
             assertEquals(limit, row.detail());
             assertEquals("doctor.tip.fileWatchPolling", row.tipKey());
         } finally {
-            com.editora.io.WatchServices.setOpenerForTest(previous);
+            WatchServices.setOpenerForTest(previous);
         }
-        com.editora.io.WatchServices.setOpenerForTest(() -> new com.editora.io.PollingWatchService());
+        WatchServices.setOpenerForTest(() -> new PollingWatchService());
         try {
             DoctorCheck row =
                     spec(specs(new Host(), new Ops()), "fileWatch").probe().get();
-            assertEquals(com.editora.doctor.DoctorStatus.OK, row.status(), "a watcher the system gives is fine");
+            assertEquals(DoctorStatus.OK, row.status(), "a watcher the system gives is fine");
         } finally {
-            com.editora.io.WatchServices.setOpenerForTest(previous);
+            WatchServices.setOpenerForTest(previous);
         }
     }
 
@@ -335,7 +356,7 @@ class DoctorCatalogFxTest {
      * than the 5.7 Editora is tested with is a warning whose Update installs the pinned release.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // symlinked launcher
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // symlinked launcher
     void theBashServerRowShowsItsVersionAndAnOldOneOffersUpdate(@TempDir Path dir) throws Exception {
         Host host = new Host();
         Ops ops = new Ops();
@@ -360,7 +381,7 @@ class DoctorCatalogFxTest {
      * with nothing on stderr, is no longer "OK": the row warns and offers Restart Language Servers.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // symlinked launcher
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // symlinked launcher
     void aServerWithoutNodeOrGivenUpOnIsAWarning(@TempDir Path dir) throws Exception {
         Host host = new Host();
         Ops ops = new Ops();
@@ -386,9 +407,9 @@ class DoctorCatalogFxTest {
      * installer's prerequisites, named as such, and an npm server its npm installed is found in its folder.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // POSIX launchers
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // POSIX launchers
     void theSettingsNodeJsCountsForTheInstallerAndItsServers(@TempDir Path dir) throws Exception {
-        var cached = com.editora.process.ProcessRunner.class.getDeclaredField("cachedPath");
+        var cached = ProcessRunner.class.getDeclaredField("cachedPath");
         cached.setAccessible(true);
         Object saved = cached.get(null);
         Path path = Files.createDirectories(dir.resolve("path"));
@@ -413,9 +434,7 @@ class DoctorCatalogFxTest {
             host.settings.setNodePath(bin.resolve("node").toString());
             DoctorCheck with = spec(specs(host, ops), "prereqs").probe().get();
             assertEquals(DoctorStatus.OK, with.status(), with.tipKey());
-            assertEquals(
-                    "python, tar, " + com.editora.i18n.Messages.tr("doctor.prereqs.fromSettingsNode", "npm, node"),
-                    with.detail());
+            assertEquals("python, tar, " + Messages.tr("doctor.prereqs.fromSettingsNode", "npm, node"), with.detail());
             DoctorCheck server = spec(specs(host, ops), "lsp.yaml").probe().get();
             assertEquals(DoctorStatus.OK, server.status(), server.tipKey());
             assertTrue(server.detail().contains(yaml.toString()), server.detail());
@@ -539,7 +558,7 @@ class DoctorCatalogFxTest {
         assertEquals(DoctorStatus.OPTIONAL, javaResult.status());
         assertEquals("doctor.tip.notConfigured", javaResult.tipKey());
 
-        // Missing, but no TypeScript file is open and the project has no package.json: not a problem (review A1).
+        // Missing, but no TypeScript file is open and the project has no package.json: not a problem.
         DoctorCheck ts = spec(specs, "lsp.typescript").placeholder();
         assertEquals(InstallCatalog.Lang.JAVASCRIPT.name(), ts.installArg());
         DoctorCheck tsResult = spec(specs, "lsp.typescript").probe().get();
@@ -581,7 +600,7 @@ class DoctorCatalogFxTest {
         Ops ops = new Ops();
         ops.debug = true;
         Path adapter = Files.createDirectories(dir.resolve("vsix/extension/adapter"))
-                .resolve(java.io.File.pathSeparatorChar == ';' ? "codelldb.exe" : "codelldb");
+                .resolve(File.pathSeparatorChar == ';' ? "codelldb.exe" : "codelldb");
         Files.writeString(adapter, "");
         host.settings.setRustDebugPath(dir.resolve("vsix").toString());
         DoctorCheck found = spec(specs(host, ops), "debug.rust").probe().get();
@@ -605,7 +624,7 @@ class DoctorCatalogFxTest {
         Ops ops = new Ops();
         ops.debug = true;
         Path dlv = Files.writeString(dir.resolve("dlv"), "#!/bin/sh\n");
-        org.junit.jupiter.api.Assumptions.assumeTrue(dlv.toFile().setExecutable(true) && Files.isExecutable(dlv));
+        Assumptions.assumeTrue(dlv.toFile().setExecutable(true) && Files.isExecutable(dlv));
         host.settings.setGoDebugPath(dlv.toString());
         DoctorCheck found = spec(specs(host, ops), "debug.go").probe().get();
         assertEquals(DoctorStatus.OK, found.status());
@@ -645,13 +664,13 @@ class DoctorCatalogFxTest {
         assertEquals("doctor.tip.missingInstallable", missing.tipKey());
         assertEquals(List.of("java-debug"), missing.tipArgs());
 
-        // A jdtls that ships java-debug has no jar to find; with LSP off nothing else matters (review A7).
+        // A jdtls that ships java-debug has no jar to find; with LSP off nothing else matters.
         ops.javaDebugFromServer = true;
         assertEquals(
                 DoctorStatus.OK,
                 spec(specs(host, ops), "debug.java").probe().get().status());
         ops.lsp = false;
-        // The fix is turning LSP on, not an install (review A3): no probe, no Install…, a Turn on.
+        // The fix is turning LSP on, not an install: no probe, no Install…, a Turn on.
         DoctorService.CheckSpec needsLspSpec = spec(specs(host, ops), "debug.java");
         assertNull(needsLspSpec.probe());
         DoctorCheck needsLsp = needsLspSpec.placeholder();
@@ -680,8 +699,7 @@ class DoctorCatalogFxTest {
     }
 
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(
-            org.junit.jupiter.api.condition.OS.WINDOWS) // runs a sh script as bin/java
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // runs a sh script as bin/java
     void theSelectedJdkIsJudgedByTheVersionItReports(@TempDir Path dir) throws Exception {
         Host host = new Host();
         Path current = dir.resolve("jdk-current");
@@ -760,21 +778,17 @@ class DoctorCatalogFxTest {
     @Test
     void theElevatedSaveRowAppearsOnlyWhereItIsSupportedAndSwitchedOn() throws Exception {
         Host host = new Host();
-        com.editora.Os.Kind os = com.editora.Os.current();
+        Os.Kind os = Os.current();
         host.settings.setAdminSave(false);
         assertFalse(has(specs(host, new Ops()), "adminSave"));
 
         host.settings.setAdminSave(true);
         List<DoctorService.CheckSpec> specs = specs(host, new Ops());
-        assertEquals(com.editora.process.ElevatedSave.supportedOnOs(os), has(specs, "adminSave"));
+        assertEquals(ElevatedSave.supportedOnOs(os), has(specs, "adminSave"));
         if (has(specs, "adminSave")) {
             DoctorCheck row = spec(specs, "adminSave").placeholder();
             assertEquals("editor", row.settingsKey());
-            assertEquals(
-                    os == com.editora.Os.Kind.MAC
-                            ? com.editora.process.ElevatedSave.OSASCRIPT
-                            : com.editora.process.ElevatedSave.PKEXEC,
-                    row.command());
+            assertEquals(os == Os.Kind.MAC ? ElevatedSave.OSASCRIPT : ElevatedSave.PKEXEC, row.command());
         }
     }
 
@@ -830,9 +844,7 @@ class DoctorCatalogFxTest {
         assertEquals("doctor.tip.httpNode", missing.tipKey());
         assertEquals(List.of(noNode), missing.tipArgs());
 
-        if (!System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win")) {
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
             Path old = executable(dir.resolve("old/node"), "#!/bin/sh\necho v18.19.0\n");
             host.settings.setHttpNodePath(old.toString());
             DoctorCheck warn =
@@ -852,7 +864,7 @@ class DoctorCatalogFxTest {
         assertFalse(has(specs(host, new Ops()), "http.scripts"), "no HTTP Client, no row");
     }
 
-    /** A feature-off row's Turn on runs that feature's own toggle, and only while the feature is off (review C5). */
+    /** A feature-off row's Turn on runs that feature's own toggle, and only while the feature is off. */
     @Test
     void turnOnRunsTheFeaturesToggleOnlyWhileItIsOff() throws Exception {
         Host host = new Host();
@@ -874,13 +886,12 @@ class DoctorCatalogFxTest {
     @Test
     void buildAndDebugRowsCheckATrustedProjectsCommands(@TempDir Path dir) throws Exception {
         Path project = Files.createDirectories(dir.resolve("project"));
-        Path file = com.editora.config.ProjectSettings.fileFor(project);
+        Path file = ProjectSettings.fileFor(project);
         Files.createDirectories(file.getParent());
         Files.writeString(file, """
                 {"buildCommands": {"maven": "/opt/team/mvn"}, "debugTools": {"python": "/opt/team/python"}}
                 """);
-        com.editora.config.ConfigManager config =
-                new com.editora.config.ConfigManager(Files.createDirectories(dir.resolve("config")));
+        ConfigManager config = new ConfigManager(Files.createDirectories(dir.resolve("config")));
         Host host = new Host();
         host.scope = new ProjectScope(() -> project, () -> config);
         host.scope.reads = Runnable::run; // the project file read in place: its values are there at once
@@ -903,7 +914,7 @@ class DoctorCatalogFxTest {
      * the HTTP row runs that Node.js too while its own field is blank.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // runs a sh script
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // runs a sh script
     void oneNodeRowNamesTheSharedNodeAndHttpScriptsUseIt(@TempDir Path dir) throws Exception {
         Path node = executable(dir.resolve("node-24/bin/node"), "#!/bin/sh\necho v24.99.0\n");
         Host host = new Host();
@@ -931,7 +942,7 @@ class DoctorCatalogFxTest {
     /**
      * The Maven pom.xml server runs as {@code java -cp "<dir>/*"}: {@code java} found is not "installed". A folder
      * lacking the jars the upstream bundle leaves out is "incomplete — Install… to repair"; a complete one is OK;
-     * a server that starts but fails its requests (Maven review C1/C2/C3) is a warning that says so.
+     * a server that starts but fails its requests is a warning that says so.
      */
     @Test
     void theMavenServerRowChecksItsFolderAndReportsAFailingServer(@TempDir Path dir) throws Exception {
@@ -947,7 +958,7 @@ class DoctorCatalogFxTest {
                 List.of(
                         javaExe.toString(),
                         "-cp",
-                        maven + java.io.File.separator + "*",
+                        maven + File.separator + "*",
                         "org.eclipse.lemminx.XMLServerLauncher"));
         ops.argv.put("json", List.of(javaExe.toString(), "--stdio"));
         ops.failures.put("json", "Internal error. — java.lang.NoClassDefFoundError: x");
@@ -969,7 +980,7 @@ class DoctorCatalogFxTest {
         assertEquals("doctor.tip.serverFailing", failing.tipKey());
         assertEquals("Internal error. — java.lang.NoClassDefFoundError: x", failing.detail());
 
-        // A server found on disk that exits as soon as it starts is not "OK" either: it says why (XML review A4).
+        // A server found on disk that exits as soon as it starts is not "OK" either: it says why.
         ops.failures.clear();
         ops.crashes.put("json", "version `GLIBC_2.34' not found");
         DoctorCheck crashing = spec(specs(host, ops), "lsp.json").probe().get();
@@ -980,7 +991,7 @@ class DoctorCatalogFxTest {
 
     /**
      * An XML command that loads lemminx-maven is not started, so its row is not "OK" (it was, while only the status
-     * line said so); the Java lemminx XML falls back to is named as such, with its release (review 4, A32).
+     * line said so); the Java lemminx XML falls back to is named as such, with its release.
      */
     @Test
     void theXmlRowSaysARefusedCommandAndNamesTheJavaFallback(@TempDir Path dir) throws Exception {
@@ -988,19 +999,12 @@ class DoctorCatalogFxTest {
         host.config = dir.resolve("config");
         Ops ops = new Ops();
         ops.servers = List.of("xml");
-        String javaExe = Path.of(
-                        System.getProperty("java.home"), "bin", com.editora.Os.isWindows() ? "java.exe" : "java")
+        String javaExe = Path.of(System.getProperty("java.home"), "bin", Os.isWindows() ? "java.exe" : "java")
                 .toString();
         Path copy = Files.createDirectories(dir.resolve("copy"));
         Files.writeString(copy.resolve("lemminx-maven-0.12.0.jar"), "");
         ops.configured = Set.of("xml");
-        ops.argv.put(
-                "xml",
-                List.of(
-                        javaExe,
-                        "-cp",
-                        copy + java.io.File.separator + "*",
-                        com.editora.install.InstallCatalog.LEMMINX_MAIN_CLASS));
+        ops.argv.put("xml", List.of(javaExe, "-cp", copy + File.separator + "*", InstallCatalog.LEMMINX_MAIN_CLASS));
 
         DoctorCheck refused = spec(specs(host, ops), "lsp.xml").probe().get();
         assertEquals(DoctorStatus.MISSING, refused.status(), refused.detail());
@@ -1015,22 +1019,18 @@ class DoctorCatalogFxTest {
 
         ops.refused.clear();
         ops.configured = Set.of();
-        Path maven = Files.createDirectories(host.config.resolve(com.editora.install.InstallCatalog.LEMMINX_MAVEN_DIR));
-        List<String> jars = new java.util.ArrayList<>();
-        for (String artifact : com.editora.install.XmlServerInstall.PLAIN_LEMMINX_ARTIFACTS) {
+        Path maven = Files.createDirectories(host.config.resolve(InstallCatalog.LEMMINX_MAVEN_DIR));
+        List<String> jars = new ArrayList<>();
+        for (String artifact : XmlServerInstall.PLAIN_LEMMINX_ARTIFACTS) {
             String version = artifact.equals("org.eclipse.lemminx")
                     ? "0.30.1"
-                    : artifact.equals("jsoup") ? com.editora.install.InstallCatalog.JSOUP_VERSION : "1.0";
+                    : artifact.equals("jsoup") ? InstallCatalog.JSOUP_VERSION : "1.0";
             jars.add(Files.writeString(maven.resolve(artifact + "-" + version + ".jar"), "")
                     .toString());
         }
         ops.argv.put(
                 "xml",
-                List.of(
-                        javaExe,
-                        "-cp",
-                        String.join(java.io.File.pathSeparator, jars),
-                        com.editora.install.InstallCatalog.LEMMINX_MAIN_CLASS));
+                List.of(javaExe, "-cp", String.join(File.pathSeparator, jars), InstallCatalog.LEMMINX_MAIN_CLASS));
         DoctorCheck fallback = spec(specs(host, ops), "lsp.xml").probe().get();
         assertEquals(DoctorStatus.OK, fallback.status(), fallback.tipKey());
         assertTrue(fallback.detail().startsWith(tr("lsp.xml.javaFallback", "0.30.1") + " — "), fallback.detail());
@@ -1046,7 +1046,7 @@ class DoctorCatalogFxTest {
         Host host = new Host();
         Ops ops = new Ops();
         Path prefix = dir.resolve("npm-global");
-        Path pkg = com.editora.install.InstallTestAccess.webServersLayout(prefix, true);
+        Path pkg = InstallTestAccess.webServersLayout(prefix, true);
         Path launcher = executable(pkg.resolve("bin/vscode-html-language-server"), "#!/bin/sh\nexit 0\n");
         ops.servers = List.of("html");
         ops.argv.put("html", List.of(launcher.toString(), "--stdio"));
@@ -1062,7 +1062,7 @@ class DoctorCatalogFxTest {
         assertEquals("doctor.tip.htmlNoTsLibsOwn", own.tipKey());
         assertEquals(DoctorCheck.Install.NONE, own.install(), "Install would not change the user's command (A10)");
 
-        com.editora.install.WebServerInstall.linkTypeScriptLibs(prefix);
+        WebServerInstall.linkTypeScriptLibs(prefix);
         ops.configured = Set.of();
         DoctorCheck fixed = spec(specs(host, ops), "lsp.html").probe().get();
         assertEquals(DoctorStatus.OK, fixed.status(), fixed.tipKey());
@@ -1080,16 +1080,15 @@ class DoctorCatalogFxTest {
     void editorasOwnCopyIsNamedByItsProgram(@TempDir Path dir) throws Exception {
         Host host = new Host();
         host.config = dir.resolve("config");
-        Path prefix = com.editora.install.WebServerInstall.folder(host.config);
-        Path pkg = com.editora.install.InstallTestAccess.webServersLayout(prefix, true);
-        com.editora.install.WebServerInstall.linkTypeScriptLibs(prefix);
+        Path prefix = WebServerInstall.folder(host.config);
+        Path pkg = InstallTestAccess.webServersLayout(prefix, true);
+        WebServerInstall.linkTypeScriptLibs(prefix);
         Path launcher = executable(pkg.resolve("bin/vscode-html-language-server"), "#!/bin/sh\nexit 0\n");
         Ops ops = new Ops();
         ops.servers = List.of("html");
         ops.argv.put("html", List.of(launcher.toString(), "--stdio"));
 
-        String shown =
-                com.editora.i18n.Messages.tr("doctor.command.editorasCopy", "vscode-html-language-server --stdio");
+        String shown = Messages.tr("doctor.command.editorasCopy", "vscode-html-language-server --stdio");
         assertEquals(shown, spec(specs(host, ops), "lsp.html").placeholder().command());
         DoctorCheck probed = spec(specs(host, ops), "lsp.html").probe().get();
         assertEquals(shown, probed.command());
@@ -1111,19 +1110,19 @@ class DoctorCatalogFxTest {
         host.settings.setAiEnabled(true);
 
         host.settings.setAiProvider("anthropic");
-        host.settings.setApiKeyFor(com.editora.ai.AiProvider.ANTHROPIC, "");
+        host.settings.setApiKeyFor(AiProvider.ANTHROPIC, "");
         DoctorCheck noKey = spec(specs(host, ops), "ai.provider").placeholder();
         assertEquals(DoctorStatus.MISSING, noKey.status());
         assertEquals("doctor.tip.aiKey", noKey.tipKey());
 
-        host.settings.setApiKeyFor(com.editora.ai.AiProvider.ANTHROPIC, "sk-test-not-a-real-key");
-        host.settings.setAiEndpointFor(com.editora.ai.AiProvider.ANTHROPIC, "");
+        host.settings.setApiKeyFor(AiProvider.ANTHROPIC, "sk-test-not-a-real-key");
+        host.settings.setAiEndpointFor(AiProvider.ANTHROPIC, "");
         DoctorCheck keyed = spec(specs(host, ops), "ai.provider").placeholder();
         assertEquals(DoctorStatus.OK, keyed.status());
-        assertEquals(com.editora.ai.AiProvider.ANTHROPIC.defaultEndpoint(), keyed.detail(), "the default endpoint");
+        assertEquals(AiProvider.ANTHROPIC.defaultEndpoint(), keyed.detail(), "the default endpoint");
 
         host.settings.setAiProvider("lmstudio");
-        host.settings.setAiEndpointFor(com.editora.ai.AiProvider.LMSTUDIO, "http://127.0.0.1:9999/v1/chat/completions");
+        host.settings.setAiEndpointFor(AiProvider.LMSTUDIO, "http://127.0.0.1:9999/v1/chat/completions");
         DoctorCheck local = spec(specs(host, ops), "ai.provider").placeholder();
         assertEquals(DoctorStatus.OK, local.status(), "a local server needs no key");
         assertEquals("http://127.0.0.1:9999/v1/chat/completions", local.detail());

@@ -1,10 +1,21 @@
 package com.editora.ui;
 
+import java.util.Map;
+
+import javafx.beans.value.ChangeListener;
 import javafx.event.EventHandler;
+import javafx.scene.Node;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.VBox;
+import javafx.stage.Popup;
+import javafx.stage.Window;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.editor.PopupSheets;
+import com.editora.editor.UiZoom;
+import com.editora.editor.markdown.CodeFences;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -12,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * The LSP hover card's size and keys ({@link LspCoordinator}'s Show Documentation): as wide as its code needs, no
  * taller than part of the window, and scrolled from the keyboard. bash-language-server answers a command's hover
  * with its whole man page (8 KB for {@code ls}), which could be read only with the mouse wheel, its lines cut at
- * the card's right edge (Bash review C7).
+ * the card's right edge.
  */
 final class HoverCard {
 
@@ -41,7 +52,7 @@ final class HoverCard {
      * line in characters — clamped to {@link #maxWidth}; 0 without a code block.
      */
     static double codeWidth(String markdown) {
-        int longest = com.editora.editor.markdown.CodeFences.longestLine(markdown);
+        int longest = CodeFences.longestLine(markdown);
         return longest == 0 ? 0 : Math.min(maxWidth(markdown), longest * CODE_CHAR_WIDTH + CODE_CHROME);
     }
 
@@ -62,7 +73,7 @@ final class HoverCard {
     }
 
     static double maxHeight(CodeArea area) {
-        javafx.stage.Window w = area.getScene() == null ? null : area.getScene().getWindow();
+        Window w = area.getScene() == null ? null : area.getScene().getWindow();
         return maxHeight(w == null ? 0 : w.getHeight());
     }
 
@@ -71,8 +82,7 @@ final class HoverCard {
      * keys scroll the card instead of the editor. Only while the keymap binds them to paging, so IntelliJ's
      * {@code C-v} stays Paste (and, moving the caret, closes the card).
      */
-    static final java.util.Map<String, String> SCROLL_CHORDS =
-            java.util.Map.of("C-v", "nav.pageDown", "M-v", "nav.pageUp");
+    static final Map<String, String> SCROLL_CHORDS = Map.of("C-v", "nav.pageDown", "M-v", "nav.pageUp");
 
     /** What one press does to the card: close it, scroll it a page, or nothing (the key is the editor's). */
     enum Key {
@@ -135,7 +145,7 @@ final class HoverCard {
      * elsewhere, caret movement or scrolling, paged with Page Down/Up. {@code onHidden} runs once it closes. The
      * editor's Show Documentation and a Project Map card's Quick Documentation both show it.
      */
-    static javafx.stage.Popup show(CodeArea area, javafx.scene.Node content, String markdown, Runnable onHidden) {
+    static Popup show(CodeArea area, Node content, String markdown, Runnable onHidden) {
         return show(area, content, markdown, onHidden, null);
     }
 
@@ -143,12 +153,8 @@ final class HoverCard {
      * As {@link #show(CodeArea, javafx.scene.Node, String, Runnable)}, under the screen point {@code mouse} rather
      * than at the caret when it is given (the mouse resting on a Project Map card's text).
      */
-    static javafx.stage.Popup show(
-            CodeArea area,
-            javafx.scene.Node content,
-            String markdown,
-            Runnable onHidden,
-            javafx.geometry.@Nullable Point2D mouse) {
+    static Popup show(
+            CodeArea area, Node content, String markdown, Runnable onHidden, javafx.geometry.@Nullable Point2D mouse) {
         // In a scroll pane no taller than part of the window: a command's hover from bash-language-server is
         // its whole man page (8 KB for `ls`), which made a popup thousands of pixels tall with most of it
         // off screen and out of reach.
@@ -158,26 +164,26 @@ final class HoverCard {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         scroll.setFocusTraversable(false);
-        scroll.setMaxWidth(maxWidth(markdown)); // a man page's 80 columns uncut (Bash review C7)
+        scroll.setMaxWidth(maxWidth(markdown)); // a man page's 80 columns uncut
         scroll.setMaxHeight(maxHeight(area));
         // Wide enough for the signature: the popup sized itself to the docstring's prose, so Pyright's
-        // `def helper(` block scrolled sideways under its own language tag (Python review B12).
+        // `def helper(` block scrolled sideways under its own language tag.
         scroll.setMinWidth(codeWidth(markdown));
-        javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(scroll);
+        VBox box = new VBox(scroll);
         box.getStyleClass().add("lsp-hover-popup");
         box.setMaxWidth(maxWidth(markdown));
         box.getStylesheets()
                 .addAll(
-                        com.editora.editor.UiZoom.sheet(HoverCard.class
+                        UiZoom.sheet(HoverCard.class
                                 .getResource("/com/editora/styles/app.css")
                                 .toExternalForm()),
-                        com.editora.editor.UiZoom.sheet(HoverCard.class
+                        UiZoom.sheet(HoverCard.class
                                 .getResource("/com/editora/styles/syntax.css")
                                 .toExternalForm()));
-        com.editora.editor.PopupSheets.followOwnerTheme(
+        PopupSheets.followOwnerTheme(
                 box, area.getScene() == null ? null : area.getScene().getWindow());
 
-        javafx.stage.Popup popup = new javafx.stage.Popup();
+        Popup popup = new Popup();
         popup.setAutoHide(true); // click outside / focus loss dismisses it
         popup.setConsumeAutoHidingEvents(false);
         // Escape is the key filter's below, which closes the card and consumes the key: the popup's own hide on
@@ -188,16 +194,15 @@ final class HoverCard {
         // Dismiss on Escape, caret movement, or scroll, page with Page Down/Up (and Emacs's C-v/M-v, which the
         // keymap hands over while it shows: C7) — all detached again when the popup hides.
         EventHandler<KeyEvent> esc = keys(scroll, popup::hide);
-        javafx.beans.value.ChangeListener<Object> dismiss = (o, a, b) -> popup.hide();
-        boolean ownChords =
-                area.getProperties().putIfAbsent(com.editora.command.KeyDispatcher.OWNED_CHORDS, SCROLL_CHORDS) == null;
+        ChangeListener<Object> dismiss = (o, a, b) -> popup.hide();
+        boolean ownChords = area.getProperties().putIfAbsent(KeyDispatcher.OWNED_CHORDS, SCROLL_CHORDS) == null;
         area.addEventFilter(KeyEvent.KEY_PRESSED, esc);
         area.caretPositionProperty().addListener(dismiss);
         area.estimatedScrollYProperty().addListener(dismiss);
         popup.setOnHidden(ev -> {
             area.removeEventFilter(KeyEvent.KEY_PRESSED, esc);
             if (ownChords) {
-                area.getProperties().remove(com.editora.command.KeyDispatcher.OWNED_CHORDS, SCROLL_CHORDS);
+                area.getProperties().remove(KeyDispatcher.OWNED_CHORDS, SCROLL_CHORDS);
             }
             area.caretPositionProperty().removeListener(dismiss);
             area.estimatedScrollYProperty().removeListener(dismiss);
@@ -209,7 +214,7 @@ final class HoverCard {
         } else {
             popup.show(area, mouse.getX(), mouse.getY() + MOUSE_GAP); // below the pointer, not under it
         }
-        scroll.setVvalue(0); // from its first line, whatever layout scrolled to (HTML review B8)
+        scroll.setVvalue(0); // from its first line, whatever layout scrolled to
         return popup;
     }
 }

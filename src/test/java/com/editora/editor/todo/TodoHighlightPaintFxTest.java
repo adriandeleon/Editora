@@ -3,6 +3,7 @@ package com.editora.editor.todo;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import javafx.geometry.Bounds;
 import javafx.scene.Scene;
@@ -150,7 +151,7 @@ class TodoHighlightPaintFxTest {
                         String web = String.format("#%06x", i * 4099);
                         assertEquals(Color.web(web), TodoColors.solid(web), web);
                     }
-                    java.util.Map<?, ?> solid = EditorFx.staticField(TodoColors.class, "SOLID");
+                    Map<?, ?> solid = EditorFx.staticField(TodoColors.class, "SOLID");
                     assertTrue(
                             solid.size() <= 256,
                             "a stream of distinct values never grows it past its cap: " + solid.size());

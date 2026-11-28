@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** ESLint's {@code --format json} report → problems, fixes and the fixed text (JS review F). */
+/** ESLint's {@code --format json} report → problems, fixes and the fixed text. */
 class EslintReportTest {
 
     /** What ESLint 9 prints for {@code const x = 1;\nvar y == 2} (shape copied from its docs). */

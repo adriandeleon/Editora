@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
@@ -19,8 +21,7 @@ import com.editora.process.ProcessRunner;
  */
 public final class ExternalToolService {
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(ExternalToolService.class.getName());
+    private static final Logger LOG = Logger.getLogger(ExternalToolService.class.getName());
 
     /** Hard cap so a hung CLI can't leak a process/thread; the buffer is fed and drained off-thread. */
     public static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(2);
@@ -42,7 +43,7 @@ public final class ExternalToolService {
                 // exec.submit discards the Future, so an Error (an OutOfMemoryError on a huge capture, say)
                 // would be swallowed into it: onResult never runs and the caller's "Running…" status spins
                 // forever. The same reason PdfExportService/PrintService catch Throwable.
-                LOG.log(java.util.logging.Level.WARNING, "external tool failed: " + inv.displayCommand(), t);
+                LOG.log(Level.WARNING, "external tool failed: " + inv.displayCommand(), t);
                 String message = t.toString();
                 r = new ProcessRunner.Result(-1, "", message);
             }

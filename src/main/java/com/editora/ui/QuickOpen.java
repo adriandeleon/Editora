@@ -8,6 +8,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -15,15 +16,20 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.TextFlow;
 import javafx.stage.Window;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.UiZoom;
+import com.editora.i18n.Messages;
+import com.editora.perf.BlockingSites;
 import com.editora.search.FuzzyMatch;
 import org.jspecify.annotations.Nullable;
 
@@ -143,7 +149,7 @@ public class QuickOpen<T> {
     }
 
     /** A key that acts on the highlighted row and keeps the picker open: the list is read again after it. */
-    private record RowAction<U>(javafx.scene.input.KeyCombination key, String legend, Consumer<U> action) {}
+    private record RowAction<U>(KeyCombination key, String legend, Consumer<U> action) {}
 
     private final List<RowAction<T>> rowActions = new ArrayList<>();
 
@@ -151,7 +157,7 @@ public class QuickOpen<T> {
      * Adds a key that acts on the highlighted row without closing the picker (the breakpoints list's enable /
      * remove keys): {@code legend} is the already-translated entry for the key legend under the list.
      */
-    public void addRowAction(javafx.scene.input.KeyCombination key, String legend, Consumer<T> action) {
+    public void addRowAction(KeyCombination key, String legend, Consumer<T> action) {
         rowActions.add(new RowAction<>(key, legend, action));
     }
 
@@ -179,9 +185,9 @@ public class QuickOpen<T> {
     /** The sentence for a list with no rows: nothing to choose from at all, or nothing that matches what was typed. */
     private String placeholderText() {
         if (!all.isEmpty()) {
-            return com.editora.i18n.Messages.tr("search.none");
+            return Messages.tr("search.none");
         }
-        return emptyText != null ? emptyText : com.editora.i18n.Messages.tr("picker.empty");
+        return emptyText != null ? emptyText : Messages.tr("picker.empty");
     }
 
     /** The title over the list: one picker serves two commands (Insert Snippet, Surround With — ET2). */
@@ -222,7 +228,7 @@ public class QuickOpen<T> {
      *
      * <p>Only honoured while the query is empty; once the user types, the best match leads as before.
      */
-    public void setCurrentItem(java.util.function.Supplier<T> currentItem) {
+    public void setCurrentItem(Supplier<T> currentItem) {
         this.currentItem = currentItem;
     }
 
@@ -295,7 +301,7 @@ public class QuickOpen<T> {
         // Hug the result count: a fixed cell size lets the list size to its rows, capped at MAX_VISIBLE
         // (then it scrolls), so the popup isn't a fixed-tall box with empty space for a few matches.
         followCellSize();
-        items.addListener((javafx.collections.ListChangeListener<T>) c -> resizeList());
+        items.addListener((ListChangeListener<T>) c -> resizeList());
         list.setCellFactory(v -> new ItemCell());
         list.getSelectionModel().selectedItemProperty().addListener((o, was, now) -> {
             if (showing && onPreview != null && now != null) {
@@ -310,7 +316,7 @@ public class QuickOpen<T> {
         input.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
         // Emacs caret movement + basic editing in the query field. Registered after onKey so the picker's own
         // list navigation (C-n/C-p/C-g) consumes those chords first and the keymap yields to it (isConsumed).
-        com.editora.command.TextInputKeymap.installShared(input);
+        TextInputKeymap.installShared(input);
         header.setText(title);
         header.getStyleClass().add("palette-title");
         hint.getStyleClass().add("palette-hint");
@@ -436,7 +442,7 @@ public class QuickOpen<T> {
         List<String> matched = matchKeys;
         search.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(FILTER_SITE);
+                    BlockingSites.enter(FILTER_SITE);
                     record Scored(int index, int score) {}
                     List<Scored> scored = new ArrayList<>();
                     for (int i = 0; i < matched.size(); i++) {
@@ -542,7 +548,7 @@ public class QuickOpen<T> {
     private final class ItemCell extends ListCell<T> {
         // A TextFlow rather than a Label, so the characters that matched can be emboldened. The icon
         // therefore needs its own slot: a TextFlow has no graphic property to hang it off.
-        private final javafx.scene.text.TextFlow title = new javafx.scene.text.TextFlow();
+        private final TextFlow title = new TextFlow();
         private final HBox titleBox = UiZoom.spacing(new HBox(title), 6);
         private final Label sub = new Label();
         private final HBox box = UiZoom.spacing(new HBox(titleBox, spacer(), sub), 10);
@@ -585,7 +591,7 @@ public class QuickOpen<T> {
             appliedClass = itemStyleClass == null ? null : itemStyleClass.apply(item);
             String plainClass = appliedClass == null ? MatchText.PLAIN : appliedClass;
             title.getChildren().setAll(MatchText.runs(label.apply(item), currentQuery, plainClass));
-            javafx.scene.Node icon = itemIcon == null ? null : itemIcon.apply(item);
+            Node icon = itemIcon == null ? null : itemIcon.apply(item);
             if (icon == null) {
                 titleBox.getChildren().setAll(title);
             } else {

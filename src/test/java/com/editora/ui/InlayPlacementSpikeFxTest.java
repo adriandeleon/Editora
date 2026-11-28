@@ -1,8 +1,11 @@
 package com.editora.ui;
 
+import javafx.geometry.Point2D;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
+import javafx.scene.shape.MoveTo;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
@@ -27,7 +30,7 @@ class InlayPlacementSpikeFxTest {
     }
 
     /** Lays out a TextFlow off-screen and returns it, so rangeShape/hitTest have real geometry. */
-    private static TextFlow laidOut(javafx.scene.Node... children) {
+    private static TextFlow laidOut(Node... children) {
         TextFlow flow = new TextFlow(children);
         flow.setPrefWidth(2000); // no wrapping: everything stays on one line
         StackPane root = new StackPane(flow);
@@ -40,7 +43,7 @@ class InlayPlacementSpikeFxTest {
     private static double startX(TextFlow flow, int from, int to) {
         var shape = flow.rangeShape(from, to);
         assertTrue(shape.length > 0, "expected a non-empty range shape");
-        return ((javafx.scene.shape.MoveTo) shape[0]).getX();
+        return ((MoveTo) shape[0]).getX();
     }
 
     @Test
@@ -85,7 +88,7 @@ class InlayPlacementSpikeFxTest {
         FxTestSupport.runOnFx(() -> {
             TextFlow flow = laidOut(new Text("copy("), new Text("overwrite:"), new Text("true);"));
             // "copy(" (5) + "overwrite:" (10) → 't' of "true" is at index 15, not 5.
-            var hit = flow.hitTest(new javafx.geometry.Point2D(startX(flow, 15, 16) + 1, 8));
+            var hit = flow.hitTest(new Point2D(startX(flow, 15, 16) + 1, 8));
             assertEquals(15, hit.getCharIndex(), "a Text child contributes every one of its characters");
         });
     }

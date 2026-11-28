@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
@@ -37,6 +39,8 @@ import com.editora.command.KeymapManager;
 import com.editora.editor.ControlNames;
 import com.editora.vfs.LoginPrompt;
 import com.editora.vfs.RemoteConnection;
+import com.editora.vfs.RemoteFileSystems;
+import com.editora.vfs.SshEnvironment;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,7 +69,7 @@ class RemoteSitesFxTest {
             "docs.example.test", 22, "ada", RemoteConnection.AuthMethod.PASSWORD, null, null, null);
 
     @org.junit.jupiter.api.io.TempDir
-    java.nio.file.Path sshDir;
+    Path sshDir;
 
     private Host host;
     private Ops ops;
@@ -86,10 +90,8 @@ class RemoteSitesFxTest {
         ops.saved.addAll(List.of(BUILD, DOCS));
         FxTestSupport.runOnFx(() -> {
             // Its own ~/.ssh: the form reads ssh's config, and must not read the one of whoever runs the tests.
-            coordinator = new RemoteCoordinator(
-                    host,
-                    ops,
-                    new com.editora.vfs.RemoteFileSystems(null, null, com.editora.vfs.SshEnvironment.at(sshDir)));
+            coordinator =
+                    new RemoteCoordinator(host, ops, new RemoteFileSystems(null, null, SshEnvironment.at(sshDir)));
             panel = coordinator.panel();
             overlayRoot = new StackPane(panel);
             host.overlay.install(overlayRoot);
@@ -263,13 +265,13 @@ class RemoteSitesFxTest {
 
     @Test
     void theSshConfigsHostsCanBePickedAndFillTheUserAndPortUntilYouTypeThem() throws Exception {
-        java.nio.file.Files.writeString(
+        Files.writeString(
                 sshDir.resolve("config"),
                 "Host box\n  HostName 10.1.2.3\n  Port 2222\n  User ana\n  ProxyJump bastion\nHost *.corp\n  User x\n");
         FxTestSupport.runOnFx(() -> button(panel, tr("remotePanel.new")).fire());
         Parent form = form();
-        javafx.scene.control.MenuButton fromConfig = FxTestSupport.callOnFx(() -> (javafx.scene.control.MenuButton)
-                form.lookupAll(".menu-button").stream().findFirst().orElse(null));
+        MenuButton fromConfig = FxTestSupport.callOnFx(() ->
+                (MenuButton) form.lookupAll(".menu-button").stream().findFirst().orElse(null));
         assertNotNull(fromConfig, "the config's hosts are offered");
         assertEquals(
                 List.of("box"),

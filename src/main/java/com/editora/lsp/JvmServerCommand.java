@@ -1,6 +1,12 @@
 package com.editora.lsp;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+
+import com.editora.install.InstallCatalog;
+import com.editora.run.JdkToolchain;
+import com.editora.run.ProgramArgs;
 
 /**
  * The launch command of a language server that is a jar run by {@code java}: a configured
@@ -22,16 +28,16 @@ public final class JvmServerCommand {
         if (command == null || command.isBlank() || jdkHome == null || jdkHome.isBlank()) {
             return command == null ? "" : command;
         }
-        List<String> argv = com.editora.run.ProgramArgs.commandLine(command);
+        List<String> argv = ProgramArgs.commandLine(command);
         if (argv.isEmpty() || !"java".equals(argv.get(0))) {
             return command;
         }
-        String java = com.editora.run.JdkToolchain.javaExecutable(jdkHome);
+        String java = JdkToolchain.javaExecutable(jdkHome);
         if (java.isBlank()) {
             return command;
         }
         String rest = command.stripLeading().substring("java".length());
-        return com.editora.install.InstallCatalog.quoteCommandPath(java) + rest;
+        return InstallCatalog.quoteCommandPath(java) + rest;
     }
 
     /**
@@ -49,7 +55,7 @@ public final class JvmServerCommand {
                 return argv;
             }
         }
-        List<String> out = new java.util.ArrayList<>(argv.size() + 1);
+        List<String> out = new ArrayList<>(argv.size() + 1);
         out.add(argv.get(0));
         out.add("-Duser.home=" + home);
         out.addAll(argv.subList(1, argv.size()));
@@ -62,7 +68,7 @@ public final class JvmServerCommand {
             return false;
         }
         String p = program.replace('\\', '/');
-        String name = p.substring(p.lastIndexOf('/') + 1).toLowerCase(java.util.Locale.ROOT);
+        String name = p.substring(p.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
         return name.equals("java") || name.equals("java.exe") || name.equals("javaw.exe");
     }
 }

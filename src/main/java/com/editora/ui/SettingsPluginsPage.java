@@ -1,8 +1,12 @@
 package com.editora.ui;
 
+import java.net.URI;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -14,10 +18,16 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import atlantafx.base.theme.Styles;
 import com.editora.config.ConfigManager;
+import com.editora.config.PluginStore;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.perf.OffFx;
+import com.editora.plugin.PluginDescriptor;
+import com.editora.plugin.PluginManager;
+import com.editora.plugin.PluginRegistry;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import org.jspecify.annotations.Nullable;
@@ -65,11 +75,11 @@ final class SettingsPluginsPage {
 
     private @Nullable Runnable onBrowsePlugins; // → MainController.browsePlugins
     private @Nullable Runnable onInstallPluginFromFile; // → MainController.installPluginFromDisk
-    private @Nullable Consumer<com.editora.plugin.PluginDescriptor> onUninstallPlugin; // the clicked row's plugin
+    private @Nullable Consumer<PluginDescriptor> onUninstallPlugin; // the clicked row's plugin
     /** Ticking a row: asks the consent (what it can do) and stores it; false = not enabled. */
-    private java.util.function.Predicate<com.editora.plugin.PluginDescriptor> onEnablePlugin = d -> false;
+    private Predicate<PluginDescriptor> onEnablePlugin = d -> false;
     /** Unticking a row: switches it off. */
-    private Consumer<com.editora.plugin.PluginDescriptor> onDisablePlugin = d -> {};
+    private Consumer<PluginDescriptor> onDisablePlugin = d -> {};
 
     private @Nullable Label pluginStatusLabel; // what Browse / Install from file did, said where the user clicked
     /** What the installed list was last built from; an unchanged list is not rebuilt on every Settings open. */
@@ -88,9 +98,9 @@ final class SettingsPluginsPage {
     public void setPluginActions(
             Runnable onBrowse,
             Runnable onInstallFromFile,
-            Consumer<com.editora.plugin.PluginDescriptor> onUninstall,
-            java.util.function.Predicate<com.editora.plugin.PluginDescriptor> onEnable,
-            Consumer<com.editora.plugin.PluginDescriptor> onDisable) {
+            Consumer<PluginDescriptor> onUninstall,
+            Predicate<PluginDescriptor> onEnable,
+            Consumer<PluginDescriptor> onDisable) {
         this.onBrowsePlugins = onBrowse;
         this.onInstallPluginFromFile = onInstallFromFile;
         this.onUninstallPlugin = onUninstall;
@@ -114,7 +124,7 @@ final class SettingsPluginsPage {
                 pluginCheck,
                 tr("settings.plugins.restart"),
                 "plugins extensions enable support restart apply");
-        if (com.editora.plugin.PluginManager.disabledForSession()) {
+        if (PluginManager.disabledForSession()) {
             Label off = SettingsWindow.note(tr("settings.plugins.disabledForSession"));
             off.getStyleClass().add("settings-git-missing");
             off.setWrapText(true);
@@ -126,12 +136,12 @@ final class SettingsPluginsPage {
         Card installed = w.card(p, tr("settings.plugins.installed"));
         Button reload = FocusCommands.press(new Button(tr("settings.plugins.reload")), "plugins.reload");
         reload.setOnAction(e -> {
-            com.editora.plugin.PluginManager manager = pluginManager;
+            PluginManager manager = pluginManager;
             if (manager != null && !reload.isDisabled()) {
                 // The list only: what runs is the launch's set until a restart. The folder is read off the FX
                 // thread (PERF-01, Pauta 6.2.0); the button waits for it, so a second press reads nothing twice.
                 reload.setDisable(true);
-                com.editora.perf.OffFx.run("plugins-reload", manager::discover, failure -> {
+                OffFx.run("plugins-reload", manager::discover, failure -> {
                     reload.setDisable(false);
                     pluginListKey = null;
                     refreshPluginList();
@@ -191,7 +201,7 @@ final class SettingsPluginsPage {
                 "plugins browse install file zip marketplace registry");
         TextField registryField = new TextField();
         pluginRegistryField = registryField;
-        pluginRegistryField.setPromptText(com.editora.config.Settings.DEFAULT_PLUGIN_REGISTRY);
+        pluginRegistryField.setPromptText(Settings.DEFAULT_PLUGIN_REGISTRY);
         // Wide enough to show a full registry URL (the default is ~75 chars); also grows with the page.
         pluginRegistryField.setPrefColumnCount(64);
         UiZoom.prefWidth(pluginRegistryField, 560);
@@ -207,7 +217,7 @@ final class SettingsPluginsPage {
                         config.getSettings().getPluginRegistryUrl(),
                         config.getSettings().getPluginRegistryUrlRaw()),
                 now -> {
-                    if (!com.editora.config.Settings.isAcceptableRegistryUrl(now)) {
+                    if (!Settings.isAcceptableRegistryUrl(now)) {
                         return; // not https: the field is red and says why; the registry in use stays
                     }
                     config.getSettings().setPluginRegistryUrl(now);
@@ -215,8 +225,8 @@ final class SettingsPluginsPage {
                     updateRegistryWarn();
                 });
         pluginRegistryField.textProperty().addListener((o, was, now) -> {
-            boolean bad = !now.isBlank() && !com.editora.plugin.PluginRegistry.isHttps(now);
-            registryField.pseudoClassStateChanged(atlantafx.base.theme.Styles.STATE_DANGER, bad);
+            boolean bad = !now.isBlank() && !PluginRegistry.isHttps(now);
+            registryField.pseudoClassStateChanged(Styles.STATE_DANGER, bad);
             ControlNames.tip(registryField, bad ? tr("settings.plugins.registryNotHttps") : null);
         });
         Label regNote = SettingsWindow.note(tr("settings.plugins.registryNote"));
@@ -262,11 +272,9 @@ final class SettingsPluginsPage {
         if (pluginListBox == null) {
             return;
         }
-        java.util.List<com.editora.plugin.PluginDescriptor> ds =
-                pluginManager == null ? java.util.List.of() : pluginManager.descriptors();
-        com.editora.config.PluginStore store = config.getPluginStore();
-        Object key =
-                java.util.List.of(ds, Map.copyOf(store.enabled), Map.copyOf(store.consent), pluginCheck.isSelected());
+        List<PluginDescriptor> ds = pluginManager == null ? List.of() : pluginManager.descriptors();
+        PluginStore store = config.getPluginStore();
+        Object key = List.of(ds, Map.copyOf(store.enabled), Map.copyOf(store.consent), pluginCheck.isSelected());
         if (key.equals(pluginListKey)) {
             return; // D6: re-opening Settings no longer rebuilds an unchanged list
         }
@@ -278,7 +286,7 @@ final class SettingsPluginsPage {
             pluginListBox.getChildren().add(empty);
             return;
         }
-        for (com.editora.plugin.PluginDescriptor d : ListCap.head(ds, MAX_ROWS)) {
+        for (PluginDescriptor d : ListCap.head(ds, MAX_ROWS)) {
             pluginListBox.getChildren().add(pluginRow(pluginManager, d, store));
         }
         Label more = ListCap.label(ds.size(), MAX_ROWS, "settings-hint");
@@ -287,13 +295,10 @@ final class SettingsPluginsPage {
         }
     }
 
-    private Node pluginRow(
-            com.editora.plugin.PluginManager pluginManager,
-            com.editora.plugin.PluginDescriptor d,
-            com.editora.config.PluginStore store) {
+    private Node pluginRow(PluginManager pluginManager, PluginDescriptor d, PluginStore store) {
         String name = d.displayName();
         String ver = d.manifest().version == null ? "" : d.manifest().version.strip();
-        com.editora.plugin.PluginDescriptor runningNow = pluginManager.running(d.id());
+        PluginDescriptor runningNow = pluginManager.running(d.id());
         boolean wanted = store.allows(d.id(), d.digest());
         PluginRowState.Pill pill = PluginRowState.pill(
                 wanted,
@@ -325,7 +330,7 @@ final class SettingsPluginsPage {
                 onDisablePlugin.accept(d);
             }
             pluginListKey = null;
-            javafx.application.Platform.runLater(this::refreshPluginList); // the row's pill follows
+            Platform.runLater(this::refreshPluginList); // the row's pill follows
         });
         Label id = new Label(d.id());
         id.getStyleClass().add("settings-hint");
@@ -364,7 +369,7 @@ final class SettingsPluginsPage {
             UiZoom.padding(pillRow, 0, 0, 0, 20);
             entry.getChildren().add(pillRow);
         }
-        com.editora.plugin.PluginDescriptor.LoadProblem runtime = pluginManager.runtimeProblem(d.id());
+        PluginDescriptor.LoadProblem runtime = pluginManager.runtimeProblem(d.id());
         String problemText = d.loadError() != null
                 ? PluginLoadProblems.text(d)
                 : runtime != null ? PluginLoadProblems.text(runtime) : null;
@@ -387,13 +392,11 @@ final class SettingsPluginsPage {
             return;
         }
         String url = config.getSettings().getPluginRegistryUrl();
-        boolean custom = url != null
-                && !url.isBlank()
-                && !url.strip().equals(com.editora.config.Settings.DEFAULT_PLUGIN_REGISTRY);
+        boolean custom = url != null && !url.isBlank() && !url.strip().equals(Settings.DEFAULT_PLUGIN_REGISTRY);
         String host = "";
         if (custom) {
             try {
-                host = java.net.URI.create(url.strip()).getHost();
+                host = URI.create(url.strip()).getHost();
             } catch (RuntimeException ignored) {
                 host = url.strip();
             }

@@ -6,6 +6,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.layout.HBox;
 import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 
 import com.editora.editor.UiZoom;
@@ -68,7 +69,7 @@ final class HttpHistoryCell extends ListCell<HttpHistoryEntry> {
     static double codeColumnWidth(Font font) {
         Font f = font == null ? Font.getDefault() : font;
         Text t = new Text("000");
-        t.setFont(Font.font(f.getFamily(), javafx.scene.text.FontWeight.BOLD, f.getSize()));
+        t.setFont(Font.font(f.getFamily(), FontWeight.BOLD, f.getSize()));
         return Math.ceil(t.getLayoutBounds().getWidth()) + UiZoom.px(10);
     }
 }

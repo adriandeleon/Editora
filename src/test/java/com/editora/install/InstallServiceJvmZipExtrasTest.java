@@ -1,12 +1,16 @@
 package com.editora.install;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import com.editora.io.LoopbackDownloads;
 import com.editora.io.TestArchives;
@@ -20,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Installing the Maven pom.xml server (Maven review C1): the upstream "zip with dependencies" plus the three
+ * Installing the Maven pom.xml server: the upstream "zip with dependencies" plus the three
  * pinned jars it leaves out, each refused unless its SHA-256 is the catalog's, then one request to the extracted
  * server before it is swapped in. A loopback server answers the real URLs; nothing is fetched from the network;
  * the request is a seam here (the real one is {@link JvmLspSmokeTest}'s business).
@@ -168,7 +172,7 @@ class InstallServiceJvmZipExtrasTest {
 
     /**
      * Eclipse's signature comes off the lemminx jar before the server is asked its request, so lemminx's RELAX NG
-     * plugin loads beside the unsigned Jing (XML/pom review 4, A31); the folder is marked as done.
+     * plugin loads beside the unsigned Jing; the folder is marked as done.
      */
     @Test
     void theBundlesSignedJarsAreUnsignedBeforeTheServerIsAsked() throws IOException {
@@ -181,7 +185,7 @@ class InstallServiceJvmZipExtrasTest {
             try {
                 signedWhenAsked.set(JarSignatures.signed(dir.resolve("org.eclipse.lemminx-0.30.1.jar")));
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
             return Optional.empty();
         });
@@ -195,12 +199,12 @@ class InstallServiceJvmZipExtrasTest {
     }
 
     private static byte[] zipOf(String name1, byte[] data1, String name2, byte[] data2) throws IOException {
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(bytes)) {
-            zip.putNextEntry(new java.util.zip.ZipEntry(name1));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry(name1));
             zip.write(data1);
             zip.closeEntry();
-            zip.putNextEntry(new java.util.zip.ZipEntry(name2));
+            zip.putNextEntry(new ZipEntry(name2));
             zip.write(data2);
             zip.closeEntry();
         }

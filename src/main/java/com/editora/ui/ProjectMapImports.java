@@ -1,9 +1,12 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -244,7 +247,7 @@ final class ProjectMapImports {
         String pkg = "";
         List<Spec> specs = new ArrayList<>();
         Map<String, Integer> names = new LinkedHashMap<>();
-        Set<String> declared = new java.util.LinkedHashSet<>();
+        Set<String> declared = new LinkedHashSet<>();
         String[] lines = text.split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
@@ -297,7 +300,7 @@ final class ProjectMapImports {
         String pkg = "";
         List<Spec> specs = new ArrayList<>();
         Map<String, Integer> names = new LinkedHashMap<>();
-        Set<String> declared = new java.util.LinkedHashSet<>();
+        Set<String> declared = new LinkedHashSet<>();
         String[] lines = text.split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
@@ -327,7 +330,7 @@ final class ProjectMapImports {
         String pkg = "";
         List<Spec> specs = new ArrayList<>();
         Map<String, Integer> names = new LinkedHashMap<>();
-        Set<String> declared = new java.util.LinkedHashSet<>();
+        Set<String> declared = new LinkedHashSet<>();
         String[] lines = text.split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
@@ -410,7 +413,7 @@ final class ProjectMapImports {
                 specs.add(spec(Kind.PATH, target, 0, List.of(), line, lineText(text, lineStarts, line)));
             }
         }
-        specs.sort(java.util.Comparator.comparingInt(Spec::line));
+        specs.sort(Comparator.comparingInt(Spec::line));
         return new Parsed(Lang.SCRIPT, "", List.of(), Map.of(), specs);
     }
 
@@ -538,7 +541,7 @@ final class ProjectMapImports {
     }
 
     private static int lineOf(int[] starts, int offset) {
-        int found = java.util.Arrays.binarySearch(starts, offset);
+        int found = Arrays.binarySearch(starts, offset);
         return found >= 0 ? found : -found - 2;
     }
 
@@ -591,7 +594,7 @@ final class ProjectMapImports {
                 byName.computeIfAbsent(fileName(rel), k -> new ArrayList<>()).add(rel);
                 switch (p.lang()) {
                     case JAVA, KOTLIN, GROOVY, SCALA, CSHARP, PHP -> {
-                        Set<String> declared = new java.util.LinkedHashSet<>(p.declared());
+                        Set<String> declared = new LinkedHashSet<>(p.declared());
                         String stem = stem(fileName(rel));
                         if (!stem.isEmpty() && Character.isUpperCase(stem.charAt(0))) {
                             declared.add(stem);
@@ -609,7 +612,7 @@ final class ProjectMapImports {
                         }
                         String[] parts = module.split("\\.");
                         for (int i = parts.length - 1; i >= 0; i--) {
-                            String tail = String.join(".", java.util.Arrays.copyOfRange(parts, i, parts.length));
+                            String tail = String.join(".", Arrays.copyOfRange(parts, i, parts.length));
                             pyModules
                                     .computeIfAbsent(tail, k -> new ArrayList<>())
                                     .add(rel);

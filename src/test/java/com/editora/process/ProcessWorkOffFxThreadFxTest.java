@@ -1,6 +1,7 @@
 package com.editora.process;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -8,9 +9,11 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 
+import com.editora.Os;
 import com.editora.perf.BlockingSites;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
@@ -79,7 +82,7 @@ class ProcessWorkOffFxThreadFxTest {
         return t;
     }
 
-    private static void await(String what, java.util.function.BooleanSupplier condition) throws Exception {
+    private static void await(String what, BooleanSupplier condition) throws Exception {
         Await.until(condition, what);
     }
 
@@ -149,13 +152,13 @@ class ProcessWorkOffFxThreadFxTest {
     private static String read(Path file) {
         try {
             return Files.readString(file);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return "";
         }
     }
 
     private static List<String> sleeper() {
-        String java = Path.of(System.getProperty("java.home"), "bin", com.editora.Os.isWindows() ? "java.exe" : "java")
+        String java = Path.of(System.getProperty("java.home"), "bin", Os.isWindows() ? "java.exe" : "java")
                 .toString();
         return List.of(java, "-cp", System.getProperty("java.class.path"), Sleeper.class.getName());
     }

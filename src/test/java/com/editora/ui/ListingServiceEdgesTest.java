@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -200,7 +201,7 @@ class ListingServiceEdgesTest {
             }
         })) {
             service.setWatched(Set.of(folder));
-            List<ListingService.Listed> early = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<ListingService.Listed> early = new CopyOnWriteArrayList<>();
             Thread first = new Thread(() -> early.add(service.list(folder, false, () -> false)));
             first.start();
             assertTrue(inFirst.await(10, TimeUnit.SECONDS), "the first listing is under way");

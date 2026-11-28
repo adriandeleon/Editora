@@ -1,14 +1,25 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.layout.HBox;
 
+import com.editora.editor.CodeActionBulbTestHooks;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.lsp.LspManager;
 import com.editora.text.LspDiagnostic;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.Command;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -138,8 +149,8 @@ class LspBulbFxTest {
         assertNull(LspCoordinator.bulbKind(List.of()));
     }
 
-    private static com.editora.lsp.LspManager.CodeActionItem item(String title, String kind) {
-        return new com.editora.lsp.LspManager.CodeActionItem(title, kind, false, title);
+    private static LspManager.CodeActionItem item(String title, String kind) {
+        return new LspManager.CodeActionItem(title, kind, false, title);
     }
 
     @Test
@@ -154,11 +165,9 @@ class LspBulbFxTest {
         Node counter = FxTestSupport.callOnFx(() -> b.getArea().getScene().lookup(".problem-counter"));
         assertNotNull(counter, "mounted at the top right while a server checks the file");
         assertEquals(
-                com.editora.i18n.Messages.tr("editor.problemCounter.summary", 1, 2, 1),
-                FxTestSupport.callOnFx(() -> ((javafx.scene.layout.HBox) counter)
-                        .getChildren()
-                        .get(0)
-                        .getAccessibleText()));
+                Messages.tr("editor.problemCounter.summary", 1, 2, 1),
+                FxTestSupport.callOnFx(
+                        () -> ((HBox) counter).getChildren().get(0).getAccessibleText()));
         assertTrue(FxTestSupport.callOnFx(
                 () -> counter.lookup(".problem-counter-next").isVisible()));
 
@@ -186,34 +195,31 @@ class LspBulbFxTest {
 
     /**
      * jdtls's "Add Javadoc comment" (offered everywhere in a type) lights nothing, and a warning's fixes (its
-     * suppressions) light the amber bulb, not the red one (fifth review AV1, AV6).
+     * suppressions) light the amber bulb, not the red one.
      */
     @Test
     void javadocAssistsLightNothingAndAWarningsFixesAreAnAssist() {
         assertNull(LspCoordinator.bulbKind(List.of(item("Add Javadoc comment", "quickassist"))));
-        var warning = new org.eclipse.lsp4j.Diagnostic(
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(1, 0), new org.eclipse.lsp4j.Position(1, 3)),
-                "deprecated");
-        warning.setSeverity(org.eclipse.lsp4j.DiagnosticSeverity.Warning);
+        var warning = new Diagnostic(new Range(new Position(1, 0), new Position(1, 3)), "deprecated");
+        warning.setSeverity(DiagnosticSeverity.Warning);
         CodeAction suppress = new CodeAction("Add @SuppressWarnings");
         suppress.setKind("quickfix");
         suppress.setDiagnostics(List.of(warning));
         assertEquals(
                 "assist",
-                LspCoordinator.bulbKind(List.of(new com.editora.lsp.LspManager.CodeActionItem(
-                        "Add @SuppressWarnings", "quickfix", false, suppress))));
-        var error = new org.eclipse.lsp4j.Diagnostic(warning.getRange(), "bad");
-        error.setSeverity(org.eclipse.lsp4j.DiagnosticSeverity.Error);
+                LspCoordinator.bulbKind(
+                        List.of(new LspManager.CodeActionItem("Add @SuppressWarnings", "quickfix", false, suppress))));
+        var error = new Diagnostic(warning.getRange(), "bad");
+        error.setSeverity(DiagnosticSeverity.Error);
         CodeAction fix = new CodeAction("Change type");
         fix.setKind("quickfix");
         fix.setDiagnostics(List.of(error));
         assertEquals(
                 "fix",
-                LspCoordinator.bulbKind(
-                        List.of(new com.editora.lsp.LspManager.CodeActionItem("Change type", "quickfix", false, fix))));
+                LspCoordinator.bulbKind(List.of(new LspManager.CodeActionItem("Change type", "quickfix", false, fix))));
     }
 
-    /** The bulb asks only for quick fixes and quick assists (fifth review AV7). */
+    /** The bulb asks only for quick fixes and quick assists. */
     @Test
     void theBulbAsksOnlyForQuickFixesAndAssists() throws Exception {
         EditorBuffer b = open();
@@ -226,7 +232,7 @@ class LspBulbFxTest {
         assertEquals(List.of("quickfix", "quickassist"), params.getContext().getOnly());
     }
 
-    /** An edit on the bulb's line takes it away until the next answer: it was for other text (fifth review AV5). */
+    /** An edit on the bulb's line takes it away until the next answer: it was for other text. */
     @Test
     void editingTheBulbsLineTakesItAway() throws Exception {
         EditorBuffer b = open();
@@ -240,12 +246,12 @@ class LspBulbFxTest {
 
     /**
      * The counter shows "Analyzing…" until the server has published the file's problems, not a green check, and
-     * names a project that did not import (fifth review CV1).
+     * names a project that did not import.
      */
     @Test
     void theCounterSaysAnalyzingUntilTheServerHasLooked() throws Exception {
         EditorBuffer b = FxTestSupport.callOnFx(EditorBuffer::new);
-        java.nio.file.Path file = java.nio.file.Files.writeString(root.resolve("B.java"), SOURCE);
+        Path file = Files.writeString(root.resolve("B.java"), SOURCE);
         FxTestSupport.runOnFx(() -> {
             b.setPath(file);
             b.setContent(SOURCE);
@@ -253,26 +259,20 @@ class LspBulbFxTest {
             b.setLspActive(true);
         });
         fx.layout();
-        javafx.scene.Node counter =
-                FxTestSupport.callOnFx(() -> b.problemCounter().counter());
+        Node counter = FxTestSupport.callOnFx(() -> b.problemCounter().counter());
         assertNotNull(counter);
         assertEquals(
-                com.editora.i18n.Messages.tr("editor.problemCounter.analyzing"),
-                FxTestSupport.callOnFx(() -> ((javafx.scene.layout.HBox) counter)
-                        .getChildren()
-                        .get(0)
-                        .getAccessibleText()));
+                Messages.tr("editor.problemCounter.analyzing"),
+                FxTestSupport.callOnFx(
+                        () -> ((HBox) counter).getChildren().get(0).getAccessibleText()));
         assertNull(
                 FxTestSupport.callOnFx(() -> counter.lookup(".problem-counter-ok")), "no check before it has looked");
 
-        FxTestSupport.runOnFx(
-                () -> b.problemCounter().setNote(com.editora.i18n.Messages.tr("editor.problemCounter.notImported")));
+        FxTestSupport.runOnFx(() -> b.problemCounter().setNote(Messages.tr("editor.problemCounter.notImported")));
         assertEquals(
-                com.editora.i18n.Messages.tr("editor.problemCounter.notImported"),
-                FxTestSupport.callOnFx(() -> ((javafx.scene.layout.HBox) counter)
-                        .getChildren()
-                        .get(0)
-                        .getAccessibleText()));
+                Messages.tr("editor.problemCounter.notImported"),
+                FxTestSupport.callOnFx(
+                        () -> ((HBox) counter).getChildren().get(0).getAccessibleText()));
         FxTestSupport.runOnFx(() -> {
             b.problemCounter().setNote(null);
             b.setLspDiagnostics(List.of());
@@ -280,7 +280,7 @@ class LspBulbFxTest {
         assertNotNull(FxTestSupport.callOnFx(() -> counter.lookup(".problem-counter-ok")), "checked, and clean");
     }
 
-    /** The counter's arrows move the caret in their own file, not the active one (fifth review AV2). */
+    /** The counter's arrows move the caret in their own file, not the active one. */
     @Test
     void theCountersArrowsActOnTheirOwnFile() throws Exception {
         EditorBuffer first = open();
@@ -289,9 +289,8 @@ class LspBulbFxTest {
         fx.caret(first, 0, 0);
         EditorBuffer second = fx.open("C.java", "class C {}\n");
         assertTrue(FxTestSupport.callOnFx(() -> fx.host.activeBuffer() == second));
-        javafx.scene.Node counter =
-                FxTestSupport.callOnFx(() -> first.problemCounter().counter());
-        FxTestSupport.runOnFx(() -> ((javafx.scene.control.Button) counter.lookup(".problem-counter-next")).fire());
+        Node counter = FxTestSupport.callOnFx(() -> first.problemCounter().counter());
+        FxTestSupport.runOnFx(() -> ((Button) counter.lookup(".problem-counter-next")).fire());
         assertEquals(
                 2,
                 FxTestSupport.callOnFx(() -> first.getArea().getCurrentParagraph())
@@ -301,12 +300,12 @@ class LspBulbFxTest {
 
     /**
      * jdtls publishes an empty list for an open file before its project is built: that is no green check until the
-     * server has said it is ready, and a list with problems counts at once (sixth review AS1).
+     * server has said it is ready, and a list with problems counts at once.
      */
     @Test
     void anEmptyListBeforeTheServerIsReadyIsNoCheck() throws Exception {
         EditorBuffer b = open();
-        java.util.concurrent.atomic.AtomicBoolean ready = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean ready = new AtomicBoolean();
         FxTestSupport.runOnFx(() -> b.problemCounter().setSettled(ready::get));
         FxTestSupport.runOnFx(() -> b.setLspDiagnostics(List.of()));
         fx.layout();
@@ -323,22 +322,20 @@ class LspBulbFxTest {
         var error = new LspDiagnostic(2, 8, 2, 11, LspDiagnostic.Severity.ERROR, "bad", null, "jdtls");
         FxTestSupport.runOnFx(() -> b.setLspDiagnostics(List.of(error)));
         assertEquals(
-                com.editora.i18n.Messages.tr("editor.problemCounter.summary", 1, 0, 0),
-                FxTestSupport.callOnFx(() -> ((javafx.scene.layout.HBox) counter)
-                        .getChildren()
-                        .get(0)
-                        .getAccessibleText()),
+                Messages.tr("editor.problemCounter.summary", 1, 0, 0),
+                FxTestSupport.callOnFx(
+                        () -> ((HBox) counter).getChildren().get(0).getAccessibleText()),
                 "problems count before ready");
     }
 
-    /** A tab that is not on screen asks nothing, though it keeps its scene (sixth review AV7). */
+    /** A tab that is not on screen asks nothing, though it keeps its scene. */
     @Test
     void aHiddenTabIsNotOnScreen() throws Exception {
         EditorBuffer b = open();
         fx.layout();
-        assertTrue(FxTestSupport.callOnFx(() -> com.editora.editor.CodeActionBulbTestHooks.onScreen(b.getArea())));
+        assertTrue(FxTestSupport.callOnFx(() -> CodeActionBulbTestHooks.onScreen(b.getArea())));
         FxTestSupport.runOnFx(() -> b.getArea().getParent().setVisible(false));
-        assertFalse(FxTestSupport.callOnFx(() -> com.editora.editor.CodeActionBulbTestHooks.onScreen(b.getArea())));
+        assertFalse(FxTestSupport.callOnFx(() -> CodeActionBulbTestHooks.onScreen(b.getArea())));
         FxTestSupport.runOnFx(() -> b.getArea().getParent().setVisible(true));
     }
 

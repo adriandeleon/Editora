@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.Duration;
 
 import com.editora.lsp.LspTestHooks;
 import org.junit.jupiter.api.AfterEach;
@@ -15,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Without ShellCheck or shfmt, bash-language-server lints nothing and formats nothing, and says so only in its
- * log (shell review C2). The editor says it: with the install banner when a script opens (Bash review C8, see
+ * log. The editor says it: with the install banner when a script opens (Bash review C8, see
  * {@code ShellBannersFxTest}), and on Format Document.
  */
 @Tag("fx")
@@ -57,8 +58,7 @@ class LspBashToolsFxTest {
 
         fx.run(() -> fx.coordinator.formatDocument());
         // Whether shfmt is there is looked at off the FX thread before the command says anything: never a guess.
-        OnFx.holdsWithin(
-                () -> !tr("status.lsp.formatting").equals(fx.host.lastStatus()), java.time.Duration.ofSeconds(10));
+        OnFx.holdsWithin(() -> !tr("status.lsp.formatting").equals(fx.host.lastStatus()), Duration.ofSeconds(10));
         fx.settle();
 
         assertEquals(tr("status.lsp.bashNoShfmt"), fx.host.lastStatus());

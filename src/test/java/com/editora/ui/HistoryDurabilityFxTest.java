@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -130,7 +131,7 @@ class HistoryDurabilityFxTest {
                 Files.delete(index);
             }
             if (Files.exists(backup)) {
-                Files.move(backup, index, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.move(backup, index, StandardCopyOption.REPLACE_EXISTING);
             }
             fx.dispose();
             fx.shared.shutdown();

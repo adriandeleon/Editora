@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -86,8 +87,8 @@ public final class Vfs {
      * {@link #isWritableOnDisk} by path: looked at off the FX thread as the file is read, answered from memory when
      * its tab asks on the FX thread (PERF-01, Pauta 6.2.0). A remote file is a round trip to its host.
      */
-    private static final com.editora.perf.Looked<Path, Boolean> WRITABLE =
-            new com.editora.perf.Looked<>("Vfs.isWritableOnDisk", Vfs::writableNow, Boolean.TRUE);
+    private static final Looked<Path, Boolean> WRITABLE =
+            new Looked<>("Vfs.isWritableOnDisk", Vfs::writableNow, Boolean.TRUE);
 
     private static boolean writableNow(Path path) {
         if (isLocal(path)) {

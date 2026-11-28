@@ -6,15 +6,20 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
+import com.editora.lsp.AsyncPipeWriter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -93,10 +98,9 @@ class AcpFsGuardTest {
         assertThrows(IOException.class, () -> AcpFsGuard.checkRead(root, "dir"));
         assertThrows(IOException.class, () -> AcpFsGuard.checkWrite(root, null, "dir"));
         Path big = root.resolve("big.bin");
-        try (var ch = Files.newByteChannel(
-                big, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE)) {
+        try (var ch = Files.newByteChannel(big, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
             ch.position(AcpFsGuard.MAX_READ_BYTES); // sparse: one byte past the cap
-            ch.write(java.nio.ByteBuffer.wrap(new byte[] {1}));
+            ch.write(ByteBuffer.wrap(new byte[] {1}));
         }
         IOException e = assertThrows(IOException.class, () -> AcpFsGuard.checkRead(root, "big.bin"));
         assertTrue(e.getMessage().contains("larger than"), e.getMessage());
@@ -306,18 +310,17 @@ class AcpFsGuardTest {
         }
     }
 
-    private com.fasterxml.jackson.databind.node.ObjectNode path(Path p) {
+    private ObjectNode path(Path p) {
         return mapper.createObjectNode().put("path", p.toString());
     }
 
     private final class CapturingProcess extends Process {
         private final ByteArrayOutputStream sent = new ByteArrayOutputStream();
-        final com.editora.lsp.AsyncPipeWriter writer =
-                new com.editora.lsp.AsyncPipeWriter(sent, "acp-test-writer", () -> {});
+        final AsyncPipeWriter writer = new AsyncPipeWriter(sent, "acp-test-writer", () -> {});
 
         JsonNode take() throws Exception {
             // Messages are written by the client's writer thread, not by the call that sent them.
-            assertTrue(writer.awaitDrained(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(writer.awaitDrained(10, TimeUnit.SECONDS));
             JsonNode message = mapper.readTree(sent.toString(StandardCharsets.UTF_8));
             sent.reset();
             return message;

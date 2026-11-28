@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Attaching to a Maven test JVM on a port chosen up front (review D1): the pure step per probe answer, and the
+ * Attaching to a Maven test JVM on a port chosen up front: the pure step per probe answer, and the
  * probe itself against a real loopback socket.
  */
 class JdwpAttachRetryTest {

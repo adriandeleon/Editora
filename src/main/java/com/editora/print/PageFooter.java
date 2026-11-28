@@ -1,5 +1,6 @@
 package com.editora.print;
 
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.layout.HBox;
@@ -74,7 +75,7 @@ public final class PageFooter {
         HBox row = new HBox(left, gap, right);
         row.getStyleClass().add("print-page-footer");
         row.setAlignment(Pos.BOTTOM_LEFT);
-        row.setPadding(new javafx.geometry.Insets(0, Math.max(0, inset), 0, Math.max(0, inset)));
+        row.setPadding(new Insets(0, Math.max(0, inset), 0, Math.max(0, inset)));
         row.setMinSize(width, HEIGHT);
         row.setPrefSize(width, HEIGHT);
         row.setMaxSize(width, HEIGHT);

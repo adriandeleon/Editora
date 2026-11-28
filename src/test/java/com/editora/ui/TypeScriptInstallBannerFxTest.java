@@ -8,8 +8,10 @@ import java.util.concurrent.TimeUnit;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.layout.Region;
 import javafx.scene.text.Text;
 
+import com.editora.i18n.Messages;
 import com.editora.install.InstallCatalog;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -118,8 +120,7 @@ class TypeScriptInstallBannerFxTest {
         return FxTestSupport.callOnFx(() -> {
             // Lay the window's content out at exactly {@code width} within this one call rather than sizing the
             // stage: in a full test run the stage kept 1000 px, so the check depended on the run, not the text.
-            javafx.scene.layout.Region root =
-                    (javafx.scene.layout.Region) c.stage.getScene().getRoot();
+            Region root = (Region) c.stage.getScene().getRoot();
             root.applyCss();
             root.resize(width, root.getHeight());
             root.layout();
@@ -156,7 +157,7 @@ class TypeScriptInstallBannerFxTest {
             // before its action ("… has no tsserver. Install TypeScri...")
             try {
                 for (String locale : List.of("en", "de", "es", "fr", "it", "pt")) {
-                    com.editora.i18n.Messages.init(locale);
+                    Messages.init(locale);
                     for (String key : List.of("status.lsp.tsSdkWithoutTsserver", "status.lsp.tsNoSdk")) {
                         String said = tr(key, "7.0.2");
                         FxTestSupport.runOnFx(() -> c.setError(said));
@@ -166,7 +167,7 @@ class TypeScriptInstallBannerFxTest {
                     }
                 }
             } finally {
-                com.editora.i18n.Messages.init("en");
+                Messages.init("en");
             }
 
             // "Not now" holds for every JavaScript file of this window

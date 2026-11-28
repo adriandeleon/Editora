@@ -2,6 +2,7 @@ package com.editora.diff;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import com.editora.diff.DiffModels.Row;
 import com.editora.diff.DiffModels.RowType;
@@ -29,7 +30,7 @@ public final class HunkText {
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
             boolean inBlock = i >= start && i < end;
-            if (row.type() == RowType.EQUAL ? !java.util.Objects.equals(row.left(), row.right()) : !inBlock) {
+            if (row.type() == RowType.EQUAL ? !Objects.equals(row.left(), row.right()) : !inBlock) {
                 return false;
             }
         }

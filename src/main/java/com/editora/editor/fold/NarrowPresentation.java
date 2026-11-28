@@ -2,6 +2,7 @@ package com.editora.editor.fold;
 
 import java.util.List;
 
+import javafx.collections.ListChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -52,7 +53,7 @@ public final class NarrowPresentation {
         this.folds = folds;
         folds.setLineNumbers(this::lineNumberAt, this::lineNumberSpan);
         // The banner counts the region's lines; only a changed paragraph count can move it.
-        area.getParagraphs().addListener((javafx.collections.ListChangeListener<Object>) c -> {
+        area.getParagraphs().addListener((ListChangeListener<Object>) c -> {
             if (narrowed && bar != null) {
                 refreshText();
             }

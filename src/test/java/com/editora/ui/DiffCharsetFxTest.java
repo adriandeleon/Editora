@@ -7,9 +7,11 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.diff.PatchWriter;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -121,8 +123,7 @@ class DiffCharsetFxTest {
         DiffViewerPane.PatchRequest request = FxTestSupport.callOnFx(shown::patchRequest);
         assertFalse(request.leftText().contains("\r"), "the viewer itself keeps bare \\n");
         String[] sides = DiffCoordinator.patchSides(request);
-        String patch =
-                com.editora.diff.PatchWriter.unifiedDiff(request.leftLabel(), request.rightLabel(), sides[0], sides[1]);
+        String patch = PatchWriter.unifiedDiff(request.leftLabel(), request.rightLabel(), sides[0], sides[1]);
         assertTrue(patch.contains("-two\r\n+TWO\r\n"), patch.replace("\r", "\\r"));
 
         git(repo, "checkout", "-q", "--", "notes.txt");
@@ -140,11 +141,11 @@ class DiffCharsetFxTest {
     @Test
     void patchBytesKeepASharedLegacyCharsetAndOtherwiseUseUtf8() {
         String patch = "-café\n+cafés\n";
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
+        Assertions.assertArrayEquals(
                 patch.getBytes(StandardCharsets.ISO_8859_1), DiffCoordinator.patchBytes(patch, "latin1", "latin1"));
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
+        Assertions.assertArrayEquals(
                 patch.getBytes(StandardCharsets.UTF_8), DiffCoordinator.patchBytes(patch, "latin1", "utf-8"));
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
+        Assertions.assertArrayEquals(
                 "+€\u4e2d\n".getBytes(StandardCharsets.UTF_8),
                 DiffCoordinator.patchBytes("+€\u4e2d\n", "latin1", "latin1"));
     }

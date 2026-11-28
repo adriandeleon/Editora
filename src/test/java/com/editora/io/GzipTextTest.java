@@ -2,9 +2,11 @@ package com.editora.io;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 import org.junit.jupiter.api.Test;
@@ -56,12 +58,12 @@ class GzipTextTest {
             log.append("line ").append(i).append('\n');
         }
         byte[] gz = gzip(log.toString());
-        GzipText.Read head = GzipText.read(new java.util.zip.GZIPInputStream(new ByteArrayInputStream(gz)), 100, false);
+        GzipText.Read head = GzipText.read(new GZIPInputStream(new ByteArrayInputStream(gz)), 100, false);
         assertTrue(head.cut());
         assertEquals(log.length(), head.total());
         assertEquals(log.substring(0, 100), text(head));
 
-        GzipText.Read tail = GzipText.read(new java.util.zip.GZIPInputStream(new ByteArrayInputStream(gz)), 100, true);
+        GzipText.Read tail = GzipText.read(new GZIPInputStream(new ByteArrayInputStream(gz)), 100, true);
         assertTrue(tail.cut());
         assertEquals(log.length(), tail.total());
         assertTrue(text(tail).startsWith("line "), "from the start of a line: " + text(tail));
@@ -72,6 +74,6 @@ class GzipTextTest {
     @Test
     void aFileThatIsNotGzipIsRefused(@TempDir Path dir) throws Exception {
         Path file = Files.writeString(dir.resolve("fake.log.gz"), "plain text");
-        assertThrows(java.io.IOException.class, () -> GzipText.read(file, 1024, true));
+        assertThrows(IOException.class, () -> GzipText.read(file, 1024, true));
     }
 }

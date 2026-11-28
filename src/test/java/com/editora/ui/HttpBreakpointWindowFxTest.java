@@ -4,7 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import javafx.scene.control.Label;
+
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
@@ -43,10 +46,7 @@ class HttpBreakpointWindowFxTest {
                 s.setJsDebugEnabled(true);
             });
             FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                    fx.controller,
-                    "onSettingsApplied",
-                    new Class<?>[] {com.editora.config.Settings.class},
-                    fx.shared.getSettings()));
+                    fx.controller, "onSettingsApplied", new Class<?>[] {Settings.class}, fx.shared.getSettings()));
             EditorBuffer b = FxTestSupport.callOnFx(fx.controller::activeBuffer);
             DebugCoordinator debug = FxTestSupport.field(fx.controller, "debugCoordinator");
             FxTestSupport.runOnFx(debug::applyGating);
@@ -62,8 +62,7 @@ class HttpBreakpointWindowFxTest {
             assertFalse(FxTestSupport.callOnFx(() -> b.getBreakpointManager().isBreakpoint(1)));
             String status = FxTestSupport.callOnFx(() -> {
                 StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-                return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo")
-                        .getText();
+                return FxTestSupport.<Label>field(bar, "echo").getText();
             });
             assertEquals(Messages.tr("status.debug.httpScriptLinesOnly"), status);
 

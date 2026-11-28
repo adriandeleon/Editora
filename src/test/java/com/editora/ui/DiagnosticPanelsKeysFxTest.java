@@ -7,12 +7,17 @@ import java.util.List;
 import java.util.Map;
 
 import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.Clipboard;
@@ -23,6 +28,8 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.command.KeymapManager;
+import com.editora.command.TextInputKeymap;
 import com.editora.markdown.MarkdownLint;
 import com.editora.text.LspDiagnostic;
 import com.editora.text.LspDiagnostic.Severity;
@@ -71,16 +78,16 @@ class DiagnosticPanelsKeysFxTest {
 
     private static KeyEvent key(KeyCode code, boolean ctrl, boolean alt, boolean shortcut) {
         // The platform shortcut is Command on macOS and Ctrl everywhere else.
-        boolean mac = com.editora.command.KeymapManager.isMac();
+        boolean mac = KeymapManager.isMac();
         return new KeyEvent(
                 KeyEvent.KEY_PRESSED, "", "", code, false, ctrl || (shortcut && !mac), alt, shortcut && mac);
     }
 
-    private static void press(javafx.scene.Node target, KeyCode code) {
+    private static void press(Node target, KeyCode code) {
         Event.fireEvent(target, key(code, false, false, false));
     }
 
-    private static void ctrl(javafx.scene.Node target, KeyCode code) {
+    private static void ctrl(Node target, KeyCode code) {
         Event.fireEvent(target, key(code, true, false, false));
     }
 
@@ -412,7 +419,7 @@ class DiagnosticPanelsKeysFxTest {
             assertEquals(tr("markdownLint.row", 3, 5) + "  MD034  " + tr("mdlint.msg.MD034"), cell.getText());
 
             assertEquals(List.of(), p.rowMenu(null));
-            List<javafx.scene.control.MenuItem> url = p.rowMenu(real.get(0));
+            List<MenuItem> url = p.rowMenu(real.get(0));
             assertEquals(
                     List.of(
                             tr("markdownLint.menu.fix"),
@@ -423,8 +430,8 @@ class DiagnosticPanelsKeysFxTest {
                             tr("markdownLint.menu.help"),
                             tr("markdownLint.menu.copy")),
                     url.stream()
-                            .filter(i -> !(i instanceof javafx.scene.control.SeparatorMenuItem))
-                            .map(javafx.scene.control.MenuItem::getText)
+                            .filter(i -> !(i instanceof SeparatorMenuItem))
+                            .map(MenuItem::getText)
                             .toList());
             assertTrue(url.get(0).isDisable(), "a bare URL has no automatic fix");
             url.get(1).fire();
@@ -433,8 +440,8 @@ class DiagnosticPanelsKeysFxTest {
             url.get(7).fire();
             assertEquals(
                     MarkdownLintPanel.rowText(real.get(0)),
-                    javafx.scene.input.Clipboard.getSystemClipboard().getString());
-            List<javafx.scene.control.MenuItem> space = p.rowMenu(real.get(1));
+                    Clipboard.getSystemClipboard().getString());
+            List<MenuItem> space = p.rowMenu(real.get(1));
             assertFalse(space.get(0).isDisable());
             space.get(0).fire();
             assertEquals(List.of("fixAll", "line MD034", "rule MD034", "help MD034", "fix MD009"), calls);
@@ -452,7 +459,7 @@ class DiagnosticPanelsKeysFxTest {
             p.setResults(file, "README.md", mixed, "");
             cell.updateIndex(0);
             assertTrue(cell.getGraphic().getStyleClass().contains("lint-hint"));
-            javafx.scene.control.ToggleButton sort = FxTestSupport.field(p, "bySeverity");
+            ToggleButton sort = FxTestSupport.field(p, "bySeverity");
             sort.setSelected(true);
             assertEquals(
                     List.of("MD042", "MD009", "MD045"),
@@ -523,8 +530,8 @@ class DiagnosticPanelsKeysFxTest {
             popup.toggle(stage, null, log);
             assertTrue(popup.isShown());
             ListView<MessageLog.Entry> list = FxTestSupport.field(popup, "list");
-            javafx.scene.control.TextField filter = FxTestSupport.field(popup, "filter");
-            javafx.scene.Node card = FxTestSupport.field(popup, "root");
+            TextField filter = FxTestSupport.field(popup, "filter");
+            Node card = FxTestSupport.field(popup, "root");
             assertEquals(
                     List.of("Disk is nearly full", "Search failed: bad pattern", "Saved notes.md"),
                     list.getItems().stream().map(MessageLog.Entry::text).toList(),
@@ -611,20 +618,20 @@ class DiagnosticPanelsKeysFxTest {
 
             // The keyboard-quit chord is the one the active keymap binds to cancel, not a fixed Ctrl+G: Emacs
             // binds C-g to it, and CUA binds C-g to Go to Line.
-            com.editora.command.KeymapManager before = com.editora.command.TextInputKeymap.sharedKeymap();
+            KeymapManager before = TextInputKeymap.sharedKeymap();
             try {
-                com.editora.command.KeymapManager emacs = new com.editora.command.KeymapManager();
+                KeymapManager emacs = new KeymapManager();
                 emacs.loadNamed("emacs");
-                com.editora.command.TextInputKeymap.setShared(emacs);
+                TextInputKeymap.setShared(emacs);
                 popup.show(stage, null, null); // a window with no log yet
                 assertTrue(popup.isShown());
                 assertTrue(list.getItems().isEmpty());
                 Event.fireEvent(list, key(KeyCode.G, true, false, false));
                 assertFalse(popup.isShown(), "C-g is Emacs's cancel");
 
-                com.editora.command.KeymapManager cua = new com.editora.command.KeymapManager();
+                KeymapManager cua = new KeymapManager();
                 cua.loadNamed("cua");
-                com.editora.command.TextInputKeymap.setShared(cua);
+                TextInputKeymap.setShared(cua);
                 popup.show(stage, null, null);
                 Event.fireEvent(list, key(KeyCode.G, true, false, false));
                 assertTrue(popup.isShown(), "Ctrl+G is CUA's Go to Line, not a cancel");
@@ -643,7 +650,7 @@ class DiagnosticPanelsKeysFxTest {
                 assertNull(MessageLogPopup.keymapCommand(key(KeyCode.W, false, true, false), null));
             } finally {
                 if (before != null) {
-                    com.editora.command.TextInputKeymap.setShared(before);
+                    TextInputKeymap.setShared(before);
                 }
             }
 

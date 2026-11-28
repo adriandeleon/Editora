@@ -3,12 +3,14 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import javafx.stage.Stage;
 
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
 import com.editora.config.SharedConfig;
+import com.editora.plugin.PluginManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestInstance;
@@ -18,7 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The launch-time sweep of untitled-window session files (data-loss review C4), through the real
+ * The launch-time sweep of untitled-window session files, through the real
  * {@link WindowManager#launch}.
  *
  * <p>It deletes every {@code windows/<uuid>.json} that is not in the open set. When {@code projects.json}
@@ -61,7 +63,7 @@ class LaunchSessionGcFxTest {
         });
         SharedConfig shared = (SharedConfig) made[0];
         WindowManager wm = (WindowManager) made[1];
-        wm.sessionGc.get(30, java.util.concurrent.TimeUnit.SECONDS); // the sweep itself runs off the FX thread
+        wm.sessionGc.get(30, TimeUnit.SECONDS); // the sweep itself runs off the FX thread
         List<String> left;
         try (var files = Files.list(windows)) {
             left = files.map(p -> p.getFileName().toString()).sorted().toList();
@@ -73,8 +75,7 @@ class LaunchSessionGcFxTest {
                 c.disposeWindow();
                 ((Stage) FxTestSupport.call(holder, "stage", new Class<?>[] {})).close();
             }
-            FxTestSupport.<com.editora.plugin.PluginManager>field(wm, "pluginManager")
-                    .closeAll();
+            FxTestSupport.<PluginManager>field(wm, "pluginManager").closeAll();
         });
         FxTestSupport.drainFx();
         shared.shutdown();

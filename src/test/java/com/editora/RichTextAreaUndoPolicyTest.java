@@ -44,8 +44,12 @@ class RichTextAreaUndoPolicyTest {
      * The editor's own areas: {@code TagRenameMirror} builds them for {@code EditorBuffer}, which installs
      * the document's bounded history (or none, for a large file) on each one it is given.
      */
-    private static final Set<String> EDITOR_AREAS =
-            Set.of("com/editora/editor/EditorBuffer.java", "com/editora/editor/TagRenameMirror.java");
+    private static final Set<String> EDITOR_AREAS = Set.of(
+            "com/editora/editor/EditorBuffer.java",
+            "com/editora/editor/TagRenameMirror.java",
+            // The startup warm-up builds one area off the FX thread to load the editor's classes and throws it away
+            // at once: it never holds an edit. (Its fully qualified name kept it out of this scan until now.)
+            "com/editora/App.java");
 
     @Test
     void everyAreaOutsideTheEditorBufferDecidesItsUndoHistory() throws IOException {

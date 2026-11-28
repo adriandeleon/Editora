@@ -1,5 +1,6 @@
 package com.editora.dap;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -13,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 /** Where netcoredbg and vscode-php-debug are found: a configured path, Editora's install, a VS Code extension. */
 class InstalledAdapterTest {
 
-    private static final boolean WINDOWS = java.io.File.pathSeparatorChar == ';';
+    private static final boolean WINDOWS = File.pathSeparatorChar == ';';
 
     private static Path file(Path p) throws Exception {
         Files.createDirectories(p.getParent());

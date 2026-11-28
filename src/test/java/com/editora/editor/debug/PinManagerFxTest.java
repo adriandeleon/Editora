@@ -2,12 +2,18 @@ package com.editora.editor.debug;
 
 import java.util.List;
 import java.util.NavigableMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+
+import javafx.application.Platform;
 
 import com.editora.config.PinnedLine;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.testfx.api.FxToolkit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,13 +25,13 @@ class PinManagerFxTest {
 
     @BeforeAll
     static void boot() throws Exception {
-        org.testfx.api.FxToolkit.registerPrimaryStage();
+        FxToolkit.registerPrimaryStage();
     }
 
     /** Runs {@code body} on the FX thread and rethrows what it threw. */
     private static void onFx(Runnable body) throws Exception {
-        java.util.concurrent.CompletableFuture<Void> done = new java.util.concurrent.CompletableFuture<>();
-        javafx.application.Platform.runLater(() -> {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        Platform.runLater(() -> {
             try {
                 body.run();
                 done.complete(null);
@@ -34,8 +40,8 @@ class PinManagerFxTest {
             }
         });
         try {
-            done.get(30, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (java.util.concurrent.ExecutionException e) {
+            done.get(30, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
             if (e.getCause() instanceof Error err) {
                 throw err;
             }

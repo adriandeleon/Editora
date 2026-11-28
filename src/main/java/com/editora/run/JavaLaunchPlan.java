@@ -1,16 +1,21 @@
 package com.editora.run;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
 import com.editora.config.RunConfiguration;
+import com.editora.perf.Looked;
+import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
- * How a saved Java run configuration launches — one plan, read by Run and by Debug alike (review D9). Each
+ * How a saved Java run configuration launches — one plan, read by Run and by Debug alike. Each
  * used to work these out on its own and they drifted apart: on a remote host Run used the host's configured
  * JDK and Debug whatever jdtls resolved there; Run split the VM arguments the way a shell does and Debug
  * handed the raw text to java-debug's own parser; the environment of a remote launch differed. Pure.
@@ -87,19 +92,18 @@ public record JavaLaunchPlan(
         }
 
         /** The pom's stat: off the FX thread by a launch's plan, answered from memory on it (PERF-01). */
-        private static final com.editora.perf.Looked<Path, Boolean> POM_AT =
-                new com.editora.perf.Looked<>("JavaLaunchPlan.Inputs", root -> {
-                    try {
-                        return java.nio.file.Files.isRegularFile(root.resolve("pom.xml"));
-                    } catch (RuntimeException e) {
-                        return false;
-                    }
-                });
+        private static final Looked<Path, Boolean> POM_AT = new Looked<>("JavaLaunchPlan.Inputs", root -> {
+            try {
+                return Files.isRegularFile(root.resolve("pom.xml"));
+            } catch (RuntimeException e) {
+                return false;
+            }
+        });
 
         /** As {@link #of(Path, String)}, told whether {@code root} is a Maven project. */
         public static Inputs of(Path root, String mavenJdkSetting, boolean maven) {
-            boolean remote = root != null && !com.editora.process.ExecTargets.runsHere(root);
-            String hostJdk = remote ? com.editora.process.ExecTargets.remoteTool(root, "jdk.home") : "";
+            boolean remote = root != null && !ExecTargets.runsHere(root);
+            String hostJdk = remote ? ExecTargets.remoteTool(root, "jdk.home") : "";
             return new Inputs(
                     root,
                     remote,
@@ -107,7 +111,7 @@ public record JavaLaunchPlan(
                     mavenJdkSetting == null ? "" : mavenJdkSetting,
                     hostJdk == null ? "" : hostJdk,
                     JavaLaunchPlan.inherited(remote),
-                    com.editora.process.ProcessRunner.augmentedPath());
+                    ProcessRunner.augmentedPath());
         }
     }
 
@@ -120,8 +124,7 @@ public record JavaLaunchPlan(
         if (remote) {
             return name -> "$" + name;
         }
-        return name ->
-                "PATH".equalsIgnoreCase(name) ? com.editora.process.ProcessRunner.augmentedPath() : System.getenv(name);
+        return name -> "PATH".equalsIgnoreCase(name) ? ProcessRunner.augmentedPath() : System.getenv(name);
     }
 
     /** The plan for {@code cfg} in {@code in}'s project. */
@@ -157,13 +160,7 @@ public record JavaLaunchPlan(
         env.putAll(configuredEnv);
         return new Result(
                 new JavaLaunchPlan(
-                        cwd,
-                        jdkHome,
-                        javaExec,
-                        Map.copyOf(jdkEnv),
-                        java.util.Collections.unmodifiableMap(env),
-                        vm,
-                        args),
+                        cwd, jdkHome, javaExec, Map.copyOf(jdkEnv), Collections.unmodifiableMap(env), vm, args),
                 null);
     }
 

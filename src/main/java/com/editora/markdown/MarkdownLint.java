@@ -1,11 +1,16 @@
 package com.editora.markdown;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -146,8 +151,8 @@ public final class MarkdownLint {
     private static final Map<String, Set<String>> BY_NAME;
 
     static {
-        Set<String> codes = new java.util.LinkedHashSet<>();
-        Map<String, Set<String>> byName = new java.util.HashMap<>();
+        Set<String> codes = new LinkedHashSet<>();
+        Map<String, Set<String>> byName = new HashMap<>();
         for (Rule r : RULES) {
             codes.add(r.code());
             byName.computeIfAbsent(r.code().toLowerCase(Locale.ROOT), k -> new HashSet<>())
@@ -159,14 +164,14 @@ public final class MarkdownLint {
                 byName.computeIfAbsent(tag, k -> new HashSet<>()).add(r.code());
             }
         }
-        CODES = java.util.Collections.unmodifiableSet(codes);
-        Set<String> offByDefault = new java.util.TreeSet<>();
+        CODES = Collections.unmodifiableSet(codes);
+        Set<String> offByDefault = new TreeSet<>();
         for (Rule r : RULES) {
             if (!r.defaultEnabled()) {
                 offByDefault.add(r.code());
             }
         }
-        DEFAULT_OFF = java.util.Collections.unmodifiableSet(offByDefault);
+        DEFAULT_OFF = Collections.unmodifiableSet(offByDefault);
         BY_NAME = byName;
     }
 
@@ -257,7 +262,7 @@ public final class MarkdownLint {
 
     /** The catalog keys of every message this linter emits (for the catalog-parity test). */
     public static Set<String> messageKeys() {
-        Set<String> keys = new java.util.TreeSet<>();
+        Set<String> keys = new TreeSet<>();
         for (String id : ENGLISH.keySet()) {
             keys.add("mdlint.msg." + id);
         }
@@ -352,7 +357,7 @@ public final class MarkdownLint {
     static Report analyze(
             String text, Set<String> disabled, MarkdownLintOptions options, @Nullable LinkTargets targets) {
         List<Diagnostic> out = new ArrayList<>();
-        Map<Diagnostic, List<Edit>> edits = new java.util.IdentityHashMap<>();
+        Map<Diagnostic, List<Edit>> edits = new IdentityHashMap<>();
         if (text == null || text.isEmpty()) {
             return new Report(out, edits);
         }

@@ -10,8 +10,12 @@ import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 
+import com.editora.command.CommandRegistry;
+import com.editora.config.ConfigManager;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
+import com.editora.editor.MenuTitles;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -50,7 +54,7 @@ class DebugExceptionTogglesFxTest {
 
     /** The Run menu's item for {@code title}, as the user reads it once the menu has opened. */
     private String runMenuItem(MainController c, String paletteTitle) throws Exception {
-        String title = com.editora.editor.MenuTitles.of(paletteTitle); // a menu row drops "Debug:" (ET3)
+        String title = MenuTitles.of(paletteTitle); // a menu row drops "Debug:" (ET3)
         return FxTestSupport.callOnFx(() -> {
             MainMenuBar menuBar = FxTestSupport.field(c, "menuBar");
             menuBar.buildAllRows(); // what opening each menu does the first time
@@ -66,7 +70,7 @@ class DebugExceptionTogglesFxTest {
         });
     }
 
-    /** The row reading {@code title} in {@code items} or a submenu of them (the Debugger submenu, review 2 C103). */
+    /** The row reading {@code title} in {@code items} or a submenu of them (the Debugger submenu). */
     private static String find(List<MenuItem> items, String title) {
         for (MenuItem item : items) {
             String text = MainMenuBar.displayTextOf(item);
@@ -88,11 +92,11 @@ class DebugExceptionTogglesFxTest {
         Path dir = Files.createTempDirectory("editora-exc");
         fx = FxWindowFixture.create(dir, DebugExceptionTogglesFxTest::debugOn);
         MainController c = fx.controller;
-        String caughtTitle = com.editora.i18n.Messages.tr("command.debug.exceptions.caught");
+        String caughtTitle = Messages.tr("command.debug.exceptions.caught");
         assertFalse(runMenuItem(c, caughtTitle).startsWith(MainMenuBar.CHECK), "off to begin with");
 
         FxTestSupport.runOnFx(() -> {
-            com.editora.command.CommandRegistry reg = FxTestSupport.field(c, "registry");
+            CommandRegistry reg = FxTestSupport.field(c, "registry");
             reg.run("debug.exceptions.caught");
         });
 
@@ -106,7 +110,7 @@ class DebugExceptionTogglesFxTest {
         assertTrue(shown, "the Debug window's Caught toggle is on, Uncaught off");
         DapManager dap = FxTestSupport.field(c, "dapManager");
         assertEquals(List.of("caught"), FxTestSupport.callOnFx(() -> dap.exceptionFiltersFor("java")));
-        com.editora.config.ConfigManager config = FxTestSupport.field(c, "config");
+        ConfigManager config = FxTestSupport.field(c, "config");
         assertEquals(
                 Map.of("java", List.of("caught")),
                 FxTestSupport.callOnFx(() -> config.getWorkspaceState().getDebugExceptionFilters()));
@@ -131,7 +135,7 @@ class DebugExceptionTogglesFxTest {
         DapManager dap = FxTestSupport.field(c, "dapManager");
 
         assertEquals(List.of("uncaught"), FxTestSupport.callOnFx(() -> dap.exceptionFiltersFor("java")));
-        String uncaught = com.editora.i18n.Messages.tr("command.debug.exceptions.uncaught");
+        String uncaught = Messages.tr("command.debug.exceptions.uncaught");
         assertTrue(runMenuItem(c, uncaught).startsWith(MainMenuBar.CHECK), runMenuItem(c, uncaught));
     }
 }

@@ -1,6 +1,8 @@
 package com.editora.terminal;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.logging.Logger;
 
 import javafx.scene.input.KeyEvent;
 
@@ -24,7 +26,7 @@ final class KeyTrace {
     private static final boolean ENABLED =
             System.getProperty("editora.terminal.keyTrace") != null || Boolean.getBoolean("editora.terminal.keyTrace");
 
-    private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger("com.editora.terminal.keys");
+    private static final Logger LOG = Logger.getLogger("com.editora.terminal.keys");
 
     private KeyTrace() {}
 
@@ -108,6 +110,6 @@ final class KeyTrace {
 
     static boolean isUtf8(byte[] bytes) {
         String decoded = new String(bytes, StandardCharsets.UTF_8);
-        return java.util.Arrays.equals(bytes, decoded.getBytes(StandardCharsets.UTF_8));
+        return Arrays.equals(bytes, decoded.getBytes(StandardCharsets.UTF_8));
     }
 }

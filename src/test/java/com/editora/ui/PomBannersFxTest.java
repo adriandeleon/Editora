@@ -20,10 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The pom.xml server's banner in a real window (review 2, A1/E2): asked before the "already served" check, so a pom
+ * The pom.xml server's banner in a real window: asked before the "already served" check, so a pom
  * the plain XML server serves still hears about it; a missing command of the user's own leads to Settings, not to an
  * Install that would overwrite it; and for a pom in a folder that is not trusted the offer says the server runs only
- * in trusted folders (review 3, A28).
+ * in trusted folders.
  */
 @Tag("fx")
 class PomBannersFxTest {

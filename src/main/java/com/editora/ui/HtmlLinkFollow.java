@@ -1,16 +1,22 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Predicate;
 
 import javafx.application.Platform;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 
 import com.editora.editops.HtmlLinks;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.RootResolver;
 import com.editora.vfs.Vfs;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
@@ -18,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * Go to Definition and Ctrl-click on an HTML page's {@code href}/{@code src} (HTML review B6, C8, D4): the file
+ * Go to Definition and Ctrl-click on an HTML page's {@code href}/{@code src}: the file
  * opens — at the element whose {@code id} the link's {@code #fragment} names — a {@code #fragment} alone moves in
  * the page, a web address goes to the browser after asking, and a missing file says so ("File not found:
  * missing.html") rather than "No definition found".
@@ -28,7 +34,7 @@ import static com.editora.i18n.Messages.tr;
  * dropped, percent-escapes decoded, a root-relative link from the project. Only when that names no file is the
  * server's document link at the caret asked (it resolves a root-relative link against its own workspace folder,
  * which for a loose page is the site's) — the server ignores {@code <base>}, keeps {@code ?v=3} in the file name and
- * hands {@code C%23notes.html} back as {@code C} with a fragment (HTML review 2, B103). A folder without an
+ * hands {@code C%23notes.html} back as {@code C} with a fragment. A folder without an
  * {@code index.html} says so (B107).
  */
 final class HtmlLinkFollow {
@@ -36,7 +42,7 @@ final class HtmlLinkFollow {
     /** A fragment's anchor is looked for only in a file up to this size. */
     private static final long MAX_ANCHOR_SCAN_BYTES = 5_000_000;
 
-    private static final ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    private static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "html-link-follow");
         t.setDaemon(true);
         return t;
@@ -77,11 +83,9 @@ final class HtmlLinkFollow {
         Path served = file != null && lsp.isManaged(file) ? lsp.sessionRoot(file) : null;
         if (file != null && served == null && rootRelative(link.value(), base) && !inProject(file, project)) {
             // A page outside the project: its site's root, as its server and the markup check have it, found on disk
-            // off the FX thread — the project's root opened the project's same-named file (HTML review 3, A202).
+            // off the FX thread — the project's root opened the project's same-named file.
             CompletableFuture.supplyAsync(
-                            () -> HtmlLinks.resolve(
-                                    file, com.editora.lsp.RootResolver.htmlRoot(project, file), link.value(), base),
-                            IO)
+                            () -> HtmlLinks.resolve(file, RootResolver.htmlRoot(project, file), link.value(), base), IO)
                     .exceptionally(t -> HtmlLinks.resolve(file, null, link.value(), base))
                     .thenAccept(target -> Platform.runLater(() -> {
                         if (host.activeBuffer() == b) {
@@ -210,7 +214,7 @@ final class HtmlLinkFollow {
             if (!fragment.isEmpty() && (!Vfs.isLocal(to) || Files.size(to) <= MAX_ANCHOR_SCAN_BYTES)) {
                 text = Files.readString(to);
             }
-        } catch (java.io.IOException | RuntimeException unreadable) {
+        } catch (IOException | RuntimeException unreadable) {
             text = null; // opened at the top instead
         }
         return new Looked(to, text, folder);
@@ -260,16 +264,12 @@ final class HtmlLinkFollow {
     }
 
     private boolean confirmWeb(String url) {
-        javafx.scene.control.ButtonType open = new javafx.scene.control.ButtonType(
-                tr("dialog.html.openWeb.open"), javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
-        javafx.scene.control.Alert ask = Dialogs.styled(new javafx.scene.control.Alert(
-                javafx.scene.control.Alert.AlertType.CONFIRMATION,
-                tr("dialog.html.openWeb.body", url),
-                open,
-                javafx.scene.control.ButtonType.CANCEL));
+        ButtonType open = new ButtonType(tr("dialog.html.openWeb.open"), ButtonBar.ButtonData.OK_DONE);
+        Alert ask = Dialogs.styled(
+                new Alert(Alert.AlertType.CONFIRMATION, tr("dialog.html.openWeb.body", url), open, ButtonType.CANCEL));
         ask.initOwner(host.window());
         ask.setTitle(tr("dialog.html.openWeb.title"));
         ask.setHeaderText(null);
-        return Dialogs.showAndWait(ask).orElse(javafx.scene.control.ButtonType.CANCEL) == open;
+        return Dialogs.showAndWait(ask).orElse(ButtonType.CANCEL) == open;
     }
 }

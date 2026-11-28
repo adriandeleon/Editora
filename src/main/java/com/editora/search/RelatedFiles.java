@@ -1,5 +1,6 @@
 package com.editora.search;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,7 +33,7 @@ public final class RelatedFiles {
 
     /**
      * Implementation/header extension pairs, each direction listed. A TypeScript source, the JavaScript compiled
-     * from it and its declaration file come first in theirs (JS/TS review A111), before the stylesheet groups.
+     * from it and its declaration file come first in theirs, before the stylesheet groups.
      */
     private static final List<List<String>> EXTENSION_GROUPS = List.of(
             List.of("c", "h"),
@@ -112,11 +113,11 @@ public final class RelatedFiles {
         if (testSubject(base) != null || base.equals("package-info") || base.equals("module-info")) {
             return null;
         }
-        java.nio.file.Path parent = javaFile.getParent();
+        Path parent = javaFile.getParent();
         // The innermost src/main/java: a module's own, not an outer folder that happens to be named so.
-        for (java.nio.file.Path p = parent; p != null; p = p.getParent()) {
-            java.nio.file.Path main = p.getParent();
-            java.nio.file.Path src = main == null ? null : main.getParent();
+        for (Path p = parent; p != null; p = p.getParent()) {
+            Path main = p.getParent();
+            Path src = main == null ? null : main.getParent();
             if (p.getFileName() != null
                     && p.getFileName().toString().equals("java")
                     && main != null

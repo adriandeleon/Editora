@@ -1,5 +1,7 @@
 package com.editora.diff;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -313,11 +315,11 @@ public final class PatchParser {
         if (v.length() < 2 || v.charAt(0) != '"' || v.charAt(v.length() - 1) != '"') {
             return v;
         }
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         for (int i = 1; i < v.length() - 1; i++) {
             char c = v.charAt(i);
             if (c != '\\' || i + 2 >= v.length()) {
-                bytes.writeBytes(String.valueOf(c).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                bytes.writeBytes(String.valueOf(c).getBytes(StandardCharsets.UTF_8));
                 continue;
             }
             char e = v.charAt(++i);
@@ -341,7 +343,7 @@ public final class PatchParser {
                         });
             }
         }
-        return bytes.toString(java.nio.charset.StandardCharsets.UTF_8);
+        return bytes.toString(StandardCharsets.UTF_8);
     }
 
     /**

@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -59,7 +60,7 @@ class TestOutputOffFxTest {
                                 Platform.isFxApplicationThread()
                                         ? "fx"
                                         : Thread.currentThread().getName());
-                        String upper = text.toUpperCase(java.util.Locale.ROOT);
+                        String upper = text.toUpperCase(Locale.ROOT);
                         return () -> {
                             assertTrue(Platform.isFxApplicationThread());
                             applied.add(upper);

@@ -2,14 +2,21 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
+import javafx.beans.value.ChangeListener;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
@@ -21,6 +28,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -30,6 +38,8 @@ import javafx.scene.text.Text;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.agent.AcpAgentRegistry;
+import com.editora.agent.AcpJson;
 import com.editora.agent.FakeAcpAgent;
 import com.editora.config.AgentSessionHistory;
 import com.editora.config.Settings;
@@ -198,7 +208,7 @@ class AgentCoordinatorSessionFxTest {
     @Test
     void thePromptFieldSendsOnEnterAndTheSendButtonBecomesStopWhileATurnRuns(@TempDir Path root) throws Exception {
         try (Rig rig = new Rig(root, "ok")) {
-            javafx.scene.control.TextArea input = FxTestSupport.field(rig.panel, "input");
+            TextArea input = FxTestSupport.field(rig.panel, "input");
             Button send = FxTestSupport.field(rig.panel, "sendButton");
 
             // Nothing typed, or Shift+Enter (a new line): nothing is sent.
@@ -364,8 +374,7 @@ class AgentCoordinatorSessionFxTest {
                 rig.coordinator.toggleToolWindow();
             });
             // Each command answers with the same explanation; none of them acts.
-            assertEquals(
-                    java.util.Collections.nCopies(6, tr("status.agent.disabled")), new ArrayList<>(rig.host.statuses));
+            assertEquals(Collections.nCopies(6, tr("status.agent.disabled")), new ArrayList<>(rig.host.statuses));
             assertNull(rig.picker());
             assertEquals(0, rig.ops.toggles.get());
 
@@ -465,8 +474,8 @@ class AgentCoordinatorSessionFxTest {
             rig.prompt("#nostop");
             FxTestSupport.runOnFx(rig.coordinator::pickAgentClient);
             assertEquals(
-                    com.editora.agent.AcpAgentRegistry.all().stream()
-                            .map(com.editora.agent.AcpAgentRegistry.AgentDef::displayName)
+                    AcpAgentRegistry.all().stream()
+                            .map(AcpAgentRegistry.AgentDef::displayName)
                             .toList(),
                     rig.pickerRows());
             rig.choose(1); // Gemini CLI
@@ -482,7 +491,7 @@ class AgentCoordinatorSessionFxTest {
             // Choosing the agent already in use, or none, changes nothing.
             rig.host.statuses.clear();
             FxTestSupport.runOnFx(() -> {
-                rig.coordinator.switchAgentClient(com.editora.agent.AcpAgentRegistry.AgentDef.GEMINI);
+                rig.coordinator.switchAgentClient(AcpAgentRegistry.AgentDef.GEMINI);
                 rig.coordinator.switchAgentClient(null);
             });
             assertEquals(1, rig.host.saves.get());
@@ -497,7 +506,7 @@ class AgentCoordinatorSessionFxTest {
             assertEquals(tr("status.agent.noHistory"), rig.host.lastStatus());
 
             rig.host.settings.setGeminiAgentCommand(FakeAcpAgent.commandLine("ok"));
-            long now = java.time.Instant.now().getEpochSecond();
+            long now = Instant.now().getEpochSecond();
             FxTestSupport.runOnFx(() -> rig.ops.history.setAll(
                     new AgentSessionHistory.Entry("old-9", root.toString(), "Fix the parser", now - 7200, "gemini"),
                     new AgentSessionHistory.Entry("old-3", root.toString(), " ", now - 60, "claude")));
@@ -804,15 +813,15 @@ class AgentCoordinatorSessionFxTest {
 
     private static final class Ops implements AgentCoordinator.Ops {
         final Path root;
-        final List<Remembered> remembered = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<Remembered> remembered = new CopyOnWriteArrayList<>();
         final ObservableList<AgentSessionHistory.Entry> history = FXCollections.observableArrayList();
         final AtomicInteger toggles = new AtomicInteger();
         final AtomicInteger closed = new AtomicInteger();
         final AtomicInteger treeRefreshes = new AtomicInteger();
-        final List<Boolean> available = new java.util.concurrent.CopyOnWriteArrayList<>();
-        final List<Boolean> opened = new java.util.concurrent.CopyOnWriteArrayList<>();
-        final List<Path> openedPaths = new java.util.concurrent.CopyOnWriteArrayList<>();
-        final List<Path> backgroundOpened = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<Boolean> available = new CopyOnWriteArrayList<>();
+        final List<Boolean> opened = new CopyOnWriteArrayList<>();
+        final List<Path> openedPaths = new CopyOnWriteArrayList<>();
+        final List<Path> backgroundOpened = new CopyOnWriteArrayList<>();
 
         Ops(Path root) {
             this.root = root;
@@ -885,10 +894,8 @@ class AgentCoordinatorSessionFxTest {
         private final BlockingQueue<String> lines = new LinkedBlockingQueue<>();
         private final List<EditorBuffer> buffers = new ArrayList<>();
         /** The programs already running when the rig was made: none of them is its agent. */
-        private final java.util.Set<Long> before = ProcessHandle.current()
-                .descendants()
-                .map(ProcessHandle::pid)
-                .collect(java.util.stream.Collectors.toSet());
+        private final Set<Long> before =
+                ProcessHandle.current().descendants().map(ProcessHandle::pid).collect(Collectors.toSet());
 
         Rig(Path root, String scenario) throws Exception {
             ops = new Ops(root);
@@ -976,7 +983,7 @@ class AgentCoordinatorSessionFxTest {
         void awaitLabel(String field, String text) throws Exception {
             BlockingQueue<String> seen = new LinkedBlockingQueue<>();
             Label label = FxTestSupport.field(panel, field);
-            javafx.beans.value.ChangeListener<String> listener = (obs, was, now) -> seen.add(now);
+            ChangeListener<String> listener = (obs, was, now) -> seen.add(now);
             String current = FxTestSupport.callOnFx(() -> {
                 label.textProperty().addListener(listener);
                 return label.getText();
@@ -1043,9 +1050,9 @@ class AgentCoordinatorSessionFxTest {
                 for (Object item : ((ListView<?>) card.lookup(".list-view")).getItems()) {
                     out.add(
                             switch (item) {
-                                case com.editora.agent.AcpJson.ModelInfo model -> model.name();
-                                case com.editora.agent.AcpJson.ModeInfo mode -> mode.name();
-                                case com.editora.agent.AcpAgentRegistry.AgentDef agent -> agent.displayName();
+                                case AcpJson.ModelInfo model -> model.name();
+                                case AcpJson.ModeInfo mode -> mode.name();
+                                case AcpAgentRegistry.AgentDef agent -> agent.displayName();
                                 case AgentSessionHistory.Entry entry -> AgentCoordinator.displayLabel(entry);
                                 default -> String.valueOf(item);
                             });
@@ -1104,7 +1111,7 @@ class AgentCoordinatorSessionFxTest {
                     .toList()) {
                 try {
                     agent.onExit().get(10, TimeUnit.SECONDS);
-                } catch (java.util.concurrent.TimeoutException stillRunning) {
+                } catch (TimeoutException stillRunning) {
                     agent.destroyForcibly();
                     throw new AssertionError("the agent " + agent.pid() + " was left running after shutdown");
                 }

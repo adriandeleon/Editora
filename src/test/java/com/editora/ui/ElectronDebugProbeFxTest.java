@@ -1,8 +1,12 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
@@ -10,7 +14,9 @@ import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -68,7 +74,7 @@ class ElectronDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** An installed Electron package to link the app to; the test skipped without it, js-debug or the opt-in. */
@@ -108,7 +114,7 @@ class ElectronDebugProbeFxTest {
         seed.getSettings().setDebugSupport(true);
         assertTrue(seed.saveSettings());
         seed.shutdown();
-        List<MainController.OpenTarget> targets = java.util.Arrays.stream(open)
+        List<MainController.OpenTarget> targets = Arrays.stream(open)
                 .map(p -> new MainController.OpenTarget(p, 0, 0))
                 .toList();
         return FxWindowFixture.create(configDir, false, false, false, targets, true, c -> {});
@@ -159,8 +165,7 @@ class ElectronDebugProbeFxTest {
             await(
                     "the app's output",
                     90,
-                    () -> call(() -> ((org.fxmisc.richtext.CodeArea)
-                                    FxTestSupport.field(c.runCoordinator.panel(), "output"))
+                    () -> call(() -> ((CodeArea) FxTestSupport.field(c.runCoordinator.panel(), "output"))
                             .getText()
                             .contains("shelf ready")));
             FxTestSupport.runOnFx(c.runCoordinator::stopRun);
@@ -185,11 +190,11 @@ class ElectronDebugProbeFxTest {
                                 && cwdOf(p).map(root::equals).orElse(false));
     }
 
-    private static java.util.Optional<Path> cwdOf(ProcessHandle p) {
+    private static Optional<Path> cwdOf(ProcessHandle p) {
         try {
-            return java.util.Optional.of(Files.readSymbolicLink(Path.of("/proc", String.valueOf(p.pid()), "cwd")));
-        } catch (java.io.IOException | UnsupportedOperationException | SecurityException e) {
-            return java.util.Optional.empty(); // not Linux, or not ours to read: counted as ended
+            return Optional.of(Files.readSymbolicLink(Path.of("/proc", String.valueOf(p.pid()), "cwd")));
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            return Optional.empty(); // not Linux, or not ours to read: counted as ended
         }
     }
 
@@ -210,7 +215,7 @@ class ElectronDebugProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
     /** A stop at {@code line} of {@code file} in the session shown. */
@@ -230,8 +235,8 @@ class ElectronDebugProbeFxTest {
                     : debug.panel().callStack().get(0).name() + " at "
                             + debug.panel().callStack().get(0).file() + ":"
                             + (debug.panel().callStack().get(0).line() + 1));
-            String console = call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                    .getText());
+            String console = call(() ->
+                    FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
             throw new AssertionError(
                     e.getMessage() + " (" + call(() -> debug.dap().state()) + ", " + top + ")\n" + console, e);
         }

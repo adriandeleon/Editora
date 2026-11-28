@@ -1,57 +1,136 @@
 package com.editora.dap;
 
+import java.io.FilterInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.math.BigInteger;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.config.PathKeys;
+import com.editora.i18n.Messages;
+import com.editora.lsp.AsyncPipeWriter;
 import com.editora.process.ProcessRegistry;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import org.eclipse.lsp4j.debug.Breakpoint;
 import org.eclipse.lsp4j.debug.BreakpointEventArguments;
 import org.eclipse.lsp4j.debug.BreakpointEventArgumentsReason;
 import org.eclipse.lsp4j.debug.BreakpointNotVerifiedReason;
 import org.eclipse.lsp4j.debug.Capabilities;
+import org.eclipse.lsp4j.debug.CapabilitiesEventArguments;
+import org.eclipse.lsp4j.debug.CompletionItem;
+import org.eclipse.lsp4j.debug.CompletionsArguments;
 import org.eclipse.lsp4j.debug.ConfigurationDoneArguments;
 import org.eclipse.lsp4j.debug.ContinueArguments;
 import org.eclipse.lsp4j.debug.ContinuedEventArguments;
+import org.eclipse.lsp4j.debug.DataBreakpoint;
+import org.eclipse.lsp4j.debug.DataBreakpointAccessType;
+import org.eclipse.lsp4j.debug.DataBreakpointInfoArguments;
+import org.eclipse.lsp4j.debug.DisassembleArguments;
+import org.eclipse.lsp4j.debug.DisassembledInstruction;
 import org.eclipse.lsp4j.debug.DisconnectArguments;
 import org.eclipse.lsp4j.debug.EvaluateArguments;
+import org.eclipse.lsp4j.debug.ExceptionBreakMode;
+import org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter;
 import org.eclipse.lsp4j.debug.ExceptionDetails;
 import org.eclipse.lsp4j.debug.ExceptionInfoArguments;
 import org.eclipse.lsp4j.debug.ExceptionInfoResponse;
+import org.eclipse.lsp4j.debug.ExitedEventArguments;
+import org.eclipse.lsp4j.debug.FunctionBreakpoint;
+import org.eclipse.lsp4j.debug.GotoArguments;
+import org.eclipse.lsp4j.debug.GotoTarget;
+import org.eclipse.lsp4j.debug.GotoTargetsArguments;
 import org.eclipse.lsp4j.debug.InitializeRequestArguments;
+import org.eclipse.lsp4j.debug.InstructionBreakpoint;
+import org.eclipse.lsp4j.debug.LoadedSourceEventArguments;
+import org.eclipse.lsp4j.debug.LoadedSourceEventArgumentsReason;
+import org.eclipse.lsp4j.debug.LoadedSourcesArguments;
+import org.eclipse.lsp4j.debug.ModuleEventArguments;
+import org.eclipse.lsp4j.debug.ModuleEventArgumentsReason;
+import org.eclipse.lsp4j.debug.ModulesArguments;
 import org.eclipse.lsp4j.debug.NextArguments;
 import org.eclipse.lsp4j.debug.OutputEventArguments;
+import org.eclipse.lsp4j.debug.PauseArguments;
+import org.eclipse.lsp4j.debug.ReadMemoryArguments;
+import org.eclipse.lsp4j.debug.RestartFrameArguments;
+import org.eclipse.lsp4j.debug.ReverseContinueArguments;
+import org.eclipse.lsp4j.debug.RunInTerminalRequestArguments;
+import org.eclipse.lsp4j.debug.RunInTerminalResponse;
 import org.eclipse.lsp4j.debug.Scope;
 import org.eclipse.lsp4j.debug.ScopesArguments;
 import org.eclipse.lsp4j.debug.SetBreakpointsArguments;
 import org.eclipse.lsp4j.debug.SetBreakpointsResponse;
+import org.eclipse.lsp4j.debug.SetDataBreakpointsArguments;
 import org.eclipse.lsp4j.debug.SetExceptionBreakpointsArguments;
+import org.eclipse.lsp4j.debug.SetExpressionArguments;
+import org.eclipse.lsp4j.debug.SetFunctionBreakpointsArguments;
+import org.eclipse.lsp4j.debug.SetInstructionBreakpointsArguments;
 import org.eclipse.lsp4j.debug.SetVariableArguments;
 import org.eclipse.lsp4j.debug.Source;
+import org.eclipse.lsp4j.debug.SourceArguments;
 import org.eclipse.lsp4j.debug.SourceBreakpoint;
+import org.eclipse.lsp4j.debug.SourcePresentationHint;
 import org.eclipse.lsp4j.debug.StackFrame;
 import org.eclipse.lsp4j.debug.StackTraceArguments;
+import org.eclipse.lsp4j.debug.StartDebuggingRequestArguments;
+import org.eclipse.lsp4j.debug.StartDebuggingRequestArgumentsType;
+import org.eclipse.lsp4j.debug.StepBackArguments;
 import org.eclipse.lsp4j.debug.StepInArguments;
+import org.eclipse.lsp4j.debug.StepInTarget;
+import org.eclipse.lsp4j.debug.StepInTargetsArguments;
 import org.eclipse.lsp4j.debug.StepOutArguments;
+import org.eclipse.lsp4j.debug.SteppingGranularity;
 import org.eclipse.lsp4j.debug.StoppedEventArguments;
+import org.eclipse.lsp4j.debug.TerminateArguments;
 import org.eclipse.lsp4j.debug.TerminatedEventArguments;
+import org.eclipse.lsp4j.debug.ThreadEventArguments;
+import org.eclipse.lsp4j.debug.ValueFormat;
 import org.eclipse.lsp4j.debug.Variable;
 import org.eclipse.lsp4j.debug.VariablesArguments;
+import org.eclipse.lsp4j.debug.VariablesArgumentsFilter;
+import org.eclipse.lsp4j.debug.WriteMemoryArguments;
 import org.eclipse.lsp4j.debug.launch.DSPLauncher;
 import org.eclipse.lsp4j.debug.services.IDebugProtocolClient;
 import org.eclipse.lsp4j.debug.services.IDebugProtocolServer;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
+import org.eclipse.lsp4j.jsonrpc.RemoteEndpoint;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.eclipse.lsp4j.jsonrpc.services.JsonNotification;
 import org.jspecify.annotations.Nullable;
 
@@ -156,11 +235,10 @@ public final class DapClient implements IDebugProtocolClient {
     /** The root session this client is a child of, or null when it is the root (or a plain session). */
     private final @Nullable DapClient root;
     /** Root only: the live child sessions, in the order the adapter asked for them. */
-    private final List<DapClient> children = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<DapClient> children = new CopyOnWriteArrayList<>();
 
     /** TEST SEAM — {@code setBreakpoints} requests this session sent that the adapter has not answered yet. */
-    private final java.util.concurrent.atomic.AtomicInteger unansweredBreakpoints =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private final AtomicInteger unansweredBreakpoints = new AtomicInteger();
     /** Root only: the child inspection/control requests are addressed to — the one that last stopped. */
     private volatile @Nullable DapClient focus;
     /** The port and adapter id of a socket transport, so a child can join the same adapter. */
@@ -263,10 +341,10 @@ public final class DapClient implements IDebugProtocolClient {
 
     /**
      * Root only: which child session each thread belongs to. A program's child processes and workers are separate
-     * js-debug sessions; their threads are listed together (review D17), and a request about a thread goes to the
+     * js-debug sessions; their threads are listed together, and a request about a thread goes to the
      * session that owns it.
      */
-    private final Map<Integer, DapClient> threadOwners = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Integer, DapClient> threadOwners = new ConcurrentHashMap<>();
 
     /**
      * The session a request about {@code threadId} goes to: the child that owns it (which then becomes the focus,
@@ -349,7 +427,7 @@ public final class DapClient implements IDebugProtocolClient {
     /**
      * The {@code setExceptionBreakpoints} arguments in force: the filters ({@link #effectiveExceptionFilters}), or —
      * with exception types to tell an adapter that supports {@code exceptionOptions} — the chosen filters and the
-     * types as options, so that it stops on those types only (perf review 2026-11-23, D1).
+     * types as options, so that it stops on those types only.
      */
     SetExceptionBreakpointsArguments exceptionArguments() {
         SetExceptionBreakpointsArguments ex = new SetExceptionBreakpointsArguments();
@@ -378,7 +456,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (extras.isEmpty() || base.containsAll(extras)) {
             return base;
         }
-        java.util.Set<String> on = new java.util.LinkedHashSet<>(base);
+        Set<String> on = new LinkedHashSet<>(base);
         on.addAll(extras);
         List<String> out = new ArrayList<>();
         for (DapModels.ExceptionFilterOption o : options) {
@@ -425,7 +503,7 @@ public final class DapClient implements IDebugProtocolClient {
             return List.of();
         }
         List<DapModels.ExceptionFilterOption> out = new ArrayList<>();
-        for (org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter f : caps.getExceptionBreakpointFilters()) {
+        for (ExceptionBreakpointsFilter f : caps.getExceptionBreakpointFilters()) {
             if (f != null && f.getFilter() != null) {
                 out.add(new DapModels.ExceptionFilterOption(
                         f.getFilter(),
@@ -521,9 +599,8 @@ public final class DapClient implements IDebugProtocolClient {
             if (caps != null
                     && Boolean.TRUE.equals(caps.getSupportsFunctionBreakpoints())
                     && !memberBreakpoints.isEmpty()) {
-                org.eclipse.lsp4j.debug.SetFunctionBreakpointsArguments a =
-                        new org.eclipse.lsp4j.debug.SetFunctionBreakpointsArguments();
-                a.setBreakpoints(new org.eclipse.lsp4j.debug.FunctionBreakpoint[0]);
+                SetFunctionBreakpointsArguments a = new SetFunctionBreakpointsArguments();
+                a.setBreakpoints(new FunctionBreakpoint[0]);
                 cleared.add(timed(s.setFunctionBreakpoints(a)));
             }
         } catch (RuntimeException e) {
@@ -548,7 +625,7 @@ public final class DapClient implements IDebugProtocolClient {
             releaseProgram(s).get(TERMINATE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+        } catch (ExecutionException | TimeoutException e) {
             // not answered in time: detach anyway
         }
     }
@@ -593,28 +670,27 @@ public final class DapClient implements IDebugProtocolClient {
         List<DapModels.MemberBreakpoint> all = memberBreakpoints;
         try {
             if (Boolean.TRUE.equals(caps.getSupportsFunctionBreakpoints())) {
-                List<org.eclipse.lsp4j.debug.FunctionBreakpoint> methods = new ArrayList<>();
+                List<FunctionBreakpoint> methods = new ArrayList<>();
                 for (DapModels.MemberBreakpoint m : all) {
                     if (!m.field()) {
-                        org.eclipse.lsp4j.debug.FunctionBreakpoint f = new org.eclipse.lsp4j.debug.FunctionBreakpoint();
+                        FunctionBreakpoint f = new FunctionBreakpoint();
                         f.setName(m.name());
                         f.setCondition(blankToNull(m.condition()));
                         f.setHitCondition(blankToNull(m.hitCondition()));
                         methods.add(f);
                     }
                 }
-                org.eclipse.lsp4j.debug.SetFunctionBreakpointsArguments a =
-                        new org.eclipse.lsp4j.debug.SetFunctionBreakpointsArguments();
-                a.setBreakpoints(methods.toArray(new org.eclipse.lsp4j.debug.FunctionBreakpoint[0]));
+                SetFunctionBreakpointsArguments a = new SetFunctionBreakpointsArguments();
+                a.setBreakpoints(methods.toArray(new FunctionBreakpoint[0]));
                 CompletableFuture<?> answer = timed(s.setFunctionBreakpoints(a));
                 ignore(answer);
                 sent.add(answer);
             }
             if (Boolean.TRUE.equals(caps.getSupportsDataBreakpoints())) {
-                List<org.eclipse.lsp4j.debug.DataBreakpoint> fields = new ArrayList<>();
+                List<DataBreakpoint> fields = new ArrayList<>();
                 for (DapModels.MemberBreakpoint m : all) {
                     if (m.field()) {
-                        org.eclipse.lsp4j.debug.DataBreakpoint d = new org.eclipse.lsp4j.debug.DataBreakpoint();
+                        DataBreakpoint d = new DataBreakpoint();
                         d.setDataId(m.name());
                         d.setAccessType(accessType(m.access()));
                         d.setCondition(blankToNull(m.condition()));
@@ -622,9 +698,8 @@ public final class DapClient implements IDebugProtocolClient {
                         fields.add(d);
                     }
                 }
-                org.eclipse.lsp4j.debug.SetDataBreakpointsArguments a =
-                        new org.eclipse.lsp4j.debug.SetDataBreakpointsArguments();
-                a.setBreakpoints(fields.toArray(new org.eclipse.lsp4j.debug.DataBreakpoint[0]));
+                SetDataBreakpointsArguments a = new SetDataBreakpointsArguments();
+                a.setBreakpoints(fields.toArray(new DataBreakpoint[0]));
                 CompletableFuture<?> answer = timed(s.setDataBreakpoints(a));
                 ignore(answer);
                 sent.add(answer);
@@ -639,13 +714,11 @@ public final class DapClient implements IDebugProtocolClient {
         return s == null || s.isBlank() ? null : s;
     }
 
-    static org.eclipse.lsp4j.debug.DataBreakpointAccessType accessType(@Nullable String access) {
+    static DataBreakpointAccessType accessType(@Nullable String access) {
         if ("read".equals(access)) {
-            return org.eclipse.lsp4j.debug.DataBreakpointAccessType.READ;
+            return DataBreakpointAccessType.READ;
         }
-        return "readWrite".equals(access)
-                ? org.eclipse.lsp4j.debug.DataBreakpointAccessType.READ_WRITE
-                : org.eclipse.lsp4j.debug.DataBreakpointAccessType.WRITE;
+        return "readWrite".equals(access) ? DataBreakpointAccessType.READ_WRITE : DataBreakpointAccessType.WRITE;
     }
 
     /** Whether the stopped session's adapter takes data breakpoints (java-debug: field watchpoints). */
@@ -664,23 +737,22 @@ public final class DapClient implements IDebugProtocolClient {
      * Asks what a data breakpoint on variable {@code name} of container {@code variablesReference} would watch;
      * empty when it can be watched by none (java-debug: anything but an object's field).
      */
-    public CompletableFuture<java.util.Optional<DapModels.DataBreakpointTarget>> dataBreakpointInfo(
+    public CompletableFuture<Optional<DapModels.DataBreakpointTarget>> dataBreakpointInfo(
             int variablesReference, String name) {
         DapClient session = target();
         if (session != this) {
             return session.dataBreakpointInfo(variablesReference, name);
         }
-        org.eclipse.lsp4j.debug.DataBreakpointInfoArguments a =
-                new org.eclipse.lsp4j.debug.DataBreakpointInfoArguments();
+        DataBreakpointInfoArguments a = new DataBreakpointInfoArguments();
         a.setVariablesReference(variablesReference);
         a.setName(name);
         return timed(server().dataBreakpointInfo(a)).thenApply(r -> {
             if (r == null || r.getDataId() == null || r.getDataId().isBlank()) {
-                return java.util.Optional.<DapModels.DataBreakpointTarget>empty();
+                return Optional.<DapModels.DataBreakpointTarget>empty();
             }
             List<String> types = new ArrayList<>();
             if (r.getAccessTypes() != null) {
-                for (org.eclipse.lsp4j.debug.DataBreakpointAccessType t : r.getAccessTypes()) {
+                for (DataBreakpointAccessType t : r.getAccessTypes()) {
                     if (t != null) {
                         types.add(
                                 switch (t) {
@@ -691,7 +763,7 @@ public final class DapClient implements IDebugProtocolClient {
                     }
                 }
             }
-            return java.util.Optional.of(new DapModels.DataBreakpointTarget(
+            return Optional.of(new DapModels.DataBreakpointTarget(
                     r.getDataId(), r.getDescription() == null ? "" : r.getDescription(), List.copyOf(types)));
         });
     }
@@ -723,7 +795,7 @@ public final class DapClient implements IDebugProtocolClient {
 
     /** Whether {@code host} names this machine's loopback ({@code localhost}, {@code 127.0.0.1}, {@code ::1}). */
     static boolean isLoopback(String host) {
-        String h = stripBrackets(host.strip()).toLowerCase(java.util.Locale.ROOT);
+        String h = stripBrackets(host.strip()).toLowerCase(Locale.ROOT);
         return h.isEmpty() || h.equals("localhost") || h.equals("::1") || h.startsWith("127.");
     }
 
@@ -735,19 +807,19 @@ public final class DapClient implements IDebugProtocolClient {
             String[] hosts, int port, int tries, int timeoutMillis, @Nullable String adapterId) {
         try {
             if (disposed) {
-                return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException("disposed"));
+                return CompletableFuture.failedFuture(new CancellationException("disposed"));
             }
             // gives up early once the session is disposed
             Socket opened = openWithRetry(hosts, port, tries, timeoutMillis);
             if (disposed) {
                 opened.close();
-                return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException("disposed"));
+                return CompletableFuture.failedFuture(new CancellationException("disposed"));
             }
             socket = opened;
             if (disposed) {
                 socket = null;
                 opened.close();
-                return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException("disposed"));
+                return CompletableFuture.failedFuture(new CancellationException("disposed"));
             }
             this.port = port;
             this.adapterId = adapterId;
@@ -787,13 +859,13 @@ public final class DapClient implements IDebugProtocolClient {
         try {
             if (disposed) {
                 ProcessRegistry.killTree(process);
-                return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException("disposed"));
+                return CompletableFuture.failedFuture(new CancellationException("disposed"));
             }
             this.adapterProcess = process;
             if (disposed) {
                 this.adapterProcess = null;
                 ProcessRegistry.killTree(process);
-                return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException("disposed"));
+                return CompletableFuture.failedFuture(new CancellationException("disposed"));
             }
             ProcessRegistry.track(process); // reaped on JVM exit / next-run startup if we die without dispose()
             watchProcess(process);
@@ -830,8 +902,8 @@ public final class DapClient implements IDebugProtocolClient {
      * are queued in call order and one thread does the writing; an adapter that never reads again has its
      * transport cut once the backlog limit is reached, which ends the session like any lost connection.
      */
-    private java.io.OutputStream orderedWriter(java.io.OutputStream transport) {
-        var out = new com.editora.lsp.AsyncPipeWriter(transport, "dap-writer", this::cutTransport);
+    private OutputStream orderedWriter(OutputStream transport) {
+        var out = new AsyncPipeWriter(transport, "dap-writer", this::cutTransport);
         writer = out;
         return out;
     }
@@ -871,7 +943,7 @@ public final class DapClient implements IDebugProtocolClient {
     private Socket openWithRetry(String[] hosts, int port, int tries, int timeoutMillis) throws InterruptedException {
         for (int i = 0; i < tries; i++) {
             if (disposed) { // Stop while connecting: the retries would otherwise go on for seconds
-                throw new java.util.concurrent.CancellationException("disposed");
+                throw new CancellationException("disposed");
             }
             for (String address : hosts) {
                 Socket s = new Socket();
@@ -881,7 +953,7 @@ public final class DapClient implements IDebugProtocolClient {
                 } catch (Exception e) {
                     try {
                         s.close();
-                    } catch (java.io.IOException ignored) {
+                    } catch (IOException ignored) {
                         // nothing was opened
                     }
                 }
@@ -890,8 +962,8 @@ public final class DapClient implements IDebugProtocolClient {
         }
         throw new IllegalStateException(
                 hosts == LOOPBACKS
-                        ? com.editora.i18n.Messages.tr("debug.error.noConnection", port)
-                        : com.editora.i18n.Messages.tr("debug.error.noConnectionTo", hosts[0] + ":" + port));
+                        ? Messages.tr("debug.error.noConnection", port)
+                        : Messages.tr("debug.error.noConnectionTo", hosts[0] + ":" + port));
     }
 
     /**
@@ -922,7 +994,7 @@ public final class DapClient implements IDebugProtocolClient {
             Throwable failure = null;
             try {
                 listening.get();
-            } catch (java.util.concurrent.ExecutionException e) {
+            } catch (ExecutionException e) {
                 failure = e.getCause();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -994,7 +1066,7 @@ public final class DapClient implements IDebugProtocolClient {
     }
 
     /** A request not answered within {@code seconds}: for a message that names the wait that ran out. */
-    public static final class NoAnswer extends java.util.concurrent.TimeoutException {
+    public static final class NoAnswer extends TimeoutException {
         private static final long serialVersionUID = 1L;
 
         /** The wait that ran out, in seconds. */
@@ -1010,7 +1082,7 @@ public final class DapClient implements IDebugProtocolClient {
         Duration wait = launchWait;
         return withTimeout(future, wait)
                 .exceptionallyCompose(e -> CompletableFuture.failedFuture(
-                        e instanceof java.util.concurrent.TimeoutException ? new NoAnswer(wait.toSeconds()) : e));
+                        e instanceof TimeoutException ? new NoAnswer(wait.toSeconds()) : e));
     }
 
     /** How long an {@code evaluate} is waited for: past the debugger's own time limit ({@link EvaluationLimits#wait}). */
@@ -1027,10 +1099,10 @@ public final class DapClient implements IDebugProtocolClient {
     }
 
     /** What a launch or attach adds to its request before it is sent: Don't step into, the evaluation time limit. */
-    private volatile java.util.function.UnaryOperator<Map<String, Object>> launchDecorator = a -> a;
+    private volatile UnaryOperator<Map<String, Object>> launchDecorator = a -> a;
 
     /** Sets {@link #launchDecorator} (a child session's request is its parent adapter's, and is sent as it is). */
-    public void setLaunchDecorator(java.util.function.UnaryOperator<Map<String, Object>> decorator) {
+    public void setLaunchDecorator(UnaryOperator<Map<String, Object>> decorator) {
         this.launchDecorator = decorator == null ? a -> a : decorator;
     }
 
@@ -1103,23 +1175,21 @@ public final class DapClient implements IDebugProtocolClient {
     // --- loaded sources and modules -------------------------------------------------------------------------------
 
     /** What this session's adapter said it loaded ({@code loadedSource} events), by {@link DapModels.LoadedSource#key}. */
-    private final Map<String, DapModels.LoadedSource> sourcesSeen =
-            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>());
+    private final Map<String, DapModels.LoadedSource> sourcesSeen = Collections.synchronizedMap(new LinkedHashMap<>());
 
     /** The modules this session's adapter said were loaded ({@code module} events), by id. */
-    private final Map<String, DapModels.ModuleInfo> modulesSeen =
-            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>());
+    private final Map<String, DapModels.ModuleInfo> modulesSeen = Collections.synchronizedMap(new LinkedHashMap<>());
 
     /** Root only: the session that listed each {@code sourceReference}, which is the one to ask for its text. */
-    private final Map<Integer, DapClient> sourceOwners = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Integer, DapClient> sourceOwners = new ConcurrentHashMap<>();
 
     @Override
-    public void loadedSource(org.eclipse.lsp4j.debug.LoadedSourceEventArguments args) {
+    public void loadedSource(LoadedSourceEventArguments args) {
         DapModels.LoadedSource s = args == null ? null : loadedSource(args.getSource(), paths);
         if (s == null) {
             return;
         }
-        if (args.getReason() == org.eclipse.lsp4j.debug.LoadedSourceEventArgumentsReason.REMOVED) {
+        if (args.getReason() == LoadedSourceEventArgumentsReason.REMOVED) {
             sourcesSeen.remove(s.key());
         } else {
             sourcesSeen.put(s.key(), s);
@@ -1127,12 +1197,12 @@ public final class DapClient implements IDebugProtocolClient {
     }
 
     @Override
-    public void module(org.eclipse.lsp4j.debug.ModuleEventArguments args) {
+    public void module(ModuleEventArguments args) {
         DapModels.ModuleInfo m = args == null ? null : moduleInfo(args.getModule());
         if (m == null) {
             return;
         }
-        if (args.getReason() == org.eclipse.lsp4j.debug.ModuleEventArgumentsReason.REMOVED) {
+        if (args.getReason() == ModuleEventArgumentsReason.REMOVED) {
             modulesSeen.remove(m.id());
         } else {
             modulesSeen.put(m.id(), m);
@@ -1236,7 +1306,7 @@ public final class DapClient implements IDebugProtocolClient {
             asked.add(s.ownLoadedSources().exceptionally(e -> List.copyOf(s.sourcesSeenNow())));
         }
         return CompletableFuture.allOf(asked.toArray(CompletableFuture[]::new)).thenApply(v -> {
-            Map<String, DapModels.LoadedSource> out = new java.util.LinkedHashMap<>();
+            Map<String, DapModels.LoadedSource> out = new LinkedHashMap<>();
             for (int i = 0; i < sessions.size(); i++) {
                 for (DapModels.LoadedSource s : asked.get(i).join()) {
                     if (out.putIfAbsent(s.key(), s) == null && s.sourceReference() > 0) {
@@ -1262,20 +1332,19 @@ public final class DapClient implements IDebugProtocolClient {
         if (s == null || caps == null || !Boolean.TRUE.equals(caps.getSupportsLoadedSourcesRequest())) {
             return CompletableFuture.completedFuture(seen);
         }
-        return timed(s.loadedSources(new org.eclipse.lsp4j.debug.LoadedSourcesArguments()))
-                .thenApply(r -> {
-                    Map<String, DapModels.LoadedSource> out = new java.util.LinkedHashMap<>();
-                    if (r != null && r.getSources() != null) {
-                        for (Source src : r.getSources()) {
-                            DapModels.LoadedSource one = loadedSource(src, paths);
-                            if (one != null) {
-                                out.putIfAbsent(one.key(), one);
-                            }
-                        }
+        return timed(s.loadedSources(new LoadedSourcesArguments())).thenApply(r -> {
+            Map<String, DapModels.LoadedSource> out = new LinkedHashMap<>();
+            if (r != null && r.getSources() != null) {
+                for (Source src : r.getSources()) {
+                    DapModels.LoadedSource one = loadedSource(src, paths);
+                    if (one != null) {
+                        out.putIfAbsent(one.key(), one);
                     }
-                    seen.forEach(one -> out.putIfAbsent(one.key(), one));
-                    return List.copyOf(out.values());
-                });
+                }
+            }
+            seen.forEach(one -> out.putIfAbsent(one.key(), one));
+            return List.copyOf(out.values());
+        });
     }
 
     /** Every module the debuggee has loaded, in every session of it: the {@code modules} request's and the events'. */
@@ -1286,7 +1355,7 @@ public final class DapClient implements IDebugProtocolClient {
             asked.add(s.ownModules().exceptionally(e -> s.modulesSeenNow()));
         }
         return CompletableFuture.allOf(asked.toArray(CompletableFuture[]::new)).thenApply(v -> {
-            Map<String, DapModels.ModuleInfo> out = new java.util.LinkedHashMap<>();
+            Map<String, DapModels.ModuleInfo> out = new LinkedHashMap<>();
             for (CompletableFuture<List<DapModels.ModuleInfo>> one : asked) {
                 one.join().forEach(m -> out.putIfAbsent(m.id(), m));
             }
@@ -1307,8 +1376,8 @@ public final class DapClient implements IDebugProtocolClient {
         if (s == null || caps == null || !Boolean.TRUE.equals(caps.getSupportsModulesRequest())) {
             return CompletableFuture.completedFuture(seen);
         }
-        return timed(s.modules(new org.eclipse.lsp4j.debug.ModulesArguments())).thenApply(r -> {
-            Map<String, DapModels.ModuleInfo> out = new java.util.LinkedHashMap<>();
+        return timed(s.modules(new ModulesArguments())).thenApply(r -> {
+            Map<String, DapModels.ModuleInfo> out = new LinkedHashMap<>();
             if (r != null && r.getModules() != null) {
                 for (org.eclipse.lsp4j.debug.Module m : r.getModules()) {
                     DapModels.ModuleInfo one = moduleInfo(m);
@@ -1335,7 +1404,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (!source.adapterPath().isEmpty()) {
             src.setPath(source.adapterPath());
         }
-        org.eclipse.lsp4j.debug.SourceArguments a = new org.eclipse.lsp4j.debug.SourceArguments();
+        SourceArguments a = new SourceArguments();
         a.setSource(src);
         a.setSourceReference(source.sourceReference());
         return timed(s.source(a)).thenApply(r -> r == null || r.getContent() == null ? "" : r.getContent());
@@ -1343,7 +1412,7 @@ public final class DapClient implements IDebugProtocolClient {
 
     /** A thread started or exited: the Threads view lists them again. */
     @Override
-    public void thread(org.eclipse.lsp4j.debug.ThreadEventArguments args) {
+    public void thread(ThreadEventArguments args) {
         if (!disposed) {
             host.onThreadsChanged();
         }
@@ -1441,7 +1510,7 @@ public final class DapClient implements IDebugProtocolClient {
     }
 
     @Override
-    public void exited(org.eclipse.lsp4j.debug.ExitedEventArguments args) {
+    public void exited(ExitedEventArguments args) {
         // The debuggee process exited; the session ends on the following `terminated` event. The code is what
         // the console reports — a Python program's sys.exit(3) used to end without a word.
         if (args != null && !disposed) {
@@ -1454,14 +1523,13 @@ public final class DapClient implements IDebugProtocolClient {
      * not offer this — and a request naming no command — gets lsp4j's default answer, an error, as before.
      */
     @Override
-    public CompletableFuture<org.eclipse.lsp4j.debug.RunInTerminalResponse> runInTerminal(
-            org.eclipse.lsp4j.debug.RunInTerminalRequestArguments args) {
+    public CompletableFuture<RunInTerminalResponse> runInTerminal(RunInTerminalRequestArguments args) {
         String[] argv = args == null ? null : args.getArgs();
         if (!runsDebuggee || disposed || root != null || argv == null || argv.length == 0) {
             return IDebugProtocolClient.super.runInTerminal(args);
         }
         // A plain HashMap: the adapter may send a null value, which unsets the variable.
-        Map<String, String> env = new java.util.HashMap<>();
+        Map<String, String> env = new HashMap<>();
         if (args.getEnv() != null) {
             env.putAll(args.getEnv());
         }
@@ -1469,16 +1537,12 @@ public final class DapClient implements IDebugProtocolClient {
             if (error != null) {
                 // Answered with the reason, which the adapter puts in its launch failure; a bare exception
                 // would reach it as "Internal error.".
-                Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null
-                        ? error.getCause()
-                        : error;
+                Throwable cause =
+                        error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
                 String reason = cause.getMessage() == null ? cause.toString() : cause.getMessage();
-                throw new org.eclipse.lsp4j.jsonrpc.ResponseErrorException(
-                        new org.eclipse.lsp4j.jsonrpc.messages.ResponseError(
-                                org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode.RequestFailed, reason, null));
+                throw new ResponseErrorException(new ResponseError(ResponseErrorCode.RequestFailed, reason, null));
             }
-            org.eclipse.lsp4j.debug.RunInTerminalResponse response =
-                    new org.eclipse.lsp4j.debug.RunInTerminalResponse();
+            RunInTerminalResponse response = new RunInTerminalResponse();
             response.setProcessId(pid == null || pid <= 0 || pid > Integer.MAX_VALUE ? null : pid.intValue());
             return response;
         });
@@ -1492,19 +1556,16 @@ public final class DapClient implements IDebugProtocolClient {
      * the root.
      */
     @Override
-    public CompletableFuture<Void> startDebugging(org.eclipse.lsp4j.debug.StartDebuggingRequestArguments args) {
-        java.util.function.Function<Map<String, Object>, CompletableFuture<Void>> own = childSessions;
+    public CompletableFuture<Void> startDebugging(StartDebuggingRequestArguments args) {
+        Function<Map<String, Object>, CompletableFuture<Void>> own = childSessions;
         if (root == null && own != null && args != null) {
             // A session of its own for the child (debugpy's subprocesses): the window starts it.
-            Map<String, Object> configuration = new java.util.LinkedHashMap<>();
+            Map<String, Object> configuration = new LinkedHashMap<>();
             if (args.getConfiguration() != null) {
                 configuration.putAll(args.getConfiguration());
             }
             configuration.put(
-                    "request",
-                    args.getRequest() == org.eclipse.lsp4j.debug.StartDebuggingRequestArgumentsType.LAUNCH
-                            ? "launch"
-                            : "attach");
+                    "request", args.getRequest() == StartDebuggingRequestArgumentsType.LAUNCH ? "launch" : "attach");
             return own.apply(configuration);
         }
         DapClient owner = root == null ? this : root;
@@ -1523,14 +1584,14 @@ public final class DapClient implements IDebugProtocolClient {
         this.childSessions = handler;
     }
 
-    private CompletableFuture<Void> startChild(org.eclipse.lsp4j.debug.StartDebuggingRequestArguments args) {
+    private CompletableFuture<Void> startChild(StartDebuggingRequestArguments args) {
         int adapterPort = port;
         if (disposed || adapterPort < 0 || args == null) {
             return CompletableFuture.failedFuture(
                     new IllegalStateException("this debug adapter transport cannot start a child session"));
         }
-        boolean attach = args.getRequest() == org.eclipse.lsp4j.debug.StartDebuggingRequestArgumentsType.ATTACH;
-        Map<String, Object> configuration = new java.util.LinkedHashMap<>();
+        boolean attach = args.getRequest() == StartDebuggingRequestArgumentsType.ATTACH;
+        Map<String, Object> configuration = new LinkedHashMap<>();
         if (args.getConfiguration() != null) {
             configuration.putAll(args.getConfiguration());
         }
@@ -1561,7 +1622,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (disposed) { // the session ended while this was queued
             children.remove(child);
             child.dispose();
-            started.completeExceptionally(new java.util.concurrent.CancellationException("disposed"));
+            started.completeExceptionally(new CancellationException("disposed"));
             return;
         }
         child.connect(adapterPort, adapterId).whenComplete((caps, error) -> {
@@ -1584,8 +1645,7 @@ public final class DapClient implements IDebugProtocolClient {
                     LOG.log(Level.FINE, "child debug session did not answer launch/attach", launchError);
                     return;
                 }
-                host.onError(com.editora.i18n.Messages.tr(
-                        "debug.error.targetFailed", DapErrors.userText(launchError.getMessage())));
+                host.onError(Messages.tr("debug.error.targetFailed", DapErrors.userText(launchError.getMessage())));
                 childEnded(child);
             });
             started.complete(null);
@@ -1594,7 +1654,7 @@ public final class DapClient implements IDebugProtocolClient {
 
     private static boolean isTimeout(Throwable error) {
         for (Throwable t = error; t != null; t = t.getCause()) {
-            if (t instanceof java.util.concurrent.TimeoutException) {
+            if (t instanceof TimeoutException) {
                 return true;
             }
         }
@@ -1697,7 +1757,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (isOnlyChild(child)) {
             return List.of();
         }
-        java.util.Set<Integer> resumed = new java.util.LinkedHashSet<>();
+        Set<Integer> resumed = new LinkedHashSet<>();
         resumed.add(threadId);
         threadOwners.forEach((thread, owner) -> {
             if (owner == child) {
@@ -1883,10 +1943,10 @@ public final class DapClient implements IDebugProtocolClient {
     /** Which breakpoint an adapter-assigned id stands for: {@code breakpoint} events carry only the id. */
     private record BreakpointKey(Path file, int line) {}
 
-    private final Map<Integer, BreakpointKey> breakpointIds = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Integer, BreakpointKey> breakpointIds = new ConcurrentHashMap<>();
 
     /** The text of each thread's last stop event, when it had one. */
-    private final Map<Integer, String> stopTexts = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Integer, String> stopTexts = new ConcurrentHashMap<>();
 
     /** Passes a {@code setBreakpoints} answer on: the adapter answers in the order the breakpoints were sent. */
     private void reportBreakpoints(
@@ -1906,7 +1966,7 @@ public final class DapClient implements IDebugProtocolClient {
                 statuses.add(new DapModels.BreakpointStatus(lb.line(), false, true, message, -1));
             }
         } else {
-            breakpointIds.values().removeIf(key -> com.editora.config.PathKeys.samePath(key.file(), file));
+            breakpointIds.values().removeIf(key -> PathKeys.samePath(key.file(), file));
             Breakpoint[] answered = response == null ? null : response.getBreakpoints();
             for (int i = 0; answered != null && i < answered.length && i < sent.size(); i++) {
                 Breakpoint b = answered[i];
@@ -1928,7 +1988,7 @@ public final class DapClient implements IDebugProtocolClient {
      * refused when any is (with that one's message), and at the line the line's own answer moved it to.
      */
     static List<DapModels.BreakpointStatus> perLine(List<DapModels.BreakpointStatus> statuses) {
-        Map<Integer, DapModels.BreakpointStatus> byLine = new java.util.LinkedHashMap<>();
+        Map<Integer, DapModels.BreakpointStatus> byLine = new LinkedHashMap<>();
         for (DapModels.BreakpointStatus s : statuses) {
             byLine.merge(s.line(), s, (a, b) -> {
                 boolean verified = a.verified() && b.verified();
@@ -1956,7 +2016,7 @@ public final class DapClient implements IDebugProtocolClient {
     /** What the adapter said when it refused a request, or null when the failure is not an answer at all. */
     private static @Nullable String adapterMessage(Throwable error) {
         for (Throwable t = error; t != null; t = t.getCause()) {
-            if (t instanceof org.eclipse.lsp4j.jsonrpc.ResponseErrorException refused) {
+            if (t instanceof ResponseErrorException refused) {
                 String message = refused.getResponseError() == null
                         ? refused.getMessage()
                         : DapErrors.responseText(
@@ -2019,7 +2079,7 @@ public final class DapClient implements IDebugProtocolClient {
     }
 
     /** The protocol's name of an exception break mode ({@code userUnhandled}, not lsp4j's enum constant). */
-    private static String breakModeName(org.eclipse.lsp4j.debug.ExceptionBreakMode mode) {
+    private static String breakModeName(ExceptionBreakMode mode) {
         return switch (mode) {
             case NEVER -> "never";
             case ALWAYS -> "always";
@@ -2057,7 +2117,7 @@ public final class DapClient implements IDebugProtocolClient {
     private void rememberBreakpoints(DapModels.FileBreakpoints fb) {
         List<DapModels.FileBreakpoints> updated = new ArrayList<>();
         for (DapModels.FileBreakpoints existing : initialBreakpoints) {
-            if (!com.editora.config.PathKeys.samePath(existing.file(), fb.file())) {
+            if (!PathKeys.samePath(existing.file(), fb.file())) {
                 updated.add(existing);
             }
         }
@@ -2093,7 +2153,7 @@ public final class DapClient implements IDebugProtocolClient {
         }
         return CompletableFuture.allOf(asked.toArray(CompletableFuture[]::new)).thenApply(v -> {
             List<DapModels.ThreadInfo> out = new ArrayList<>();
-            java.util.Set<Integer> seen = new java.util.HashSet<>();
+            Set<Integer> seen = new HashSet<>();
             for (int i = 0; i < live.size(); i++) {
                 for (DapModels.ThreadInfo t : asked.get(i).join()) {
                     if (seen.add(t.id())) { // a clash keeps the first session's thread
@@ -2121,7 +2181,7 @@ public final class DapClient implements IDebugProtocolClient {
     /**
      * Frames {@code startFrame…} of {@code threadId}'s stack, at most {@code levels} of them ({@link
      * #STACK_FRAME_LIMIT} in all). A stop asks for {@link #FIRST_FRAMES}, and the rest only when the user asks for
-     * them (perf review 2026-11-23, D3).
+     * them.
      */
     public CompletableFuture<DapModels.StackPage> stackPage(
             int threadId, boolean focusThread, int startFrame, int levels) {
@@ -2193,7 +2253,7 @@ public final class DapClient implements IDebugProtocolClient {
             }
         }
         Source src = f.getSource();
-        return src != null && src.getPresentationHint() == org.eclipse.lsp4j.debug.SourcePresentationHint.DEEMPHASIZE
+        return src != null && src.getPresentationHint() == SourcePresentationHint.DEEMPHASIZE
                 ? DapModels.HINT_SUBTLE
                 : "";
     }
@@ -2274,9 +2334,9 @@ public final class DapClient implements IDebugProtocolClient {
         VariablesArguments a = new VariablesArguments();
         a.setVariablesReference(variablesReference);
         if ("indexed".equals(filter)) {
-            a.setFilter(org.eclipse.lsp4j.debug.VariablesArgumentsFilter.INDEXED);
+            a.setFilter(VariablesArgumentsFilter.INDEXED);
         } else if ("named".equals(filter)) {
-            a.setFilter(org.eclipse.lsp4j.debug.VariablesArgumentsFilter.NAMED);
+            a.setFilter(VariablesArgumentsFilter.NAMED);
         }
         if (count > 0) {
             a.setStart(Math.max(0, start));
@@ -2326,7 +2386,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (!hexValues()) {
             return null;
         }
-        org.eclipse.lsp4j.debug.ValueFormat f = new org.eclipse.lsp4j.debug.ValueFormat();
+        ValueFormat f = new ValueFormat();
         f.setHex(true);
         return f;
     }
@@ -2387,7 +2447,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.setExpression(expression, value, frameId);
         }
-        org.eclipse.lsp4j.debug.SetExpressionArguments a = new org.eclipse.lsp4j.debug.SetExpressionArguments();
+        SetExpressionArguments a = new SetExpressionArguments();
         a.setExpression(expression);
         a.setValue(value);
         if (frameId >= 0) {
@@ -2432,7 +2492,7 @@ public final class DapClient implements IDebugProtocolClient {
             session.pause(threadId);
             return;
         }
-        org.eclipse.lsp4j.debug.PauseArguments a = new org.eclipse.lsp4j.debug.PauseArguments();
+        PauseArguments a = new PauseArguments();
         a.setThreadId(threadId);
         ignore(timed(server().pause(a)));
     }
@@ -2448,12 +2508,12 @@ public final class DapClient implements IDebugProtocolClient {
             session.pauseAll(threadId);
             return;
         }
-        org.eclipse.lsp4j.jsonrpc.RemoteEndpoint ep = endpoint;
+        RemoteEndpoint ep = endpoint;
         if (ep == null || disposed) {
             pause(threadId);
             return;
         }
-        ignore(timed(ep.request("pauseAll", java.util.Map.of("threadId", threadId))));
+        ignore(timed(ep.request("pauseAll", Map.of("threadId", threadId))));
     }
 
     /**
@@ -2465,12 +2525,11 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.resumeAll(threadId);
         }
-        org.eclipse.lsp4j.jsonrpc.RemoteEndpoint ep = endpoint;
+        RemoteEndpoint ep = endpoint;
         if (ep == null || disposed) {
             return resume(threadId);
         }
-        return timed(ep.request("continueAll", java.util.Map.of("threadId", threadId)))
-                .thenApply(r -> true);
+        return timed(ep.request("continueAll", Map.of("threadId", threadId))).thenApply(r -> true);
     }
 
     /** Asks the adapter for the goto targets at {@code line} (0-based) of {@code file}; the first
@@ -2483,13 +2542,13 @@ public final class DapClient implements IDebugProtocolClient {
         Source source = new Source();
         source.setName(file.getFileName().toString());
         source.setPath(paths.toAdapter(file));
-        org.eclipse.lsp4j.debug.GotoTargetsArguments a = new org.eclipse.lsp4j.debug.GotoTargetsArguments();
+        GotoTargetsArguments a = new GotoTargetsArguments();
         a.setSource(source);
         a.setLine(line + 1); // DAP is 1-based
         return timed(server().gotoTargets(a)).thenApply(r -> {
             List<Integer> ids = new ArrayList<>();
             if (r != null && r.getTargets() != null) {
-                for (org.eclipse.lsp4j.debug.GotoTarget t : r.getTargets()) {
+                for (GotoTarget t : r.getTargets()) {
                     ids.add(t.getId());
                 }
             }
@@ -2504,7 +2563,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.gotoTarget(threadId, targetId);
         }
-        org.eclipse.lsp4j.debug.GotoArguments a = new org.eclipse.lsp4j.debug.GotoArguments();
+        GotoArguments a = new GotoArguments();
         a.setThreadId(threadId);
         a.setTargetId(targetId);
         return timed(server().goto_(a));
@@ -2523,7 +2582,7 @@ public final class DapClient implements IDebugProtocolClient {
         NextArguments a = new NextArguments();
         a.setThreadId(threadId);
         if (instruction && supportsInstructionStepping()) {
-            a.setGranularity(org.eclipse.lsp4j.debug.SteppingGranularity.INSTRUCTION);
+            a.setGranularity(SteppingGranularity.INSTRUCTION);
         }
         return timed(server().next(a));
     }
@@ -2541,7 +2600,7 @@ public final class DapClient implements IDebugProtocolClient {
         StepInArguments a = new StepInArguments();
         a.setThreadId(threadId);
         if (instruction && supportsInstructionStepping()) {
-            a.setGranularity(org.eclipse.lsp4j.debug.SteppingGranularity.INSTRUCTION);
+            a.setGranularity(SteppingGranularity.INSTRUCTION);
         }
         return timed(server().stepIn(a));
     }
@@ -2620,14 +2679,14 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.setInstructionBreakpoints(addresses, conditions);
         }
-        Map<String, DapModels.InstructionConditions> kept = new java.util.LinkedHashMap<>();
+        Map<String, DapModels.InstructionConditions> kept = new LinkedHashMap<>();
         for (String a : addresses) {
             DapModels.InstructionConditions c = conditions.get(a);
             if (c != null && !c.none()) {
                 kept.put(a, c);
             }
         }
-        instructionConditions = java.util.Collections.unmodifiableMap(kept);
+        instructionConditions = Collections.unmodifiableMap(kept);
         return sendInstructionBreakpoints(addresses);
     }
 
@@ -2650,10 +2709,9 @@ public final class DapClient implements IDebugProtocolClient {
         Capabilities caps = capabilities;
         boolean conditions = caps != null && Boolean.TRUE.equals(caps.getSupportsConditionalBreakpoints());
         boolean hits = caps != null && Boolean.TRUE.equals(caps.getSupportsHitConditionalBreakpoints());
-        org.eclipse.lsp4j.debug.InstructionBreakpoint[] wire =
-                new org.eclipse.lsp4j.debug.InstructionBreakpoint[list.size()];
+        InstructionBreakpoint[] wire = new InstructionBreakpoint[list.size()];
         for (int i = 0; i < wire.length; i++) {
-            wire[i] = new org.eclipse.lsp4j.debug.InstructionBreakpoint();
+            wire[i] = new InstructionBreakpoint();
             wire[i].setInstructionReference(list.get(i));
             wire[i].setOffset(0);
             DapModels.InstructionConditions c = instructionConditions.get(list.get(i));
@@ -2664,8 +2722,7 @@ public final class DapClient implements IDebugProtocolClient {
                 wire[i].setHitCondition(c.hitCondition());
             }
         }
-        org.eclipse.lsp4j.debug.SetInstructionBreakpointsArguments a =
-                new org.eclipse.lsp4j.debug.SetInstructionBreakpointsArguments();
+        SetInstructionBreakpointsArguments a = new SetInstructionBreakpointsArguments();
         a.setBreakpoints(wire);
         return timed(server().setInstructionBreakpoints(a))
                 .thenApply(r -> instructionResults(list, r == null ? null : r.getBreakpoints()));
@@ -2676,10 +2733,10 @@ public final class DapClient implements IDebugProtocolClient {
      * when it gave none (an answer without breakpoints set them all). Pure.
      */
     static List<DapModels.InstructionBreakpoint> instructionResults(
-            List<String> addresses, org.eclipse.lsp4j.debug.Breakpoint @Nullable [] answer) {
+            List<String> addresses, Breakpoint @Nullable [] answer) {
         List<DapModels.InstructionBreakpoint> out = new ArrayList<>();
         for (int i = 0; i < addresses.size(); i++) {
-            org.eclipse.lsp4j.debug.Breakpoint b = answer != null && i < answer.length ? answer[i] : null;
+            Breakpoint b = answer != null && i < answer.length ? answer[i] : null;
             boolean verified = b == null || b.isVerified();
             String message = b == null || b.getMessage() == null ? "" : b.getMessage();
             out.add(new DapModels.InstructionBreakpoint(addresses.get(i), verified, message));
@@ -2703,7 +2760,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.disassemble(memoryReference, byteOffset, instructionOffset, count);
         }
-        org.eclipse.lsp4j.debug.DisassembleArguments a = new org.eclipse.lsp4j.debug.DisassembleArguments();
+        DisassembleArguments a = new DisassembleArguments();
         a.setMemoryReference(memoryReference);
         a.setOffset(Math.toIntExact(byteOffset));
         a.setInstructionOffset(instructionOffset);
@@ -2714,7 +2771,7 @@ public final class DapClient implements IDebugProtocolClient {
             if (r == null || r.getInstructions() == null) {
                 return out;
             }
-            for (org.eclipse.lsp4j.debug.DisassembledInstruction i : r.getInstructions()) {
+            for (DisassembledInstruction i : r.getInstructions()) {
                 Integer line = i.getLine();
                 out.add(new DapModels.Instruction(
                         i.getAddress() == null ? "" : i.getAddress(),
@@ -2736,10 +2793,10 @@ public final class DapClient implements IDebugProtocolClient {
         }
         MemoryAddress at = memoryAddress(memoryReference, offset);
         if (at == null) {
-            return CompletableFuture.failedFuture(new IllegalArgumentException(
-                    com.editora.i18n.Messages.tr("debug.error.memoryOffset", offset, memoryReference)));
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException(Messages.tr("debug.error.memoryOffset", offset, memoryReference)));
         }
-        org.eclipse.lsp4j.debug.ReadMemoryArguments a = new org.eclipse.lsp4j.debug.ReadMemoryArguments();
+        ReadMemoryArguments a = new ReadMemoryArguments();
         a.setMemoryReference(at.reference());
         a.setOffset(at.offset());
         a.setCount(count);
@@ -2747,7 +2804,7 @@ public final class DapClient implements IDebugProtocolClient {
             String data = r == null ? null : r.getData();
             byte[] bytes = data == null || data.isEmpty()
                     ? new byte[0]
-                    : java.util.Base64.getDecoder().decode(data);
+                    : Base64.getDecoder().decode(data);
             Integer unreadable = r == null ? null : r.getUnreadableBytes();
             return new DapModels.MemoryBlock(
                     r == null || r.getAddress() == null ? memoryReference : r.getAddress(),
@@ -2767,13 +2824,13 @@ public final class DapClient implements IDebugProtocolClient {
         }
         MemoryAddress at = memoryAddress(memoryReference, offset);
         if (at == null) {
-            return CompletableFuture.failedFuture(new IllegalArgumentException(
-                    com.editora.i18n.Messages.tr("debug.error.memoryOffset", offset, memoryReference)));
+            return CompletableFuture.failedFuture(
+                    new IllegalArgumentException(Messages.tr("debug.error.memoryOffset", offset, memoryReference)));
         }
-        org.eclipse.lsp4j.debug.WriteMemoryArguments a = new org.eclipse.lsp4j.debug.WriteMemoryArguments();
+        WriteMemoryArguments a = new WriteMemoryArguments();
         a.setMemoryReference(at.reference());
         a.setOffset(at.offset());
-        a.setData(java.util.Base64.getEncoder().encodeToString(data));
+        a.setData(Base64.getEncoder().encodeToString(data));
         return timed(server().writeMemory(a)).thenApply(r -> {
             Integer written = r == null ? null : r.getBytesWritten();
             return written == null ? data.length : written;
@@ -2794,15 +2851,13 @@ public final class DapClient implements IDebugProtocolClient {
             return new MemoryAddress(reference, (int) offset);
         }
         String r = reference == null ? "" : reference.strip();
-        java.math.BigInteger base;
+        BigInteger base;
         try {
-            base = r.startsWith("0x") || r.startsWith("0X")
-                    ? new java.math.BigInteger(r.substring(2), 16)
-                    : new java.math.BigInteger(r);
+            base = r.startsWith("0x") || r.startsWith("0X") ? new BigInteger(r.substring(2), 16) : new BigInteger(r);
         } catch (NumberFormatException e) {
             return null; // an opaque reference: nothing to add the offset to
         }
-        java.math.BigInteger address = base.add(java.math.BigInteger.valueOf(offset));
+        BigInteger address = base.add(BigInteger.valueOf(offset));
         if (address.signum() < 0) {
             return null;
         }
@@ -2818,7 +2873,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.memoryReferenceOf(expression, frameId);
         }
-        org.eclipse.lsp4j.debug.EvaluateArguments a = new org.eclipse.lsp4j.debug.EvaluateArguments();
+        EvaluateArguments a = new EvaluateArguments();
         a.setExpression(expression);
         a.setFrameId(frameId);
         a.setContext("watch");
@@ -2874,7 +2929,7 @@ public final class DapClient implements IDebugProtocolClient {
             terminateFirst = false; // once: the dispose that follows disconnects
             CompletableFuture<Void> terminated;
             try {
-                terminated = s.terminate(new org.eclipse.lsp4j.debug.TerminateArguments());
+                terminated = s.terminate(new TerminateArguments());
             } catch (RuntimeException e) {
                 terminated = CompletableFuture.completedFuture(null);
             }
@@ -2884,7 +2939,7 @@ public final class DapClient implements IDebugProtocolClient {
                     answer.get(TERMINATE_WAIT_MILLIS, TimeUnit.MILLISECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                } catch (ExecutionException | TimeoutException e) {
                     // refused, or not answered in time: disconnect and end it anyway
                 }
                 disposeInBackground();
@@ -2932,7 +2987,7 @@ public final class DapClient implements IDebugProtocolClient {
 
     /** The slow half of {@link #dispose}: waits (bounded) for the disconnect, then closes and kills. */
     private void finishDispose(CompletableFuture<Void> disconnect) {
-        com.editora.lsp.AsyncPipeWriter out = writer;
+        AsyncPipeWriter out = writer;
         if (out != null && !disconnect.isDone()) {
             // The disconnect was only queued. Give the adapter a moment to answer it before the transport is
             // closed under it — normally a millisecond or two; bounded, so an adapter that is not reading
@@ -2943,7 +2998,7 @@ public final class DapClient implements IDebugProtocolClient {
                 disconnect.get(DISCONNECT_FLUSH_MILLIS, TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            } catch (ExecutionException | TimeoutException e) {
                 // refused, or not answered in time: close anyway
             }
         }
@@ -2984,18 +3039,18 @@ public final class DapClient implements IDebugProtocolClient {
             if (!socket.isClosed() && !socket.isOutputShutdown()) {
                 socket.shutdownOutput();
             }
-        } catch (java.io.IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException ignored) {
             // already gone: the close below still runs
         }
         Thread closer = Thread.ofPlatform().daemon().name("dap-socket-close").start(() -> {
             try {
                 socket.close();
-            } catch (java.io.IOException | RuntimeException ignored) {
+            } catch (IOException | RuntimeException ignored) {
                 // best effort
             }
         });
         try {
-            if (!closer.join(java.time.Duration.ofMillis(CLOSE_WAIT_MILLIS))) {
+            if (!closer.join(Duration.ofMillis(CLOSE_WAIT_MILLIS))) {
                 LOG.log(Level.WARNING, "a debug adapter socket did not close in time; leaving it to finish alone");
             }
         } catch (InterruptedException e) {
@@ -3010,13 +3065,13 @@ public final class DapClient implements IDebugProtocolClient {
      * closed window added a {@code SocketException: Socket closed} trace there. Ending the read quietly is what
      * the session wanted anyway; a failure of a session still in use is passed on as before.
      */
-    private java.io.InputStream quietOnClose(java.io.InputStream in) {
-        return new java.io.FilterInputStream(in) {
+    private InputStream quietOnClose(InputStream in) {
+        return new FilterInputStream(in) {
             @Override
-            public int read() throws java.io.IOException {
+            public int read() throws IOException {
                 try {
                     return super.read();
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     if (disposed) {
                         return -1;
                     }
@@ -3025,10 +3080,10 @@ public final class DapClient implements IDebugProtocolClient {
             }
 
             @Override
-            public int read(byte[] b, int off, int len) throws java.io.IOException {
+            public int read(byte[] b, int off, int len) throws IOException {
                 try {
                     return super.read(b, off, len);
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     if (disposed) {
                         return -1;
                     }
@@ -3039,7 +3094,7 @@ public final class DapClient implements IDebugProtocolClient {
     }
 
     /** What else this session holds open until it ends: the tunnel to a remote adapter's port. */
-    private final List<AutoCloseable> closeOnDispose = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<AutoCloseable> closeOnDispose = new CopyOnWriteArrayList<>();
 
     /** Closes {@code resource} when the session is disposed (at once if it already is). */
     public void closeOnDispose(AutoCloseable resource) {
@@ -3115,11 +3170,11 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.redefineClasses();
         }
-        org.eclipse.lsp4j.jsonrpc.RemoteEndpoint ep = endpoint;
+        RemoteEndpoint ep = endpoint;
         if (ep == null || disposed) {
             return CompletableFuture.failedFuture(new IllegalStateException("not connected"));
         }
-        return withTimeout(ep.request("redefineClasses", new java.util.HashMap<String, Object>()), REDEFINE_TIMEOUT)
+        return withTimeout(ep.request("redefineClasses", new HashMap<String, Object>()), REDEFINE_TIMEOUT)
                 .thenApply(DapClient::codeReplace);
     }
 
@@ -3128,26 +3183,24 @@ public final class DapClient implements IDebugProtocolClient {
     static DapModels.CodeReplace codeReplace(Object body) {
         if (body instanceof RedefineClassesBody b) {
             return new DapModels.CodeReplace(
-                    b.changedClasses == null ? List.of() : java.util.Arrays.asList(b.changedClasses),
+                    b.changedClasses == null ? List.of() : Arrays.asList(b.changedClasses),
                     b.errorMessage == null ? "" : b.errorMessage);
         }
-        com.google.gson.JsonElement json = body instanceof com.google.gson.JsonElement el
-                ? el
-                : body == null ? null : new com.google.gson.Gson().toJsonTree(body);
+        JsonElement json = body instanceof JsonElement el ? el : body == null ? null : new Gson().toJsonTree(body);
         if (json == null || !json.isJsonObject()) {
             return new DapModels.CodeReplace(List.of(), "");
         }
-        com.google.gson.JsonObject o = json.getAsJsonObject();
+        JsonObject o = json.getAsJsonObject();
         List<String> classes = new ArrayList<>();
-        com.google.gson.JsonElement changed = o.get("changedClasses");
+        JsonElement changed = o.get("changedClasses");
         if (changed != null && changed.isJsonArray()) {
-            for (com.google.gson.JsonElement c : changed.getAsJsonArray()) {
+            for (JsonElement c : changed.getAsJsonArray()) {
                 if (c != null && c.isJsonPrimitive() && !c.getAsString().isBlank()) {
                     classes.add(c.getAsString());
                 }
             }
         }
-        com.google.gson.JsonElement error = o.get("errorMessage");
+        JsonElement error = o.get("errorMessage");
         return new DapModels.CodeReplace(classes, error != null && error.isJsonPrimitive() ? error.getAsString() : "");
     }
 
@@ -3167,7 +3220,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.restartFrame(frameId);
         }
-        org.eclipse.lsp4j.debug.RestartFrameArguments a = new org.eclipse.lsp4j.debug.RestartFrameArguments();
+        RestartFrameArguments a = new RestartFrameArguments();
         a.setFrameId(frameId);
         return timed(server().restartFrame(a));
     }
@@ -3179,7 +3232,7 @@ public final class DapClient implements IDebugProtocolClient {
     private volatile boolean stepBackAnnounced;
 
     @Override
-    public void capabilities(org.eclipse.lsp4j.debug.CapabilitiesEventArguments args) {
+    public void capabilities(CapabilitiesEventArguments args) {
         Capabilities c = args == null ? null : args.getCapabilities();
         if (c != null && c.getSupportsStepBack() != null) {
             stepBackAnnounced = c.getSupportsStepBack();
@@ -3219,7 +3272,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.stepBack(threadId);
         }
-        org.eclipse.lsp4j.debug.StepBackArguments a = new org.eclipse.lsp4j.debug.StepBackArguments();
+        StepBackArguments a = new StepBackArguments();
         a.setThreadId(threadId);
         return timed(server().stepBack(a));
     }
@@ -3230,7 +3283,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.reverseContinue(threadId);
         }
-        org.eclipse.lsp4j.debug.ReverseContinueArguments a = new org.eclipse.lsp4j.debug.ReverseContinueArguments();
+        ReverseContinueArguments a = new ReverseContinueArguments();
         a.setThreadId(threadId);
         return timed(server().reverseContinue(a));
     }
@@ -3247,12 +3300,12 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.stepInTargets(frameId);
         }
-        org.eclipse.lsp4j.debug.StepInTargetsArguments a = new org.eclipse.lsp4j.debug.StepInTargetsArguments();
+        StepInTargetsArguments a = new StepInTargetsArguments();
         a.setFrameId(frameId);
         return timed(server().stepInTargets(a)).thenApply(r -> {
             List<DapModels.StepTarget> out = new ArrayList<>();
             if (r != null && r.getTargets() != null) {
-                for (org.eclipse.lsp4j.debug.StepInTarget t : r.getTargets()) {
+                for (StepInTarget t : r.getTargets()) {
                     if (t != null) {
                         out.add(new DapModels.StepTarget(
                                 t.getId(), t.getLabel(), t.getLine() == null ? -1 : t.getLine() - 1));
@@ -3292,7 +3345,7 @@ public final class DapClient implements IDebugProtocolClient {
         if (session != this) {
             return session.completions(frameId, text, column);
         }
-        org.eclipse.lsp4j.debug.CompletionsArguments a = new org.eclipse.lsp4j.debug.CompletionsArguments();
+        CompletionsArguments a = new CompletionsArguments();
         a.setFrameId(frameId);
         a.setText(text == null ? "" : text);
         a.setColumn(Math.max(0, column) + 1);
@@ -3300,14 +3353,14 @@ public final class DapClient implements IDebugProtocolClient {
         return timed(server().completions(a)).thenApply(r -> {
             List<DapModels.CompletionTarget> out = new ArrayList<>();
             if (r != null && r.getTargets() != null) {
-                for (org.eclipse.lsp4j.debug.CompletionItem t : r.getTargets()) {
+                for (CompletionItem t : r.getTargets()) {
                     if (t != null && t.getLabel() != null) {
                         out.add(new DapModels.CompletionTarget(
                                 t.getLabel(),
                                 t.getText(),
                                 t.getType() == null
                                         ? ""
-                                        : t.getType().toString().toLowerCase(java.util.Locale.ROOT),
+                                        : t.getType().toString().toLowerCase(Locale.ROOT),
                                 t.getDetail(),
                                 t.getSortText(),
                                 t.getStart() == null ? -1 : t.getStart() - 1,

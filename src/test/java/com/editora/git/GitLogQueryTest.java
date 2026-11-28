@@ -1,7 +1,10 @@
 package com.editora.git;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -194,7 +197,7 @@ class GitLogQueryTest {
         GitLog.Page history = new GitLog.Page(
                 List.of(newest, rename, oldest),
                 true,
-                java.util.Map.of(
+                Map.of(
                         "c3", new GitService.CommitFile('M', "new [name].txt", null),
                         "c2", new GitService.CommitFile('R', "new [name].txt", "old.txt"),
                         "c1", new GitService.CommitFile('A', "old.txt", null)),
@@ -211,7 +214,7 @@ class GitLogQueryTest {
         assertEquals(List.of("--", "new [name].txt", "old.txt"), args.subList(args.size() - 3, args.size()));
         assertFalse(new GitLog.Request(false, null, null, paths, 0, 10).graphable(), "a subset of the commits");
 
-        GitLog.Page kept = history.keep(java.util.Set.of("c1", "c3", "elsewhere"));
+        GitLog.Page kept = history.keep(Set.of("c1", "c3", "elsewhere"));
         assertEquals(List.of(newest, oldest), kept.entries(), "the history's own rows, in its order");
         assertFalse(kept.truncated(), "the search covered everything: nothing follows");
         assertEquals("old.txt", kept.followed().get("c1").path(), "the path in each commit is still known");
@@ -219,7 +222,7 @@ class GitLogQueryTest {
 
     @Test
     void aDeeperFileHistoryMustStillBeginWithTheLoadedRows() {
-        List<GitLog.Entry> rows = new java.util.ArrayList<>();
+        List<GitLog.Entry> rows = new ArrayList<>();
         for (int i = 5; i >= 1; i--) {
             rows.add(new GitLog.Entry("h" + i, "h" + i, "commit " + i, "Ada", "2026-01-0" + i));
         }

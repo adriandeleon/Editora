@@ -5,7 +5,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Consumer;
 
+import com.editora.perf.OffFx;
 import com.editora.run.StackTraceLinks;
 import com.editora.test.ParsedSuite;
 import com.editora.test.ParsedTest;
@@ -75,7 +79,7 @@ final class ToolTestRunner {
 
     /** {@link #run}; {@code again}: a later run, of a program that is built again first ({@link Spec#rebuild}). */
     private void launchOrBuild(Spec spec, boolean again) {
-        java.util.function.Consumer<Runnable> rebuild = spec.rebuild();
+        Consumer<Runnable> rebuild = spec.rebuild();
         if (again && rebuild != null) {
             rebuild.accept(() -> launchOrBuild(spec, false));
             return;
@@ -85,7 +89,7 @@ final class ToolTestRunner {
             return;
         }
         // The project's .rspec names its console formats, which the JSON report would otherwise silence.
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "run-rspec-formats",
                 () -> {
                     Path dotRspec = spec.dir().resolve(".rspec");
@@ -99,7 +103,7 @@ final class ToolTestRunner {
         Path report = kind.fileReport()
                 ? Path.of(
                         System.getProperty("java.io.tmpdir"),
-                        "editora-tests-" + java.util.UUID.randomUUID() + kind.reportSuffix())
+                        "editora-tests-" + UUID.randomUUID() + kind.reportSuffix())
                 : null;
         List<String> argv = report == null
                 ? kind.withReport(spec.argv(), Path.of(""), rspecFormats)
@@ -184,7 +188,7 @@ final class ToolTestRunner {
 
     private static void deleteLater(@Nullable Path report) {
         if (report != null) {
-            com.editora.perf.OffFx.then("tool-test-report-delete", () -> Files.deleteIfExists(report), a -> {});
+            OffFx.then("tool-test-report-delete", () -> Files.deleteIfExists(report), a -> {});
         }
     }
 
@@ -228,7 +232,7 @@ final class ToolTestRunner {
         return nodes.stream()
                 .filter(n -> n.kind() == TestNodeKind.TEST)
                 .map(TestNode::methodName)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
     }
@@ -265,7 +269,7 @@ final class ToolTestRunner {
             host.openLink(new StackTraceLinks.Link(file.toString(), 1), notFound);
             return;
         }
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "tool-test-jump",
                 () -> Files.isRegularFile(file) ? ToolTestKind.lineOf(Files.readString(file), name) : 0,
                 a -> {

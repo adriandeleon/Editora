@@ -8,13 +8,15 @@ import java.util.Locale;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.ToIntFunction;
 
+import com.editora.search.DependencyDirs;
 import com.editora.search.FuzzyMatch;
 import com.editora.search.ProjectFileList;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The Project Map's search over a project's file list (Project Map review 3 A3, A5, A7, E2): what a query asks
+ * The Project Map's search over a project's file list: what a query asks
  * for, which files and folders answer it, and in what order. Pure; runs off the JavaFX thread on every settled
  * keystroke, over a list of every file of the project rather than the first levels of a bounded walk.
  *
@@ -65,8 +67,8 @@ final class ProjectMapSearch {
             "spec");
 
     /** Path segments that hold somebody else's code, vendored or installed. */
-    private static final Set<String> VENDOR_SEGMENTS = com.editora.search.DependencyDirs.with(
-            "vendor", "third_party", "third-party", "thirdparty", "bower_components");
+    private static final Set<String> VENDOR_SEGMENTS =
+            DependencyDirs.with("vendor", "third_party", "third-party", "thirdparty", "bower_components");
 
     private ProjectMapSearch() {}
 
@@ -409,7 +411,7 @@ final class ProjectMapSearch {
      * the line.
      */
     static Comparator<ProjectMapSearchResult.Match> symbolOrder(
-            String query, java.util.function.ToIntFunction<ProjectMapSearchResult.Match> rank) {
+            String query, ToIntFunction<ProjectMapSearchResult.Match> rank) {
         return Comparator.<ProjectMapSearchResult.Match>comparingInt(m -> ProjectSearchRank.tier(m.label(), query))
                 .thenComparing(m -> exactCase(m.label(), query), Comparator.reverseOrder())
                 .thenComparing(m -> secondary(m.relativePath(), false))

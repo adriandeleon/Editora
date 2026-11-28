@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -59,7 +60,7 @@ class DestructiveMenuRowsFxTest {
     /** An implementation of {@code type} whose methods do nothing and answer false, an empty list or null. */
     @SuppressWarnings("unchecked")
     private static <T> T inert(Class<T> type, Map<String, Object> answers) {
-        return (T) java.lang.reflect.Proxy.newProxyInstance(
+        return (T) Proxy.newProxyInstance(
                 DestructiveMenuRowsFxTest.class.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
                     if (answers.containsKey(method.getName())) {
                         return answers.get(method.getName());

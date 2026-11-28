@@ -10,7 +10,7 @@ import org.w3c.dom.Element;
  * What a {@code <profile>}'s {@code <activation>} says: whether it is active by default and the conditions
  * Maven evaluates — {@code <jdk>}, {@code <os>} (name/family/arch/version), {@code <property>}
  * (name, optional value, a {@code !} prefix for "absent") and {@code <file>} (exists/missing). One parse for
- * the pom summary preview (Maven review C12) and the build-actions tree (B7). Pure.
+ * the pom summary preview and the build-actions tree (B7). Pure.
  *
  * @param conditions short notes in document order, each one condition: {@code "jdk [25,)"},
  *     {@code "property env.CI"}, {@code "property !skipTests"}, {@code "property env=prod"}, {@code "os linux"},

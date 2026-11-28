@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.control.Button;
@@ -27,6 +28,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitService.CommitFile;
 import com.editora.git.StashParser.StashEntry;
@@ -95,7 +97,7 @@ final class GitStashPopup {
         search.setPromptText(tr("stash.list.filterPrompt"));
         search.textProperty().addListener((o, was, now) -> filter(now));
         search.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
-        com.editora.command.TextInputKeymap.installShared(search);
+        TextInputKeymap.installShared(search);
 
         list.setItems(items);
         UiZoom.prefHeight(list, 190);
@@ -278,7 +280,7 @@ final class GitStashPopup {
     /** Opens the actions of the selected stash under its row (the Menu key, Shift+F10, or a right-click). */
     void showMenu() {
         if (selected() != null && list.getScene() != null) {
-            javafx.geometry.Bounds row = RowContextMenu.selectedRowOnScreen(list);
+            Bounds row = RowContextMenu.selectedRowOnScreen(list);
             if (row == null) {
                 menu.show(list, Side.BOTTOM, UiZoom.px(24), 0);
             } else {

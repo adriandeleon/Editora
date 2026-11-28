@@ -2,11 +2,19 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
+import javafx.application.Platform;
+
+import com.editora.testkit.Await;
+import org.eclipse.lsp4j.FileEvent;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -22,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A schema changed on disk where the Project panel does not look — a collapsed folder — reaches the XML server,
- * which revalidates against it; its errors stayed stale until the next keystroke (XML review B9).
+ * which revalidates against it; its errors stayed stale until the next keystroke.
  */
 @Tag("fx")
 class XmlGrammarWatchFxTest {
@@ -60,14 +68,14 @@ class XmlGrammarWatchFxTest {
         Path xml = Files.writeString(root.resolve("note.xml"), "<note/>\n");
         manager.configure(true, Map.of("xml", "lemminx"));
         manager.openDocument(xml, root, "xml", "<note/>\n");
-        // the whole tree, project or not: the Project panel watches only its expanded folders (Bash review B16)
-        assertEquals(java.util.Set.of(root.toAbsolutePath().normalize()), manager.watchedRoots());
+        // the whole tree, project or not: the Project panel watches only its expanded folders
+        assertEquals(Set.of(root.toAbsolutePath().normalize()), manager.watchedRoots());
 
         Files.writeString(root.resolve("readme.txt"), "not a grammar\n");
         Files.writeString(xsd, "<xs:schema><!-- urgent added --></xs:schema>\n");
         String uri = xsd.toUri().toString();
-        List<org.eclipse.lsp4j.FileEvent> seen = new java.util.concurrent.CopyOnWriteArrayList<>();
-        com.editora.testkit.Await.holdsWithin(
+        List<FileEvent> seen = new CopyOnWriteArrayList<>();
+        Await.holdsWithin(
                 () -> {
                     try {
                         seen.clear();
@@ -79,16 +87,16 @@ class XmlGrammarWatchFxTest {
                     }
                     return seen.stream().anyMatch(e -> e.getUri().equals(uri));
                 },
-                java.time.Duration.ofSeconds(15));
+                Duration.ofSeconds(15));
         assertTrue(seen.stream().anyMatch(e -> e.getUri().equals(uri)), "the schema change: " + seen);
 
         manager.close();
         assertTrue(manager.watchedRoots().isEmpty(), "closed with the window");
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> task) throws Exception {
-        var f = new java.util.concurrent.CompletableFuture<T>();
-        javafx.application.Platform.runLater(() -> {
+    private static <T> T onFx(Callable<T> task) throws Exception {
+        var f = new CompletableFuture<T>();
+        Platform.runLater(() -> {
             try {
                 f.complete(task.call());
             } catch (Exception e) {

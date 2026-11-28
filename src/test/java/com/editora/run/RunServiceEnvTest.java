@@ -1,6 +1,7 @@
 package com.editora.run;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -46,7 +47,7 @@ class RunServiceEnvTest {
     /** A debug adapter's runInTerminal spells "unset this variable" as a null value. */
     @Test
     void aNullValueRemovesTheVariableFromTheChildsEnvironment(@TempDir Path dir) {
-        java.util.Map<String, String> env = new java.util.HashMap<>();
+        Map<String, String> env = new HashMap<>();
         env.put("GREETING", "hola");
         env.put("PATH", null);
         env.put("NEVER_SET_ANYWHERE", null);

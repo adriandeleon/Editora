@@ -1,16 +1,21 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import com.editora.text.LspTextEdit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -65,7 +70,7 @@ class MultiCaretForeignEditFxTest {
     private EditorBuffer carets(String name, String content, int caret, int... extras) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
-            b.setPath(java.nio.file.Path.of("/nonexistent-multicaret/" + name));
+            b.setPath(Path.of("/nonexistent-multicaret/" + name));
             b.setContent(content);
             FxTestSupport.call(fx.controller, "addBuffer", new Class[] {EditorBuffer.class, boolean.class}, b, true);
             b.setMultiCaretEnabled(true);
@@ -277,17 +282,16 @@ class MultiCaretForeignEditFxTest {
     }
 
     /** The editor's right-click menu for {@code b}, as a right-click at its top-left corner builds it. */
-    private javafx.scene.control.ContextMenu contextMenu(EditorBuffer b) throws Exception {
+    private ContextMenu contextMenu(EditorBuffer b) throws Exception {
         FxTestSupport.runOnFx(() -> b.getArea()
                 .getOnContextMenuRequested()
-                .handle(new javafx.scene.input.ContextMenuEvent(
-                        javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, false, null)));
+                .handle(new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, false, null)));
         return FxTestSupport.field(FxTestSupport.field(b, "editorMenu"), "contextMenu"); // built by the first request
     }
 
-    private static javafx.scene.control.MenuItem item(javafx.scene.control.ContextMenu menu, String key) {
+    private static MenuItem item(ContextMenu menu, String key) {
         return menu.getItems().stream()
-                .filter(i -> com.editora.i18n.Messages.tr(key).equals(i.getText()))
+                .filter(i -> Messages.tr(key).equals(i.getText()))
                 .findFirst()
                 .orElseThrow();
     }
@@ -297,7 +301,7 @@ class MultiCaretForeignEditFxTest {
     void theContextMenuDoesNotCutOrCopyWholeLinesWhenNoCaretHasASelection() throws Exception {
         boolean before = FxTestSupport.callOnFx(() -> fx.shared.getSettings().isCopyLineWhenNoSelection());
         EditorBuffer b = carets("menu.txt", "aaa\nbbb\nccc\nddd", 1, 5);
-        javafx.scene.control.ContextMenu menu = contextMenu(b);
+        ContextMenu menu = contextMenu(b);
         try {
             FxTestSupport.runOnFx(() -> {
                 fx.shared.getSettings().setCopyLineWhenNoSelection(false);
@@ -320,7 +324,7 @@ class MultiCaretForeignEditFxTest {
                 b.getArea().selectRange(0, 2);
                 FxTestSupport.call(manager(b), "addCaretWithSelection", new Class[] {int.class, int.class}, 4, 6);
             });
-            javafx.scene.control.ContextMenu again = contextMenu(b);
+            ContextMenu again = contextMenu(b);
             assertFalse(
                     FxTestSupport.callOnFx(() -> item(again, "editmenu.copy").isDisable()));
             FxTestSupport.runOnFx(() -> item(again, "editmenu.copy").fire());

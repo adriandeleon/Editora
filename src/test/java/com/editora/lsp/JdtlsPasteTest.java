@@ -1,11 +1,21 @@
 package com.editora.lsp;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.eclipse.lsp4j.ExecuteCommandOptions;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.WorkspaceEdit;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -81,28 +91,28 @@ class JdtlsPasteTest {
 
     /** A paste answer's additionalEdit: one TextEdit at line 2, an insertion or a one-line replacement. */
     private static String edit(String newText, boolean insertion) {
-        var start = new com.google.gson.JsonObject();
+        var start = new JsonObject();
         start.addProperty("line", 2);
         start.addProperty("character", 0);
-        var end = new com.google.gson.JsonObject();
+        var end = new JsonObject();
         end.addProperty("line", insertion ? 2 : 3);
         end.addProperty("character", 0);
-        var range = new com.google.gson.JsonObject();
+        var range = new JsonObject();
         range.add("start", start);
         range.add("end", end);
-        var textEdit = new com.google.gson.JsonObject();
+        var textEdit = new JsonObject();
         textEdit.add("range", range);
         textEdit.addProperty("newText", newText);
-        var edits = new com.google.gson.JsonArray();
+        var edits = new JsonArray();
         edits.add(textEdit);
-        var changes = new com.google.gson.JsonObject();
+        var changes = new JsonObject();
         changes.add("file:///p/A.java", edits);
-        var edit = new com.google.gson.JsonObject();
+        var edit = new JsonObject();
         edit.add("changes", changes);
         return edit.toString();
     }
 
-    private static String newText(com.google.gson.JsonElement edit) {
+    private static String newText(JsonElement edit) {
         return edit.getAsJsonObject()
                 .getAsJsonObject("changes")
                 .getAsJsonArray("file:///p/A.java")
@@ -112,7 +122,7 @@ class JdtlsPasteTest {
                 .getAsString();
     }
 
-    /** Only the imports the pasted text uses are added (Java review A11). */
+    /** Only the imports the pasted text uses are added. */
     @Test
     void onlyThePastedNamesAreImported() {
         String both = "import java.time.Instant;\nimport java.time.LocalDate;\n";
@@ -133,78 +143,70 @@ class JdtlsPasteTest {
         assertEquals("import static java.lang.Math.max;\n", newText(statics));
     }
 
-    /** The copied file, sent so jdtls names the text's types by its imports (eleventh review A11). */
+    /** The copied file, sent so jdtls names the text's types by its imports. */
     @org.junit.jupiter.api.Test
-    void theCopiedFileIsSent(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    void theCopiedFileIsSent(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         String json =
                 JdtlsPaste.paramsJson("file:///x/B.java", 0, 0, 1, 0, "Duration d;\n", 4, true, "file:///x/A.java");
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 "file:///x/A.java",
-                com.google.gson.JsonParser.parseString(json)
+                JsonParser.parseString(json)
                         .getAsJsonObject()
                         .get("copiedDocumentUri")
                         .getAsString());
-        java.nio.file.Path a = java.nio.file.Files.writeString(dir.resolve("A.java"), "class A {}\n");
+        Path a = Files.writeString(dir.resolve("A.java"), "class A {}\n");
         JdtlsPaste.copied("Duration d;\n", a);
-        org.junit.jupiter.api.Assertions.assertEquals(a, JdtlsPaste.copiedFrom("Duration d;\r\n"));
-        org.junit.jupiter.api.Assertions.assertNull(JdtlsPaste.copiedFrom("other"), "not what was copied");
-        java.nio.file.Files.delete(a);
-        org.junit.jupiter.api.Assertions.assertNull(
+        Assertions.assertEquals(a, JdtlsPaste.copiedFrom("Duration d;\r\n"));
+        Assertions.assertNull(JdtlsPaste.copiedFrom("other"), "not what was copied");
+        Files.delete(a);
+        Assertions.assertNull(
                 JdtlsPaste.copiedFrom("Duration d;\n"), "deleted since: jdtls would answer nothing (twelfth AL3)");
-        JdtlsPaste.copied("x", java.nio.file.Path.of("/x/notes.md"));
-        org.junit.jupiter.api.Assertions.assertNull(JdtlsPaste.copiedFrom("x"), "only a Java file");
-        // an older kill keeps its file, as M-y pastes it (thirteenth review AL4)
-        java.nio.file.Path older = java.nio.file.Files.writeString(dir.resolve("Older.java"), "class Older {}");
+        JdtlsPaste.copied("x", Path.of("/x/notes.md"));
+        Assertions.assertNull(JdtlsPaste.copiedFrom("x"), "only a Java file");
+        // an older kill keeps its file, as M-y pastes it
+        Path older = Files.writeString(dir.resolve("Older.java"), "class Older {}");
         JdtlsPaste.copied("Instant i;", older);
         JdtlsPaste.copied("Duration d;", a);
-        org.junit.jupiter.api.Assertions.assertEquals(older, JdtlsPaste.copiedFrom("Instant i;"));
+        Assertions.assertEquals(older, JdtlsPaste.copiedFrom("Instant i;"));
     }
 
-    /** An import edit above the pasted text applies though the user typed after it (twelfth review AL2). */
+    /** An import edit above the pasted text applies though the user typed after it. */
     @org.junit.jupiter.api.Test
     void anImportEditAboveThePasteIsAbove() {
-        var imports = new org.eclipse.lsp4j.WorkspaceEdit(java.util.Map.of(
+        var imports = new WorkspaceEdit(Map.of(
                 "file:///x/B.java",
-                java.util.List.of(new org.eclipse.lsp4j.TextEdit(
-                        new org.eclipse.lsp4j.Range(
-                                new org.eclipse.lsp4j.Position(1, 0), new org.eclipse.lsp4j.Position(1, 0)),
-                        "import java.time.Instant;\n"))));
-        org.junit.jupiter.api.Assertions.assertTrue(JdtlsPaste.above(imports, 5, 4));
-        org.junit.jupiter.api.Assertions.assertFalse(JdtlsPaste.above(imports, 0, 3), "below the paste");
-        org.junit.jupiter.api.Assertions.assertFalse(
-                JdtlsPaste.above(new org.eclipse.lsp4j.WorkspaceEdit(java.util.Map.of()), 5, 0), "nothing");
+                List.of(new TextEdit(
+                        new Range(new Position(1, 0), new Position(1, 0)), "import java.time.Instant;\n"))));
+        Assertions.assertTrue(JdtlsPaste.above(imports, 5, 4));
+        Assertions.assertFalse(JdtlsPaste.above(imports, 0, 3), "below the paste");
+        Assertions.assertFalse(JdtlsPaste.above(new WorkspaceEdit(Map.of()), 5, 0), "nothing");
     }
 
     /**
      * jdtls's Errors that are no import's failure: a build's compile error, a request on a file outside the source
-     * folders (eleventh and twelfth review CM1).
+     * folders.
      */
     @org.junit.jupiter.api.Test
     void requestErrorsAreNoImportFailure() {
-        org.junit.jupiter.api.Assertions.assertFalse(
-                LanguageServerSession.importError("Error occured while building workspace. Details: …"));
-        org.junit.jupiter.api.Assertions.assertFalse(LanguageServerSession.importError(
+        Assertions.assertFalse(LanguageServerSession.importError("Error occured while building workspace. Details: …"));
+        Assertions.assertFalse(LanguageServerSession.importError(
                 "Java Model Exception: Java Model Status [scripts [in shelf-debug-demo] does not exist]"));
-        org.junit.jupiter.api.Assertions.assertTrue(
-                LanguageServerSession.importError("Project build error: Non-parseable POM /x/pom.xml"));
-        org.junit.jupiter.api.Assertions.assertFalse(
-                LanguageServerSession.importError("scripts [in shelf-debug-demo] does not exist"));
-        org.junit.jupiter.api.Assertions.assertFalse(LanguageServerSession.importError(null));
-        // Gradle's own "does not exist" is a failed import (thirteenth review CK1)
-        org.junit.jupiter.api.Assertions.assertTrue(LanguageServerSession.importError(
+        Assertions.assertTrue(LanguageServerSession.importError("Project build error: Non-parseable POM /x/pom.xml"));
+        Assertions.assertFalse(LanguageServerSession.importError("scripts [in shelf-debug-demo] does not exist"));
+        Assertions.assertFalse(LanguageServerSession.importError(null));
+        // Gradle's own "does not exist" is a failed import
+        Assertions.assertTrue(LanguageServerSession.importError(
                 "Configuring project ':lib' without an existing directory is not allowed. The configured"
                         + " projectDirectory '/x/lib' does not exist, can't be written to or is not a directory."));
-        org.junit.jupiter.api.Assertions.assertTrue(
-                LanguageServerSession.importError("Included build '/x/nope-build' does not exist."));
+        Assertions.assertTrue(LanguageServerSession.importError("Included build '/x/nope-build' does not exist."));
     }
 
     /** The files a server's own watcher reports beside the Project panel: grammars and Java build files (CL1). */
     @org.junit.jupiter.api.Test
     void buildFilesAreModelFiles() {
-        org.junit.jupiter.api.Assertions.assertTrue(LspFileWatching.modelFile(java.nio.file.Path.of("app/pom.xml")));
-        org.junit.jupiter.api.Assertions.assertTrue(
-                LspFileWatching.modelFile(java.nio.file.Path.of("lib/build.gradle.kts")));
-        org.junit.jupiter.api.Assertions.assertTrue(LspFileWatching.modelFile(java.nio.file.Path.of("x/note.xsd")));
-        org.junit.jupiter.api.Assertions.assertFalse(LspFileWatching.modelFile(java.nio.file.Path.of("src/A.java")));
+        Assertions.assertTrue(LspFileWatching.modelFile(Path.of("app/pom.xml")));
+        Assertions.assertTrue(LspFileWatching.modelFile(Path.of("lib/build.gradle.kts")));
+        Assertions.assertTrue(LspFileWatching.modelFile(Path.of("x/note.xsd")));
+        Assertions.assertFalse(LspFileWatching.modelFile(Path.of("src/A.java")));
     }
 }

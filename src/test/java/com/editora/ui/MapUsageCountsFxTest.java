@@ -6,10 +6,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.scene.control.Label;
 import javafx.scene.layout.Region;
 
 import com.editora.lsp.FakeLanguageServer;
@@ -127,7 +130,7 @@ class MapUsageCountsFxTest {
         List<Consumer<@Nullable Map<Integer, Integer>>> asked = new CopyOnWriteArrayList<>();
         List<BooleanSupplier> wanted = new CopyOnWriteArrayList<>();
         List<String> changed = new CopyOnWriteArrayList<>();
-        java.util.Set<Path> shown = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        Set<Path> shown = ConcurrentHashMap.newKeySet();
         shown.add(file);
         MapCardLinks.Source source = new MapCardLinks.Source() {
             @Override
@@ -160,14 +163,14 @@ class MapUsageCountsFxTest {
             assertTrue(counts.answered(file));
             assertEquals(1, changed.size());
 
-            counts.shown(java.util.Set.of(file), f -> outline); // counted already: not asked again
-            counts.shown(java.util.Set.of(), f -> outline); // no longer shown: forgotten
+            counts.shown(Set.of(file), f -> outline); // counted already: not asked again
+            counts.shown(Set.of(), f -> outline); // no longer shown: forgotten
             assertNull(counts.count(file, 3));
             assertFalse(counts.answered(file));
             assertEquals(2, changed.size());
 
-            counts.shown(java.util.Set.of(file), f -> null); // shown, but no outline yet: nothing to ask
-            counts.shown(java.util.Set.of(file), f -> outline);
+            counts.shown(Set.of(file), f -> null); // shown, but no outline yet: nothing to ask
+            counts.shown(Set.of(file), f -> outline);
         });
         waitFor(() -> asked.size() == 2, "asked again once shown");
         FxTestSupport.runOnFx(() -> {
@@ -200,7 +203,7 @@ class MapUsageCountsFxTest {
             assertNull(counts.count(file, 3));
             counts.dispose();
             counts.outlineChanged(file, outline); // after dispose: nothing
-            counts.shown(java.util.Set.of(file), f -> outline);
+            counts.shown(Set.of(file), f -> outline);
         });
     }
 
@@ -246,8 +249,7 @@ class MapUsageCountsFxTest {
                     return column != null
                             && column.tree().lookupAll(".project-map-usages").stream()
                                     .anyMatch(node -> node.isVisible()
-                                            && tr("project.map.usages", 2)
-                                                    .equals(((javafx.scene.control.Label) node).getText()));
+                                            && tr("project.map.usages", 2).equals(((Label) node).getText()));
                 },
                 "its add row says 2 uses");
     }

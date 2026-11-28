@@ -1,6 +1,7 @@
 package com.editora.build;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +33,7 @@ public record NpmProject(
 
     public NpmProject {
         scripts = List.copyOf(scripts);
-        scriptCommands = scriptCommands == null ? Map.of() : java.util.Collections.unmodifiableMap(scriptCommands);
+        scriptCommands = scriptCommands == null ? Map.of() : Collections.unmodifiableMap(scriptCommands);
     }
 
     public NpmProject(String name, List<String> scripts, String packageManagerField) {

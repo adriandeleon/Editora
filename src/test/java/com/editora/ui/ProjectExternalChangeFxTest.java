@@ -1,8 +1,11 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.event.ActionEvent;
 
@@ -39,10 +42,7 @@ class ProjectExternalChangeFxTest {
     /** What the watcher records for a file created in {@code file}'s folder. */
     private static void queue(ProjectPanel panel, Path file) {
         ProjectWatchChanges changes = FxTestSupport.field(panel, "watchChanges");
-        changes.add(
-                file.getParent(),
-                java.util.List.of(new ProjectPanel.FsChange(file, ProjectPanel.FsKind.CREATED)),
-                false);
+        changes.add(file.getParent(), List.of(new ProjectPanel.FsChange(file, ProjectPanel.FsKind.CREATED)), false);
     }
 
     @Test
@@ -63,14 +63,13 @@ class ProjectExternalChangeFxTest {
         // event for that path is the app's own echo.
         Path made = root.resolve("made-by-editora.txt");
         FxTestSupport.runOnFx(() -> {
-            FxTestSupport.call(
-                    panel, "markLocalChange", new Class<?>[] {java.util.Collection.class}, java.util.List.of(made));
+            FxTestSupport.call(panel, "markLocalChange", new Class<?>[] {Collection.class}, List.of(made));
             queue(panel, made);
             fireWatchDebounce(panel);
         });
         assertEquals(1, fired.get(), "a self-change does not fire the hook");
 
-        // ...but an outside change landing in that same window still does (Map review A2) — once the throttle
+        // ...but an outside change landing in that same window still does — once the throttle
         // that holds back a second external flush within two seconds ends (F2: a build's bursts of created and
         // deleted files no longer run git status four times a second); never dropped.
         FxTestSupport.runOnFx(() -> {
@@ -80,7 +79,7 @@ class ProjectExternalChangeFxTest {
         assertEquals(1, fired.get(), "held back by the throttle");
         PauseTransition throttle = FxTestSupport.field(panel, "externalThrottle");
         assertEquals(
-                javafx.animation.Animation.Status.RUNNING,
+                Animation.Status.RUNNING,
                 FxTestSupport.callOnFx(throttle::getStatus),
                 "with a flush at the end of the throttle");
         FxTestSupport.runOnFx(() -> throttle.getOnFinished().handle(new ActionEvent()));

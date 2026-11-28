@@ -19,6 +19,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 
 import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.markdown.MathImages;
+import org.apache.poi.xwpf.usermodel.Borders;
 import org.apache.poi.xwpf.usermodel.Document;
 import org.apache.poi.xwpf.usermodel.UnderlinePatterns;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.w3c.dom.NodeList;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,8 +67,7 @@ class OfficeDocumentContentTest {
             org.w3c.dom.Document doc =
                     f.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
             StringBuilder out = new StringBuilder();
-            org.w3c.dom.NodeList all =
-                    doc.getElementsByTagNameNS("urn:oasis:names:tc:opendocument:xmlns:text:1.0", "*");
+            NodeList all = doc.getElementsByTagNameNS("urn:oasis:names:tc:opendocument:xmlns:text:1.0", "*");
             for (int i = 0; i < all.getLength(); i++) {
                 String name = all.item(i).getLocalName();
                 if (name.equals("p") || name.equals("h")) {
@@ -522,9 +523,7 @@ class OfficeDocumentContentTest {
     void aThematicBreakIsARuledEmptyParagraphInTheDocx() throws Exception {
         try (XWPFDocument doc = docx("above\n\n---\n\nbelow\n")) {
             assertEquals(List.of("above", "", "below"), paragraphs(doc));
-            assertEquals(
-                    org.apache.poi.xwpf.usermodel.Borders.SINGLE,
-                    doc.getParagraphs().get(1).getBorderBottom());
+            assertEquals(Borders.SINGLE, doc.getParagraphs().get(1).getBorderBottom());
         }
     }
 

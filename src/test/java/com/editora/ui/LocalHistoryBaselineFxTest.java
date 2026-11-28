@@ -6,9 +6,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
 
 import com.editora.config.HistoryRevision;
 import com.editora.config.PathKeys;
+import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryBlobStore;
 import com.editora.testkit.Await;
@@ -150,7 +152,7 @@ class LocalHistoryBaselineFxTest {
         return FxTestSupport.callOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             buffer.setPath(file);
-            buffer.setContent(com.editora.editops.LineEndings.toLf(Files.readString(file)));
+            buffer.setContent(LineEndings.toLf(Files.readString(file)));
             buffer.setDiskSnapshot(Files.getLastModifiedTime(file).toMillis(), Files.size(file));
             FxTestSupport.call(
                     controller, "addBuffer", new Class<?>[] {EditorBuffer.class, boolean.class}, buffer, true);
@@ -178,7 +180,7 @@ class LocalHistoryBaselineFxTest {
 
     /** Lets a record travel FX → history worker → FX, so "nothing was recorded" is a real observation. */
     private static void settle(AsyncTestScope async, FxWindowFixture fx) throws Exception {
-        java.util.concurrent.ExecutorService worker = FxTestSupport.field(fx.shared.historyService(), "exec");
+        ExecutorService worker = FxTestSupport.field(fx.shared.historyService(), "exec");
         for (int round = 0; round < 3; round++) {
             async.awaitFx();
             async.awaitWorker(worker);

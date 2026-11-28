@@ -5,8 +5,10 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.HashSet;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
@@ -107,11 +109,11 @@ public final class ProgramFiles {
             return Set.of();
         }
         Path bundle = parent.resolve(name + ".dSYM");
-        if (!java.nio.file.Files.isDirectory(bundle)) {
+        if (!Files.isDirectory(bundle)) {
             return Set.of();
         }
         Path dwarf = bundle.resolve("Contents/Resources/DWARF").resolve(name.toString());
-        Set<String> sections = java.nio.file.Files.isRegularFile(dwarf) ? sections(dwarf) : Set.of();
+        Set<String> sections = Files.isRegularFile(dwarf) ? sections(dwarf) : Set.of();
         return sections.contains("__debug_info") ? sections : Set.of("__debug_info");
     }
 
@@ -122,7 +124,7 @@ public final class ProgramFiles {
             if (head.remaining() < 32) {
                 return Set.of();
             }
-            Set<String> out = new java.util.HashSet<>();
+            Set<String> out = new HashSet<>();
             if (head.get(0) == 0x7f && head.get(1) == 'E' && head.get(2) == 'L' && head.get(3) == 'F') {
                 elf(ch, head, out);
             } else if (head.order(ByteOrder.LITTLE_ENDIAN).getInt(0) == 0xfeedfacf) {

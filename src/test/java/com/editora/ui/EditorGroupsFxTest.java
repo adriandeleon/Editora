@@ -2,10 +2,15 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import javafx.geometry.Orientation;
+import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
+import javafx.scene.text.Font;
+import javafx.stage.Window;
 
+import com.editora.App;
 import com.editora.command.CommandRegistry;
 import com.editora.config.EditorGroupLayout;
 import com.editora.editor.EditorBuffer;
@@ -317,21 +322,19 @@ class EditorGroupsFxTest {
     void ordinaryTabTitlesDoNotInheritItalicStyle() throws Exception {
         Tab tab = addBuffer();
 
-        javafx.scene.text.Font font =
-                renderedTabFont(tab, "-fx-font-family: 'JetBrains Mono'; -fx-font-style: italic;");
+        Font font = renderedTabFont(tab, "-fx-font-family: 'JetBrains Mono'; -fx-font-style: italic;");
 
         assertEquals("Inter", font.getFamily(), "ordinary tab inherited the editor family: " + font);
-        assertFalse(font.getStyle().toLowerCase(java.util.Locale.ROOT).contains("italic"), "ordinary tab was: " + font);
+        assertFalse(font.getStyle().toLowerCase(Locale.ROOT).contains("italic"), "ordinary tab was: " + font);
 
         cleanUp();
     }
 
     /** Returns the font on the label inside the live TabPane skin, after production CSS and layout. */
-    private javafx.scene.text.Font renderedTabFont(Tab tab, String inheritedStyle) throws Exception {
+    private Font renderedTabFont(Tab tab, String inheritedStyle) throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            javafx.stage.Window window = tab.getTabPane().getScene().getWindow();
-            String uiFont =
-                    com.editora.App.class.getResource("styles/ui-font.css").toExternalForm();
+            Window window = tab.getTabPane().getScene().getWindow();
+            String uiFont = App.class.getResource("styles/ui-font.css").toExternalForm();
             if (!window.getScene().getStylesheets().contains(uiFont)) {
                 window.getScene().getStylesheets().add(uiFont);
             }
@@ -341,9 +344,9 @@ class EditorGroupsFxTest {
             window.getScene().getRoot().applyCss();
             window.getScene().getRoot().layout();
             return tab.getTabPane().lookupAll(".tab-title").stream()
-                    .filter(javafx.scene.control.Label.class::isInstance)
-                    .map(javafx.scene.control.Label.class::cast)
-                    .map(javafx.scene.control.Label::getFont)
+                    .filter(Label.class::isInstance)
+                    .map(Label.class::cast)
+                    .map(Label::getFont)
                     .findFirst()
                     .orElseThrow(() -> new AssertionError("the rendered tab header has a .tab-title label"));
         });
@@ -512,7 +515,7 @@ class EditorGroupsFxTest {
     private void cleanUp() throws Exception {
         FxTestSupport.runOnFx(() -> {
             area.unsplit();
-            for (Tab tab : new java.util.ArrayList<>(area.tabs())) {
+            for (Tab tab : new ArrayList<>(area.tabs())) {
                 // userData is Object and the Welcome tab holds a WelcomePane, not a buffer — the same reason
                 // MainController reads it through bufferOf() rather than casting.
                 if (tab.getUserData() instanceof EditorBuffer buffer) {

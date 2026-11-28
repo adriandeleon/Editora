@@ -7,6 +7,10 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 
 import com.editora.lsp.JavaRuntimes.Jdk;
 import org.junit.jupiter.api.Test;
@@ -290,13 +294,13 @@ class JavaRuntimesMoreTest {
     }
 
     private static void bundle(Path jar, String executionEnvironment) throws Exception {
-        var manifest = new java.util.jar.Manifest();
-        manifest.getMainAttributes().put(java.util.jar.Attributes.Name.MANIFEST_VERSION, "1.0");
+        var manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
         if (executionEnvironment != null) {
             manifest.getMainAttributes().putValue("Bundle-RequiredExecutionEnvironment", executionEnvironment);
         }
-        try (var out = new java.util.jar.JarOutputStream(Files.newOutputStream(jar), manifest)) {
-            out.putNextEntry(new java.util.jar.JarEntry("a.txt"));
+        try (var out = new JarOutputStream(Files.newOutputStream(jar), manifest)) {
+            out.putNextEntry(new JarEntry("a.txt"));
             out.closeEntry();
         }
     }

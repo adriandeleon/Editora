@@ -4,8 +4,15 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
+import javafx.animation.AnimationTimer;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
@@ -21,9 +28,11 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import javafx.util.Duration;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.lsp.LspManager;
 
 /**
  * A {@link SettingsWindow} of the test's own, over a real window's config and tool windows but with every
@@ -67,7 +76,7 @@ final class SettingsRig implements AutoCloseable {
                                 .service()
                         : null,
                 List.of(),
-                detection ? FxTestSupport.<com.editora.lsp.LspManager>field(fx.controller, "lspManager") : null,
+                detection ? FxTestSupport.<LspManager>field(fx.controller, "lspManager") : null,
                 null,
                 applied::add,
                 on -> {
@@ -182,8 +191,7 @@ final class SettingsRig implements AutoCloseable {
      * whose content is laid out on its own and not from the scene's root.
      */
     static void layOut(ListView<?> list) {
-        javafx.scene.Parent root =
-                list.getScene() == null ? list : list.getScene().getRoot();
+        Parent root = list.getScene() == null ? list : list.getScene().getRoot();
         root.applyCss();
         root.layout();
         list.layout();
@@ -199,7 +207,7 @@ final class SettingsRig implements AutoCloseable {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("no settings category " + name));
         sidebar.getSelectionModel().select(category);
-        java.util.Map<Object, Region> pages = control("pages");
+        Map<Object, Region> pages = control("pages");
         return pages.get(category);
     }
 
@@ -286,8 +294,7 @@ final class SettingsRig implements AutoCloseable {
                 }
             }
             // None yet: the action may show one later (an answer from another thread). Look again shortly.
-            javafx.animation.PauseTransition again =
-                    new javafx.animation.PauseTransition(javafx.util.Duration.millis(10));
+            PauseTransition again = new PauseTransition(Duration.millis(10));
             again.setOnFinished(e -> responder[0].run());
             again.play();
         };
@@ -304,9 +311,9 @@ final class SettingsRig implements AutoCloseable {
      * Waits, from the test thread, until {@code condition} holds on the FX thread. It is looked at on every
      * pulse, so the wait ends with the event that makes it true rather than after a fixed delay.
      */
-    static void awaitFx(String what, java.util.function.BooleanSupplier condition) throws Exception {
-        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        javafx.animation.AnimationTimer timer = new javafx.animation.AnimationTimer() {
+    static void awaitFx(String what, BooleanSupplier condition) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        AnimationTimer timer = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 if (condition.getAsBoolean()) {
@@ -317,7 +324,7 @@ final class SettingsRig implements AutoCloseable {
         };
         FxTestSupport.runOnFx(timer::start);
         try {
-            if (!done.await(60, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!done.await(60, TimeUnit.SECONDS)) {
                 throw new AssertionError("timed out waiting for " + what);
             }
         } finally {
@@ -330,10 +337,9 @@ final class SettingsRig implements AutoCloseable {
      * finishes later (a worker's result), which {@link #answering} cannot see. The future holds what the
      * dialog showed; cancel it to stop waiting.
      */
-    static java.util.concurrent.CompletableFuture<Shown> answerNextDialog(ButtonBar.ButtonData answer)
-            throws Exception {
-        java.util.concurrent.CompletableFuture<Shown> answered = new java.util.concurrent.CompletableFuture<>();
-        javafx.animation.AnimationTimer timer = new javafx.animation.AnimationTimer() {
+    static CompletableFuture<Shown> answerNextDialog(ButtonBar.ButtonData answer) throws Exception {
+        CompletableFuture<Shown> answered = new CompletableFuture<>();
+        AnimationTimer timer = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 if (answered.isDone()) {
@@ -368,7 +374,7 @@ final class SettingsRig implements AutoCloseable {
      * a dialog with controls of its own to drive before it is answered. Whatever {@code inside} does, the
      * dialog is closed afterwards, and a failure in there fails the test.
      */
-    static void inDialog(Runnable action, java.util.function.Consumer<DialogPane> inside) {
+    static void inDialog(Runnable action, Consumer<DialogPane> inside) {
         Throwable[] failure = new Throwable[1];
         boolean[] seen = new boolean[1];
         Platform.runLater(() -> {
@@ -403,10 +409,10 @@ final class SettingsRig implements AutoCloseable {
      * On the FX thread: runs the event loop (nested) until {@code done} holds or ten seconds pass, for a step whose
      * answer arrives from another thread while a test's action is still running there.
      */
-    static void pumpUntil(java.util.function.BooleanSupplier done) {
+    static void pumpUntil(BooleanSupplier done) {
         Object key = new Object();
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
-        javafx.animation.AnimationTimer timer = new javafx.animation.AnimationTimer() {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        AnimationTimer timer = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 if (done.getAsBoolean() || System.nanoTime() > deadline) {
@@ -427,8 +433,7 @@ final class SettingsRig implements AutoCloseable {
     public void close() throws Exception {
         try {
             FxTestSupport.runOnFx(() -> {
-                javafx.stage.Window shown =
-                        window.stageIfShowing(); // null when the test never opened Settings: nothing was built
+                Window shown = window.stageIfShowing(); // null when the test never opened Settings: nothing was built
                 if (shown != null) {
                     shown.hide();
                 }

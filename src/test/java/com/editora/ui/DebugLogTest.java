@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -9,6 +10,7 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.stream.IntStream;
 
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -140,8 +142,8 @@ class DebugLogTest {
      */
     @Test
     void anUncaughtExceptionIsAnnouncedOnceAndNotAgainWithinTheInterval() {
-        List<String> echoed = new java.util.ArrayList<>();
-        List<Runnable> queued = new java.util.ArrayList<>();
+        List<String> echoed = new ArrayList<>();
+        List<Runnable> queued = new ArrayList<>();
         try {
             DebugLog.resetUncaughtEchoForTest();
             DebugLog.setUncaughtEcho(null);
@@ -151,8 +153,7 @@ class DebugLogTest {
             assertTrue(DebugLog.announceUncaught(new IllegalStateException("x"), 1_000, queued::add));
             assertTrue(echoed.isEmpty(), "the message waits for the FX thread");
             queued.forEach(Runnable::run);
-            assertEquals(
-                    List.of(com.editora.i18n.Messages.tr("status.uncaughtError", "IllegalStateException")), echoed);
+            assertEquals(List.of(Messages.tr("status.uncaughtError", "IllegalStateException")), echoed);
             assertFalse(echoed.get(0).contains("\n"), "one line: never a stack trace in the status bar");
 
             long soon = 1_000 + DebugLog.UNCAUGHT_ECHO_INTERVAL_MS - 1;

@@ -1,11 +1,20 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
@@ -43,7 +52,7 @@ class DebugHistoryWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -99,7 +108,7 @@ class DebugHistoryWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
@@ -115,9 +124,9 @@ class DebugHistoryWindowFxTest {
                         && call(() -> debug.panel().callStack().getFirst().line()) == line);
     }
 
-    private javafx.scene.Node picker() {
-        javafx.scene.Scene scene = call(() ->
-                FxTestSupport.<javafx.stage.Stage>field(fx.controller, "stage").getScene());
+    private Node picker() {
+        Scene scene =
+                call(() -> FxTestSupport.<Stage>field(fx.controller, "stage").getScene());
         return call(() -> scene.getRoot().lookup(".command-palette"));
     }
 
@@ -183,20 +192,12 @@ class DebugHistoryWindowFxTest {
         run("debug.showHistory");
         await("the history list", () -> picker() != null);
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.Node card = picker();
-            var list = (javafx.scene.control.ListView<?>) card.lookup(".list-view");
+            Node card = picker();
+            var list = (ListView<?>) card.lookup(".list-view");
             assertEquals(2, list.getItems().size());
             list.getSelectionModel().select(1); // newest first: the first stop
             card.lookup(".text-field")
-                    .fireEvent(new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED,
-                            "",
-                            "",
-                            javafx.scene.input.KeyCode.ENTER,
-                            false,
-                            false,
-                            false,
-                            false));
+                    .fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
         });
         FxTestSupport.drainFx();
         await("the first stop again", () -> call(() -> panel.viewing() != null && panel.viewing().number == 1));

@@ -1,8 +1,14 @@
 package com.editora.web;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
@@ -141,21 +147,21 @@ class BrowsersTest {
         List<String> noType = List.of(
                 "[Desktop Entry]", "Name=N", "Exec=n %u", "Categories=WebBrowser;", "MimeType=x-scheme-handler/http;");
         assertNull(Browsers.parseDesktopEntry("n.desktop", noType), "Type is required");
-        List<String> gone = new java.util.ArrayList<>(LIBREWOLF);
+        List<String> gone = new ArrayList<>(LIBREWOLF);
         gone.add(2, "TryExec=/nonexistent/gone");
         assertNull(Browsers.parseDesktopEntry("x.desktop", gone, List.of(), bin -> false), "its binary is gone");
         assertEquals(
                 "LibreWolf",
                 Browsers.parseDesktopEntry("x.desktop", gone, List.of(), bin -> true)
                         .name());
-        List<String> kde = new java.util.ArrayList<>(LIBREWOLF);
+        List<String> kde = new ArrayList<>(LIBREWOLF);
         kde.add(2, "OnlyShowIn=KDE;");
         assertNull(Browsers.parseDesktopEntry("k.desktop", kde, List.of("ubuntu", "GNOME"), bin -> true));
         assertEquals(
                 "LibreWolf",
                 Browsers.parseDesktopEntry("k.desktop", kde, List.of("KDE"), bin -> true)
                         .name());
-        List<String> notGnome = new java.util.ArrayList<>(LIBREWOLF);
+        List<String> notGnome = new ArrayList<>(LIBREWOLF);
         notGnome.add(2, "NotShowIn=GNOME;");
         assertNull(Browsers.parseDesktopEntry("g.desktop", notGnome, List.of("ubuntu", "GNOME"), bin -> true));
         List<String> files = List.of(
@@ -183,12 +189,11 @@ class BrowsersTest {
     @Test
     @DisabledOnOs(OS.WINDOWS) // POSIX execute bits; desktop launchers are Linux's
     void aTryExecPathMustBeAnExecutableFile(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        Path apps = java.nio.file.Files.createDirectories(dir.resolve("data/applications"));
-        Path program = java.nio.file.Files.writeString(dir.resolve("browser.AppImage"), "#!/bin/sh\n");
-        java.nio.file.Files.setPosixFilePermissions(
-                program, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
-        Path plain = java.nio.file.Files.writeString(dir.resolve("plain.AppImage"), "not a program\n");
-        java.util.Map<String, String> tryExec = new java.util.LinkedHashMap<>();
+        Path apps = Files.createDirectories(dir.resolve("data/applications"));
+        Path program = Files.writeString(dir.resolve("browser.AppImage"), "#!/bin/sh\n");
+        Files.setPosixFilePermissions(program, PosixFilePermissions.fromString("rwxr-xr-x"));
+        Path plain = Files.writeString(dir.resolve("plain.AppImage"), "not a program\n");
+        Map<String, String> tryExec = new LinkedHashMap<>();
         tryExec.put("e203-here", program.toString());
         tryExec.put("e203-gone", dir.resolve("removed/brave.AppImage").toString());
         tryExec.put("e203-plain", plain.toString());
@@ -196,12 +201,12 @@ class BrowsersTest {
         tryExec.put("e203-name-gone", "editora-e203-no-such-browser");
         tryExec.put("e203-name-here", "sh");
         for (var e : tryExec.entrySet()) {
-            List<String> lines = new java.util.ArrayList<>(LIBREWOLF);
+            List<String> lines = new ArrayList<>(LIBREWOLF);
             lines.set(2, "Name=" + e.getKey());
             lines.add(2, "TryExec=" + e.getValue());
-            java.nio.file.Files.write(apps.resolve(e.getKey() + ".desktop"), lines);
+            Files.write(apps.resolve(e.getKey() + ".desktop"), lines);
         }
-        java.util.Map<String, String> env = java.util.Map.of(
+        Map<String, String> env = Map.of(
                 "XDG_DATA_HOME", dir.resolve("data").toString(),
                 "XDG_DATA_DIRS", dir.resolve("none").toString(),
                 "XDG_CURRENT_DESKTOP", "GNOME");
@@ -301,13 +306,13 @@ class BrowsersTest {
             value = OS.WINDOWS,
             disabledReason = "XDG folder lists are colon-separated; .desktop launchers are Linux-only")
     void desktopEntriesAreReadFromTheFoldersUserFirst(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
-        Path user = java.nio.file.Files.createDirectories(tmp.resolve("data/applications"));
-        Path system = java.nio.file.Files.createDirectories(tmp.resolve("sys/applications"));
-        java.nio.file.Files.write(system.resolve("io.gitlab.librewolf-community.desktop"), LIBREWOLF);
-        java.nio.file.Files.write(
+        Path user = Files.createDirectories(tmp.resolve("data/applications"));
+        Path system = Files.createDirectories(tmp.resolve("sys/applications"));
+        Files.write(system.resolve("io.gitlab.librewolf-community.desktop"), LIBREWOLF);
+        Files.write(
                 system.resolve("brave-browser.desktop"),
                 List.of("[Desktop Entry]", "Name=Brave", "Exec=brave-browser %U", "MimeType=x-scheme-handler/http;"));
-        java.nio.file.Files.write(
+        Files.write(
                 user.resolve("brave-browser.desktop"),
                 List.of("[Desktop Entry]", "Name=Brave", "Hidden=true")); // the user removed it
         List<Browsers.DesktopEntry> got = Browsers.desktopEntries("/nonexistent-home", name -> switch (name) {
@@ -329,7 +334,7 @@ class BrowsersTest {
                 Path.of(lad + "\\Google\\Chrome\\Application\\chrome.exe"),
                 Path.of("D:\\Apps\\BraveSoftware\\Brave-Browser\\Application\\brave.exe"),
                 Path.of(lad + "\\Vivaldi\\Application\\vivaldi.exe"));
-        java.util.function.Function<String, String> env = name -> switch (name) {
+        Function<String, String> env = name -> switch (name) {
             case "LOCALAPPDATA" -> lad;
             case "ProgramFiles" -> "D:\\Apps\\";
             default -> null;

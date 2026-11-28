@@ -1,8 +1,13 @@
 package com.editora.ui;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -10,12 +15,20 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import com.editora.command.CommandRegistry;
+import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.GoLaunch;
 import com.editora.dap.LocalProcesses;
+import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
+import com.editora.process.ProcessRunner;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -155,7 +168,7 @@ class GoDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** A Go module in {@code dir} with {@code files}; its folder's real path. */
@@ -171,8 +184,7 @@ class GoDebugProbeFxTest {
     private static void assumeGoAndDelve() {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         assumeTrue(DapManager.locateExternal(DebugLanguages.GO, "") != null, "needs Delve (dlv)");
-        String go = com.editora.process.ProcessRunner.resolveExecutable(List.of("go"))
-                .getFirst();
+        String go = ProcessRunner.resolveExecutable(List.of("go")).getFirst();
         assumeTrue(Path.of(go).isAbsolute(), "needs go on the PATH");
     }
 
@@ -191,7 +203,7 @@ class GoDebugProbeFxTest {
         return manager;
     }
 
-    private static <T> T onFx(java.util.function.Consumer<java.util.function.Consumer<T>> ask) throws Exception {
+    private static <T> T onFx(Consumer<Consumer<T>> ask) throws Exception {
         CompletableFuture<T> f = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> ask.accept(f::complete));
         return f.get(60, TimeUnit.SECONDS);
@@ -349,13 +361,10 @@ class GoDebugProbeFxTest {
                 "attaching to a program Delve did not start needs ptrace_scope 0");
         Path root = module(dir, Map.of("main.go", LOOP));
         Path main = root.resolve("main.go");
-        String exe = System.getProperty("os.name", "")
-                        .toLowerCase(java.util.Locale.ROOT)
-                        .contains("win")
-                ? "looper.exe"
-                : "looper";
-        Process build = new ProcessBuilder(com.editora.process.ProcessRunner.resolveExecutable(
-                        List.of("go", "build", "-gcflags=all=-N -l", "-o", exe, ".")))
+        String exe =
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? "looper.exe" : "looper";
+        Process build = new ProcessBuilder(
+                        ProcessRunner.resolveExecutable(List.of("go", "build", "-gcflags=all=-N -l", "-o", exe, ".")))
                 .directory(root.toFile())
                 .redirectErrorStream(true)
                 .start();
@@ -383,9 +392,9 @@ class GoDebugProbeFxTest {
             assertTrue(session.ended.await(60, TimeUnit.SECONDS), "Stop ends the session: " + session.states);
             // What it printed before it stopped at the breakpoint is skipped: the ticks read next came after the
             // session ended, which a program Stop had killed would never print.
-            java.io.InputStream ticks = program.getInputStream();
+            InputStream ticks = program.getInputStream();
             ticks.skip(ticks.available());
-            java.io.BufferedReader lines = new java.io.BufferedReader(new java.io.InputStreamReader(ticks));
+            BufferedReader lines = new BufferedReader(new InputStreamReader(ticks));
             lines.readLine();
             assertNotNull(lines.readLine(), "Stop detaches: the program runs on and goes on ticking");
             assertTrue(program.isAlive(), "Stop detaches: the program runs on");
@@ -404,7 +413,7 @@ class GoDebugProbeFxTest {
         Path main = root.resolve("main.go");
         Path test = root.resolve("square_test.go");
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         assertTrue(seed.saveSettings());
@@ -422,13 +431,12 @@ class GoDebugProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("Go debugging available", 60, () -> call(() -> debug.debugEffectiveFor("go")));
-            com.editora.editor.EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             assertEquals(main, call(() -> b.getPath().toRealPath()));
             assertTrue(call(b::isBreakpointsEnabled), "a Go file has the breakpoint gutter");
             assertTrue(call(() -> b.getBreakpointManager().toggle(20)), "a breakpoint at the sum");
 
-            FxTestSupport.runOnFx(() ->
-                    ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             awaitStop(dap, debug, 20, "main.main");
             assertEquals("main.go", call(() -> (String) FxTestSupport.field(debug.panel(), "sessionFile")));
             FxTestSupport.runOnFx(dap::stop);
@@ -445,14 +453,14 @@ class GoDebugProbeFxTest {
                                 : c.activeBuffer().getPath();
                         return p != null && p.toRealPath().equals(test);
                     }));
-            com.editora.editor.EditorBuffer t = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer t = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> {
                 t.getBreakpointManager().toggle(5); // TestOther: never reached
                 t.getBreakpointManager().toggle(9);
                 t.getFocusedArea().moveTo(10, 1);
             });
-            FxTestSupport.runOnFx(() -> ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry"))
-                    .run("test.debugAtCaret"));
+            FxTestSupport.runOnFx(
+                    () -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("test.debugAtCaret"));
             awaitStop(dap, debug, 9, "TestSquare");
             assertEquals("TestSquare", call(() -> (String) FxTestSupport.field(debug.panel(), "sessionFile")));
             FxTestSupport.runOnFx(dap::resume);
@@ -474,9 +482,8 @@ class GoDebugProbeFxTest {
         }
     }
 
-    private static void await(String what, int seconds, java.util.function.BooleanSupplier condition)
-            throws InterruptedException {
-        com.editora.testkit.Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+    private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
     /** A stop shown in the window on 0-based {@code line}, in a function whose name has {@code function}. */

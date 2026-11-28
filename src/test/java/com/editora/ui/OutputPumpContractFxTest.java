@@ -1,5 +1,9 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -11,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javafx.application.Platform;
 
 import com.editora.build.BuildService;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -79,7 +84,7 @@ class OutputPumpContractFxTest {
                             .getLocation()
                             .toURI())
                     .toString();
-        } catch (java.net.URISyntaxException e) {
+        } catch (URISyntaxException e) {
             throw new IllegalStateException(e);
         }
         List<String> argv = new ArrayList<>(List.of(java, "-cp", classes, Emit.class.getName()));
@@ -89,20 +94,20 @@ class OutputPumpContractFxTest {
 
     /** The program {@link #emit} runs. It uses nothing but {@code java.base}. */
     static final class Emit {
-        public static void main(String[] args) throws java.io.IOException {
-            java.io.OutputStream out = System.out;
+        public static void main(String[] args) throws IOException {
+            OutputStream out = System.out;
             if (args.length == 1 && args[0].equals("progress")) {
                 out.write("Progress 1/3\rProgress 2/3\rDownloaded\r\n[ERROR] after crlf\nma\u00f1ana\n"
-                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        .getBytes(StandardCharsets.UTF_8));
             } else if (args.length == 1 && args[0].equals("count")) {
                 StringBuilder lines = new StringBuilder();
                 for (int i = 0; i < 1000; i++) {
                     lines.append("line ").append(i).append('\n');
                 }
-                out.write(lines.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                out.write(lines.toString().getBytes(StandardCharsets.UTF_8));
             } else {
                 for (String line : args) {
-                    out.write((line + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
                 }
             }
             out.flush();
@@ -221,7 +226,6 @@ class OutputPumpContractFxTest {
 
     /** The build's process once the {@code build-start} thread has published it (PERF-01: not on the FX thread). */
     private static Process awaitCurrent(BuildService service) throws InterruptedException {
-        return com.editora.testkit.Await.value(
-                () -> FxTestSupport.<Process>field(service, "current"), "the build to start");
+        return Await.value(() -> FxTestSupport.<Process>field(service, "current"), "the build to start");
     }
 }

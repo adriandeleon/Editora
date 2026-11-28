@@ -2,10 +2,14 @@ package com.editora.editops;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.random.RandomGenerator;
+import java.util.regex.Pattern;
 
 /**
  * Pure, unit-tested whole-line transforms (the String-Manipulation-plugin family): sort
@@ -66,14 +70,14 @@ public final class LineTransforms {
     }
 
     /** Keeps only the lines in which {@code pattern} finds a match (Emacs {@code keep-lines}). */
-    public static String keepMatching(String text, java.util.regex.Pattern pattern) {
+    public static String keepMatching(String text, Pattern pattern) {
         return replaceLines(
                 text,
                 lines -> lines.stream().filter(l -> pattern.matcher(l).find()).toList());
     }
 
     /** Removes the lines in which {@code pattern} finds a match (Emacs {@code flush-lines}). */
-    public static String removeMatching(String text, java.util.regex.Pattern pattern) {
+    public static String removeMatching(String text, Pattern pattern) {
         return replaceLines(
                 text,
                 lines -> lines.stream().filter(l -> !pattern.matcher(l).find()).toList());
@@ -88,7 +92,7 @@ public final class LineTransforms {
 
     /** Reverses the line order. */
     public static String reverse(String text) {
-        return applyToLines(text, java.util.Collections::reverse);
+        return applyToLines(text, Collections::reverse);
     }
 
     /** Shuffles the line order with the supplied randomness source (injected for testability). */
@@ -129,7 +133,7 @@ public final class LineTransforms {
     }
 
     /** In-place list mutation wrapper (sorts/reorderings — the line count never changes). */
-    private static String applyToLines(String text, java.util.function.Consumer<List<String>> mutate) {
+    private static String applyToLines(String text, Consumer<List<String>> mutate) {
         return replaceLines(text, lines -> {
             List<String> copy = new ArrayList<>(lines);
             mutate.accept(copy);
@@ -142,7 +146,7 @@ public final class LineTransforms {
      * whole-buffer slice ending in {@code \n} never grows a phantom empty line that a sort would
      * float to the top).
      */
-    private static String replaceLines(String text, java.util.function.Function<List<String>, List<String>> f) {
+    private static String replaceLines(String text, Function<List<String>, List<String>> f) {
         boolean trailingNewline = text.endsWith("\n");
         String body = trailingNewline ? text.substring(0, text.length() - 1) : text;
         List<String> lines = Arrays.asList(body.split("\n", -1));

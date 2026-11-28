@@ -1,8 +1,12 @@
 package com.editora.history;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 import com.editora.config.HistoryRevision;
@@ -139,7 +143,7 @@ class HistoryRetentionTest {
     /** With autosave on, the per-file cap is reached in hours — it must not evict the user's label. */
     @Test
     void theCountCapOnlyCountsAutomaticRevisions() {
-        List<HistoryRevision> revs = new java.util.ArrayList<>();
+        List<HistoryRevision> revs = new ArrayList<>();
         revs.add(rev(1000, 10, "newest"));
         revs.add(labelled(999, 10, "kept-label", "before-refactor"));
         for (int i = 0; i < 10; i++) {
@@ -307,12 +311,12 @@ class HistoryRetentionTest {
         Map<String, List<HistoryRevision>> out = new LinkedHashMap<>();
         long total = 0;
         for (Map.Entry<String, List<HistoryRevision>> e : bucket.entrySet()) {
-            List<HistoryRevision> copy = new java.util.ArrayList<>(e.getValue());
+            List<HistoryRevision> copy = new ArrayList<>(e.getValue());
             out.put(e.getKey(), copy);
             total += ownBytes(copy);
         }
         long share = maxTotalBytes / Math.max(1, out.size());
-        Set<String> spent = new java.util.HashSet<>();
+        Set<String> spent = new HashSet<>();
         while (out.size() > 1 && total > maxTotalBytes) {
             String largest = null;
             for (Map.Entry<String, List<HistoryRevision>> e : out.entrySet()) {
@@ -364,13 +368,13 @@ class HistoryRetentionTest {
 
     @Test
     void theQueuedEvictionEvictsExactlyWhatTheRescanningOneDid() {
-        java.util.Random random = new java.util.Random(20261005);
+        Random random = new Random(20261005);
         for (int round = 0; round < 300; round++) {
             Map<String, List<HistoryRevision>> bucket = new LinkedHashMap<>();
             long total = 0;
             int files = 1 + random.nextInt(8);
             for (int f = 0; f < files; f++) {
-                List<HistoryRevision> list = new java.util.ArrayList<>();
+                List<HistoryRevision> list = new ArrayList<>();
                 int revisions = 1 + random.nextInt(7);
                 for (int r = 0; r < revisions; r++) {
                     long ts = random.nextInt(12); // few distinct values: ties between files are common
@@ -401,11 +405,11 @@ class HistoryRetentionTest {
     @Test
     void aLargeFileShedsItsOwnRevisionsBeforeAnyOtherFileLosesOne() {
         Map<String, List<HistoryRevision>> bucket = new LinkedHashMap<>();
-        List<HistoryRevision> big = new java.util.ArrayList<>();
+        List<HistoryRevision> big = new ArrayList<>();
         for (int i = 10; i >= 1; i--) {
             big.add(revAt("/p/big.bin", 1000 + i, 6 * MB, "big" + i)); // saved last: every row is newer
         }
-        List<HistoryRevision> small = new java.util.ArrayList<>();
+        List<HistoryRevision> small = new ArrayList<>();
         for (int i = 6; i >= 1; i--) {
             small.add(revAt("/p/small.txt", i, 20, "small" + i)); // the oldest rows of the project
         }
@@ -450,7 +454,7 @@ class HistoryRetentionTest {
     @Test
     void aBodySharedByRowsCountsOnceAndASaveAsCopyEvictsNothing() {
         Map<String, List<HistoryRevision>> bucket = new LinkedHashMap<>();
-        List<HistoryRevision> original = new java.util.ArrayList<>();
+        List<HistoryRevision> original = new ArrayList<>();
         for (int i = 30; i >= 1; i--) {
             original.add(revAt("/p/a", i, MB, "body" + i));
         }
@@ -466,7 +470,7 @@ class HistoryRetentionTest {
         assertEquals(30, out.get("/p/b").size());
 
         // Sixty rows of one body are one megabyte, not sixty.
-        List<HistoryRevision> repeated = new java.util.ArrayList<>();
+        List<HistoryRevision> repeated = new ArrayList<>();
         for (int i = 60; i >= 1; i--) {
             repeated.add(labelled(i, MB, "same", "safety " + i));
         }
@@ -572,7 +576,7 @@ class HistoryRetentionTest {
     @Test
     void liveHashesSkipsANullRow() {
         Map<String, List<HistoryRevision>> bucket = new LinkedHashMap<>();
-        bucket.put("/a", java.util.Arrays.asList(rev(2, 1, "x"), null));
+        bucket.put("/a", Arrays.asList(rev(2, 1, "x"), null));
         assertEquals(Set.of("x"), HistoryRetention.liveHashes(Map.of("p", bucket)));
     }
 

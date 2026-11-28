@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** The Python Structure's constants, fields and def markers without a language server (review 2 C113). */
+/** The Python Structure's constants, fields and def markers without a language server. */
 class PythonOutlineSymbolsTest {
 
     @Test

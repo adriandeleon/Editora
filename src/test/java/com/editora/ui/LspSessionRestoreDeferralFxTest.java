@@ -2,6 +2,8 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 
 import com.editora.config.ConfigManager;
@@ -66,17 +68,17 @@ class LspSessionRestoreDeferralFxTest {
             OnFx.until(
                     () -> manager[0].isManaged(files[0]),
                     "the visible restored tab to reach its server",
-                    java.time.Duration.ofSeconds(20));
+                    Duration.ofSeconds(20));
             // let every background tab's content land and its restore finish
             FileWorkflowCoordinator workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
             OnFx.until(
                     () -> workflows.loadingBuffers.isEmpty()
-                            && java.util.Arrays.stream(files).allMatch(f -> {
+                            && Arrays.stream(files).allMatch(f -> {
                                 EditorBuffer b = fx.controller.openBufferFor(f);
                                 return b != null && !b.isLoading();
                             }),
                     "every restored tab's content",
-                    java.time.Duration.ofSeconds(20));
+                    Duration.ofSeconds(20));
             for (int i = 0; i < 3; i++) {
                 FxTestSupport.drainFx();
             }

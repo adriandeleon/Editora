@@ -1,6 +1,8 @@
 package com.editora.dap;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Path;
 import java.util.List;
 
 /** Reaches DapManager's private static classpath parser (same package, reflection-free API not warranted). */
@@ -41,11 +43,11 @@ final class FxlessAccess {
     }
 
     /** The folder of compiled classes the current launch keeps ({@code null}: none). */
-    static java.nio.file.Path compilationDirectory(DapManager dap) {
+    static Path compilationDirectory(DapManager dap) {
         try {
-            java.lang.reflect.Field f = DapManager.class.getDeclaredField("compilationDirectory");
+            Field f = DapManager.class.getDeclaredField("compilationDirectory");
             f.setAccessible(true);
-            return (java.nio.file.Path) f.get(dap);
+            return (Path) f.get(dap);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("compilationDirectory is the state under test", e);
         }

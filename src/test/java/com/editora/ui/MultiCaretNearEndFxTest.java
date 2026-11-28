@@ -3,6 +3,7 @@ package com.editora.ui;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.editor.CaretLook;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -92,7 +93,7 @@ class MultiCaretNearEndFxTest {
         String src = "connection = open();\nuse(connection);\nclose(connection);\n";
         EditorBuffer b = open(src, 3);
         FxTestSupport.runOnFx(() -> b.selectAllOccurrences(n -> {}));
-        SettingsRig.awaitFx("every occurrence selected", () -> !com.editora.editor.CaretLook.busy(b.getArea()));
+        SettingsRig.awaitFx("every occurrence selected", () -> !CaretLook.busy(b.getArea()));
         type(b, "c");
         type(b, "o");
         type(b, "n");

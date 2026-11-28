@@ -10,16 +10,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Dialog;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.Region;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigImport;
@@ -156,11 +160,10 @@ class ConfigImportFxTest {
                             new ConfigImport.Summary(Part.MACROS, 0, 0, 0, 0),
                             new ConfigImport.Summary(Part.PLUGINS, 4, 0, 4, 0)),
                     2);
-            Dialog<java.util.Set<Part>> d = ConfigImportFlow.build(q);
+            Dialog<Set<Part>> d = ConfigImportFlow.build(q);
             assertEquals(tr("dialog.importConfig.header", "editora-config.zip"), d.getHeaderText());
             assertTrue(((Button) d.getDialogPane().lookupButton(Dialogs.cancelOf(d))).isDefaultButton());
-            javafx.scene.Node parts =
-                    ((javafx.scene.control.ScrollPane) d.getDialogPane().getContent()).getContent();
+            Node parts = ((ScrollPane) d.getDialogPane().getContent()).getContent();
             CheckBox snippets = (CheckBox) parts.lookup("#import-SNIPPETS");
             CheckBox macros = (CheckBox) parts.lookup("#import-MACROS");
             CheckBox plugins = (CheckBox) parts.lookup("#import-PLUGINS");
@@ -190,8 +193,8 @@ class ConfigImportFxTest {
         FxTestSupport.runOnFx(() -> {
             SettingsWindow w = fx.controller.settingsWindow;
             w.show(FxTestSupport.field(fx.controller, "stage"));
-            java.util.Map<?, javafx.scene.layout.Region> pages = FxTestSupport.field(w, "pages");
-            javafx.scene.layout.Region page = pages.entrySet().stream()
+            Map<?, Region> pages = FxTestSupport.field(w, "pages");
+            Region page = pages.entrySet().stream()
                     .filter(e -> e.getKey().toString().equals("ADVANCED"))
                     .findFirst()
                     .orElseThrow()

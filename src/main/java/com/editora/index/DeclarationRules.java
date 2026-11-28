@@ -2,6 +2,7 @@ package com.editora.index;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
@@ -59,7 +60,7 @@ final class DeclarationRules {
     }
 
     /** Identifiers that a call-shaped pattern would otherwise mistake for a declaration. */
-    static final java.util.Set<String> CONTROL_KEYWORDS = java.util.Set.of(
+    static final Set<String> CONTROL_KEYWORDS = Set.of(
             "if",
             "for",
             "while",
@@ -89,7 +90,7 @@ final class DeclarationRules {
      * {@code else doIt();} or {@code await FooAsync();} all fit that shape — each used to be indexed as
      * a method, against this scanner's own rule that it may miss a declaration but never invent one.
      */
-    static final java.util.Set<String> STATEMENT_KEYWORDS = java.util.Set.of(
+    static final Set<String> STATEMENT_KEYWORDS = Set.of(
             "return",
             "throw",
             "new",
@@ -451,7 +452,7 @@ final class DeclarationRules {
     }
 
     /** The language ids this scanner knows how to read. */
-    static java.util.Set<String> supportedLanguages() {
+    static Set<String> supportedLanguages() {
         return BY_LANGUAGE.keySet();
     }
 

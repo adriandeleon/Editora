@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.application.Platform;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
@@ -14,7 +15,9 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 
@@ -54,14 +57,12 @@ public final class MultiSelectPicker {
 
     /**
      * Wide enough for the longest row, within {@link #MIN_WIDTH}–{@link #MAX_WIDTH}: a rename preview's paths
-     * were cut off at a fixed 520 px (Java review B10).
+     * were cut off at a fixed 520 px.
      */
     static <T> double cardWidth(List<Item<T>> items) {
         double widest = 0;
         for (Item<T> it : items) {
-            widest = Math.max(
-                    widest,
-                    new javafx.scene.text.Text(it.label()).getLayoutBounds().getWidth());
+            widest = Math.max(widest, new Text(it.label()).getLayoutBounds().getWidth());
         }
         // checkbox, list padding and scrollbar, card padding
         return Math.max(UiZoom.px(MIN_WIDTH), Math.min(UiZoom.px(MAX_WIDTH), widest + UiZoom.px(90)));
@@ -100,7 +101,7 @@ public final class MultiSelectPicker {
         }
         list.getSelectionModel().select(0);
         // A fixed row height, and the card no taller than its rows: it filled the window yet showed about two
-        // rows, hiding the rename preview's "moves to …" row (Java review B10).
+        // rows, hiding the rename preview's "moves to …" row.
         UiZoom.follow(list, () -> list.setFixedCellSize(UiZoom.px(ROW_HEIGHT)));
         UiZoom.prefHeight(list, Math.min(VISIBLE_ROWS, items.size()) * ROW_HEIGHT + 4);
 
@@ -113,7 +114,7 @@ public final class MultiSelectPicker {
         Hyperlink none = new Hyperlink(tr("picker.selectNone"));
         all.setOnAction(e -> boxes.forEach(b -> b.setSelected(true)));
         none.setOnAction(e -> boxes.forEach(b -> b.setSelected(false)));
-        // The title wraps; the links never shrink: a long rename title squeezed them to "Selec…" (Bash review C17).
+        // The title wraps; the links never shrink: a long rename title squeezed them to "Selec…".
         all.setMinWidth(Region.USE_PREF_SIZE);
         none.setMinWidth(Region.USE_PREF_SIZE);
         Region spacer = new Region();
@@ -151,14 +152,13 @@ public final class MultiSelectPicker {
                 }
                 host.hide();
                 onAccept.accept(chosen);
-            } else if (PickerKeys.navigate(
-                    list, PickerKeys.action(e, com.editora.command.TextInputKeymap.sharedKeymap(), false))) {
+            } else if (PickerKeys.navigate(list, PickerKeys.action(e, TextInputKeymap.sharedKeymap(), false))) {
                 e.consume(); // arrows, PageUp/PageDown, Home/End and the keymap's line-up/down chords
             }
         });
         host.show(card, () -> list.requestFocus(), () -> {});
         // The first width measured the labels in the default font; the rows are drawn in the app's, wider one, so
-        // paths were still cut off (third review B10). Once styled, fit the card to the rows as drawn.
-        javafx.application.Platform.runLater(() -> card.setPrefWidth(fittedWidth(boxes, card.getPrefWidth())));
+        // paths were still cut off. Once styled, fit the card to the rows as drawn.
+        Platform.runLater(() -> card.setPrefWidth(fittedWidth(boxes, card.getPrefWidth())));
     }
 }

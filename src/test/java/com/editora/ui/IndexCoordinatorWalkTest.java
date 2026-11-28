@@ -2,9 +2,15 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import com.editora.index.DeclarationScanner;
+import com.editora.index.Symbol;
+import com.editora.index.SymbolIndex;
+import com.editora.index.SymbolKind;
 import com.editora.search.GitignoreFilter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -54,7 +60,7 @@ class IndexCoordinatorWalkTest {
         assertFalse(walked.truncated(), "two real files under a cap of five is a complete index");
         List<String> symbols = walked.scanned().stream()
                 .flatMap(s -> s.symbols().stream())
-                .map(com.editora.index.Symbol::name)
+                .map(Symbol::name)
                 .toList();
         assertTrue(symbols.contains("App"), "the project's own source is indexed: " + symbols);
         assertFalse(symbols.contains("GeneratedNoise"), "build output is not");
@@ -71,7 +77,7 @@ class IndexCoordinatorWalkTest {
 
         List<String> symbols = walked.scanned().stream()
                 .flatMap(s -> s.symbols().stream())
-                .map(com.editora.index.Symbol::name)
+                .map(Symbol::name)
                 .toList();
         assertEquals(List.of("bump_version"), symbols);
         assertEquals("shell", IndexCoordinator.languageOf(root.resolve("bin/release")));
@@ -132,9 +138,9 @@ class IndexCoordinatorWalkTest {
             Files.setPosixFilePermissions(data, PosixFilePermissions.fromString("rw-------"));
             Files.setPosixFilePermissions(source, PosixFilePermissions.fromString("rw-------"));
         }
-        assertTrue(com.editora.index.DeclarationScanner.supports("java"));
-        assertFalse(com.editora.index.DeclarationScanner.supports("csv"));
-        assertFalse(com.editora.index.DeclarationScanner.supports(null));
+        assertTrue(DeclarationScanner.supports("java"));
+        assertFalse(DeclarationScanner.supports("csv"));
+        assertFalse(DeclarationScanner.supports(null));
     }
 
     @Test
@@ -142,7 +148,7 @@ class IndexCoordinatorWalkTest {
         for (int i = 0; i < 40; i++) {
             Files.writeString(root.resolve("C" + i + ".java"), "class C" + i + " {}\n");
         }
-        java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger asked = new AtomicInteger();
 
         IndexCoordinator.Walked walked =
                 IndexCoordinator.walk(root, GitignoreFilter.NONE, 100, () -> asked.incrementAndGet() > 10);
@@ -155,12 +161,11 @@ class IndexCoordinatorWalkTest {
     }
 
     private static void age(Path file) throws Exception {
-        Files.setLastModifiedTime(
-                file, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000));
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() - 60_000));
     }
 
     private static IndexCoordinator.Prior prior(IndexCoordinator.Walked walked) {
-        com.editora.index.SymbolIndex index = new com.editora.index.SymbolIndex();
+        SymbolIndex index = new SymbolIndex();
         walked.scanned().forEach(s -> index.put(s.file(), s.symbols()));
         return new IndexCoordinator.Prior(walked.stamps(), index.freeze());
     }
@@ -168,7 +173,7 @@ class IndexCoordinatorWalkTest {
     private static List<String> symbolNames(IndexCoordinator.Walked walked) {
         return walked.scanned().stream()
                 .flatMap(s -> s.symbols().stream())
-                .map(com.editora.index.Symbol::name)
+                .map(Symbol::name)
                 .sorted()
                 .toList();
     }
@@ -214,14 +219,13 @@ class IndexCoordinatorWalkTest {
         Path moved = file(root, "Moved.java", "\n\n\nclass Target {}\n");
         Path gone = root.resolve("Gone.java");
         Path renamed = file(root, "Renamed.java", "class Other {}\n");
-        com.editora.index.Symbol stale =
-                new com.editora.index.Symbol("Target", com.editora.index.SymbolKind.TYPE, 0, 6, "");
-        List<com.editora.index.SymbolIndex.Hit> hits = List.of(
-                new com.editora.index.SymbolIndex.Hit(moved, stale, 9),
-                new com.editora.index.SymbolIndex.Hit(gone, stale, 9),
-                new com.editora.index.SymbolIndex.Hit(renamed, stale, 9));
+        Symbol stale = new Symbol("Target", SymbolKind.TYPE, 0, 6, "");
+        List<SymbolIndex.Hit> hits = List.of(
+                new SymbolIndex.Hit(moved, stale, 9),
+                new SymbolIndex.Hit(gone, stale, 9),
+                new SymbolIndex.Hit(renamed, stale, 9));
 
-        List<com.editora.index.SymbolIndex.Hit> now = IndexCoordinator.recheck(hits, "Target");
+        List<SymbolIndex.Hit> now = IndexCoordinator.recheck(hits, "Target");
 
         assertEquals(1, now.size());
         assertEquals(moved, now.get(0).file());

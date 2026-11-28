@@ -2,6 +2,8 @@ package com.editora.ui;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 import javafx.geometry.Bounds;
@@ -184,8 +186,8 @@ class DebugReview3CFxTest {
             // theme's red on the UI theme's ground, a pair StyleContrastTest holds at 4.5:1 in both Editora themes
             // (lightTintedText…, darkTintedTextStaysAa), so no ratio is computed here (ICON-14, Pauta 6.2.0).
             String which = themes[0] + " UI, " + themes[1] + " editor";
-            java.util.Map<String, String> ui = StyleContrastTest.palette(
-                    themes[0].toLowerCase(java.util.Locale.ROOT).replace(' ', '-'));
+            Map<String, String> ui =
+                    StyleContrastTest.palette(themes[0].toLowerCase(Locale.ROOT).replace(' ', '-'));
             Color red = StyleContrastTest.color(ui, "-color-danger-fg");
             Color ground = StyleContrastTest.color(ui, "-color-bg-default");
             assertNotEquals(ground, drawn[0][1], which + ": the problem the fix is for, the editor theme's ground");

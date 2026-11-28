@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Only a JDK class's outline is kept for the session: a dependency's jar can be rebuilt in place under the same URI
- * (tenth review DO4).
+ *.
  */
 class LibraryOutlineCacheTest {
 

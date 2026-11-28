@@ -1,10 +1,17 @@
 package com.editora.process;
 
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
+import com.editora.perf.ProbeCache;
 import com.editora.run.ProgramArgs;
+import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * Turns a "command / path" setting (git, gh) into the argv prefix that is actually started. Shared by the
@@ -57,7 +64,7 @@ public final class ConfiguredCommand {
     }
 
     /** Looks up, on the calling thread, whether each of {@code configured} that would need it names a file. */
-    public static void prepare(java.util.Collection<String> configured) {
+    public static void prepare(Collection<String> configured) {
         for (String c : configured) {
             if (c != null && !c.isBlank()) {
                 String raw = c.strip();
@@ -75,12 +82,12 @@ public final class ConfiguredCommand {
      * file). Run off the FX thread when settings arrive (the launch's prefetch, the writer that saw a change), so
      * the FX thread that builds a command line from them answers from memory (PERF-01, Pauta 6.2.0).
      */
-    public static void prepareAllIn(com.fasterxml.jackson.databind.JsonNode settings) {
-        java.util.ArrayDeque<com.fasterxml.jackson.databind.JsonNode> todo = new java.util.ArrayDeque<>();
+    public static void prepareAllIn(JsonNode settings) {
+        ArrayDeque<JsonNode> todo = new ArrayDeque<>();
         todo.add(settings);
         int seen = 0;
         while (!todo.isEmpty() && seen++ < 20_000) {
-            com.fasterxml.jackson.databind.JsonNode n = todo.poll();
+            JsonNode n = todo.poll();
             if (n.isTextual()) {
                 String raw = n.asText().strip();
                 if (raw.indexOf(' ') >= 0
@@ -101,26 +108,25 @@ public final class ConfiguredCommand {
      * a moment ago) answers "not a file" on the FX thread, as a value that names none is taken, and is looked at
      * behind; {@link #onLearned} listeners then build their command line again (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.ProbeCache<String, Boolean> IS_FILE = new com.editora.perf.ProbeCache<>(
+    private static final ProbeCache<String, Boolean> IS_FILE = new ProbeCache<>(
                     "tool-path-is-file", ConfiguredCommand::isRegularFile, Boolean.FALSE)
             .onLearned(ConfiguredCommand::learned);
 
-    private static final java.util.List<java.lang.ref.WeakReference<java.util.function.Consumer<String>>> LEARNED =
-            new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<WeakReference<Consumer<String>>> LEARNED = new CopyOnWriteArrayList<>();
 
     /**
      * {@code listener} hears, on the FX thread, each configured value whose look landed after a cold ask; held
      * weakly, so the caller keeps it (a field) for as long as it listens.
      */
-    public static void onLearned(java.util.function.Consumer<String> listener) {
+    public static void onLearned(Consumer<String> listener) {
         if (LEARNED.stream().noneMatch(ref -> ref.get() == listener)) {
-            LEARNED.add(new java.lang.ref.WeakReference<>(listener));
+            LEARNED.add(new WeakReference<>(listener));
         }
     }
 
     private static void learned(String raw) {
         for (var ref : LEARNED) {
-            java.util.function.Consumer<String> l = ref.get();
+            Consumer<String> l = ref.get();
             if (l == null) {
                 LEARNED.remove(ref);
             } else {

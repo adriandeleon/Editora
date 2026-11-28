@@ -3,10 +3,14 @@ package com.editora.http;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -49,12 +53,12 @@ public final class HttpEnvironments {
             }
             Parsed p = parsed();
             Map<String, String> known = p.variables().get(environment);
-            return new java.util.LinkedHashMap<>(known != null ? known : p.sharedOnly()); // a copy: callers add to it
+            return new LinkedHashMap<>(known != null ? known : p.sharedOnly()); // a copy: callers add to it
         }
 
         /** The environment names of both files, public first, then private-only ones. */
         public List<String> names() {
-            return new java.util.ArrayList<>(parsed().names());
+            return new ArrayList<>(parsed().names());
         }
 
         /**
@@ -72,15 +76,15 @@ public final class HttpEnvironments {
             if (kept != null) {
                 return kept;
             }
-            com.editora.perf.BlockingSites.enter("HttpEnvironments.parse");
+            BlockingSites.enter("HttpEnvironments.parse");
             String pub = orBlank(publicJson);
             String priv = orBlank(privateJson);
             List<String> names = HttpEnv.environmentNames(pub, priv);
-            Map<String, Map<String, String>> variables = new java.util.LinkedHashMap<>();
+            Map<String, Map<String, String>> variables = new LinkedHashMap<>();
             for (String name : names) {
                 variables.put(name, HttpEnv.merged(pub, priv, name));
             }
-            List<String> problems = new java.util.ArrayList<>();
+            List<String> problems = new ArrayList<>();
             String pubProblem = publicJson == null ? null : HttpEnv.problem(publicJson);
             if (pubProblem != null) {
                 problems.add(tr("http.env.unreadable", HttpEnv.PUBLIC_FILE, pubProblem));
@@ -109,7 +113,7 @@ public final class HttpEnvironments {
          * instead of every variable in it being reported as undefined. Empty when both files are usable.
          */
         public List<String> problems() {
-            return new java.util.ArrayList<>(parsed().problems());
+            return new ArrayList<>(parsed().problems());
         }
     }
 
@@ -121,7 +125,7 @@ public final class HttpEnvironments {
             List<String> problems) {}
 
     /** Parsed env file pairs by their text: a few, the folders of a session. */
-    private static final Map<String, Parsed> PARSED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Parsed> PARSED = new ConcurrentHashMap<>();
 
     /** Reads both env files of {@code dir} (none when {@code dir} is null). */
     public static EnvFiles read(@Nullable Path dir) {

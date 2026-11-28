@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 
 import com.editora.markdown.MarkdownToc;
 import com.editora.markdown.MarkdownWikiLinks.WikiLink;
@@ -46,7 +47,7 @@ public final class WikiLinkTargets {
 
     private WikiLinkTargets() {}
 
-    private static final java.util.concurrent.atomic.AtomicLong EPOCH = new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong EPOCH = new AtomicLong();
 
     /** Changes when a link drawn before may lead somewhere else now: a preview built before is out of date. */
     static long epoch() {

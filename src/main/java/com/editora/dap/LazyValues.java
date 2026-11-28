@@ -17,8 +17,8 @@ import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Resolves the variables an adapter sends as {@code presentationHint.lazy} (Java debugging review 2, B101), and
- * remembers what one stop has already fetched (review 3, B201/B202/B207).
+ * Resolves the variables an adapter sends as {@code presentationHint.lazy}, and
+ * remembers what one stop has already fetched.
  *
  * <p>java-debug 0.53.2 marks every object whose class has its own {@code toString()} — {@code Integer} and the other
  * boxes, enums, records, dates, most domain classes — as lazy: the row says only {@code Integer@62}, and its single

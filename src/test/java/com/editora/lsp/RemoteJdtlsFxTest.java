@@ -1,8 +1,10 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -11,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 
 import com.editora.process.ExecTargets;
+import com.editora.testkit.Await;
 import com.editora.vfs.EmbeddedSftpFixture;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -138,7 +141,7 @@ class RemoteJdtlsFxTest {
     private JsonObject logged(String key) throws Exception {
         // The stand-in jdtls is another process writing a file: nothing in this JVM announces a line.
         JsonObject[] found = new JsonObject[1];
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     try {
                         if (Files.exists(log)) {
@@ -155,12 +158,12 @@ class RemoteJdtlsFxTest {
                             }
                         }
                         return false;
-                    } catch (java.io.IOException | RuntimeException halfWritten) {
+                    } catch (IOException | RuntimeException halfWritten) {
                         return false; // a line still being written: look again
                     }
                 },
                 "jdtls to log " + key,
-                java.time.Duration.ofSeconds(30));
+                Duration.ofSeconds(30));
         return found[0];
     }
 

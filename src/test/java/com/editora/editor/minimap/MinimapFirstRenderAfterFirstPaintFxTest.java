@@ -11,6 +11,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.stage.Stage;
 
+import com.editora.editor.EditorFx;
 import com.editora.perf.AfterFirstPaint;
 import com.editora.testkit.Await;
 import org.fxmisc.flowless.VirtualizedScrollPane;
@@ -120,7 +121,7 @@ class MinimapFirstRenderAfterFirstPaintFxTest {
 
         onFx(AfterFirstPaint::release);
         Await.until(
-                com.editora.editor.EditorFx.checkOnFx(() -> minimap.rendersForTest() != 0),
+                EditorFx.checkOnFx(() -> minimap.rendersForTest() != 0),
                 "the first render once the content has painted");
     }
 
@@ -154,7 +155,7 @@ class MinimapFirstRenderAfterFirstPaintFxTest {
         AfterFirstPaint.release();
         showMinimap();
         Await.until(
-                com.editora.editor.EditorFx.checkOnFx(() -> minimap.rendersForTest() != 0),
+                EditorFx.checkOnFx(() -> minimap.rendersForTest() != 0),
                 "the first render, two frames after the editor painted");
     }
 }

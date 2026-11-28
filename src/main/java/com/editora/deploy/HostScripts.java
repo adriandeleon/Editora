@@ -1,5 +1,6 @@
 package com.editora.deploy;
 
+import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -154,7 +155,7 @@ public final class HostScripts {
                 }
                 // macOS's tar (libarchive) writes names decomposed (NFD), as HFS+ wanted: "Ñandú" sent composed
                 // comes back as other bytes, and would look missing on every deploy. Both sides compare composed.
-                path = java.text.Normalizer.normalize(path, java.text.Normalizer.Form.NFC);
+                path = Normalizer.normalize(path, Normalizer.Form.NFC);
                 if (LocalFiles.acceptable(path)) {
                     files.put(path, new RemoteFile(size, seconds));
                 }

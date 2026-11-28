@@ -65,7 +65,7 @@ final class HotCodeReplace {
         long epoch = dap.sessionEpoch;
         dap.buildJavaWorkspace(file, false, built -> {
             if (!dap.isCurrent(epoch, c)) {
-                cb.accept(ended()); // the caller waits for an answer (review D101)
+                cb.accept(ended()); // the caller waits for an answer
                 return;
             }
             switch (built) {
@@ -106,7 +106,7 @@ final class HotCodeReplace {
         }
         // java-debug words "JVM contains obsolete methods" as an error although the classes were replaced: a method
         // that was running when the code changed (main's loop, typically) goes on with its old code. That is a
-        // replace that worked, with a note (review 2, B103) — it used to read "not applied, restart".
+        // replace that worked, with a note — it used to read "not applied, restart".
         if (!reply.failed() || !reply.changedClasses().isEmpty() || reply.obsoleteMethods()) {
             return new DapManager.CodeReplaceOutcome(
                     DapManager.CodeReplaceResult.APPLIED, reply.changedClasses(), reply.error());

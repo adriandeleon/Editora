@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -63,7 +64,7 @@ final class WorkspaceFileSnapshot implements LspCoordinator.WorkspaceFileOperati
 
     /** Whether any of {@code paths} is on a remote host — where a snapshot is worth the extra worker turn. */
     static boolean anyRemote(Collection<Path> paths) {
-        return paths.stream().anyMatch(p -> p != null && com.editora.vfs.Vfs.isRemote(p));
+        return paths.stream().anyMatch(p -> p != null && Vfs.isRemote(p));
     }
 
     private static Path key(Path path) {

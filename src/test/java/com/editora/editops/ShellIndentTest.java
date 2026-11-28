@@ -124,7 +124,7 @@ class ShellIndentTest {
 
     private static final String HEREDOC = "#!/bin/bash\nmain() {\ncat <<EOF\nhello $1\n  world\nEOF\necho done\n}\n";
 
-    /** Indenting a whole script kept it a script: the shebang and the here-doc stay put (Bash review C2). */
+    /** Indenting a whole script kept it a script: the shebang and the here-doc stay put. */
     @Test
     void blockIndentLeavesTheShebangAndHereDocsAlone() {
         assertEquals(

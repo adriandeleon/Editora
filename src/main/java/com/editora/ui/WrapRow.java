@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import javafx.geometry.HPos;
@@ -9,6 +10,8 @@ import javafx.geometry.Orientation;
 import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.layout.Pane;
+
+import com.editora.editor.UiZoom;
 
 /**
  * A row that wraps instead of squeezing. Children sit side by side while they fit; when the row gets
@@ -30,7 +33,7 @@ final class WrapRow extends Pane {
     WrapRow(double hgap, double vgap, Node... children) {
         this.hgap = hgap;
         this.vgap = vgap;
-        com.editora.editor.UiZoom.follow(this, this::requestLayout); // the gaps follow the UI zoom
+        UiZoom.follow(this, this::requestLayout); // the gaps follow the UI zoom
         getChildren().addAll(children);
     }
 
@@ -65,7 +68,7 @@ final class WrapRow extends Pane {
         if (basis.length > 0) {
             ends[lines++] = basis.length;
         }
-        return java.util.Arrays.copyOf(ends, lines);
+        return Arrays.copyOf(ends, lines);
     }
 
     private List<Node> items() {
@@ -188,11 +191,11 @@ final class WrapRow extends Pane {
 
     /** The gap between items on a line, at the UI zoom. */
     private double hgap() {
-        return com.editora.editor.UiZoom.px(hgap);
+        return UiZoom.px(hgap);
     }
 
     /** The gap between lines, at the UI zoom. */
     private double vgap() {
-        return com.editora.editor.UiZoom.px(vgap);
+        return UiZoom.px(vgap);
     }
 }

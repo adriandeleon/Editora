@@ -6,6 +6,7 @@ import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.nio.channels.UnresolvedAddressException;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -79,7 +80,7 @@ public record ConnectFailure(Kind kind, String detail) {
     }
 
     /** The English system messages for a refused or unreachable connect on Windows, lower-cased. */
-    private static final java.util.List<String> WINDOWS_UNREACHABLE = java.util.List.of(
+    private static final List<String> WINDOWS_UNREACHABLE = List.of(
             "refused the network connection",
             "the network location cannot be reached",
             "the remote system is not reachable by the transport");

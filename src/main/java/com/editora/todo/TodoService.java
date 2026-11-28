@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
@@ -83,7 +84,7 @@ public final class TodoService {
             List<TodoPatterns.Compiled> patterns,
             @Nullable Path scopeRoot,
             Map<Path, String> open,
-            java.util.function.BooleanSupplier superseded) {
+            BooleanSupplier superseded) {
         if (superseded.getAsBoolean() || patterns == null || patterns.isEmpty()) {
             return new Outcome(List.of(), 0, 0, false);
         }
@@ -129,8 +130,7 @@ public final class TodoService {
     }
 
     /** Collects the scan candidates through the shared pruned walk (the same one Find in Files uses). */
-    private void collect(
-            Path root, Set<Path> out, GitignoreFilter gitignore, java.util.function.BooleanSupplier superseded) {
+    private void collect(Path root, Set<Path> out, GitignoreFilter gitignore, BooleanSupplier superseded) {
         ProjectWalk.Options options = new ProjectWalk.Options(MAX_DEPTH, MAX_FILES_SCANNED, gitignore, superseded);
         ProjectWalk.walk(root, options, (file, rel, attrs) -> {
             if (!attrs.isRegularFile() || attrs.size() > MAX_FILE_BYTES) {

@@ -1,11 +1,16 @@
 package com.editora.agent;
 
 import java.io.BufferedReader;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 
+import com.editora.Os;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -30,7 +35,7 @@ public final class FakeAcpAgent {
     /** The command line that runs this class in a child JVM with the test classpath. */
     public static List<String> command(String scenario) {
         return List.of(
-                Path.of(System.getProperty("java.home"), "bin", com.editora.Os.isWindows() ? "java.exe" : "java")
+                Path.of(System.getProperty("java.home"), "bin", Os.isWindows() ? "java.exe" : "java")
                         .toString(),
                 "-cp",
                 System.getProperty("java.class.path"),
@@ -53,8 +58,7 @@ public final class FakeAcpAgent {
     public static void main(String[] args) throws Exception {
         String scenario = args.length > 0 ? args[0] : "ok";
         // An agent speaks UTF-8 JSON; the JVM's own stdout charset is the console's (windows-1252 on Windows).
-        System.setOut(new java.io.PrintStream(
-                new java.io.FileOutputStream(java.io.FileDescriptor.out), true, StandardCharsets.UTF_8));
+        System.setOut(new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8));
         if (scenario.equals("exit")) {
             System.exit(3);
         }
@@ -293,7 +297,7 @@ public final class FakeAcpAgent {
                 u -> u.putObject("content").put("type", "text").put("text", text));
     }
 
-    private static void update(String session, String kind, java.util.function.Consumer<ObjectNode> fill) {
+    private static void update(String session, String kind, Consumer<ObjectNode> fill) {
         ObjectNode message = M.createObjectNode().put("jsonrpc", "2.0").put("method", "session/update");
         ObjectNode params = message.putObject("params").put("sessionId", session);
         ObjectNode update = params.putObject("update").put("sessionUpdate", kind);

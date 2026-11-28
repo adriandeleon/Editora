@@ -1,5 +1,6 @@
 package com.editora.http;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -115,8 +116,7 @@ class HttpChecksTest {
     void aRunawayPatternIsStoppedNotLeftHolding() {
         String body = "a".repeat(30); // (a*)*\1b backtracks for about a minute here without the deadline
         String why = assertTimeoutPreemptively(
-                java.time.Duration.ofSeconds(15),
-                () -> failure("body matches (a*)*\\1b", response(200, "text/plain", body)));
+                Duration.ofSeconds(15), () -> failure("body matches (a*)*\\1b", response(200, "text/plain", body)));
         assertTrue(why.contains("was stopped"), why);
     }
 

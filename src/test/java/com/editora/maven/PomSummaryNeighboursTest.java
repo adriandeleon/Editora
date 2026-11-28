@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The summary's second pass (Maven review C5/C6/C9/C12/C13/C21): element lines, where a blank version comes
+ * The summary's second pass: element lines, where a blank version comes
  * from (this file, an imported BOM read from the local repository, a parent on disk — or honestly unknown),
  * profile activation conditions, repositories/reporting plugins/url/scm, and the parse error's position.
  */

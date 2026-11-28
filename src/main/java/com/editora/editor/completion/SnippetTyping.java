@@ -4,15 +4,20 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.function.BiFunction;
 
+import javafx.scene.input.Clipboard;
+
 import com.editora.editops.Commenter;
 import com.editora.editops.HtmlCaretRegion;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
+import com.editora.snippet.ParsedSnippet;
 import com.editora.snippet.Snippet;
+import com.editora.snippet.SnippetParser;
 import com.editora.snippet.TabExpansion;
 import com.editora.snippet.VariableResolver;
 import com.editora.text.ShellScripts;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -111,9 +116,8 @@ public final class SnippetTyping {
     static VariableResolver variables(
             CodeArea a, int from, int to, @Nullable Path path, String language, @Nullable Path workspace) {
         Path abs = path == null ? null : path.toAbsolutePath();
-        String clip = javafx.scene.input.Clipboard.getSystemClipboard().hasString()
-                ? LineEndings.toLf(
-                        javafx.scene.input.Clipboard.getSystemClipboard().getString())
+        String clip = Clipboard.getSystemClipboard().hasString()
+                ? LineEndings.toLf(Clipboard.getSystemClipboard().getString())
                 : "";
         int line = lineOf(a, from);
         String currentLine = a.getParagraph(line).getText();
@@ -134,23 +138,16 @@ public final class SnippetTyping {
     }
 
     /** Parses {@code snippet} for expansion over {@code [from, to)}: its {@link #body} with {@link #variables}. */
-    public static com.editora.snippet.ParsedSnippet parse(
-            com.editora.snippet.Snippet snippet,
-            CodeArea a,
-            int from,
-            int to,
-            @Nullable Path path,
-            String language,
-            @Nullable Path root) {
-        return com.editora.snippet.SnippetParser.parse(
-                body(snippet, a, language), variables(a, from, to, path, language, root));
+    public static ParsedSnippet parse(
+            Snippet snippet, CodeArea a, int from, int to, @Nullable Path path, String language, @Nullable Path root) {
+        return SnippetParser.parse(body(snippet, a, language), variables(a, from, to, path, language, root));
     }
 
     /**
      * The body to expand for {@code snippet} in this buffer: a shell snippet follows the script's shebang
      * ({@link ShellScripts#snippetBody}), every other one is used as written.
      */
-    static String body(com.editora.snippet.Snippet snippet, CodeArea a, String language) {
+    static String body(Snippet snippet, CodeArea a, String language) {
         if (!"shell".equals(language) || a.getParagraphs().isEmpty()) {
             return snippet.body();
         }
@@ -158,7 +155,6 @@ public final class SnippetTyping {
     }
 
     public static int lineOf(CodeArea a, int offset) {
-        return a.offsetToPosition(offset, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                .getMajor();
+        return a.offsetToPosition(offset, TwoDimensional.Bias.Forward).getMajor();
     }
 }

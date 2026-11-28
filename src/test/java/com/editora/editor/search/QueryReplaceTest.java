@@ -1,10 +1,12 @@
 package com.editora.editor.search;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
 import com.editora.editor.search.QueryReplace.Match;
 import com.editora.editor.search.QueryReplace.Spec;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -135,8 +137,8 @@ class QueryReplaceTest {
         // 40,000 matches: one pass takes milliseconds; a rescan per match took over a minute.
         String text = "x = foo(1);\n".repeat(40_000);
         for (Spec spec : List.of(literal("foo", "bar"), regex("fo+", "bar"))) {
-            List<Match> plan = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
-                    java.time.Duration.ofSeconds(10), () -> QueryReplace.planRemaining(text, 0, spec));
+            List<Match> plan = Assertions.assertTimeoutPreemptively(
+                    Duration.ofSeconds(10), () -> QueryReplace.planRemaining(text, 0, spec));
             assertEquals(40_000, plan.size());
             assertEquals(new Match(12 * 39_999 + 4, 12 * 39_999 + 7, "bar"), plan.get(39_999));
         }

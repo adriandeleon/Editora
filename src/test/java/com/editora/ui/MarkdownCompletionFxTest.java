@@ -5,9 +5,11 @@ import java.nio.file.Path;
 import java.util.List;
 
 import javafx.scene.control.ListView;
+import javafx.stage.Stage;
 
 import com.editora.completion.Completion;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.completion.BufferCompletion;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,10 +42,10 @@ class MarkdownCompletionFxTest {
         Path file = dir.resolve("README.md");
         Files.writeString(file, "# Readme\n\n## Set up\n\n");
         // A structural offer is worked out in place, so it has landed once the FX thread has drained.
-        com.editora.editor.completion.BufferCompletion.offerRunnerForTest(Runnable::run);
+        BufferCompletion.offerRunnerForTest(Runnable::run);
         fx = FxWindowFixture.create();
         FxTestSupport.runOnFx(() -> {
-            javafx.stage.Stage stage = FxTestSupport.field(fx.controller, "stage");
+            Stage stage = FxTestSupport.field(fx.controller, "stage");
             stage.setWidth(900);
             stage.setHeight(600);
             stage.show();
@@ -68,7 +70,7 @@ class MarkdownCompletionFxTest {
             FxTestSupport.runOnFx(buf::markClean);
             fx.dispose();
         }
-        com.editora.editor.completion.BufferCompletion.offerRunnerForTest(null);
+        BufferCompletion.offerRunnerForTest(null);
     }
 
     private static void settle() throws Exception {

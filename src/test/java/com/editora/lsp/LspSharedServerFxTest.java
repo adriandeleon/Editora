@@ -1,7 +1,9 @@
 package com.editora.lsp;
 
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -9,9 +11,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.MessageActionItem;
 import org.eclipse.lsp4j.MessageType;
@@ -34,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Two windows on one Java project share one jdtls (Java review C12): the second joins the first's server,
+ * Two windows on one Java project share one jdtls: the second joins the first's server,
  * a file open in both is opened once on it, both hear its diagnostics, a window that leaves leaves the server
  * to the other, a restart in one reopens the other's documents, and a question goes to the focused window.
  */
@@ -100,9 +105,9 @@ class LspSharedServerFxTest {
         assertTrue(latch.await(10, TimeUnit.SECONDS), "FX queue did not drain");
     }
 
-    private static void awaitFx(java.util.function.BooleanSupplier condition, String what) throws Exception {
+    private static void awaitFx(BooleanSupplier condition, String what) throws Exception {
         drainFx();
-        com.editora.testkit.Await.until(condition, what, Duration.ofSeconds(10));
+        Await.until(condition, what, Duration.ofSeconds(10));
     }
 
     @Test
@@ -122,7 +127,7 @@ class LspSharedServerFxTest {
 
     /**
      * Doctor's Update replaces the install folder: the server stops in every window, and none starts it again
-     * until the install is done (third review CT6). It stopped only in the window that clicked Update.
+     * until the install is done. It stopped only in the window that clicked Update.
      */
     @Test
     void anInstallStopsTheServerInEveryWindowAndHoldsItUntilDone() throws Exception {
@@ -130,7 +135,7 @@ class LspSharedServerFxTest {
         Path two = javaFile("B.java");
         a.openDocument(one, root, "java", "class A {}");
         b.openDocument(two, root, "java", "class B {}");
-        List<String> told = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> told = new CopyOnWriteArrayList<>();
         a.setOnInstallHold((id, held) -> told.add("a " + id + " " + held));
         b.setOnInstallHold((id, held) -> told.add("b " + id + " " + held));
         try {
@@ -370,8 +375,7 @@ class LspSharedServerFxTest {
         }
         Path lockFile = Files.createDirectories(workspace.resolve(".metadata")).resolve(".lock");
         var cleaned = new CompletableFuture<Boolean>();
-        try (var channel = java.nio.channels.FileChannel.open(
-                        lockFile, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+        try (var channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 var lock = channel.lock()) {
             var waited = new CompletableFuture<Boolean>();
             Platform.runLater(() -> {
@@ -408,7 +412,7 @@ class LspSharedServerFxTest {
 
     /**
      * A window joining while jdtls still imports hears it is starting, not ready: the handshake's ready said "Loaded
-     * and ready" over files jdtls had not checked (eighth review CQ1).
+     * and ready" over files jdtls had not checked.
      */
     @Test
     void aWindowJoiningAnImportingServerWaitsForItsReady() throws Exception {
@@ -432,7 +436,7 @@ class LspSharedServerFxTest {
         }
     }
 
-    /** A window joining a project that did not import hears so, not only "ready" (sixth review CS2). */
+    /** A window joining a project that did not import hears so, not only "ready". */
     @Test
     void aWindowJoiningIsToldHowTheProjectImported() throws Exception {
         Path f = javaFile("A.java");
@@ -483,13 +487,13 @@ class LspSharedServerFxTest {
         };
     }
 
-    /** One project's server stops alone: another project's keeps running (fifth review CV2). */
+    /** One project's server stops alone: another project's keeps running. */
     @Test
     void oneRootsServerStopsWithoutTheOthers() throws Exception {
-        Path other = java.nio.file.Files.createDirectories(root.resolve("other"));
+        Path other = Files.createDirectories(root.resolve("other"));
         Path one = javaFile("A.java");
         Path two = other.resolve("B.java");
-        java.nio.file.Files.writeString(two, "class B {}");
+        Files.writeString(two, "class B {}");
         a.openDocument(one, root, "java", "class A {}");
         a.openDocument(two, other, "java", "class B {}");
         assertTrue(a.isManaged(one) && a.isManaged(two));
@@ -501,11 +505,11 @@ class LspSharedServerFxTest {
         assertTrue(LspManager.isHeldForInstall("java") == false);
     }
 
-    /** A question the session cancels takes the window's picker down with it (sixth review DV1). */
+    /** A question the session cancels takes the window's picker down with it. */
     @Test
     void aCancelledImportQuestionClosesThePicker() throws Exception {
         CompletableFuture<String> shown = new CompletableFuture<>();
-        java.util.concurrent.atomic.AtomicBoolean up = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean up = new AtomicBoolean();
         a.setClientUi(new LspClientUi() {
             @Override
             public CompletableFuture<String> chooseAction(
@@ -533,7 +537,7 @@ class LspSharedServerFxTest {
         awaitFx(shown::isCancelled, "the picker to be cancelled too");
     }
 
-    /** A window joining hears the project's own problems, which its verdict line names (seventh review CR2). */
+    /** A window joining hears the project's own problems, which its verdict line names. */
     @Test
     void aWindowJoiningHearsTheProjectsProblems() throws Exception {
         Path f = javaFile("A.java");

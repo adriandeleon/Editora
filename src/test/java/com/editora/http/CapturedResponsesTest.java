@@ -1,5 +1,6 @@
 package com.editora.http;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import com.editora.i18n.Messages;
@@ -87,7 +88,7 @@ class CapturedResponsesTest {
     void aHugeBodyIsNotKeptButItsStatusAndHeadersAre() {
         CapturedResponses cr = new CapturedResponses();
         String huge = "{\"token\":\"abc\",\"pad\":\"" + "x".repeat(CapturedResponses.MAX_BODY_CHARS) + "\"}";
-        byte[] raw = huge.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] raw = huge.getBytes(StandardCharsets.UTF_8);
         cr.put(
                 "dump",
                 HttpFixtures.bytes(

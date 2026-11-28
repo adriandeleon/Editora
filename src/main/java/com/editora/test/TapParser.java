@@ -1,6 +1,9 @@
 package com.editora.test;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,22 +42,22 @@ public final class TapParser implements TestResultParser {
 
     private final String suite;
     /** The {@code # Subtest:} names still open, outermost first; index = nesting level. */
-    private final java.util.List<String> openSubtests = new java.util.ArrayList<>();
+    private final List<String> openSubtests = new ArrayList<>();
     /** Per nesting level: how many results were reported one level deeper since that level's last result. */
-    private final java.util.List<Integer> nested = new java.util.ArrayList<>();
+    private final List<Integer> nested = new ArrayList<>();
     /** How many results have used each full name so far. */
-    private final java.util.Map<String, Integer> occurrences = new java.util.HashMap<>();
+    private final Map<String, Integer> occurrences = new HashMap<>();
 
     private int unnamed;
     private @Nullable String lastName;
     private @Nullable TestStatus lastStatus;
     private boolean inYaml;
-    private final java.util.List<String> yaml = new java.util.ArrayList<>();
+    private final List<String> yaml = new ArrayList<>();
     private boolean sawSubtests;
     /** {@code #} diagnostic lines since the last result (a file's load error), oldest first, capped. */
-    private final java.util.List<String> diagnostics = new java.util.ArrayList<>();
+    private final List<String> diagnostics = new ArrayList<>();
     /** The diagnostics that came before the last result, kept for its YAML block. */
-    private java.util.List<String> lastDiagnostics = java.util.List.of();
+    private List<String> lastDiagnostics = List.of();
 
     private static final int MAX_DIAGNOSTICS = 60;
     private static final Pattern SUMMARY =

@@ -10,7 +10,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import com.editora.search.GitignoreFilter;
 import com.editora.ui.ProjectMapModel.Entry;
 import com.editora.ui.ProjectMapModel.PlaceholderKind;
 import com.editora.ui.ProjectMapModel.Request;
@@ -258,7 +260,7 @@ class ProjectMapDataReviewTest {
         Path inside = Files.createDirectory(slow.resolve("inside"));
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch recovered = new CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicInteger slowListings = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger slowListings = new AtomicInteger();
         Set<Path> expanded = Set.of(root, slow, fine, inside);
         try (ListingService listings = new ListingService(300, directory -> {
             if (directory.equals(slow)) {
@@ -284,7 +286,7 @@ class ProjectMapDataReviewTest {
 
             assertEquals(1, listings.waitedOutForTest.get(), "the first load waited the timeout out once");
             Snapshot still = ProjectMapModel.load(new Request(root, expanded, false), listings);
-            // Structural, not timed (Map review 3 D11): no second wait, no second listing of the folder.
+            // Structural, not timed: no second wait, no second listing of the folder.
             assertEquals(1, listings.waitedOutForTest.get(), "a folder already known to hang is not waited for again");
             assertEquals(1, slowListings.get(), "nor listed a second time while the first listing is blocked");
             assertEquals(
@@ -327,7 +329,7 @@ class ProjectMapDataReviewTest {
         Path view = touch(root, "src/main/java/com/editora/ui/ProjectMapView.java");
         touch(root, "src/test/java/com/editora/ui/ProjectMapViewFxTest.java");
         touch(root, "src/main/java/com/editora/ui/ReviewPane.java");
-        var none = com.editora.search.GitignoreFilter.NONE;
+        var none = GitignoreFilter.NONE;
 
         assertEquals(
                 settings, ProjectPanel.search(root, "Settings", false, none).getFirst());
@@ -351,7 +353,7 @@ class ProjectMapDataReviewTest {
             Files.createFile(root.resolve("latest-" + index + ".txt"));
         }
         Path deep = touch(root, "a/b/c/d/Test.java");
-        var none = com.editora.search.GitignoreFilter.NONE;
+        var none = GitignoreFilter.NONE;
 
         ProjectPanel.SearchResult found = ProjectPanel.searchRanked(root, "test", false, none, () -> false);
 

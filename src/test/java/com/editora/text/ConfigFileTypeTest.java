@@ -1,5 +1,7 @@
 package com.editora.text;
 
+import com.editora.editor.highlight.GrammarRegistry;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -184,7 +186,7 @@ class ConfigFileTypeTest {
         assertEquals("json", ConfigFileType.resolve(".babelrc"));
         assertEquals("json", ConfigFileType.resolve(".eslintrc"));
         assertEquals("json", ConfigFileType.resolve(".prettierrc"));
-        // Node test/coverage/release tool rc files are JSON, not the generic *rc INI (Node.js review A16).
+        // Node test/coverage/release tool rc files are JSON, not the generic *rc INI.
         assertEquals("json", ConfigFileType.resolve(".mocharc"));
         assertEquals("json", ConfigFileType.resolve("/proj/.nycrc"));
         assertEquals("json", ConfigFileType.resolve(".lintstagedrc"));
@@ -255,13 +257,13 @@ class ConfigFileTypeTest {
         assertNull(ConfigFileType.resolve("core.clj"));
     }
 
-    /** VS Code workspace files and Bun's text lockfile are JSON (with comments), not plain text (JS review A102). */
+    /** VS Code workspace files and Bun's text lockfile are JSON (with comments), not plain text. */
     @org.junit.jupiter.api.Test
     void workspaceFilesAndBunLockAreJson() {
-        org.junit.jupiter.api.Assertions.assertEquals("json", LanguageRegistry.forFileName("app.code-workspace"));
-        org.junit.jupiter.api.Assertions.assertEquals("json", LanguageRegistry.forFileName("bun.lock"));
-        var grammars = com.editora.editor.highlight.GrammarRegistry.shared();
-        org.junit.jupiter.api.Assertions.assertTrue(grammars.hasGrammarFor("app.code-workspace"), "coloured as JSON");
-        org.junit.jupiter.api.Assertions.assertTrue(grammars.hasGrammarFor("bun.lock"), "coloured as JSON");
+        Assertions.assertEquals("json", LanguageRegistry.forFileName("app.code-workspace"));
+        Assertions.assertEquals("json", LanguageRegistry.forFileName("bun.lock"));
+        var grammars = GrammarRegistry.shared();
+        Assertions.assertTrue(grammars.hasGrammarFor("app.code-workspace"), "coloured as JSON");
+        Assertions.assertTrue(grammars.hasGrammarFor("bun.lock"), "coloured as JSON");
     }
 }

@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import com.editora.run.StackTraceLinks;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,7 +27,7 @@ final class ExternalToolOpsHost implements ExternalToolCoordinator.Ops {
     }
 
     @Override
-    public void onOutputLink(com.editora.run.StackTraceLinks.Link link) {
+    public void onOutputLink(StackTraceLinks.Link link) {
         mc.testNavigation.openRunLink(link);
     }
 }

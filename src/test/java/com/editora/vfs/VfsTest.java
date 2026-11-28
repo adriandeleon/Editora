@@ -1,8 +1,13 @@
 package com.editora.vfs;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class VfsTest {
 
     /** A test remote engine that resolves exactly the URIs it's told to (and owns no paths). */
-    private record StubProvider(java.util.function.Function<String, Path> resolver) implements Vfs.RemoteProvider {
+    private record StubProvider(Function<String, Path> resolver) implements Vfs.RemoteProvider {
         @Override
         public Path resolve(String uri) {
             return resolver.apply(uri);
@@ -26,9 +31,9 @@ class VfsTest {
         }
     }
 
-    private final java.util.List<Vfs.RemoteProvider> registered = new java.util.ArrayList<>();
+    private final List<Vfs.RemoteProvider> registered = new ArrayList<>();
 
-    private void register(java.util.function.Function<String, Path> resolver) {
+    private void register(Function<String, Path> resolver) {
         Vfs.RemoteProvider p = new StubProvider(resolver);
         Vfs.registerRemoteProvider(p);
         registered.add(p);
@@ -105,12 +110,12 @@ class VfsTest {
 
     @Test
     void aLocalFileIsAskedDirectlyWhetherItCanBeWritten(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        Path file = java.nio.file.Files.writeString(dir.resolve("f.txt"), "x");
+        Path file = Files.writeString(dir.resolve("f.txt"), "x");
         assertTrue(Vfs.isWritableOnDisk(file));
         assertNull(Vfs.authorityOf(file), "a local path belongs to no connection");
         assertNull(Vfs.authorityOf(null));
-        org.junit.jupiter.api.Assumptions.assumeTrue(file.toFile().setWritable(false));
-        org.junit.jupiter.api.Assumptions.assumeFalse(java.nio.file.Files.isWritable(file), "running as root");
+        Assumptions.assumeTrue(file.toFile().setWritable(false));
+        Assumptions.assumeFalse(Files.isWritable(file), "running as root");
         assertFalse(Vfs.isWritableOnDisk(file));
     }
 }

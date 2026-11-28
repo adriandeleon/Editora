@@ -13,12 +13,15 @@ import javafx.animation.PauseTransition;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import com.editora.command.KeyDispatcher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -81,7 +84,7 @@ class ProjectMapCardMovesFxTest {
             assertEquals(tr("project.map.preview.goToLine.range", 1, lines), moves.lineRangeText());
 
             assertTrue(card.runMarkerCommand(MapCardMoves.GO_TO_LINE), "again: the bar stays, its field refilled");
-            javafx.scene.layout.VBox header = FxTestSupport.field(card, "header");
+            VBox header = FxTestSupport.field(card, "header");
             assertEquals(
                     1,
                     header.getChildren().stream()
@@ -125,7 +128,7 @@ class ProjectMapCardMovesFxTest {
         ProjectMapPreview card = openFileCard(big);
         FxTestSupport.runOnFx(() -> {
             FxTestSupport.call(card, "rebuildEditorContextMenu", new Class<?>[] {int.class}, 0);
-            javafx.scene.control.ContextMenu menu = FxTestSupport.field(card, "editorContextMenu");
+            ContextMenu menu = FxTestSupport.field(card, "editorContextMenu");
             List<String> labels = ProjectMapPreview.flatten(menu.getItems()).stream()
                     .map(MenuItem::getText)
                     .filter(text -> text != null)
@@ -199,7 +202,7 @@ class ProjectMapCardMovesFxTest {
         map = openMap();
         ProjectMapPreview card = openFileCard(big);
         FxTestSupport.runOnFx(() -> {
-            Object claimed = card.getProperties().get(com.editora.command.KeyDispatcher.CLAIMED_KEYS);
+            Object claimed = card.getProperties().get(KeyDispatcher.CLAIMED_KEYS);
             assertEquals(ProjectMapPreview.DECLARATION_CARD_KEYS, claimed, "a file card takes Alt+Page Up/Down too");
             card.editor().moveTo(0);
             card.editor().requestFocus();

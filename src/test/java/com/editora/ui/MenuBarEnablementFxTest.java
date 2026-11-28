@@ -1,14 +1,22 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.event.Event;
+import javafx.scene.Node;
+import javafx.scene.control.CustomMenuItem;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.Tooltip;
 
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -117,8 +125,7 @@ class MenuBarEnablementFxTest {
      */
     @Test
     void aMenusRowsAreBuiltWhenItFirstOpens() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(
-                com.editora.command.KeymapManager.isMac(), "the macOS system menu bar is built whole, for AppKit");
+        Assumptions.assumeFalse(KeymapManager.isMac(), "the macOS system menu bar is built whole, for AppKit");
         ctx.set(context(false));
         MainMenuBar bar = FxTestSupport.callOnFx(() -> new MainMenuBar(
                 new CommandRegistry(), Map::of, MenuBarEnablementFxTest::allFeaturesOn, ctx::get, id -> {}));
@@ -171,11 +178,10 @@ class MenuBarEnablementFxTest {
      */
     @Test
     void anUnavailableRowStaysAndSaysWhy() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(
-                com.editora.command.KeymapManager.isMac(), "the macOS system menu bar can only disable a row");
+        Assumptions.assumeFalse(KeymapManager.isMac(), "the macOS system menu bar can only disable a row");
         ctx.set(context(false));
-        java.util.List<String> ran = new java.util.ArrayList<>();
-        java.util.List<String> said = new java.util.ArrayList<>();
+        List<String> ran = new ArrayList<>();
+        List<String> said = new ArrayList<>();
         MainMenuBar bar = FxTestSupport.callOnFx(() -> {
             MainMenuBar built = new MainMenuBar(
                     new CommandRegistry(), Map::of, MenuBarEnablementFxTest::allFeaturesOn, ctx::get, ran::add);
@@ -184,24 +190,22 @@ class MenuBarEnablementFxTest {
             return built;
         });
         String reason = FxTestSupport.callOnFx(() -> MainMenuBar.reasonSentence(
-                java.util.Objects.requireNonNull(Chrome.disabledReason(NEEDS_REPO, allFeaturesOn(), context(false)))));
-        javafx.scene.control.CustomMenuItem commit = (javafx.scene.control.CustomMenuItem) itemFor(bar, NEEDS_REPO);
+                Objects.requireNonNull(Chrome.disabledReason(NEEDS_REPO, allFeaturesOn(), context(false)))));
+        CustomMenuItem commit = (CustomMenuItem) itemFor(bar, NEEDS_REPO);
         assertNotNull(commit);
         FxTestSupport.runOnFx(() -> {
             assertFalse(commit.isDisable(), "not dead: a disabled row could show no tooltip");
             assertTrue(commit.getStyleClass().contains(MainMenuBar.UNAVAILABLE), "grayed");
-            javafx.scene.Node content = commit.getContent();
+            Node content = commit.getContent();
             assertEquals(reason, content.getAccessibleHelp());
             assertTrue(
                     content.getAccessibleText().endsWith(reason),
                     "a screen reader hears why: " + content.getAccessibleText());
             Object tip = content.getProperties().values().stream()
-                    .filter(javafx.scene.control.Tooltip.class::isInstance)
+                    .filter(Tooltip.class::isInstance)
                     .findFirst()
                     .orElse(null);
-            assertTrue(
-                    tip instanceof javafx.scene.control.Tooltip t && reason.equals(t.getText()),
-                    "its tooltip says why");
+            assertTrue(tip instanceof Tooltip t && reason.equals(t.getText()), "its tooltip says why");
             commit.fire();
         });
         assertTrue(ran.isEmpty(), "choosing it does not run the command");
@@ -215,12 +219,11 @@ class MenuBarEnablementFxTest {
             assertFalse(commit.getStyleClass().contains(MainMenuBar.UNAVAILABLE));
             assertEquals(null, commit.getContent().getAccessibleHelp());
             assertFalse(
-                    commit.getContent().getProperties().values().stream()
-                            .anyMatch(javafx.scene.control.Tooltip.class::isInstance),
+                    commit.getContent().getProperties().values().stream().anyMatch(Tooltip.class::isInstance),
                     "no reason left behind");
             commit.fire();
         });
-        assertEquals(java.util.List.of(NEEDS_REPO), ran);
+        assertEquals(List.of(NEEDS_REPO), ran);
         assertEquals(1, said.size());
     }
 

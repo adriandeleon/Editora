@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Something stuck on a Project Map code card — its sticky notes ({@link ProjectMapStickyNotes}), its Structure column
  * ({@link ProjectMapCardStructure}) — that belongs to the card: it follows the card as it moves, resizes and zooms,
- * rises, hides and closes with it, and takes nothing from the open-card limit (review 3, D6). {@link MapCards} treats
+ * rises, hides and closes with it, and takes nothing from the open-card limit. {@link MapCards} treats
  * every attachment alike for use, raising, focus, placement, connectors and closing; what is particular to each kind
  * stays on its class.
  *

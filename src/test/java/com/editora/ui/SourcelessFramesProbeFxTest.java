@@ -9,8 +9,10 @@ import java.util.function.BooleanSupplier;
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.debug.BreakpointManager;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -90,10 +92,10 @@ class SourcelessFramesProbeFxTest {
             LoadedSourcesPicker picker = debug.loadedSources();
             FxTestSupport.runOnFx(debug::showLoadedSources);
             await("the list", 30, () -> call(() -> picker.sourcesPicker != null));
-            List<com.editora.dap.DapModels.LoadedSource> listed = call(() -> OverlayDriver.choices(c));
+            List<DapModels.LoadedSource> listed = call(() -> OverlayDriver.choices(c));
             FxTestSupport.runOnFx(() -> OverlayDriver.dismiss(c));
             // The evaluated code: by reference, and not one of Node's internals js-debug skips.
-            com.editora.dap.DapModels.LoadedSource evaluated = listed.stream()
+            DapModels.LoadedSource evaluated = listed.stream()
                     .filter(src -> src.file() == null && src.sourceReference() > 0 && src.origin() == null)
                     .findFirst()
                     .orElseThrow(() -> new AssertionError("no evaluated code listed: " + listed));
@@ -110,8 +112,7 @@ class SourcelessFramesProbeFxTest {
                     "bound",
                     30,
                     () -> call(() -> doc.getBreakpointManager().live(1) != null
-                            && doc.getBreakpointManager().live(1).state()
-                                    == com.editora.editor.debug.BreakpointManager.LiveState.VERIFIED));
+                            && doc.getBreakpointManager().live(1).state() == BreakpointManager.LiveState.VERIFIED));
             FxTestSupport.runOnFx(dap::resume);
             assertSame(doc, awaitDoc(c, debug, dap, 1), "the same tab, stopped on its breakpoint");
             FxTestSupport.runOnFx(dap::stop);

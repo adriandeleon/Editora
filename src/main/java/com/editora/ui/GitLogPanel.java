@@ -2,22 +2,30 @@ package com.editora.ui;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Hyperlink;
@@ -46,6 +54,7 @@ import javafx.scene.paint.Color;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.ThemeProbes;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitFileStatus;
@@ -55,6 +64,7 @@ import com.editora.git.GitLog;
 import com.editora.git.GitLog.Entry;
 import com.editora.git.GitService.CommitFile;
 import com.editora.git.RelativeTime;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -295,7 +305,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
         searchChip.setManaged(false);
         Button refresh = commandButton(Icons.refresh(), "git.log.refresh", this::refreshLog);
         // Every toolbar button runs a command (git.log.*), which the palette and a key reach: none is a Tab stop.
-        for (javafx.scene.control.ButtonBase button : List.of(showAllButton, endSearch, allBranchesButton)) {
+        for (ButtonBase button : List.of(showAllButton, endSearch, allBranchesButton)) {
             button.setFocusTraversable(false);
         }
         HBox toolbar = UiZoom.spacing(new HBox(header, searchChip, allBranchesButton, refresh), 2);
@@ -420,7 +430,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
         detailsMessage.setAccessibleText(tr("gitlog.details.message"));
         // The text node exists once the skin does; from then on the area follows its height.
         detailsMessage.skinProperty().addListener((o, was, now) -> {
-            javafx.scene.Node text = detailsMessage.lookup(".text");
+            Node text = detailsMessage.lookup(".text");
             if (text != null) {
                 text.boundsInLocalProperty().addListener((b, before, after) -> fitMessageHeight());
             }
@@ -437,7 +447,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
         VBox lower = new VBox(detailsScroll, files);
         detailsScroll.maxHeightProperty().bind(lower.heightProperty().multiply(0.5));
 
-        split.setOrientation(javafx.geometry.Orientation.VERTICAL);
+        split.setOrientation(Orientation.VERTICAL);
         split.getItems().setAll(commitsBox, lower);
         split.setDividerPositions(0.55);
         VBox.setVgrow(split, Priority.ALWAYS);
@@ -511,7 +521,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
      * rows shown stay until the latest answer lands.
      */
     private void applyCommitFilter(String text) {
-        String q = text == null ? "" : text.strip().toLowerCase(java.util.Locale.ROOT);
+        String q = text == null ? "" : text.strip().toLowerCase(Locale.ROOT);
         if (q.isEmpty()) {
             filterSearch.cancel();
             filteredCommits.setPredicate(c -> true);
@@ -522,8 +532,8 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
         List<Entry> loaded = List.copyOf(allCommits);
         filterSearch.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(FILTER_SITE);
-                    java.util.Set<Entry> keep = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                    BlockingSites.enter(FILTER_SITE);
+                    Set<Entry> keep = Collections.newSetFromMap(new IdentityHashMap<>());
                     for (Entry c : loaded) {
                         if (matches(c, q)) {
                             keep.add(c);
@@ -558,7 +568,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
     }
 
     private static boolean contains(String s, String lowerQuery) {
-        return s != null && s.toLowerCase(java.util.Locale.ROOT).contains(lowerQuery);
+        return s != null && s.toLowerCase(Locale.ROOT).contains(lowerQuery);
     }
 
     /**
@@ -588,12 +598,12 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
         });
     }
 
-    private static Button iconButton(javafx.scene.Node icon, String tip, Runnable action) {
+    private static Button iconButton(Node icon, String tip, Runnable action) {
         return Icons.toolbarButton(icon, tip, action, "flat", "git-toolbar-button"); // tooltip + accessible name
     }
 
     /** A toolbar button that runs {@code commandId}: named after the command, with its live chord. */
-    private static Button commandButton(javafx.scene.Node icon, String commandId, Runnable action) {
+    private static Button commandButton(Node icon, String commandId, Runnable action) {
         return CommandTips.name(iconButton(icon, CommandTips.title(commandId), action), commandId);
     }
 
@@ -905,7 +915,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
 
     /** Sizes the message area to its text: no inner scroll bar, the details pane scrolls as a whole. */
     private void fitMessageHeight() {
-        javafx.scene.Node text = detailsMessage.lookup(".text");
+        Node text = detailsMessage.lookup(".text");
         if (text == null) {
             return;
         }
@@ -986,8 +996,8 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
      * short names are ambiguous and depend on the locale (CST, MEZ).
      */
     static String absoluteDate(long epochSeconds) {
-        java.util.Locale locale = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT);
-        java.time.ZonedDateTime at = Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault());
+        Locale locale = Locale.getDefault(Locale.Category.FORMAT);
+        ZonedDateTime at = Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault());
         return ABSOLUTE_DATE.withLocale(locale).format(at) + " "
                 + DateTimeFormatter.ofPattern("xxx", locale).format(at);
     }
@@ -1225,7 +1235,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
      * them amber, red or green, which mean states: ICON-18), read through probes and re-read on a theme change. A
      * mid grey stands for each until a stylesheet reaches the probes.
      */
-    private final Color[] laneColors = new Color[com.editora.editor.ThemeProbes.LANES];
+    private final Color[] laneColors = new Color[ThemeProbes.LANES];
 
     private @Nullable ThemeProbes lanes;
 
@@ -1394,7 +1404,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
             row.getStyleClass().add("git-log-row");
             // Color the short hash (accent) apart from the subject (default) so the log reads like a git graph.
             hash.getStyleClass().add("git-log-hash");
-            hash.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            hash.setMinWidth(Region.USE_PREF_SIZE);
             refs.setAlignment(Pos.CENTER_LEFT);
             refs.setFillHeight(false); // chips keep their own height: a pill, not a full-row block
             refs.setMinWidth(0);
@@ -1409,7 +1419,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
             UiZoom.maxWidth(author, 160);
             author.setTextOverrun(OverrunStyle.ELLIPSIS);
             date.getStyleClass().add("git-log-meta");
-            date.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+            date.setMinWidth(Region.USE_PREF_SIZE);
             // Only when a threshold is crossed (two per row at most while a divider is dragged).
             widthProperty().addListener((o, was, now) -> {
                 if (!isEmpty()
@@ -1511,7 +1521,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
                     Icons.diff(),
                     () -> actions.compareCommits(selected.get(1), selected.get(0)),
                     "git.log.compareSelected");
-            com.editora.editor.RowReasons.when(compare, selected.size() == 2, "row.unavailable.selectTwoCommits");
+            RowReasons.when(compare, selected.size() == 2, "row.unavailable.selectTwoCommits");
             MenuItem checkout =
                     item(tr("gitlog.menu.checkout"), Icons.git(), () -> actions.checkout(h), "git.log.checkout");
             MenuItem newBranch =
@@ -1635,7 +1645,7 @@ public final class GitLogPanel extends VBox implements ToolWindowContent {
             MenuItem copy = item(
                     tr("gitlog.menu.copyPath"), Icons.copy(), () -> actions.copyPath(path), "git.log.copyFilePath");
             // A deleted file has no working-tree copy to open.
-            com.editora.editor.RowReasons.when(
+            RowReasons.when(
                     open, GitFileStatus.fromLetter(f.status()) != GitFileStatus.DELETED, "row.unavailable.fileDeleted");
             return new ContextMenu(diff, compareWorking, open, history, copy);
         }

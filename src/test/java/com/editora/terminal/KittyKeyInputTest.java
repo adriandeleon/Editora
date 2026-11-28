@@ -5,6 +5,8 @@ import java.nio.charset.StandardCharsets;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.Os;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -146,7 +148,7 @@ class KittyKeyInputTest {
 
     @Test
     void ctrlAltIsAltGrUnlessToldOtherwise() {
-        org.junit.jupiter.api.Assumptions.assumeFalse(com.editora.Os.isMac(), "macOS has no AltGr");
+        Assumptions.assumeFalse(Os.isMac(), "macOS has no AltGr");
         assertNull(
                 input.pressed(chord(KeyCode.E, "€", true, true, false), KittyKeys.DISAMBIGUATE, true, false),
                 "AltGr composing types text");

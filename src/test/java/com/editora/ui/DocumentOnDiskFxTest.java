@@ -16,7 +16,9 @@ import javafx.scene.control.Tab;
 import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
+import com.editora.editorconfig.EditorConfig;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -150,8 +152,7 @@ class DocumentOnDiskFxTest {
             assertFalse(FxTestSupport.callOnFx(buffer::isDirty));
             // The echo line shows a message up to its cap; the path alone can be longer than that (the
             // temp dir on macOS is), so compare with what the line shows of this message.
-            assertEquals(
-                    StatusBar.echoLine(tr("status.savedInPlace", com.editora.config.PathDisplay.of(file))), echo(fx));
+            assertEquals(StatusBar.echoLine(tr("status.savedInPlace", PathDisplay.of(file))), echo(fx));
         } finally {
             Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwxr-xr-x"));
         }
@@ -217,7 +218,7 @@ class DocumentOnDiskFxTest {
             assertEquals(words.header(), asked.header());
             assertEquals(words.message(), asked.content());
             assertEquals(
-                    java.util.List.of(
+                    List.of(
                             new Dialogs.Answer(words.action(), ButtonBar.ButtonData.OK_DONE, true, false),
                             new Dialogs.Answer(tr("dialog.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE, false, false)),
                     asked.answers());
@@ -335,7 +336,7 @@ class DocumentOnDiskFxTest {
             assertTrue(FxTestSupport.callOnFx(buffer::isEditable));
             StatusBar statusBar = FxTestSupport.field(fx.controller, "statusBar");
             FxTestSupport.runOnFx(statusBar::refresh);
-            javafx.scene.control.Label readOnly = FxTestSupport.field(statusBar, "readOnly");
+            Label readOnly = FxTestSupport.field(statusBar, "readOnly");
             assertEquals(
                     tr("statusbar.editableNoUndo"),
                     FxTestSupport.callOnFx(readOnly::getText),
@@ -615,7 +616,7 @@ class DocumentOnDiskFxTest {
             Tab tab = FxTestSupport.callOnFx(() -> host(fx).tabForPath(target));
             EditorBuffer buffer = FxTestSupport.callOnFx(() -> host(fx).bufferOf(tab));
             assertNotNull(buffer, "a text buffer bound to the path, not a failed open");
-            assertEquals(tr("status.newFileAtPath", com.editora.config.PathDisplay.of(target)), echo(fx));
+            assertEquals(tr("status.newFileAtPath", PathDisplay.of(target)), echo(fx));
             assertTrue(FxTestSupport.callOnFx(buffer::isDirty), "nothing is on disk yet");
             assertTrue(FxTestSupport.callOnFx(buffer::isEditable), "and it can be typed into");
             assertFalse(Files.exists(target), "opening must not create it");
@@ -664,7 +665,7 @@ class DocumentOnDiskFxTest {
         FileWorkflowCoordinator workflows = FxTestSupport.field(window, "fileWorkflows");
         // A real open resolves the file's .editorconfig on the load thread; this in-place load reads it on FX,
         // which answers what a look off the thread found: look first, as the open does.
-        com.editora.editorconfig.EditorConfig.warm(file);
+        EditorConfig.warm(file);
         return FxTestSupport.callOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             buffer.setPath(file);
@@ -680,7 +681,7 @@ class DocumentOnDiskFxTest {
 
     private static EditorBuffer load(FxWindowFixture fx, Path file, boolean addTab) throws Exception {
         FileWorkflowCoordinator workflows = workflows(fx);
-        com.editora.editorconfig.EditorConfig.warm(file); // as the open's load thread does (see above)
+        EditorConfig.warm(file); // as the open's load thread does (see above)
         return FxTestSupport.callOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             buffer.setPath(file);

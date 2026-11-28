@@ -2,14 +2,17 @@ package com.editora.ui;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -18,17 +21,21 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
+import javafx.util.Duration;
 
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.editor.UiZoom;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -111,7 +118,7 @@ public class FileFinder {
     private long listGeneration;
 
     /** Reads a directory off the FX thread; replaceable so a test can hold or count the read. */
-    volatile java.util.function.BiFunction<Path, Boolean, DirectoryListing> directoryReader = DirectoryListing::read;
+    volatile BiFunction<Path, Boolean, DirectoryListing> directoryReader = DirectoryListing::read;
 
     public FileFinder(Supplier<Path> startDir, Consumer<Path> onChoose) {
         this(startDir, onChoose, false, tr("filefinder.title"));
@@ -147,7 +154,7 @@ public class FileFinder {
     private static @Nullable Path parentOf(String text) {
         try {
             return Path.of(text).getParent();
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return null;
         }
     }
@@ -353,16 +360,16 @@ public class FileFinder {
     }
 
     /** How long typing must pause before a directory the path now names is read. */
-    static final javafx.util.Duration LIST_PAUSE = javafx.util.Duration.millis(100);
+    static final Duration LIST_PAUSE = Duration.millis(100);
 
-    private final javafx.animation.PauseTransition listPause = new javafx.animation.PauseTransition(LIST_PAUSE);
+    private final PauseTransition listPause = new PauseTransition(LIST_PAUSE);
 
     /** True while the finder opens: its start directory is read at once, with no typing to wait for. */
     private boolean listNow;
 
     /** Reads {@code dir} on a worker and shows it, unless the path field names another directory by then. */
     private void list(Path dir, long generation) {
-        java.util.function.BiFunction<Path, Boolean, DirectoryListing> reader = directoryReader;
+        BiFunction<Path, Boolean, DirectoryListing> reader = directoryReader;
         Thread.ofVirtual().name("file-finder-list").start(() -> {
             DirectoryListing read = reader.apply(dir, pickDirectory);
             Platform.runLater(() -> {
@@ -402,7 +409,7 @@ public class FileFinder {
         List<Path> entries = listing.entries();
         filtering.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(FILTER_SITE);
+                    BlockingSites.enter(FILTER_SITE);
                     List<Path> matches = new ArrayList<>();
                     String lcp = null;
                     for (Path p : entries) {
@@ -452,7 +459,7 @@ public class FileFinder {
             case CANCEL -> hide();
             case ACCEPT -> afterFilter(this::accept);
             default -> {
-                if (e.getCode() == javafx.scene.input.KeyCode.TAB) {
+                if (e.getCode() == KeyCode.TAB) {
                     afterFilter(this::autocomplete);
                 } else if (projectChord != null && projectChord.equals(KeyDispatcher.chord(e))) {
                     afterFilter(this::openAsProject);
@@ -503,7 +510,7 @@ public class FileFinder {
         Path typed;
         try {
             typed = typedPath(expandHome(text), currentDir);
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             savedOrEntered(text, false); // the caller says it is not a path
             return;
         }
@@ -514,7 +521,7 @@ public class FileFinder {
         // A typed path: whether it is a folder is looked at off the FX thread (PERF-01, Pauta 6.2.0).
         choosing = true;
         Path target = typed;
-        com.editora.perf.OffFx.then("save-as-finder-look", () -> Files.isDirectory(target), folder -> {
+        OffFx.then("save-as-finder-look", () -> Files.isDirectory(target), folder -> {
             choosing = false;
             if (text.equals(input.getText())) { // nothing typed meanwhile
                 savedOrEntered(text, folder.or(false));
@@ -546,7 +553,7 @@ public class FileFinder {
      * <p>The folder a directory-pick Enter chooses ({@link #pickedFolder}): with the field ending in a separator and
      * the highlight untouched, the folder being listed, as {@code C-d} has it. Tab-completing
      * {@code projects/hello} to {@code projects/hello-fx/} and pressing Enter used to choose {@code src/}, the
-     * child that happened to sit on row one (r/JavaFX dry run, 2026-11-27).
+     * child that happened to sit on row one.
      */
     private void chooseSelected() {
         Path target = pickDirectory ? pickedFolder() : targetPath();
@@ -559,7 +566,7 @@ public class FileFinder {
         }
         // A typed path: whether it is a folder is looked at off the FX thread (PERF-01, Pauta 6.2.0).
         choosing = true;
-        com.editora.perf.OffFx.then("file-finder-look", () -> Files.isDirectory(target), folder -> {
+        OffFx.then("file-finder-look", () -> Files.isDirectory(target), folder -> {
             choosing = false;
             if (target.equals(pickDirectory ? pickedFolder() : targetPath())) { // nothing typed meanwhile
                 chosen(target, folder.or(false));

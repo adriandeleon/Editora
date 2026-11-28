@@ -1,6 +1,9 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -12,7 +15,9 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.Clipboard;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.DataFormat;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -21,6 +26,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.editor.markdown.MarkdownLintText;
 import com.editora.markdown.MarkdownLint;
@@ -99,9 +105,9 @@ public final class MarkdownLintPanel extends VBox implements ToolWindowContent {
     /** The rows as they came (document order), so the severity sort can be switched off again. */
     private List<MarkdownLint.Diagnostic> unsorted = List.of();
 
-    private final javafx.scene.control.ToggleButton bySeverity = new javafx.scene.control.ToggleButton();
+    private final ToggleButton bySeverity = new ToggleButton();
     /** In a project listing: the file each row belongs to; empty while one file is listed. */
-    private final java.util.Map<MarkdownLint.Diagnostic, Path> fileOf = new java.util.IdentityHashMap<>();
+    private final Map<MarkdownLint.Diagnostic, Path> fileOf = new IdentityHashMap<>();
 
     private boolean project;
 
@@ -155,7 +161,7 @@ public final class MarkdownLintPanel extends VBox implements ToolWindowContent {
         ContextMenu menu = new ContextMenu();
         list.setContextMenu(menu);
         // A filter: the control's own handler shows the menu, so the items must be in place before it runs.
-        list.addEventFilter(javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED, e -> {
+        list.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, e -> {
             menu.getItems().setAll(rowMenu(list.getSelectionModel().getSelectedItem()));
             if (menu.getItems().isEmpty()) {
                 e.consume(); // no row selected: nothing to offer
@@ -187,10 +193,10 @@ public final class MarkdownLintPanel extends VBox implements ToolWindowContent {
         if (d == null || isHeader(d)) {
             return List.of();
         }
-        List<MenuItem> items = new java.util.ArrayList<>();
+        List<MenuItem> items = new ArrayList<>();
         if (issues != null && file != null && !project) {
             MenuItem fix = new MenuItem(tr("markdownLint.menu.fix"));
-            com.editora.editor.RowReasons.when(fix, MarkdownLint.fixable(d.code()), "row.unavailable.notFixable");
+            RowReasons.when(fix, MarkdownLint.fixable(d.code()), "row.unavailable.notFixable");
             fix.setOnAction(e -> issues.fix(d));
             FocusCommands.row(fix, "markdownLint.fixSelected");
             MenuItem line = new MenuItem(tr("markdownLint.menu.disableLine"));
@@ -301,7 +307,7 @@ public final class MarkdownLintPanel extends VBox implements ToolWindowContent {
         project = true;
         file = null;
         fileOf.clear();
-        List<MarkdownLint.Diagnostic> rows = new java.util.ArrayList<>();
+        List<MarkdownLint.Diagnostic> rows = new ArrayList<>();
         int total = 0;
         for (FileIssues f : files) {
             MarkdownLint.Diagnostic header = new MarkdownLint.Diagnostic(0, 0, 1, HEADER, "", f.name());
@@ -336,9 +342,9 @@ public final class MarkdownLintPanel extends VBox implements ToolWindowContent {
 
     /** Fills the list from {@link #unsorted}: as found, or most severe first (a project stays grouped by file). */
     private void showRows() {
-        List<MarkdownLint.Diagnostic> rows = new java.util.ArrayList<>(unsorted);
+        List<MarkdownLint.Diagnostic> rows = new ArrayList<>(unsorted);
         if (bySeverity.isSelected() && !project) {
-            rows.sort(java.util.Comparator.comparingInt(MarkdownLint.Diagnostic::severityRank)); // stable
+            rows.sort(Comparator.comparingInt(MarkdownLint.Diagnostic::severityRank)); // stable
         }
         list.getItems().setAll(rows);
     }

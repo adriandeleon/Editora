@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.editora.i18n.Messages;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
@@ -94,7 +95,7 @@ class CodexAiClientTest {
                         () -> false,
                         result);
         assertNotNull(result.error);
-        assertEquals(com.editora.i18n.Messages.tr("status.ai.codexSetup"), result.error);
+        assertEquals(Messages.tr("status.ai.codexSetup"), result.error);
         assertEquals(1, result.completions);
     }
 

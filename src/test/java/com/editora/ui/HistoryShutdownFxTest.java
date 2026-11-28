@@ -3,7 +3,9 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -13,6 +15,7 @@ import com.editora.config.SharedConfig;
 import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryRetention.RetentionPolicy;
 import com.editora.history.HistoryService;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -132,7 +135,7 @@ class HistoryShutdownFxTest {
                             shared.saveHistory();
                         }));
         assertTrue(handingOver.await(10, TimeUnit.SECONDS), "the result reached the FX thread");
-        java.util.concurrent.CompletableFuture<Boolean> durable = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<Boolean> durable = new CompletableFuture<>();
         Thread shutter = Thread.ofPlatform().name("history-shutdown").start(() -> {
             try {
                 durable.complete(shared.shutdown());
@@ -143,10 +146,10 @@ class HistoryShutdownFxTest {
         // The callback goes on once the shutdown is waiting for the hand-over (its thread parked in
         // deliverPending), or once a shutdown that does not wait has already returned and closed the writer.
         try {
-            com.editora.testkit.Await.until(
+            Await.until(
                     () -> !shutter.isAlive()
                             || (shutter.getState() == Thread.State.TIMED_WAITING
-                                    && java.util.Arrays.stream(shutter.getStackTrace())
+                                    && Arrays.stream(shutter.getStackTrace())
                                             .anyMatch(f -> f.getMethodName().equals("deliverPending"))),
                     "the shutdown to wait for the hand-over, or to end");
         } finally {

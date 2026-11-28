@@ -1,5 +1,6 @@
 package com.editora.diff;
 
+import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
@@ -101,7 +102,7 @@ public final class BlobRewrite {
             charset.newEncoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .encode(java.nio.CharBuffer.wrap(rebuilt));
+                    .encode(CharBuffer.wrap(rebuilt));
         } catch (CharacterCodingException unrepresentable) {
             return null; // String.getBytes would silently write '?' for it
         }

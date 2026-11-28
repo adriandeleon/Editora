@@ -11,7 +11,7 @@ import static com.editora.i18n.Messages.tr;
 /**
  * The words of "Trust This Project's Settings". When the folder brings nothing but its own TypeScript, the prompt
  * said its {@code .editora/settings.json} chooses programs (there was none) and listed raw paths, an Astro one
- * among them in a folder without Astro (JS review B110). Such a request is now said as what it is — "TypeScript
+ * among them in a folder without Astro. Such a request is now said as what it is — "TypeScript
  * 5.4.5 in node_modules/typescript, run by the TypeScript / JavaScript server" — with a body about that alone.
  */
 final class TrustPromptText {

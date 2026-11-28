@@ -12,11 +12,15 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import com.editora.plugin.PluginInstaller;
+import com.editora.secrets.EncryptedFileStore;
+import com.editora.sync.SyncEngine;
 
 /**
  * Exports a config directory to a timestamped {@code .zip}. Used by the Settings → Advanced
@@ -146,7 +150,7 @@ public final class ConfigExporter {
                 || relative.startsWith("jdtls-workspaces/")
                 || relative.startsWith("history/")
                 || relative.startsWith("sync/")
-                || relative.startsWith(com.editora.secrets.EncryptedFileStore.DIR + "/") // the AI keys, encrypted
+                || relative.startsWith(EncryptedFileStore.DIR + "/") // the AI keys, encrypted
                 || relative.startsWith("cache/") // rebuilt on demand (the HTTP response-handler runner)
                 || relative.startsWith(ConfigImport.BACKUPS_DIR + "/")) { // copies made before an import
             return false;
@@ -276,13 +280,12 @@ public final class ConfigExporter {
         return !relative.contains("/") && relative.startsWith("settings.");
     }
 
-    private static final java.util.regex.Pattern JSON_KEY =
-            java.util.regex.Pattern.compile("(\"aiApiKey\\w*\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"");
-    private static final java.util.regex.Pattern TOML_KEY =
-            java.util.regex.Pattern.compile("(?m)^(\\s*aiApiKey\\w*\\s*=\\s*)(?:\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*')");
+    private static final Pattern JSON_KEY = Pattern.compile("(\"aiApiKey\\w*\"\\s*:\\s*)\"(?:[^\"\\\\]|\\\\.)*\"");
+    private static final Pattern TOML_KEY =
+            Pattern.compile("(?m)^(\\s*aiApiKey\\w*\\s*=\\s*)(?:\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*')");
 
-    private static final java.util.regex.Pattern SYNC_URL = java.util.regex.Pattern.compile(
-            "(?m)(\"syncRepoUrl\"\\s*:\\s*\"|^\\s*syncRepoUrl\\s*=\\s*\")((?:[^\"\\\\\\n]|\\\\.)*)\"");
+    private static final Pattern SYNC_URL =
+            Pattern.compile("(?m)(\"syncRepoUrl\"\\s*:\\s*\"|^\\s*syncRepoUrl\\s*=\\s*\")((?:[^\"\\\\\\n]|\\\\.)*)\"");
 
     /**
      * {@code text} with the password or token taken out of the Settings Sync repository URL. Since E3 the Sync
@@ -291,8 +294,8 @@ public final class ConfigExporter {
      */
     static String withoutSyncCredentials(String text) {
         return SYNC_URL.matcher(text)
-                .replaceAll(m -> java.util.regex.Matcher.quoteReplacement(
-                        m.group(1) + com.editora.sync.SyncEngine.withoutCredentials(m.group(2)) + "\""));
+                .replaceAll(
+                        m -> Matcher.quoteReplacement(m.group(1) + SyncEngine.withoutCredentials(m.group(2)) + "\""));
     }
 
     /**

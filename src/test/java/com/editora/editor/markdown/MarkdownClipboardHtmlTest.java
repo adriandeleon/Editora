@@ -1,5 +1,15 @@
 package com.editora.editor.markdown;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
+import javax.imageio.ImageIO;
+
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -123,7 +133,7 @@ class MarkdownClipboardHtmlTest {
 
     @Test
     void generatedMathImagesSurviveButLookalikesWrittenInTheDocumentDoNot() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(MathImages.renderPng("x^2", false, 18f, false) != null, "math");
+        Assumptions.assumeTrue(MathImages.renderPng("x^2", false, 18f, false) != null, "math");
         String forged = "<img class=\"md-math md-math-inline\" alt=\"x\" src=\"https://attacker.example/t.png\">";
         String out = MarkdownClipboardHtml.toHtml("inline $x^2$ here\n\n$$a+b$$\n\nforged " + forged + " end\n", true);
         assertEquals(2, count(out, "src=\"data:image/png;base64,"), () -> "both equations are real <img> tags: " + out);
@@ -134,24 +144,21 @@ class MarkdownClipboardHtmlTest {
 
     // --- pictures travel with the fragment ----------------------------------------------------------------
 
-    private static byte[] png() throws java.io.IOException {
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(
-                new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", out);
+    private static byte[] png() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB), "png", out);
         return out.toByteArray();
     }
 
     @Test
-    void aLocalPictureIsInlinedSoThePasteStillShowsIt(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Files.createDirectories(dir.resolve("img dir"));
-        java.nio.file.Files.write(dir.resolve("img dir/shot.png"), png());
-        java.nio.file.Path doc = dir.resolve("notes.md");
+    void aLocalPictureIsInlinedSoThePasteStillShowsIt(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Files.createDirectories(dir.resolve("img dir"));
+        Files.write(dir.resolve("img dir/shot.png"), png());
+        Path doc = dir.resolve("notes.md");
         String md = "![a](<img dir/shot.png>) ![b](img%20dir/shot.png) ![web](https://example.com/w.png) "
                 + "![gone](missing.png)\n";
         String out = MarkdownClipboardHtml.toHtml(md, false, doc);
-        String data =
-                "src=\"data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(png()) + "\"";
+        String data = "src=\"data:image/png;base64," + Base64.getEncoder().encodeToString(png()) + "\"";
         assertEquals(2, count(out, data), () -> "both spellings of the local path are inlined: " + out);
         assertTrue(out.contains("src=\"https://example.com/w.png\""), "a web address already works anywhere");
         assertTrue(out.contains("src=\"missing.png\""), "a file that is not there is left as written");
@@ -161,10 +168,10 @@ class MarkdownClipboardHtmlTest {
     }
 
     @Test
-    void aPictureTooLargeToInlineIsNamedByItsAbsoluteFileUri(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+    void aPictureTooLargeToInlineIsNamedByItsAbsoluteFileUri(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
-        java.nio.file.Path big = dir.resolve("big.png");
-        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(big.toFile(), "rw")) {
+        Path big = dir.resolve("big.png");
+        try (RandomAccessFile f = new RandomAccessFile(big.toFile(), "rw")) {
             f.setLength(MarkdownClipboardHtml.MAX_INLINE_IMAGE_BYTES + 1L);
         }
         assertEquals(big.toUri().toString(), MarkdownClipboardHtml.portableImageSrc("big.png", dir));
@@ -205,9 +212,8 @@ class MarkdownClipboardHtmlTest {
     }
 
     @Test
-    void aWikiLinkIsCopiedAsALinkToTheFileItResolvesTo(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Files.writeString(dir.resolve("Other Note.md"), "# Other\n\n## The Part\n");
+    void aWikiLinkIsCopiedAsALinkToTheFileItResolvesTo(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("Other Note.md"), "# Other\n\n## The Part\n");
         String html = MarkdownClipboardHtml.toHtml(
                 "See [[Other Note#The Part|the part]] and [[missing]].\n", false, dir.resolve("doc.md"));
         assertTrue(html.contains("href=\"Other%20Note.md#the-part\""), html);

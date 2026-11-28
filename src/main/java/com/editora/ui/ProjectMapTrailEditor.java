@@ -2,21 +2,25 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.Window;
 
 import com.editora.config.MapTrails;
 import com.editora.editor.UiZoom;
@@ -112,12 +116,12 @@ final class ProjectMapTrailEditor extends VBox {
                 ListRowCommands.buttonRow(stops, ListRowCommands.RENAME, rename, null),
                 ListRowCommands.mapButtonRow(this, "projectMap.trailStopNote", note),
                 ListRowCommands.copyRow(stops, () -> ListRowCommands.selectedText(stops, ProjectMapTrails::stopTitle)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.buttonRow(stops, ListRowCommands.MOVE_UP, up, null),
                 ListRowCommands.buttonRow(stops, ListRowCommands.MOVE_DOWN, down, null),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(stops, ListRowCommands.REMOVE, remove, null)));
-        javafx.scene.layout.FlowPane buttons = new javafx.scene.layout.FlowPane(up, down, remove, rename, note, play);
+        FlowPane buttons = new FlowPane(up, down, remove, rename, note, play);
         UiZoom.follow(buttons, () -> {
             buttons.setHgap(UiZoom.px(4));
             buttons.setVgap(UiZoom.px(4));
@@ -220,7 +224,7 @@ final class ProjectMapTrailEditor extends VBox {
             return;
         }
         MapTrails.Stop stop = items.get(index);
-        javafx.stage.Window owner = getScene() == null ? null : getScene().getWindow();
+        Window owner = getScene() == null ? null : getScene().getWindow();
         if (!Confirm.ask(
                 owner,
                 removeStopQuestion(
@@ -311,13 +315,13 @@ final class ProjectMapTrailEditor extends VBox {
     }
 
     /** Writes {@code items} as the trail's stops (off the FX thread), then tells {@code then} whether it did. */
-    private void save(List<MapTrails.Stop> items, java.util.function.Consumer<Boolean> then) {
+    private void save(List<MapTrails.Stop> items, Consumer<Boolean> then) {
         MapTrails.Listed shown = listed;
         if (shown == null || shown.trail() == null) {
             then.accept(false);
             return;
         }
-        // Written over the trail it showed only: one changed on disk meanwhile is shown again instead (review 4 A5).
+        // Written over the trail it showed only: one changed on disk meanwhile is shown again instead.
         trails.writeOver(shown.name(), shown.trail(), shown.trail().withStops(items), then);
     }
 

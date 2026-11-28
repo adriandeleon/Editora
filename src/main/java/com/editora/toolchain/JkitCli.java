@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -713,7 +714,7 @@ public final class JkitCli {
 
     /** {@code jkit env --json}'s variables ({@code JAVA_HOME}, …) and the folders to put first on PATH. Pure. */
     public static Map<String, String> parseEnv(@Nullable JsonNode doc) {
-        Map<String, String> out = new java.util.LinkedHashMap<>();
+        Map<String, String> out = new LinkedHashMap<>();
         if (doc != null) {
             doc.path("variables")
                     .properties()

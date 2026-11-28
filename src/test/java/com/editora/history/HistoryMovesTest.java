@@ -139,7 +139,7 @@ class HistoryMovesTest {
                 index, key -> key.equalsIgnoreCase("/link/a.txt") ? "/real/a.txt" : key.endsWith("b.txt") ? null : key);
 
         assertEquals(2, moved);
-        assertEquals(java.util.Set.of("/real/a.txt", "/real/b.txt"), bucket.keySet());
+        assertEquals(Set.of("/real/a.txt", "/real/b.txt"), bucket.keySet());
         assertEquals(
                 List.of("s20", "s15", "s10", "s5"),
                 bucket.get("/real/a.txt").stream().map(HistoryRevision::sha256).toList(),

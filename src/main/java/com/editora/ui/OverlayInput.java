@@ -1,10 +1,13 @@
 package com.editora.ui;
 
+import java.util.function.Consumer;
+
 import javafx.beans.value.ObservableValue;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -72,7 +75,7 @@ public final class OverlayInput {
      */
     @FunctionalInterface
     public interface Prompt {
-        void show(String title, String label, String initial, java.util.function.Consumer<String> onAccept);
+        void show(String title, String label, String initial, Consumer<String> onAccept);
     }
 
     /**
@@ -106,7 +109,7 @@ public final class OverlayInput {
             Node focus,
             String okLabel,
             @Nullable ObservableValue<? extends Boolean> okEnabled,
-            java.util.function.Consumer<Submission> onSubmit,
+            Consumer<Submission> onSubmit,
             boolean ctrlEnterToSubmit) {
         show(host, title, body, focus, okLabel, okEnabled, null, onSubmit, null, ctrlEnterToSubmit, false);
     }
@@ -191,7 +194,7 @@ public final class OverlayInput {
         error.setMaxWidth(Double.MAX_VALUE);
         error.setVisible(false);
         error.setManaged(false);
-        javafx.scene.control.ProgressIndicator progress = new javafx.scene.control.ProgressIndicator();
+        ProgressIndicator progress = new ProgressIndicator();
         UiZoom.prefSize(progress, 16, 16);
         UiZoom.maxSize(progress, 16, 16);
         progress.setVisible(false);

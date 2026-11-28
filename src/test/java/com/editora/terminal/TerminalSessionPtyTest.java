@@ -2,6 +2,7 @@ package com.editora.terminal;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 import com.editora.testkit.Await;
 import com.jediterm.core.util.TermSize;
@@ -37,8 +38,7 @@ class TerminalSessionPtyTest {
         assumeTrue(!LocalShell.isWindows(), "shell syntax below is POSIX");
 
         StubDisplay display = new StubDisplay();
-        TerminalSession session =
-                new TerminalSession(display, LocalShell.start(java.util.List.of(), null, 80, 24), 80, 24, 5000);
+        TerminalSession session = new TerminalSession(display, LocalShell.start(List.of(), null, 80, 24), 80, 24, 5000);
         try {
             session.start();
             TerminalTextBuffer buffer = session.getTextBuffer();
@@ -84,8 +84,7 @@ class TerminalSessionPtyTest {
         assumeTrue(!LocalShell.isWindows(), "shell syntax below is POSIX");
 
         StubDisplay display = new StubDisplay();
-        TerminalSession session =
-                new TerminalSession(display, LocalShell.start(java.util.List.of(), null, 80, 24), 80, 24, 5000);
+        TerminalSession session = new TerminalSession(display, LocalShell.start(List.of(), null, 80, 24), 80, 24, 5000);
         try {
             session.start();
             assertTrue(awaitReady(session), "the shell started");
@@ -104,8 +103,8 @@ class TerminalSessionPtyTest {
         assumeTrue(!LocalShell.isWindows(), "shell syntax below is POSIX");
         // Not just JediTerm's buffer: what the shell's own tty says (vim and htop draw at that size).
         StubDisplay display = new StubDisplay();
-        TerminalSession session = new TerminalSession(
-                display, LocalShell.start(java.util.List.of("/bin/sh", "-i"), null, 80, 24), 80, 24, 5000);
+        TerminalSession session =
+                new TerminalSession(display, LocalShell.start(List.of("/bin/sh", "-i"), null, 80, 24), 80, 24, 5000);
         try {
             session.start();
             assertTrue(awaitReady(session), "the shell started");

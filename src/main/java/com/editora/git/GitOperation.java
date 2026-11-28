@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -217,7 +218,7 @@ public record GitOperation(Kind kind, int step, int total, String message) {
         if (raw == null) {
             return "";
         }
-        List<String> kept = new java.util.ArrayList<>();
+        List<String> kept = new ArrayList<>();
         for (String line : raw.split("\\R", -1)) {
             if (!line.startsWith("#")) {
                 kept.add(line.stripTrailing());

@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
@@ -12,9 +13,11 @@ import javafx.application.Platform;
 import com.editora.config.ConfigManager;
 import com.editora.config.TrustStore;
 import com.editora.editor.EditorBuffer;
+import com.editora.format.PythonFormatter;
 import com.editora.jstools.JsToolRun;
 import com.editora.jstools.JsTools;
 import com.editora.lsp.LspManager;
+import com.editora.process.BlockingTasks;
 import com.editora.run.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
@@ -105,7 +108,7 @@ final class JsFormatCoordinator {
      * format, which says nothing when nothing changed.
      */
     void format(EditorBuffer buffer, int @Nullable [] range, boolean quiet, Consumer<Outcome> done) {
-        Path file = java.util.Objects.requireNonNull(buffer.getPath());
+        Path file = Objects.requireNonNull(buffer.getPath());
         String snapshot = buffer.getContent();
         long version = buffer.docVersion();
         String setting = host.settings().getJsFormatter();
@@ -131,7 +134,7 @@ final class JsFormatCoordinator {
                             return new Ran(
                                     plan, JsToolRun.formatOutcome(plan.tool().kind(), out, snapshot));
                         },
-                        com.editora.process.BlockingTasks.named("js-format"))
+                        BlockingTasks.named("js-format"))
                 .exceptionally(t -> new Ran(
                         new JsTools.FormatPlan(JsTools.Formatter.SERVER, null, null, null),
                         new JsToolRun.FormatOutcome(null, String.valueOf(t.getMessage()))))
@@ -166,7 +169,7 @@ final class JsFormatCoordinator {
             }
             return Outcome.FAILED;
         }
-        int[] span = com.editora.format.PythonFormatter.changedSpan(snapshot, text);
+        int[] span = PythonFormatter.changedSpan(snapshot, text);
         if (span == null) {
             if (!quiet) {
                 host.setStatus(tr("status.jsFormat.noChange", name));

@@ -1,9 +1,20 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Supplier;
 
+import com.editora.lsp.LspManager;
+import com.editora.lsp.WorkspaceEditJournal;
+import com.editora.lsp.WorkspaceEditMapper;
 import com.editora.ui.LspCoordinator.WorkspaceFileIdentity;
 import com.editora.ui.LspCoordinator.WorkspaceFileOperations;
 import org.jspecify.annotations.Nullable;
@@ -19,17 +30,16 @@ final class WorkspaceEditStaging {
 
     private final WorkspaceFileOperations workspaceFiles;
     /** Where journals are kept, read when a transaction begins; null keeps none. */
-    private final java.util.function.Supplier<@Nullable Path> journalDir;
+    private final Supplier<@Nullable Path> journalDir;
 
-    WorkspaceEditStaging(
-            WorkspaceFileOperations workspaceFiles, java.util.function.Supplier<@Nullable Path> journalDir) {
+    WorkspaceEditStaging(WorkspaceFileOperations workspaceFiles, Supplier<@Nullable Path> journalDir) {
         this.workspaceFiles = workspaceFiles;
         this.journalDir = journalDir;
     }
 
     /** Normalized rename source → destination for the renames that are staged on disk. */
-    static Map<Path, Path> movedTo(java.util.List<StagedRename> renames) {
-        Map<Path, Path> moved = new java.util.HashMap<>();
+    static Map<Path, Path> movedTo(List<StagedRename> renames) {
+        Map<Path, Path> moved = new HashMap<>();
         for (StagedRename item : renames) {
             moved.put(
                     item.rename().from().toAbsolutePath().normalize(),
@@ -42,38 +52,31 @@ final class WorkspaceEditStaging {
      * What the server hears of the files an edit created, moved or deleted on disk. A server reads a file it has
      * not got open from disk only when told it changed, and a folder nobody watches tells it nothing (BN1).
      */
-    static java.util.List<com.editora.lsp.LspManager.WatchedFile> resourceEvents(
-            java.util.List<StagedRename> renames,
-            java.util.List<StagedCreate> creates,
-            java.util.List<StagedDelete> deletes) {
-        java.util.List<com.editora.lsp.LspManager.WatchedFile> out = new java.util.ArrayList<>();
+    static List<LspManager.WatchedFile> resourceEvents(
+            List<StagedRename> renames, List<StagedCreate> creates, List<StagedDelete> deletes) {
+        List<LspManager.WatchedFile> out = new ArrayList<>();
         for (StagedRename r : renames) {
-            out.add(new com.editora.lsp.LspManager.WatchedFile(
-                    r.rename().from(), com.editora.lsp.LspManager.WatchedKind.DELETED));
-            out.add(new com.editora.lsp.LspManager.WatchedFile(
-                    r.rename().to(), com.editora.lsp.LspManager.WatchedKind.CREATED));
+            out.add(new LspManager.WatchedFile(r.rename().from(), LspManager.WatchedKind.DELETED));
+            out.add(new LspManager.WatchedFile(r.rename().to(), LspManager.WatchedKind.CREATED));
         }
         for (StagedCreate c : creates) {
-            out.add(new com.editora.lsp.LspManager.WatchedFile(
-                    c.operation().file(), com.editora.lsp.LspManager.WatchedKind.CREATED));
+            out.add(new LspManager.WatchedFile(c.operation().file(), LspManager.WatchedKind.CREATED));
         }
         for (StagedDelete d : deletes) {
-            out.add(new com.editora.lsp.LspManager.WatchedFile(
-                    d.operation().file(), com.editora.lsp.LspManager.WatchedKind.DELETED));
+            out.add(new LspManager.WatchedFile(d.operation().file(), LspManager.WatchedKind.DELETED));
         }
         return out;
     }
 
     boolean resourceStateCurrent(
             WorkspaceFileOperations files,
-            java.util.List<StagedCreate> creates,
-            java.util.List<StagedRename> renames,
-            java.util.List<StagedDelete> deletes) {
+            List<StagedCreate> creates,
+            List<StagedRename> renames,
+            List<StagedDelete> deletes) {
         try {
             for (StagedCreate item : creates) {
                 Path file = item.operation().file().toAbsolutePath().normalize();
-                if (item.created()
-                        && (!files.exists(file) || !java.util.Objects.equals(item.identity(), files.identity(file)))) {
+                if (item.created() && (!files.exists(file) || !Objects.equals(item.identity(), files.identity(file)))) {
                     return false;
                 }
             }
@@ -83,7 +86,7 @@ final class WorkspaceEditStaging {
                 // After a case-only rename on a case-insensitive volume the old spelling still "exists".
                 if ((files.exists(from) && !WorkspaceEditFiles.sameFileInAnotherCase(files, from, to))
                         || !files.exists(to)
-                        || !java.util.Objects.equals(item.identity(), files.identity(to))) {
+                        || !Objects.equals(item.identity(), files.identity(to))) {
                     return false;
                 }
             }
@@ -91,19 +94,19 @@ final class WorkspaceEditStaging {
                 Path file = item.operation().file().toAbsolutePath().normalize();
                 if (files.exists(file)
                         || !files.exists(item.stage())
-                        || !java.util.Objects.equals(item.identity(), files.identity(item.stage()))) {
+                        || !Objects.equals(item.identity(), files.identity(item.stage()))) {
                     return false;
                 }
             }
             return true;
-        } catch (java.io.IOException | RuntimeException failure) {
+        } catch (IOException | RuntimeException failure) {
             return false;
         }
     }
 
     static final class WorkspaceTransactionStatus {
         boolean rollbackFailed;
-        com.editora.lsp.WorkspaceEditJournal journal = com.editora.lsp.WorkspaceEditJournal.begin(null);
+        WorkspaceEditJournal journal = WorkspaceEditJournal.begin(null);
     }
 
     /**
@@ -111,12 +114,12 @@ final class WorkspaceEditStaging {
      * back, so a crash in between leaves a record of what is staged where (see
      * {@link com.editora.lsp.WorkspaceEditJournal}).
      */
-    WorkspaceTransactionStatus beginTransaction(com.editora.lsp.WorkspaceEditMapper.Mapped mapped) {
+    WorkspaceTransactionStatus beginTransaction(WorkspaceEditMapper.Mapped mapped) {
         WorkspaceTransactionStatus transaction = new WorkspaceTransactionStatus();
         if (!mapped.creates().isEmpty()
                 || !mapped.renames().isEmpty()
                 || !mapped.deletes().isEmpty()) {
-            transaction.journal = com.editora.lsp.WorkspaceEditJournal.begin(journalDir.get());
+            transaction.journal = WorkspaceEditJournal.begin(journalDir.get());
         }
         return transaction;
     }
@@ -134,20 +137,19 @@ final class WorkspaceEditStaging {
     }
 
     record StagedCreate(
-            com.editora.lsp.WorkspaceEditMapper.FileCreate operation,
+            WorkspaceEditMapper.FileCreate operation,
             @Nullable Path overwrittenBackup,
             boolean created,
             @Nullable WorkspaceFileIdentity identity) {}
 
     record StagedDelete(
-            com.editora.lsp.WorkspaceEditMapper.FileDelete operation,
+            WorkspaceEditMapper.FileDelete operation,
             Path stage,
             @Nullable WorkspaceFileIdentity identity) {}
 
     java.util.@Nullable List<StagedCreate> stageCreates(
-            java.util.List<com.editora.lsp.WorkspaceEditMapper.FileCreate> operations,
-            WorkspaceTransactionStatus transaction) {
-        java.util.List<StagedCreate> staged = new java.util.ArrayList<>();
+            List<WorkspaceEditMapper.FileCreate> operations, WorkspaceTransactionStatus transaction) {
+        List<StagedCreate> staged = new ArrayList<>();
         try {
             for (var operation : operations) {
                 Path file = operation.file().toAbsolutePath().normalize();
@@ -182,13 +184,13 @@ final class WorkspaceEditStaging {
                 }
             }
             return staged;
-        } catch (java.io.IOException | RuntimeException failure) {
+        } catch (IOException | RuntimeException failure) {
             rollbackCreates(staged, transaction);
             return null;
         }
     }
 
-    void rollbackCreates(java.util.List<StagedCreate> staged, WorkspaceTransactionStatus transaction) {
+    void rollbackCreates(List<StagedCreate> staged, WorkspaceTransactionStatus transaction) {
         for (int i = staged.size() - 1; i >= 0; i--) {
             StagedCreate item = staged.get(i);
             Path file = item.operation().file().toAbsolutePath().normalize();
@@ -207,23 +209,22 @@ final class WorkspaceEditStaging {
                         workspaceFiles.move(item.overwrittenBackup(), file);
                     }
                 }
-            } catch (java.io.IOException ignored) {
+            } catch (IOException ignored) {
                 transaction.rollbackFailed = true;
                 // Continue restoring independent paths.
             }
         }
     }
 
-    void commitCreates(java.util.List<StagedCreate> staged) {
+    void commitCreates(List<StagedCreate> staged) {
         for (StagedCreate item : staged) {
             deleteRecursively(item.overwrittenBackup());
         }
     }
 
     java.util.@Nullable List<StagedDelete> stageDeletes(
-            java.util.List<com.editora.lsp.WorkspaceEditMapper.FileDelete> operations,
-            WorkspaceTransactionStatus transaction) {
-        java.util.List<StagedDelete> staged = new java.util.ArrayList<>();
+            List<WorkspaceEditMapper.FileDelete> operations, WorkspaceTransactionStatus transaction) {
+        List<StagedDelete> staged = new ArrayList<>();
         try {
             for (var operation : operations) {
                 Path file = operation.file().toAbsolutePath().normalize();
@@ -247,13 +248,13 @@ final class WorkspaceEditStaging {
                 staged.set(staged.size() - 1, new StagedDelete(operation, stage, workspaceFiles.identity(stage)));
             }
             return staged;
-        } catch (java.io.IOException | RuntimeException failure) {
+        } catch (IOException | RuntimeException failure) {
             rollbackDeletes(staged, transaction);
             return null;
         }
     }
 
-    void rollbackDeletes(java.util.List<StagedDelete> staged, WorkspaceTransactionStatus transaction) {
+    void rollbackDeletes(List<StagedDelete> staged, WorkspaceTransactionStatus transaction) {
         for (int i = staged.size() - 1; i >= 0; i--) {
             StagedDelete item = staged.get(i);
             try {
@@ -263,14 +264,14 @@ final class WorkspaceEditStaging {
                 } else {
                     workspaceFiles.move(item.stage(), original);
                 }
-            } catch (java.io.IOException ignored) {
+            } catch (IOException ignored) {
                 transaction.rollbackFailed = true;
                 // Continue restoring independent paths.
             }
         }
     }
 
-    void commitDeletes(java.util.List<StagedDelete> staged) {
+    void commitDeletes(List<StagedDelete> staged) {
         for (StagedDelete item : staged) {
             deleteRecursively(item.stage());
         }
@@ -281,23 +282,21 @@ final class WorkspaceEditStaging {
             return;
         }
         try {
-            workspaceFiles.walk(path).stream()
-                    .sorted(java.util.Comparator.reverseOrder())
-                    .forEach(p -> {
-                        try {
-                            workspaceFiles.deleteIfExists(p);
-                        } catch (java.io.IOException ignored) {
-                            // A committed edit should not be rolled back because cleanup of a hidden stage failed.
-                        }
-                    });
-        } catch (java.io.IOException ignored) {
+            workspaceFiles.walk(path).stream().sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    workspaceFiles.deleteIfExists(p);
+                } catch (IOException ignored) {
+                    // A committed edit should not be rolled back because cleanup of a hidden stage failed.
+                }
+            });
+        } catch (IOException ignored) {
             // Best effort cleanup.
         }
     }
 
     /** One completed filesystem rename plus the temporary paths used to make the batch transactional. */
     record StagedRename(
-            com.editora.lsp.WorkspaceEditMapper.FileRename rename,
+            WorkspaceEditMapper.FileRename rename,
             Path stage,
             @Nullable Path overwrittenBackup,
             @Nullable WorkspaceFileIdentity identity) {}
@@ -307,11 +306,10 @@ final class WorkspaceEditStaging {
      * destinations are first moved aside; if any later move fails, every path is restored from those stages.
      */
     java.util.@Nullable List<StagedRename> stageRenames(
-            java.util.List<com.editora.lsp.WorkspaceEditMapper.FileRename> renames,
-            WorkspaceTransactionStatus transaction) {
-        java.util.List<StagedRename> staged = new java.util.ArrayList<>();
-        java.util.Set<Path> sources = new java.util.HashSet<>();
-        java.util.Set<Path> destinations = new java.util.HashSet<>();
+            List<WorkspaceEditMapper.FileRename> renames, WorkspaceTransactionStatus transaction) {
+        List<StagedRename> staged = new ArrayList<>();
+        Set<Path> sources = new HashSet<>();
+        Set<Path> destinations = new HashSet<>();
         try {
             for (var r : renames) {
                 Path from = r.from().toAbsolutePath().normalize();
@@ -367,7 +365,7 @@ final class WorkspaceEditStaging {
                 workspaceFiles.move(item.stage(), to);
             }
             return List.copyOf(staged);
-        } catch (java.io.IOException | RuntimeException failure) {
+        } catch (IOException | RuntimeException failure) {
             rollbackRenames(staged, transaction);
             return null;
         }
@@ -391,23 +389,23 @@ final class WorkspaceEditStaging {
         return WorkspaceEditFiles.sameFileInAnotherCase(workspaceFiles, from, to);
     }
 
-    void commitRenames(java.util.List<StagedRename> staged) {
+    void commitRenames(List<StagedRename> staged) {
         for (StagedRename item : staged) {
             deleteRecursively(item.overwrittenBackup());
         }
     }
 
-    private Path temporarySibling(Path file, String suffix) throws java.io.IOException {
+    private Path temporarySibling(Path file, String suffix) throws IOException {
         Path parent = file.getParent();
         if (parent == null) {
-            throw new java.io.IOException("file has no parent: " + file);
+            throw new IOException("file has no parent: " + file);
         }
         Path temp = workspaceFiles.createTempFile(parent, ".editora-lsp-", suffix);
         workspaceFiles.deleteIfExists(temp);
         return temp;
     }
 
-    void rollbackRenames(java.util.List<StagedRename> staged, WorkspaceTransactionStatus transaction) {
+    void rollbackRenames(List<StagedRename> staged, WorkspaceTransactionStatus transaction) {
         // Put completed destinations back into their per-source stages first. This also handles chains such
         // as A→B and B→C without one restored source overwriting another staged source.
         for (int i = staged.size() - 1; i >= 0; i--) {
@@ -417,7 +415,7 @@ final class WorkspaceEditStaging {
                 if (!workspaceFiles.exists(item.stage()) && workspaceFiles.exists(to)) {
                     workspaceFiles.move(to, item.stage());
                 }
-            } catch (java.io.IOException ignored) {
+            } catch (IOException ignored) {
                 transaction.rollbackFailed = true;
                 // Continue restoring the other independently staged paths.
             }
@@ -443,7 +441,7 @@ final class WorkspaceEditStaging {
                     // here would destroy that source's only surviving copy, so retain both paths for recovery.
                     transaction.rollbackFailed = true;
                 }
-            } catch (java.io.IOException ignored) {
+            } catch (IOException ignored) {
                 transaction.rollbackFailed = true;
                 // Best effort after the original failure; all recoverable stages are attempted.
             }

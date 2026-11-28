@@ -6,7 +6,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -88,7 +90,7 @@ final class MapUsageCounts {
         }
         if (inFlight.remove(file)) {
             // Typed on while it was being counted: the rest of that round is not sent, and its answer is dropped; the
-            // counts shown stay until the next round answers (perf review 2026-11-23 S8).
+            // counts shown stay until the next round answers.
             asked.merge(file, 1L, Long::sum);
         }
         PauseTransition timer = waiting.computeIfAbsent(file, key -> new PauseTransition(QUIET));
@@ -107,8 +109,8 @@ final class MapUsageCounts {
         }
         long id = asked.merge(file, 1L, Long::sum);
         inFlight.add(file);
-        from.usages(file, declarations, () -> !disposed && java.util.Objects.equals(asked.get(file), id), answer -> {
-            if (disposed || !java.util.Objects.equals(asked.get(file), id)) {
+        from.usages(file, declarations, () -> !disposed && Objects.equals(asked.get(file), id), answer -> {
+            if (disposed || !Objects.equals(asked.get(file), id)) {
                 return; // asked again since, or forgotten
             }
             inFlight.remove(file);
@@ -143,9 +145,7 @@ final class MapUsageCounts {
      * asked about (its outline from {@code outlineOf}, null while it has none); any other file is forgotten. Cheap:
      * run on the Map's layout pass.
      */
-    void shown(
-            Set<Path> shownFiles,
-            java.util.function.Function<Path, @Nullable List<ProjectMapStructure.Node>> outlineOf) {
+    void shown(Set<Path> shownFiles, Function<Path, @Nullable List<ProjectMapStructure.Node>> outlineOf) {
         if (disposed) {
             return;
         }

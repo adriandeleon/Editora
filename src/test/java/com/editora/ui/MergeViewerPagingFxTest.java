@@ -14,6 +14,7 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.diff.ConflictParser;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -76,7 +77,7 @@ class MergeViewerPagingFxTest {
             });
             // The Result is put together off the FX thread (PERF-01): wait for the one for both choices.
             TextArea result = FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "resultArea"));
-            com.editora.testkit.Await.until(
+            Await.until(
                     () -> {
                         try {
                             return FxTestSupport.callOnFx(

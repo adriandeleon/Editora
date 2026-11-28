@@ -18,7 +18,9 @@ import javafx.stage.Window;
 import com.editora.command.CommandRegistry;
 import com.editora.config.HttpResponseHistory;
 import com.editora.config.PathKeys;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -84,10 +86,7 @@ class HttpSecretTrustWindowFxTest {
                 cfg, false, false, false, List.of(new MainController.OpenTarget(file, 1, 1)), true, c -> {})) {
             FxTestSupport.runOnFx(() -> fx.shared.getSettings().setHttpClientSupport(true));
             FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                    fx.controller,
-                    "onSettingsApplied",
-                    new Class<?>[] {com.editora.config.Settings.class},
-                    fx.shared.getSettings()));
+                    fx.controller, "onSettingsApplied", new Class<?>[] {Settings.class}, fx.shared.getSettings()));
             HttpClientCoordinator http = FxTestSupport.field(fx.controller, "httpClient");
             EditorBuffer b = FxTestSupport.callOnFx(fx.controller::activeBuffer);
             CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
@@ -114,7 +113,7 @@ class HttpSecretTrustWindowFxTest {
             HttpClientPanel panel = FxTestSupport.callOnFx(() -> http.panelForTest(b));
             // The run's entry reaches the History picker after the run ends (it is recorded off the FX thread).
             String[] seen = new String[1];
-            com.editora.testkit.Await.until(
+            Await.until(
                     () -> {
                         try {
                             seen[0] = FxTestSupport.callOnFx(() -> {

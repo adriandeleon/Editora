@@ -1,7 +1,16 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import javafx.application.Platform;
@@ -9,32 +18,45 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Dimension2D;
 import javafx.geometry.Pos;
+import javafx.geometry.Side;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 
+import com.editora.build.NpmActionsProvider;
+import com.editora.build.NpmProject;
 import com.editora.config.ConfigManager;
+import com.editora.config.Deployment;
 import com.editora.config.RunConfiguration;
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.perf.OffFx;
 import com.editora.run.RunConfigDefaults;
 import com.editora.run.RunConfigFields;
+import com.editora.run.RunConfigPrompts;
+import com.editora.run.ScriptRunCommand;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -65,7 +87,7 @@ public final class RunConfigurationsWindow {
     /** A blank configuration of the active file's type (a makefile's make, a package.json's npm), or null. */
     private final @Nullable Supplier<RunConfiguration> typeSuggestion;
     /** The window's project root (or null): where Browse starts, and what a chosen script is relative to. */
-    private final @Nullable Supplier<java.nio.file.Path> projectRoot;
+    private final @Nullable Supplier<Path> projectRoot;
 
     private final Runnable onChanged;
     private boolean built;
@@ -81,7 +103,7 @@ public final class RunConfigurationsWindow {
     private final ObservableList<String> runOnChoices = FXCollections.observableArrayList("");
 
     /** Opens the Deployments editor on a deployment (null: the first). */
-    private java.util.function.Consumer<String> editDeployments = name -> {};
+    private Consumer<String> editDeployments = name -> {};
 
     /** Sets what the Run on row's Deployments… button opens. */
     public void setEditDeployments(java.util.function.@Nullable Consumer<String> editDeployments) {
@@ -90,9 +112,9 @@ public final class RunConfigurationsWindow {
 
     /** Re-reads the project's deployments into the Run on choices (they were edited elsewhere). */
     public void refreshDeployments() {
-        java.util.List<String> names = new ArrayList<>();
+        List<String> names = new ArrayList<>();
         names.add("");
-        for (com.editora.config.Deployment d : config.getWorkspaceState().getDeployments()) {
+        for (Deployment d : config.getWorkspaceState().getDeployments()) {
             if (!d.name().isBlank() && !names.contains(d.name())) {
                 names.add(d.name());
             }
@@ -127,7 +149,7 @@ public final class RunConfigurationsWindow {
             ConfigManager config,
             Supplier<String> suggestion,
             @Nullable Supplier<RunConfiguration> scriptSuggestion,
-            @Nullable Supplier<java.nio.file.Path> projectRoot,
+            @Nullable Supplier<Path> projectRoot,
             Runnable onChanged) {
         this(config, suggestion, scriptSuggestion, null, projectRoot, onChanged);
     }
@@ -143,7 +165,7 @@ public final class RunConfigurationsWindow {
             Supplier<String> suggestion,
             @Nullable Supplier<RunConfiguration> scriptSuggestion,
             @Nullable Supplier<RunConfiguration> typeSuggestion,
-            @Nullable Supplier<java.nio.file.Path> projectRoot,
+            @Nullable Supplier<Path> projectRoot,
             Runnable onChanged) {
         this.config = config;
         this.suggestion = suggestion;
@@ -304,24 +326,24 @@ public final class RunConfigurationsWindow {
         Runnable applyType = () -> {
             String value = type.getValue();
             setRowDisabled(form, !RunConfigFields.usesTarget(value), targetRow);
-            boolean browses = com.editora.run.RunConfigPrompts.browses(value);
+            boolean browses = RunConfigPrompts.browses(value);
             browse.setVisible(browses);
             browse.setManaged(browses);
             setRowDisabled(form, !RunConfigFields.usesInterpreter(value), interpreter, interpreterOptions);
             setRowDisabled(form, !RunConfigFields.usesJavaFields(value), mainClassRow, projectName);
             setRowDisabled(form, !RunConfigFields.usesJvmFields(value), vmArgs, jdk);
             // The prompts say what a blank field means for this type (a Python script runs in its own folder).
-            interpreter.setPromptText(tr(com.editora.run.RunConfigPrompts.interpreter(value)));
-            interpreterOptions.setPromptText(tr(com.editora.run.RunConfigPrompts.interpreterOptions(value)));
-            workingDir.setPromptText(tr(com.editora.run.RunConfigPrompts.workingDir(value)));
-            target.setPromptText(tr(com.editora.run.RunConfigPrompts.target(value)));
-            beforeLaunch.setPromptText(tr(com.editora.run.RunConfigPrompts.beforeLaunch(value)));
-            List<String> labels = com.editora.run.RunConfigPrompts.labels(value);
+            interpreter.setPromptText(tr(RunConfigPrompts.interpreter(value)));
+            interpreterOptions.setPromptText(tr(RunConfigPrompts.interpreterOptions(value)));
+            workingDir.setPromptText(tr(RunConfigPrompts.workingDir(value)));
+            target.setPromptText(tr(RunConfigPrompts.target(value)));
+            beforeLaunch.setPromptText(tr(RunConfigPrompts.beforeLaunch(value)));
+            List<String> labels = RunConfigPrompts.labels(value);
             relabel(form, targetRow, tr(labels.get(0)));
             relabel(form, interpreter, tr(labels.get(1)));
             relabel(form, interpreterOptions, tr(labels.get(2)));
         };
-        java.util.function.Supplier<RunConfiguration> fromForm = () -> new RunConfiguration(
+        Supplier<RunConfiguration> fromForm = () -> new RunConfiguration(
                 name.getText(),
                 type.getValue() == null ? "java" : type.getValue(),
                 target.getText(),
@@ -424,24 +446,24 @@ public final class RunConfigurationsWindow {
         });
 
         browse.setOnAction(e -> {
-            if (com.editora.run.ScriptRunCommand.NPM.equals(type.getValue())) {
+            if (ScriptRunCommand.NPM.equals(type.getValue())) {
                 // An npm configuration names a script: offer the package.json's own, not a file picker.
-                java.nio.file.Path root = projectRoot == null ? null : projectRoot.get();
+                Path root = projectRoot == null ? null : projectRoot.get();
                 String dir = workingDir.getText();
                 // the package.json is read and parsed off the FX thread (PERF-01, Pauta 6.2.0)
-                com.editora.perf.OffFx.then(
+                OffFx.then(
                         "run-config-browse",
                         () -> npmScripts(root, dir),
                         scripts -> showNpmScripts(browse, scripts.or(List.of()), target, commit));
                 return;
             }
-            javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+            FileChooser chooser = new FileChooser();
             chooser.setTitle(tr("settings.runConfig.browseTitle"));
-            java.nio.file.Path root = projectRoot == null ? null : projectRoot.get();
-            if (root != null && root.getFileSystem() == java.nio.file.FileSystems.getDefault()) {
+            Path root = projectRoot == null ? null : projectRoot.get();
+            if (root != null && root.getFileSystem() == FileSystems.getDefault()) {
                 chooser.setInitialDirectory(root.toFile());
             }
-            java.io.File chosen = chooser.showOpenDialog(stage);
+            File chosen = chooser.showOpenDialog(stage);
             if (chosen != null) {
                 target.setText(chosenTarget(type.getValue(), chosen.toPath(), root));
                 commit.run();
@@ -449,20 +471,19 @@ public final class RunConfigurationsWindow {
         });
 
         browseClass.setOnAction(e -> {
-            javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+            FileChooser chooser = new FileChooser();
             chooser.setTitle(tr("settings.runConfig.browseMainClassTitle"));
             chooser.getExtensionFilters()
-                    .add(new javafx.stage.FileChooser.ExtensionFilter(
-                            tr("settings.runConfig.javaSourceFilter"), "*.java"));
-            java.nio.file.Path root = projectRoot == null ? null : projectRoot.get();
-            if (root != null && root.getFileSystem() == java.nio.file.FileSystems.getDefault()) {
+                    .add(new FileChooser.ExtensionFilter(tr("settings.runConfig.javaSourceFilter"), "*.java"));
+            Path root = projectRoot == null ? null : projectRoot.get();
+            if (root != null && root.getFileSystem() == FileSystems.getDefault()) {
                 chooser.setInitialDirectory(root.toFile());
             }
-            java.io.File chosen = chooser.showOpenDialog(stage);
+            File chosen = chooser.showOpenDialog(stage);
             if (chosen != null) {
                 // the source is read off the FX thread (PERF-01, Pauta 6.2.0)
-                java.nio.file.Path file = chosen.toPath();
-                com.editora.perf.OffFx.then("run-config-browse", () -> readSource(file), source -> {
+                Path file = chosen.toPath();
+                OffFx.then("run-config-browse", () -> readSource(file), source -> {
                     pickMainClass(file, source.or(""), name, mainClass);
                     commit.run();
                 });
@@ -513,7 +534,7 @@ public final class RunConfigurationsWindow {
         ListRowCommands.install(
                 list,
                 ListRowCommands.copyRow(list, () -> ListRowCommands.selectedText(list, RunConfiguration::name)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, remove, null)));
         Button close = new Button(tr("settings.close"));
         close.getStyleClass().add("accent");
@@ -544,13 +565,13 @@ public final class RunConfigurationsWindow {
 
         Scene scene = new Scene(root);
         scene.getStylesheets()
-                .add(com.editora.editor.UiZoom.sheet(RunConfigurationsWindow.class
+                .add(UiZoom.sheet(RunConfigurationsWindow.class
                         .getResource("/com/editora/styles/app.css")
                         .toExternalForm()));
         // App.installUiFont attaches this too, but only once the window shows: fitToContent measures before
         // that, and should measure in the font the form is drawn in. (installUiFont skips a sheet already there.)
         scene.getStylesheets()
-                .add(com.editora.editor.UiZoom.sheet(RunConfigurationsWindow.class
+                .add(UiZoom.sheet(RunConfigurationsWindow.class
                         .getResource("/com/editora/styles/ui-font.css")
                         .toExternalForm()));
         stage.setScene(scene);
@@ -632,7 +653,7 @@ public final class RunConfigurationsWindow {
         protected void updateItem(String value, boolean empty) {
             super.updateItem(value, empty);
             String type = empty ? null : value;
-            if (java.util.Objects.equals(type, shown) && (type == null) == (getGraphic() == null)) {
+            if (Objects.equals(type, shown) && (type == null) == (getGraphic() == null)) {
                 return; // the same row again: keep its glyph rather than build another
             }
             shown = type;
@@ -649,10 +670,9 @@ public final class RunConfigurationsWindow {
 
     /** The npm scripts menu under {@code browse}: picking one names it in {@code target}. */
     private static void showNpmScripts(Button browse, List<String[]> scripts, TextField target, Runnable commit) {
-        javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu();
+        ContextMenu menu = new ContextMenu();
         for (String[] script : scripts) {
-            javafx.scene.control.MenuItem item =
-                    new javafx.scene.control.MenuItem(com.editora.build.NpmActionsProvider.label(script[0], script[1]));
+            MenuItem item = new MenuItem(NpmActionsProvider.label(script[0], script[1]));
             item.setMnemonicParsing(false);
             item.setOnAction(ev -> {
                 target.setText(script[0]);
@@ -661,11 +681,10 @@ public final class RunConfigurationsWindow {
             menu.getItems().add(item);
         }
         if (menu.getItems().isEmpty()) {
-            javafx.scene.control.MenuItem none = com.editora.editor.RowReasons.placeholder(
-                    new javafx.scene.control.MenuItem(tr("settings.runConfig.npmNoScripts")));
+            MenuItem none = RowReasons.placeholder(new MenuItem(tr("settings.runConfig.npmNoScripts")));
             menu.getItems().add(none);
         }
-        menu.show(browse, javafx.geometry.Side.BOTTOM, 0, 0);
+        menu.show(browse, Side.BOTTOM, 0, 0);
     }
 
     /**
@@ -673,23 +692,22 @@ public final class RunConfigurationsWindow {
      * (relative to the project root), else the project root. Empty for a remote folder or no readable file.
      */
     static List<String[]> npmScripts(java.nio.file.@Nullable Path root, String workingDir) {
-        if (root == null || root.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+        if (root == null || root.getFileSystem() != FileSystems.getDefault()) {
             return List.of();
         }
-        java.nio.file.Path dir = workingDir == null || workingDir.isBlank() ? root : root.resolve(workingDir.strip());
+        Path dir = workingDir == null || workingDir.isBlank() ? root : root.resolve(workingDir.strip());
         try {
-            com.editora.build.NpmProject p =
-                    com.editora.build.NpmProject.parse(java.nio.file.Files.readString(dir.resolve("package.json")));
+            NpmProject p = NpmProject.parse(Files.readString(dir.resolve("package.json")));
             return p.scripts().stream()
                     .map(n -> new String[] {n, p.commandOf(n)})
                     .toList();
-        } catch (java.io.IOException | RuntimeException ex) {
+        } catch (IOException | RuntimeException ex) {
             return List.of();
         }
     }
 
     /** The Script / target text for a file picked with Browse: relative to the project when inside it. */
-    static String chosenTarget(String type, java.nio.file.Path chosen, java.nio.file.@Nullable Path root) {
+    static String chosenTarget(String type, Path chosen, java.nio.file.@Nullable Path root) {
         RunConfiguration c = RunConfigDefaults.forScript(type, chosen, root);
         return c == null ? chosen.toString() : c.target();
     }
@@ -698,22 +716,22 @@ public final class RunConfigurationsWindow {
      * Fills Main class from a picked {@code .java} file, and renames the selected configuration after the class
      * while it is still named after nothing in particular ("New Configuration", or the class it launched).
      */
-    void pickMainClass(java.nio.file.Path file, TextField name, TextField mainClass) {
+    void pickMainClass(Path file, TextField name, TextField mainClass) {
         pickMainClass(file, readSource(file), name, mainClass);
     }
 
     /** {@code file}'s text for its package and class: off the FX thread. */
-    static String readSource(java.nio.file.Path file) {
+    static String readSource(Path file) {
         try {
-            return java.nio.file.Files.readString(file);
-        } catch (java.nio.charset.CharacterCodingException e) {
+            return Files.readString(file);
+        } catch (CharacterCodingException e) {
             return readLatin1(file); // a Latin-1 source still declares an ASCII package
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return ""; // unreadable: the file name (in the default package) is all there is
         }
     }
 
-    void pickMainClass(java.nio.file.Path file, String source, TextField name, TextField mainClass) {
+    void pickMainClass(Path file, String source, TextField name, TextField mainClass) {
         String fileName = file.getFileName() == null ? "" : file.getFileName().toString();
         String fqn = RunConfigDefaults.mainClassForSource(source, fileName);
         if (fqn == null) {
@@ -731,15 +749,15 @@ public final class RunConfigurationsWindow {
         mainClass.setText(fqn);
     }
 
-    private static String readLatin1(java.nio.file.Path file) {
+    private static String readLatin1(Path file) {
         try {
-            return java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.ISO_8859_1);
-        } catch (java.io.IOException e) {
+            return Files.readString(file, StandardCharsets.ISO_8859_1);
+        } catch (IOException e) {
             return "";
         }
     }
 
-    private static void formRow(GridPane form, int row, String labelKey, javafx.scene.Node control) {
+    private static void formRow(GridPane form, int row, String labelKey, Node control) {
         Label label = new Label(tr(labelKey));
         label.setMinWidth(Region.USE_PREF_SIZE); // "Program arguments", not "Program arg…"
         label.setLabelFor(SettingsWindow.labelTarget(control));
@@ -752,12 +770,12 @@ public final class RunConfigurationsWindow {
     }
 
     /** Disables and hides (or re-enables and shows) each control together with the label on its row. */
-    private static void setRowDisabled(GridPane form, boolean disabled, javafx.scene.Node... controls) {
-        for (javafx.scene.Node control : controls) {
+    private static void setRowDisabled(GridPane form, boolean disabled, Node... controls) {
+        for (Node control : controls) {
             show(control, !disabled);
             Integer row = GridPane.getRowIndex(control);
-            for (javafx.scene.Node node : form.getChildren()) {
-                if (node instanceof Label && java.util.Objects.equals(GridPane.getRowIndex(node), row)) {
+            for (Node node : form.getChildren()) {
+                if (node instanceof Label && Objects.equals(GridPane.getRowIndex(node), row)) {
                     show(node, !disabled);
                 }
             }
@@ -765,16 +783,16 @@ public final class RunConfigurationsWindow {
     }
 
     /** Sets the text of the label in {@code control}'s row. */
-    private static void relabel(GridPane form, javafx.scene.Node control, String text) {
+    private static void relabel(GridPane form, Node control, String text) {
         Integer row = GridPane.getRowIndex(control);
-        for (javafx.scene.Node node : form.getChildren()) {
-            if (node instanceof Label label && java.util.Objects.equals(GridPane.getRowIndex(node), row)) {
+        for (Node node : form.getChildren()) {
+            if (node instanceof Label label && Objects.equals(GridPane.getRowIndex(node), row)) {
                 label.setText(text);
             }
         }
     }
 
-    private static void show(javafx.scene.Node node, boolean used) {
+    private static void show(Node node, boolean used) {
         node.setDisable(!used);
         node.setVisible(used);
         node.setManaged(used);

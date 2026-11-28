@@ -1,7 +1,9 @@
 package com.editora.search;
 
+import java.io.File;
 import java.util.List;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -95,7 +97,7 @@ class GlobsTest {
 
     @Test
     void anEscapedCommaMatchesALiteralCommaOnTheJavaSide() {
-        org.junit.jupiter.api.Assumptions.assumeTrue(java.io.File.separatorChar == '/', "backslash escapes");
+        Assumptions.assumeTrue(File.separatorChar == '/', "backslash escapes");
         List<String> globs = Globs.split("we\\,ird/*");
         assertEquals(List.of("we\\,ird/*"), globs, "one glob, kept raw for ripgrep");
         assertTrue(Globs.accept("we,ird/a.txt", globs, List.of()), "include");

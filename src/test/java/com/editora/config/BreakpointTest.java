@@ -1,7 +1,11 @@
 package com.editora.config;
 
+import java.util.Arrays;
 import java.util.List;
 
+import com.editora.editor.debug.BreakpointDescription;
+import com.editora.i18n.Messages;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -66,7 +70,7 @@ class BreakpointTest {
         assertEquals(
                 ">= 3", b.withLine(9).withCondition("i > 0").withEnabled(false).hitCondition());
 
-        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var json = new ObjectMapper();
         assertEquals(b, json.readValue(json.writeValueAsString(b), Breakpoint.class));
         // breakpoints.json written before hit counts existed
         Breakpoint old = json.readValue(
@@ -89,7 +93,7 @@ class BreakpointTest {
         assertFalse(changed.withTemporary(false).temporary());
         assertFalse(Breakpoint.plain(1, "x").temporary(), "a breakpoint stays after a hit by default");
 
-        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var json = new ObjectMapper();
         assertEquals(b, json.readValue(json.writeValueAsString(b), Breakpoint.class));
         // breakpoints.json written before temporary breakpoints existed
         Breakpoint old = json.readValue(
@@ -103,12 +107,10 @@ class BreakpointTest {
     @Test
     void aTemporaryBreakpointSaysSoInItsDescriptionUnlessItOnlyLogs() {
         Breakpoint b = Breakpoint.plain(4, "x").withTemporary(true);
+        assertEquals(List.of(Messages.tr("debug.breakpoint.temporary")), BreakpointDescription.lines(b));
         assertEquals(
-                List.of(com.editora.i18n.Messages.tr("debug.breakpoint.temporary")),
-                com.editora.editor.debug.BreakpointDescription.lines(b));
-        assertEquals(
-                List.of(com.editora.i18n.Messages.tr("debug.breakpoint.logMessage", "at {i}")),
-                com.editora.editor.debug.BreakpointDescription.lines(b.withLogMessage("at {i}")),
+                List.of(Messages.tr("debug.breakpoint.logMessage", "at {i}")),
+                BreakpointDescription.lines(b.withLogMessage("at {i}")),
                 "a logpoint never stops, so it is never removed");
     }
 
@@ -118,7 +120,7 @@ class BreakpointTest {
         assertTrue(b.lambdas().isEmpty());
         assertTrue(b.stopsOnLine());
         assertFalse(b.hasLambdas());
-        Breakpoint some = b.withLambdas(java.util.Arrays.asList(3, null, 1, 3, 0, -2, Breakpoint.MAX_LAMBDA + 1), true);
+        Breakpoint some = b.withLambdas(Arrays.asList(3, null, 1, 3, 0, -2, Breakpoint.MAX_LAMBDA + 1), true);
         assertEquals(List.of(1, 3), some.lambdas());
         assertTrue(some.hasLambdas());
         assertFalse(some.stopsOnLine());
@@ -138,7 +140,7 @@ class BreakpointTest {
 
     @Test
     void lambdasSurviveTheFileAndAnOlderFileHasNone() throws Exception {
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var mapper = new ObjectMapper();
         Breakpoint some = Breakpoint.plain(2, "f(x -> x);").withLambdas(List.of(2), true);
         assertEquals(some, mapper.readValue(mapper.writeValueAsString(some), Breakpoint.class));
         Breakpoint old = mapper.readValue("{\"line\":4,\"enabled\":true,\"lineText\":\"a\"}", Breakpoint.class);
@@ -164,7 +166,7 @@ class BreakpointTest {
         assertFalse(Breakpoint.plain(1, "x").recording(), "a breakpoint stops by default");
         assertFalse(new Breakpoint(1, "", "", true, "x", "", false, List.of(2), true).recording());
 
-        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var json = new ObjectMapper();
         assertEquals(b, json.readValue(json.writeValueAsString(b), Breakpoint.class));
         // breakpoints.json written before recording breakpoints existed (schema 6)
         Breakpoint old = json.readValue(
@@ -173,9 +175,7 @@ class BreakpointTest {
                 Breakpoint.class);
         assertFalse(old.recording());
         assertEquals(List.of(1), old.lambdas());
-        assertEquals(
-                List.of(com.editora.i18n.Messages.tr("debug.breakpoint.recording")),
-                com.editora.editor.debug.BreakpointDescription.lines(b));
+        assertEquals(List.of(Messages.tr("debug.breakpoint.recording")), BreakpointDescription.lines(b));
     }
 
     @Test
@@ -200,7 +200,7 @@ class BreakpointTest {
         assertEquals(8, Breakpoint.newId().length());
         assertTrue(!Breakpoint.newId().equals(Breakpoint.newId()));
 
-        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var json = new ObjectMapper();
         assertEquals(b, json.readValue(json.writeValueAsString(b), Breakpoint.class));
         // breakpoints.json written before triggered breakpoints existed (schema 7)
         Breakpoint old = json.readValue(
@@ -211,13 +211,9 @@ class BreakpointTest {
         assertFalse(old.isTriggered());
         assertTrue(old.recording());
         assertEquals(
-                List.of(com.editora.i18n.Messages.tr("debug.breakpoint.triggeredBy", "Main.java:3")),
-                com.editora.editor.debug.BreakpointDescription.lines(
-                        b, id -> "e5f6".equals(id) ? "Main.java:3" : null));
-        assertEquals(
-                List.of(),
-                com.editora.editor.debug.BreakpointDescription.lines(b, id -> null),
-                "one whose trigger is gone waits for none");
+                List.of(Messages.tr("debug.breakpoint.triggeredBy", "Main.java:3")),
+                BreakpointDescription.lines(b, id -> "e5f6".equals(id) ? "Main.java:3" : null));
+        assertEquals(List.of(), BreakpointDescription.lines(b, id -> null), "one whose trigger is gone waits for none");
     }
 
     @Test
@@ -241,7 +237,7 @@ class BreakpointTest {
         assertEquals("", b.withGroup(null).group());
         assertEquals(Breakpoint.MAX_GROUP, Breakpoint.groupName("x".repeat(100)).length());
 
-        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var json = new ObjectMapper();
         assertEquals(b, json.readValue(json.writeValueAsString(b), Breakpoint.class));
         // breakpoints.json written before groups existed (schema 8)
         Breakpoint old = json.readValue(
@@ -251,8 +247,7 @@ class BreakpointTest {
         assertEquals("", old.group());
         assertEquals("r", old.triggeredBy());
         assertEquals(
-                List.of(com.editora.i18n.Messages.tr("debug.breakpoint.group", "Checkout flow")),
-                com.editora.editor.debug.BreakpointDescription.lines(
-                        Breakpoint.plain(1, "x").withGroup("Checkout flow")));
+                List.of(Messages.tr("debug.breakpoint.group", "Checkout flow")),
+                BreakpointDescription.lines(Breakpoint.plain(1, "x").withGroup("Checkout flow")));
     }
 }

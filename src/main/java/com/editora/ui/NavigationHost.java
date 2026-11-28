@@ -2,16 +2,20 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import javafx.geometry.Orientation;
 import javafx.scene.control.Tab;
 import javafx.stage.Stage;
 
 import com.editora.command.KeymapManager;
+import com.editora.config.PathDisplay;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.RecentFiles;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.undo.UndoHistory;
+import com.editora.snippet.SnippetManager;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -64,7 +68,7 @@ final class NavigationHost implements NavigationCoordinator.Host {
     }
 
     @Override
-    public com.editora.snippet.SnippetManager snippets() {
+    public SnippetManager snippets() {
         return mc.snippets;
     }
 
@@ -115,7 +119,7 @@ final class NavigationHost implements NavigationCoordinator.Host {
 
     @Override
     public String homeCollapsed(String full) {
-        return com.editora.config.PathDisplay.collapseHome(full);
+        return PathDisplay.collapseHome(full);
     }
 
     @Override
@@ -144,7 +148,7 @@ final class NavigationHost implements NavigationCoordinator.Host {
     }
 
     @Override
-    public java.util.Map<String, String> invertBindings() {
+    public Map<String, String> invertBindings() {
         return mc.invertBindings();
     }
 
@@ -164,12 +168,12 @@ final class NavigationHost implements NavigationCoordinator.Host {
     }
 
     @Override
-    public java.util.List<com.editora.editor.undo.UndoHistory.Checkpoint> undoHistoryCheckpoints() {
+    public List<UndoHistory.Checkpoint> undoHistoryCheckpoints() {
         return mc.undoHistoryCheckpoints();
     }
 
     @Override
-    public void restoreUndoCheckpoint(com.editora.editor.undo.UndoHistory.Checkpoint c) {
+    public void restoreUndoCheckpoint(UndoHistory.Checkpoint c) {
         mc.restoreUndoCheckpoint(c);
     }
 

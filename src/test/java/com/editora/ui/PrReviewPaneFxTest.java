@@ -9,6 +9,7 @@ import javafx.scene.Parent;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.text.Text;
 
 import com.editora.diff.PatchParser;
@@ -237,7 +238,7 @@ class PrReviewPaneFxTest {
         if (node.getStyleClass().contains(styleClass)) {
             out.add(node);
         }
-        if (node instanceof javafx.scene.control.ScrollPane scroll) {
+        if (node instanceof ScrollPane scroll) {
             if (scroll.getContent() != null) {
                 find(scroll.getContent(), styleClass, out);
             }

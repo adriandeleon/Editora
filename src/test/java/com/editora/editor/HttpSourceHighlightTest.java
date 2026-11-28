@@ -1,6 +1,7 @@
 package com.editora.editor;
 
 import java.util.Collection;
+import java.util.function.IntFunction;
 
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
@@ -156,7 +157,7 @@ class HttpSourceHighlightTest {
         String text = "GET http://h/x\nX-Tpl: \\{{name}} and {{real}}\n";
         StyleSpans<Collection<String>> spans =
                 TextMateHighlighter.compute(text, GrammarRegistry.shared().forFileName("api.http"));
-        java.util.function.IntFunction<String> at = i -> {
+        IntFunction<String> at = i -> {
             int pos = 0;
             for (StyleSpan<Collection<String>> span : spans) {
                 if (i < pos + span.getLength()) {

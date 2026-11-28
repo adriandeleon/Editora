@@ -1,17 +1,28 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.Stage;
+
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
+import com.editora.dap.DebugLanguages;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.dap.LaunchJson;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -69,7 +80,7 @@ class LaunchJsonWindowFxTest {
         // Debug's and Run's plans read in place: these tests read what a command said as soon as it returns.
         // ProcessesOffFxThreadFxTest and DebugProgramConsoleFxTest drive the real planner threads.
         DebugPlanning.planner = (name, task) -> task.run();
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -98,9 +109,7 @@ class LaunchJsonWindowFxTest {
             fx.shared.getSettings().setRustDebugPath(codelldb.toString());
             debug.applySupport();
         });
-        await(
-                "the fake adapter found",
-                () -> call(() -> manager.isExternalLocated(com.editora.dap.DebugLanguages.byId("fake-dap"))));
+        await("the fake adapter found", () -> call(() -> manager.isExternalLocated(DebugLanguages.byId("fake-dap"))));
         FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.openPath(root.resolve("main.bat")));
         await(
                 "main.bat in front",
@@ -146,18 +155,18 @@ class LaunchJsonWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
-    private javafx.scene.Node picker() {
-        javafx.scene.Scene scene = call(() ->
-                FxTestSupport.<javafx.stage.Stage>field(fx.controller, "stage").getScene());
+    private Node picker() {
+        Scene scene =
+                call(() -> FxTestSupport.<Stage>field(fx.controller, "stage").getScene());
         return call(() -> scene.getRoot().lookup(".command-palette"));
     }
 
     private List<String> pickerRows() {
-        return call(() -> ((javafx.scene.control.ListView<?>) picker().lookup(".list-view"))
+        return call(() -> ((ListView<?>) picker().lookup(".list-view"))
                 .getItems().stream().map(String::valueOf).toList());
     }
 
@@ -166,8 +175,8 @@ class LaunchJsonWindowFxTest {
                 "a picker with " + row,
                 () -> picker() != null && pickerRows().stream().anyMatch(r -> r.contains(row)));
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.Node card = picker();
-            var list = (javafx.scene.control.ListView<?>) card.lookup(".list-view");
+            Node card = picker();
+            var list = (ListView<?>) card.lookup(".list-view");
             for (int i = 0; i < list.getItems().size(); i++) {
                 if (String.valueOf(list.getItems().get(i)).contains(row)) {
                     list.getSelectionModel().select(i);
@@ -175,15 +184,7 @@ class LaunchJsonWindowFxTest {
                 }
             }
             card.lookup(".text-field")
-                    .fireEvent(new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED,
-                            "",
-                            "",
-                            javafx.scene.input.KeyCode.ENTER,
-                            false,
-                            false,
-                            false,
-                            false));
+                    .fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
         });
         FxTestSupport.drainFx();
     }
@@ -197,8 +198,8 @@ class LaunchJsonWindowFxTest {
         try {
             session = adapter.awaitSession();
         } catch (AssertionError e) {
-            String console = call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                    .getText());
+            String console = call(() ->
+                    FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
             throw new AssertionError(e.getMessage() + "; status: " + status() + "; console: " + console, e);
         }
         session.awaitRequest(request);

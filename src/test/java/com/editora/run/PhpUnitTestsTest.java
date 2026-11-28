@@ -1,5 +1,7 @@
 package com.editora.run;
 
+import java.util.regex.Pattern;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -63,7 +65,7 @@ class PhpUnitTestsTest {
     void theFilterMatchesTheMethodAndItsDataSetsAlone() {
         String filter = PhpUnitTests.filter("testAdds");
         assertEquals("/::testAdds(?: .*)?$/", filter);
-        java.util.regex.Pattern p = java.util.regex.Pattern.compile(filter.substring(1, filter.length() - 1));
+        Pattern p = Pattern.compile(filter.substring(1, filter.length() - 1));
         assertEquals(true, p.matcher("CartTest::testAdds").find());
         assertEquals(true, p.matcher("CartTest::testAdds with data set #0").find());
         assertEquals(false, p.matcher("CartTest::testAddsMore").find());

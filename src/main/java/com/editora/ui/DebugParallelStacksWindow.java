@@ -1,8 +1,12 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
@@ -197,8 +201,7 @@ final class DebugParallelStacksWindow {
                 UiZoom.px(BOX_WIDTH), UiZoom.px(HEADER), UiZoom.px(ROW), UiZoom.px(GAP), UiZoom.px(12), MAX_BOX_FRAMES);
         List<ParallelStacks.Box> all = s.boxes();
         // The roots first and every box after the one below it: the first MAX_BOXES are one tree.
-        java.util.Set<ParallelStacks.Box> drawn =
-                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Set<ParallelStacks.Box> drawn = Collections.newSetFromMap(new IdentityHashMap<>());
         drawn.addAll(all.subList(0, Math.min(all.size(), MAX_BOXES)));
         List<Node> lines = new ArrayList<>();
         List<Node> boxes = new ArrayList<>();
@@ -223,10 +226,8 @@ final class DebugParallelStacksWindow {
         }
         canvas.getChildren().setAll(lines);
         canvas.getChildren().addAll(boxes);
-        List<ParallelStacks.Place> drawnPlaces = drawn.stream()
-                .map(places::get)
-                .filter(java.util.Objects::nonNull)
-                .toList();
+        List<ParallelStacks.Place> drawnPlaces =
+                drawn.stream().map(places::get).filter(Objects::nonNull).toList();
         double right =
                 drawnPlaces.stream().mapToDouble(p -> p.x() + p.width()).max().orElse(0);
         double bottom = drawnPlaces.stream()

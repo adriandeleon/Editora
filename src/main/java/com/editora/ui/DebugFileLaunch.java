@@ -1,16 +1,34 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import com.editora.config.RunConfiguration;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapServerRegistry;
+import com.editora.dap.DebugLanguage;
+import com.editora.dap.DebugLanguages;
+import com.editora.dap.GoLaunch;
 import com.editora.dap.JsLaunch;
 import com.editora.dap.RustLaunch;
+import com.editora.dap.ScriptLaunch;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRunner;
+import com.editora.run.JavaLaunchPlan;
+import com.editora.run.JdkToolchain;
+import com.editora.run.JvmScriptRun;
+import com.editora.run.KotlinRun;
+import com.editora.test.CppTests;
+import com.editora.test.JavaTestScanner;
+import com.editora.test.ToolTestKind;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -69,7 +87,7 @@ final class DebugFileLaunch {
     }
 
     /**
-     * The one check every way to start goes through (review 3, C202–C204, A208, A209). A launch is live — or still
+     * The one check every way to start goes through (C202–C204, A208, A209). A launch is live — or still
      * getting ready: a build before it, a before-launch step, a test run waiting for its JVM, a compile, the
      * main-class picker. For F5 ({@code f5}) a paused (or mid-step) session is continued: never yank a paused
      * session. Otherwise the same file is already being debugged (said so, in words that fit how far it has got),
@@ -146,7 +164,7 @@ final class DebugFileLaunch {
      * The longest a session's answers still to come (a save, a plan, a scan: off the FX thread since PERF-01) count
      * as a launch getting ready: one that never answers (a save that failed) does not hold F5 for longer.
      */
-    static final long STEPS_PENDING_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(15);
+    static final long STEPS_PENDING_NANOS = TimeUnit.SECONDS.toNanos(15);
 
     /** {@code path}'s launch is let through: until its last save or plan has answered, it is getting ready. */
     private void launching(@Nullable Path path) {
@@ -213,7 +231,7 @@ final class DebugFileLaunch {
         this.testDebugger = testDebugger;
     }
 
-    /** Debug ▶ in a JUnit test file debugs the test at the caret, or its class (review A102); true when it did. */
+    /** Debug ▶ in a JUnit test file debugs the test at the caret, or its class; true when it did. */
     private boolean debugsTest(EditorBuffer b, @Nullable String ownMain) {
         DebugTestRoute.Route route = DebugTestRoute.route(
                 true,
@@ -224,12 +242,12 @@ final class DebugFileLaunch {
         if (route == DebugTestRoute.Route.LAUNCH) {
             return false;
         }
-        java.util.Objects.requireNonNull(testDebugger).accept(route == DebugTestRoute.Route.TEST_CLASS);
+        Objects.requireNonNull(testDebugger).accept(route == DebugTestRoute.Route.TEST_CLASS);
         return true;
     }
 
     /**
-     * Asks before F5 in another tab ends the running session (review A13); a test replaces it. The answer is
+     * Asks before F5 in another tab ends the running session; a test replaces it. The answer is
      * the user's: a running server is not stopped by a key pressed in the wrong tab.
      */
     @Nullable
@@ -276,7 +294,7 @@ final class DebugFileLaunch {
      */
     private void debugScriptFile(Path path, String language, List<String> args) {
         Path cwd = path.toAbsolutePath().getParent();
-        var plan = com.editora.dap.ScriptLaunch.plan(language, path, args, cwd != null ? cwd : path.toAbsolutePath());
+        var plan = ScriptLaunch.plan(language, path, args, cwd != null ? cwd : path.toAbsolutePath());
         Runnable start = () ->
                 d.withClosedBreakpoints(() -> d.dap().startExternal(path, plan.language(), plan.launch(), plan.tail()));
         d.s().relaunch = start;
@@ -335,31 +353,29 @@ final class DebugFileLaunch {
 
     /** A C or C++ test file's framework and its tests, as scanned; {@link #at} the one a line is in. */
     private record CppTestAt(
-            com.editora.test.ToolTestKind kind,
-            String text,
-            @Nullable String filter) {
+            ToolTestKind kind, String text, @Nullable String filter) {
 
         static @Nullable CppTestAt of(String text) {
-            com.editora.test.ToolTestKind kind = com.editora.test.CppTests.framework(text);
+            ToolTestKind kind = CppTests.framework(text);
             return kind == null ? null : new CppTestAt(kind, text, null);
         }
 
         CppTestAt at(int line) {
-            com.editora.test.CppTests.Test t = com.editora.test.CppTests.at(kind, text, line);
+            CppTests.Test t = CppTests.at(kind, text, line);
             return new CppTestAt(kind, text, t == null ? null : t.filter());
         }
     }
 
     /** A C or C++ test's ▶ (its editor menu's Debug Test): that test, or every test of the file on its first line. */
-    void debugCppGlyph(EditorBuffer b, com.editora.test.JavaTestScanner.TestTarget target) {
+    void debugCppGlyph(EditorBuffer b, JavaTestScanner.TestTarget target) {
         String text = b.getContent();
-        com.editora.test.ToolTestKind kind = com.editora.test.CppTests.framework(text);
+        ToolTestKind kind = CppTests.framework(text);
         if (kind == null || b.getPath() == null) {
             return;
         }
         String filter = null;
         if (target.methodName() != null) {
-            for (com.editora.test.CppTests.Test t : com.editora.test.CppTests.scan(kind, text)) {
+            for (CppTests.Test t : CppTests.scan(kind, text)) {
                 if (t.line() == target.line()) {
                     filter = t.filter();
                 }
@@ -368,7 +384,7 @@ final class DebugFileLaunch {
         debugCppTests(b, kind, filter);
     }
 
-    private void debugCppTests(EditorBuffer b, com.editora.test.ToolTestKind kind, @Nullable String filter) {
+    private void debugCppTests(EditorBuffer b, ToolTestKind kind, @Nullable String filter) {
         Path path = b.getPath();
         if (path == null) {
             return;
@@ -376,7 +392,7 @@ final class DebugFileLaunch {
         d.compiled.debugNative(
                 path,
                 "cpp".equals(b.getLanguage()),
-                com.editora.test.CppTests.filterArgs(kind, filter == null ? List.of() : List.of(filter)),
+                CppTests.filterArgs(kind, filter == null ? List.of() : List.of(filter)),
                 DebugCoordinator.LaunchExtras.NONE);
     }
 
@@ -389,10 +405,7 @@ final class DebugFileLaunch {
     }
 
     boolean debugGoTestAtCaret(@Nullable EditorBuffer b) {
-        if (b == null
-                || b.getPath() == null
-                || !"go".equals(b.getLanguage())
-                || !com.editora.dap.GoLaunch.isTestFile(b.getPath())) {
+        if (b == null || b.getPath() == null || !"go".equals(b.getLanguage()) || !GoLaunch.isTestFile(b.getPath())) {
             return false;
         }
         launchBuffer(b);
@@ -409,17 +422,17 @@ final class DebugFileLaunch {
         if (b == null
                 || b.getPath() == null
                 || !"javascript".equals(DapServerRegistry.adapterLanguage(b.getLanguage()))
-                || !com.editora.dap.JsLaunch.isTestFile(b.getPath())) {
+                || !JsLaunch.isTestFile(b.getPath())) {
             return false;
         }
         int caret = b.getFocusedArea().getCurrentParagraph()
                 + b.getBreakpointManager().regionFirstLine();
-        List<String> nodeArgs = new java.util.ArrayList<>(List.of("--test"));
+        List<String> nodeArgs = new ArrayList<>(List.of("--test"));
         var named = d.scan(b, "jsTest:" + caret, t -> JsLaunch.testArgsAt(t, caret), () -> debugJsTestAtCaret(b));
         if (named == null) {
             return true; // found off the FX thread (PERF-01): asked again once it is
         }
-        nodeArgs.addAll(java.util.Objects.requireNonNull(named.value())); // Node's test pattern, Deno's test name
+        nodeArgs.addAll(Objects.requireNonNull(named.value())); // Node's test pattern, Deno's test name
         launchBuffer(b, nodeArgs);
         return true;
     }
@@ -433,7 +446,7 @@ final class DebugFileLaunch {
         // A file no adapter can debug is told so first: an untitled one used to get a Save As dialog, and then
         // a shell script "Debugging is unavailable for this file (check Settings → Debugging)", which no
         // setting can change.
-        if (b != null && b.isShell() && !com.editora.dap.ScriptLaunch.isBashScript(b.getPath(), b.getContent())) {
+        if (b != null && b.isShell() && !ScriptLaunch.isBashScript(b.getPath(), b.getContent())) {
             d.host.setStatus(tr("status.debug.shellNotBash")); // bashdb debugs Bash scripts alone
             return;
         }
@@ -473,7 +486,7 @@ final class DebugFileLaunch {
                             }));
             return;
         }
-        Path path = java.util.Objects.requireNonNull(b.getPath()); // checked above
+        Path path = Objects.requireNonNull(b.getPath()); // checked above
         String text = b.getContent();
         String settingsJdk = d.host.projectScope().jdkHome(d.host.settings());
         // What the launch reads from the disk is looked at off the FX thread first (PERF-01): the trust gate's
@@ -526,8 +539,8 @@ final class DebugFileLaunch {
         d.dap().setJsProjectRoot(d.ops.projectRoot()); // a JavaScript file's Node.js, package root, workspace
         d.dap().setJsNodeArgs(nodeArgs);
         d.dap().setJsProgram(null); // the file itself, not a configuration's planned launch
-        if ("javascript".equals(language) && com.editora.process.ExecTargets.runsHere(path)) {
-            // Planned exactly as Run plans it (review D104, D106): the same Node.js, flags, environment and
+        if ("javascript".equals(language) && ExecTargets.runsHere(path)) {
+            // Planned exactly as Run plans it: the same Node.js, flags, environment and
             // folder — and for a TypeScript file whatever Run runs for it (tsx, or the compiled file).
             Path launchedJs = path;
             d.s().relaunch = () -> d.javaLaunch.relaunchFor(launchedJs, again -> launchBuffer(again, nodeArgs));
@@ -566,16 +579,16 @@ final class DebugFileLaunch {
             d.powershell.debug(path, fileArgs); // a .ps1 on PowerShell Editor Services
             return;
         }
-        if (java.util.Set.of("bash", "lua").contains(language)) {
+        if (Set.of("bash", "lua").contains(language)) {
             debugScriptFile(path, language, fileArgs);
             return;
         }
         if ("dart".equals(language)) {
-            d.dart.debug(path, fileArgs, java.util.Map.of(), null, false);
+            d.dart.debug(path, fileArgs, Map.of(), null, false);
             return;
         }
-        com.editora.dap.DebugLanguage own = com.editora.dap.DebugLanguages.forLanguage(b.getLanguage());
-        if (own != null && com.editora.dap.DebugLanguages.custom().contains(own)) {
+        DebugLanguage own = DebugLanguages.forLanguage(b.getLanguage());
+        if (own != null && DebugLanguages.custom().contains(own)) {
             d.launchJson.debugCustomFile(b, path, own, fileArgs);
             return;
         }
@@ -583,7 +596,7 @@ final class DebugFileLaunch {
         boolean java = "java".equals(language);
         Path projectRoot = java ? JavaProjectRoot.find(path) : null;
         boolean compactSource = java && b.isCompactSource();
-        // A plain-folder project window: its program runs in the project root, like Run's (review A16).
+        // A plain-folder project window: its program runs in the project root, like Run's.
         Path project = java ? JavaLaunchPrep.projectOf(path, projectRoot, d.ops.projectRoot()) : null;
         if (java
                 && !d.savedOrThen(
@@ -593,11 +606,10 @@ final class DebugFileLaunch {
         }
         if (projectRoot != null && !compactSource) {
             // A saved configuration for this class is how the project runs it — its before-launch build,
-            // arguments, environment, working directory — exactly as Run ▶ uses it (review D1).
+            // arguments, environment, working directory — exactly as Run ▶ uses it.
             String ownMain = read.ownMain(); // parsed with the plan, off the FX thread (PERF-01)
-            RunConfiguration configured = ownMain == null
-                    ? null
-                    : com.editora.run.JavaLaunchPlan.configurationFor(ownMain, d.ops.runConfigurations());
+            RunConfiguration configured =
+                    ownMain == null ? null : JavaLaunchPlan.configurationFor(ownMain, d.ops.runConfigurations());
             if (configured != null) {
                 d.debugConfig(configured);
                 return;
@@ -605,33 +617,26 @@ final class DebugFileLaunch {
         }
         // A remote file's program runs on its host: none of this machine's JDK setting, PATH or JAVA_HOME.
         // A Groovy script runs on the Settings JDK too (its JAVA_HOME), as Run runs it.
-        boolean jvmScript = com.editora.run.JvmScriptRun.supports(language);
+        boolean jvmScript = JvmScriptRun.supports(language);
         String jdkHome = d.javaLaunch.presentJdk(
-                !(java || jvmScript) || !com.editora.process.ExecTargets.runsHere(path)
+                !(java || jvmScript) || !ExecTargets.runsHere(path)
                         ? ""
                         : compactSource || jvmScript
                                 ? d.host.projectScope().jdkHome(d.host.settings())
                                 : d.javaLaunch.configuredJdkHome(projectRoot, null));
-        String selectedJava = com.editora.run.JdkToolchain.javaExecutable(jdkHome);
-        // A Java file without a build tool runs on Run's JDK: the Settings JDK, else PATH's java (review 2, B102).
-        String javaExec = java && projectRoot == null && com.editora.process.ExecTargets.runsHere(path)
+        String selectedJava = JdkToolchain.javaExecutable(jdkHome);
+        // A Java file without a build tool runs on Run's JDK: the Settings JDK, else PATH's java.
+        String javaExec = java && projectRoot == null && ExecTargets.runsHere(path)
                 ? JavaDebugLaunch.looseJava(selectedJava)
                 : selectedJava;
-        d.dap()
-                .setEnv(com.editora.run.JdkToolchain.environment(
-                        jdkHome, com.editora.process.ProcessRunner.augmentedPath()));
+        d.dap().setEnv(JdkToolchain.environment(jdkHome, ProcessRunner.augmentedPath()));
         Path launched = path;
         d.s().relaunch = () -> d.javaLaunch.relaunchFor(launched, again -> launchBuffer(again, nodeArgs));
         if ("kotlin".equals(language)
-                && com.editora.run.KotlinRun.shape(launched.getFileName().toString())
-                        == com.editora.run.KotlinRun.Shape.PROGRAM) {
+                && KotlinRun.shape(launched.getFileName().toString()) == KotlinRun.Shape.PROGRAM) {
             // Compiled first (into the Debug console), then `java -jar` with the agent: Restart compiles an edit.
             d.javaLaunch.debugKotlinProgram(
-                    launched,
-                    null,
-                    javaExec,
-                    com.editora.run.JdkToolchain.environment(
-                            jdkHome, com.editora.process.ProcessRunner.augmentedPath()));
+                    launched, null, javaExec, JdkToolchain.environment(jdkHome, ProcessRunner.augmentedPath()));
             return;
         }
         Path looseCwd = projectRoot == null ? project : null;
@@ -653,8 +658,7 @@ final class DebugFileLaunch {
         if (projectRoot != null && !compactSource) {
             d.javaLaunch.buildThenLaunch(path, start);
         } else if (java && !compactSource) {
-            d.javaLaunch.looseBuildThenLaunch(
-                    path, start); // a loose file or a plain folder is built too (review 2, A101)
+            d.javaLaunch.looseBuildThenLaunch(path, start); // a loose file or a plain folder is built too
         } else {
             start.run();
         }

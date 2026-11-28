@@ -1,22 +1,32 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 
+import com.editora.Os;
 import com.editora.build.BuildTool;
+import com.editora.build.BuildTrust;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitService;
 import com.editora.perf.BlockingSites;
+import com.editora.process.ExecTargets;
+import com.editora.process.MappedTestTarget;
 import com.editora.process.ProcessRegistry;
+import com.editora.run.RunService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -74,7 +84,7 @@ class ProcessesOffFxThreadFxTest {
     }
 
     private static boolean windows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     private void listen() {
@@ -153,7 +163,7 @@ class ProcessesOffFxThreadFxTest {
                 try {
                     fx.controller.terminalCoordinator.runProgram(
                             "guard", project, List.of("/bin/sh", "-c", "echo hi"), Map.of(), exit::set);
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     throw new IllegalStateException(e);
                 }
             });
@@ -223,7 +233,7 @@ class ProcessesOffFxThreadFxTest {
                 "the git probe", () -> heard.stream().anyMatch(h -> h.thread().equals("git-version-probe")));
 
         // Git Log of a repository: its shallow check and its git commands off the FX thread.
-        java.util.concurrent.atomic.AtomicBoolean logged = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean logged = new AtomicBoolean();
         if (gitInit(project)) {
             Path file = Files.writeString(project.resolve("a.txt"), "a\n");
             FxTestSupport.runOnFx(() -> fx.controller.openAndNavigate(file, 0));
@@ -265,18 +275,18 @@ class ProcessesOffFxThreadFxTest {
 
     @Test
     void aProgramForAFolderThatRunsElsewhereStartsOffTheFxThread() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(windows(), "the stand-in target is a symlink");
+        Assumptions.assumeFalse(windows(), "the stand-in target is a symlink");
         Path folder = Files.createDirectories(dir.toRealPath().resolve("app"));
-        com.editora.process.ExecTargets.setRemoteEnabled(() -> true);
-        com.editora.process.MappedTestTarget target = com.editora.process.MappedTestTarget.register(
-                folder, dir.toRealPath().resolve("mounted"));
-        com.editora.run.RunService service = new com.editora.run.RunService();
-        java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
+        ExecTargets.setRemoteEnabled(() -> true);
+        MappedTestTarget target =
+                MappedTestTarget.register(folder, dir.toRealPath().resolve("mounted"));
+        RunService service = new RunService();
+        CountDownLatch ended = new CountDownLatch(1);
         List<String> out = new CopyOnWriteArrayList<>();
         try {
             listen();
-            FxTestSupport.runOnFx(() -> service.runInDir(
-                    folder, List.of("/bin/sh", "-c", "echo elsewhere"), new com.editora.run.RunService.Listener() {
+            FxTestSupport.runOnFx(() ->
+                    service.runInDir(folder, List.of("/bin/sh", "-c", "echo elsewhere"), new RunService.Listener() {
                         @Override
                         public void onStart(String commandLine) {}
 
@@ -296,7 +306,7 @@ class ProcessesOffFxThreadFxTest {
                             ended.countDown();
                         }
                     }));
-            assertTrue(ended.await(30, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(ended.await(30, TimeUnit.SECONDS));
             assertEquals(List.of("elsewhere"), out);
             assertEquals(1, target.started().size(), "it started on the folder's target");
             FxTestSupport.drainFx();
@@ -305,7 +315,7 @@ class ProcessesOffFxThreadFxTest {
         } finally {
             FxTestSupport.runOnFx(service::shutdown);
             target.unregister();
-            com.editora.process.ExecTargets.setRemoteEnabled(null);
+            ExecTargets.setRemoteEnabled(null);
         }
     }
 
@@ -397,7 +407,7 @@ class ProcessesOffFxThreadFxTest {
         }
 
         @Override
-        public boolean confirmTrust(Path folder, com.editora.build.BuildTrust.Summary summary) {
+        public boolean confirmTrust(Path folder, BuildTrust.Summary summary) {
             asked++;
             assertFalse(summary.items().isEmpty(), "the prompt lists what will run");
             return true;

@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 
 import javafx.animation.PauseTransition;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.control.CheckBox;
@@ -23,6 +24,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.search.FileResult;
@@ -114,7 +116,7 @@ final class SearchInFilesPopup {
         query.textProperty().addListener((o, a, b) -> debounce.playFromStart());
         query.addEventFilter(KeyEvent.KEY_PRESSED, this::onQueryKey);
         // Emacs caret movement + basic editing (registered after onQueryKey so its list navigation wins).
-        com.editora.command.TextInputKeymap.installShared(query);
+        TextInputKeymap.installShared(query);
 
         ControlNames.tip(caseSensitive, tr("search.caseTip"));
         ControlNames.tip(regex, tr("search.regexTip"));
@@ -147,9 +149,9 @@ final class SearchInFilesPopup {
         exclude.setAccessibleText(tr("search.excludePrompt"));
         include.textProperty().addListener((o, a, b) -> debounce.playFromStart());
         exclude.textProperty().addListener((o, a, b) -> debounce.playFromStart());
-        com.editora.command.TextInputKeymap.installShared(rootField);
-        com.editora.command.TextInputKeymap.installShared(include);
-        com.editora.command.TextInputKeymap.installShared(exclude);
+        TextInputKeymap.installShared(rootField);
+        TextInputKeymap.installShared(include);
+        TextInputKeymap.installShared(exclude);
         HBox.setHgrow(include, Priority.ALWAYS);
         HBox.setHgrow(exclude, Priority.ALWAYS);
         HBox globRow = UiZoom.spacing(new HBox(include, exclude), 6);
@@ -158,7 +160,7 @@ final class SearchInFilesPopup {
         list.setItems(rows);
         UiZoom.follow(list, () -> list.setFixedCellSize(UiZoom.px(CELL_HEIGHT)));
         list.setCellFactory(v -> new ResultCell());
-        rows.addListener((javafx.collections.ListChangeListener<Row>) c -> resizeList());
+        rows.addListener((ListChangeListener<Row>) c -> resizeList());
 
         status.getStyleClass().add("fif-status");
         Label title = new Label(tr("search.popupTitle"));
@@ -194,7 +196,7 @@ final class SearchInFilesPopup {
 
     /**
      * As {@link #show(String)}, with the search-root field set to {@code folder} instead of the default when it is
-     * given: a folder's Find in Folder… (Project Map review 3 E10).
+     * given: a folder's Find in Folder….
      */
     void show(@Nullable String selection, @Nullable Path folder) {
         hint.setText(PickerKeys.legend(PickerKeys.hint("open", "↵")));

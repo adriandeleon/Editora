@@ -1,19 +1,50 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
 
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.event.Event;
+import javafx.geometry.Point2D;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DialogPane;
+import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToolBar;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
+import com.editora.config.ConfigManager;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -128,7 +159,7 @@ class SettingsFrameFxTest {
     static boolean rowInView(ListView<Object> sidebar, int i) {
         sidebar.applyCss();
         sidebar.layout(); // what the next pulse would draw
-        var flow = (javafx.scene.control.skin.VirtualFlow<?>) sidebar.lookup(".virtual-flow");
+        var flow = (VirtualFlow<?>) sidebar.lookup(".virtual-flow");
         return flow.getFirstVisibleCell().getIndex() <= i
                 && i <= flow.getLastVisibleCell().getIndex();
     }
@@ -174,7 +205,7 @@ class SettingsFrameFxTest {
             FxTestSupport.runOnFx(() -> assertTrue(selectedRowInView(sidebar), "Sync: Set Up shows the Sync row"));
             search(search, "vim");
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.Label empty = FxTestSupport.field(window, "searchEmpty");
+                Label empty = FxTestSupport.field(window, "searchEmpty");
                 assertTrue(empty.isVisible(), "no Vim keymap exists, so nothing claims to match it");
                 stage.hide();
             });
@@ -187,7 +218,7 @@ class SettingsFrameFxTest {
         return FxTestSupport.callOnFx(() -> {
             ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
             Set<Object> hidden = FxTestSupport.field(window, "searchHiddenCats");
-            Set<Object> out = new java.util.LinkedHashSet<>();
+            Set<Object> out = new LinkedHashSet<>();
             for (Object item : sidebar.getItems()) {
                 if (item.getClass().getSimpleName().equals("Category") && !hidden.contains(item)) {
                     out.add(((Enum<?>) item).name());
@@ -200,7 +231,7 @@ class SettingsFrameFxTest {
     @Test
     void whatASearchFindsDoesNotDependOnThePagesOpenedBeforeIt() throws Exception {
         List<String> queries = List.of("Duplicate Line", "Java Class", "Edit: Cut", "Time", "Emacs");
-        List<Set<Object>> fresh = new java.util.ArrayList<>();
+        List<Set<Object>> fresh = new ArrayList<>();
         try (var fx = FxWindowFixture.create()) {
             SettingsWindow window = fx.controller.settingsWindow;
             FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
@@ -247,14 +278,14 @@ class SettingsFrameFxTest {
             ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
             FxTestSupport.runOnFx(() -> {
                 sidebar.requestFocus();
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         sidebar,
                         new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F, false, !isMac(), false, isMac()));
                 assertSame(search, stage.getScene().getFocusOwner(), "Ctrl/Cmd+F focuses the search");
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         search, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, false, false));
                 assertSame(sidebar, stage.getScene().getFocusOwner(), "Down goes on to the pages");
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         sidebar,
                         new KeyEvent(KeyEvent.KEY_TYPED, "g", "", KeyCode.UNDEFINED, false, false, false, false));
                 assertSame(search, stage.getScene().getFocusOwner(), "a letter typed on the sidebar searches");
@@ -265,22 +296,20 @@ class SettingsFrameFxTest {
     }
 
     private static boolean isMac() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("mac");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
     }
 
     /** Polls {@code condition} on the FX thread until it holds (10 s at most). */
-    static void await(java.util.concurrent.Callable<Boolean> condition, String what) throws Exception {
+    static void await(Callable<Boolean> condition, String what) throws Exception {
         Await.until(() -> onFx(condition), what, Duration.ofSeconds(10));
     }
 
     @Test
     void savingSettingsJsonInAnEditorTabAppliesItAndSaysWhatWasNotUsed() throws Exception {
         try (var fx = FxWindowFixture.create()) {
-            com.editora.config.ConfigManager config = FxTestSupport.field(fx.controller, "config");
+            ConfigManager config = FxTestSupport.field(fx.controller, "config");
             FxTestSupport.runOnFx(() -> config.shared().saveSettings());
-            java.nio.file.Path file = config.getSettingsFile();
+            Path file = config.getSettingsFile();
             SettingsWindow window = fx.controller.settingsWindow;
             FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
             FileWorkflowCoordinator workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
@@ -305,7 +334,7 @@ class SettingsFrameFxTest {
             await(() -> tabSize.getValue() == 7, "the open Settings window to show it");
             SettingsFileNotes notes = FxTestSupport.field(window, "fileNotes");
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.Label issues = FxTestSupport.field(notes, "issues");
+                Label issues = FxTestSupport.field(notes, "issues");
                 assertTrue(issues.isVisible() && issues.getText().contains("tabsize"), issues.getText());
                 FxTestSupport.<Stage>field(window, "stage").hide();
             });
@@ -317,14 +346,14 @@ class SettingsFrameFxTest {
         try (var fx = FxWindowFixture.create()) {
             SettingsWindow window = fx.controller.settingsWindow;
             FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
-            javafx.scene.control.ComboBox<String> language = FxTestSupport.field(window, "languageCombo");
-            com.editora.config.ConfigManager config = FxTestSupport.field(fx.controller, "config");
+            ComboBox<String> language = FxTestSupport.field(window, "languageCombo");
+            ConfigManager config = FxTestSupport.field(fx.controller, "config");
             String start = config.getSettings().getUiLanguage();
             FxTestSupport.runOnFx(() -> {
                 language.requestFocus();
                 // Down on a closed combo commits the next language at once: it used to open a modal per step.
                 for (int i = 0; i < 2; i++) { // Automatic → English → the next language
-                    javafx.event.Event.fireEvent(
+                    Event.fireEvent(
                             language,
                             new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, false, false));
                 }
@@ -332,15 +361,13 @@ class SettingsFrameFxTest {
             FxTestSupport.drainFx();
             FxTestSupport.runOnFx(() -> {
                 assertTrue(
-                        javafx.stage.Window.getWindows().stream()
-                                .noneMatch(w -> w.isShowing()
-                                        && w.getScene().getRoot() instanceof javafx.scene.control.DialogPane),
+                        Window.getWindows().stream()
+                                .noneMatch(w -> w.isShowing() && w.getScene().getRoot() instanceof DialogPane),
                         "no dialog");
                 assertTrue(!start.equals(config.getSettings().getUiLanguage()), "the choice is saved");
-                javafx.scene.Node note =
-                        language.getParent().getChildrenUnmodifiable().get(1);
+                Node note = language.getParent().getChildrenUnmodifiable().get(1);
                 assertTrue(note.isVisible(), "the row says a restart applies it");
-                language.setValue(com.editora.i18n.Messages.current());
+                language.setValue(Messages.current());
                 assertTrue(!note.isVisible(), "the running language: nothing to restart for");
                 FxTestSupport.<Stage>field(window, "stage").hide();
             });
@@ -358,8 +385,8 @@ class SettingsFrameFxTest {
                 a.show(FxTestSupport.<Stage>field(fx.controller, "stage"));
                 b.show(FxTestSupport.<Stage>field(other, "stage"));
             });
-            javafx.scene.control.Label gitStatus = SettingsRig.control(b, "gitStatusLabel");
-            String checking = com.editora.i18n.Messages.tr("settings.git.checking");
+            Label gitStatus = SettingsRig.control(b, "gitStatusLabel");
+            String checking = Messages.tr("settings.git.checking");
             await(() -> !gitStatus.getText().equals(checking), "the first git probe");
             TextField gitPath = SettingsRig.control(b, "gitPathField");
             Spinner<Integer> tabA = FxTestSupport.field(a, "tabSizeSpinner");
@@ -378,7 +405,7 @@ class SettingsFrameFxTest {
                 assertTrue(!gitStatus.getText().equals(checking), "no new git probe for the same command");
                 FxTestSupport.<Stage>field(b, "stage").close(); // closing commits it
             });
-            com.editora.config.ConfigManager config = FxTestSupport.field(fx.controller, "config");
+            ConfigManager config = FxTestSupport.field(fx.controller, "config");
             FxTestSupport.runOnFx(
                     () -> assertEquals("/opt/git/bin/git", config.getSettings().getGitPath()));
             FxTestSupport.runOnFx(() -> FxTestSupport.<Stage>field(a, "stage").hide());
@@ -386,11 +413,11 @@ class SettingsFrameFxTest {
     }
 
     /** Every visible label under {@code root} with exactly {@code text}. */
-    static List<javafx.scene.control.Label> labels(Node root, String text, List<javafx.scene.control.Label> out) {
-        if (root instanceof javafx.scene.control.Label l && text.equals(l.getText())) {
+    static List<Label> labels(Node root, String text, List<Label> out) {
+        if (root instanceof Label l && text.equals(l.getText())) {
             out.add(l);
         }
-        if (root instanceof javafx.scene.Parent p) {
+        if (root instanceof Parent p) {
             p.getChildrenUnmodifiable().forEach(c -> labels(c, text, out));
         }
         return out;
@@ -403,14 +430,13 @@ class SettingsFrameFxTest {
             FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
             FxTestSupport.runOnFx(() -> {
                 Stage stage = FxTestSupport.field(window, "stage");
-                String live = com.editora.i18n.Messages.tr("settings.liveNote");
+                String live = Messages.tr("settings.liveNote");
                 Node footer = stage.getScene().getRoot().lookup(".settings-footer");
-                assertEquals(
-                        1, labels(footer, live, new java.util.ArrayList<>()).size(), "in the footer, on every page");
-                java.util.Map<Object, javafx.scene.layout.Region> pages = FxTestSupport.field(window, "pages");
+                assertEquals(1, labels(footer, live, new ArrayList<>()).size(), "in the footer, on every page");
+                Map<Object, Region> pages = FxTestSupport.field(window, "pages");
                 ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
                 assertTrue(
-                        labels(pages.get(category(sidebar, "GIT")), live, new java.util.ArrayList<>())
+                        labels(pages.get(category(sidebar, "GIT")), live, new ArrayList<>())
                                 .isEmpty(),
                         "not again on the Git page");
                 stage.hide();
@@ -422,9 +448,7 @@ class SettingsFrameFxTest {
      * Answers the next dialog that opens: {@code inspect} sees its pane first, then {@code button} is fired.
      * Runs off the FX thread, because the dialog's showAndWait holds the FX call that opened it.
      */
-    static Thread answerDialog(
-            java.util.function.Consumer<javafx.scene.control.DialogPane> inspect,
-            javafx.scene.control.ButtonType button) {
+    static Thread answerDialog(Consumer<DialogPane> inspect, ButtonType button) {
         Thread t = new Thread(() -> {
             try {
                 Await.holdsWithin(() -> answered(inspect, button), Duration.ofSeconds(10));
@@ -438,21 +462,17 @@ class SettingsFrameFxTest {
     }
 
     /** Answers the showing dialog, if there is one, with {@code button} after {@code inspect} looked at it. */
-    private static boolean answered(
-            java.util.function.Consumer<javafx.scene.control.DialogPane> inspect,
-            javafx.scene.control.ButtonType button) {
+    private static boolean answered(Consumer<DialogPane> inspect, ButtonType button) {
         boolean[] done = {false};
         FxTestSupport.runOnFxUnchecked(() -> {
-            for (javafx.stage.Window w :
-                    javafx.stage.Window.getWindows().stream().toList()) {
-                if (w.isShowing() && w.getScene().getRoot() instanceof javafx.scene.control.DialogPane pane) {
+            for (Window w : Window.getWindows().stream().toList()) {
+                if (w.isShowing() && w.getScene().getRoot() instanceof DialogPane pane) {
                     inspect.accept(pane);
-                    javafx.scene.control.ButtonType match = pane.getButtonTypes().stream()
+                    ButtonType match = pane.getButtonTypes().stream()
                             .filter(bt -> bt.getText().equals(button.getText()))
                             .findFirst()
                             .orElseThrow();
-                    javafx.application.Platform.runLater(
-                            () -> ((javafx.scene.control.Button) pane.lookupButton(match)).fire());
+                    Platform.runLater(() -> ((Button) pane.lookupButton(match)).fire());
                     done[0] = true;
                     return;
                 }
@@ -465,7 +485,7 @@ class SettingsFrameFxTest {
     void resetSaysWhatItClearsKeepsCredentialsDefaultsToCancelAndCanBeUndone() throws Exception {
         try (var fx = FxWindowFixture.create()) {
             SettingsWindow window = fx.controller.settingsWindow;
-            com.editora.config.ConfigManager config = FxTestSupport.field(fx.controller, "config");
+            ConfigManager config = FxTestSupport.field(fx.controller, "config");
             FxTestSupport.runOnFx(() -> {
                 config.getSettings().setFontSize(21);
                 config.getSettings().setAiApiKey("sk-test-not-real");
@@ -477,24 +497,19 @@ class SettingsFrameFxTest {
             Thread answer = answerDialog(
                     pane -> {
                         seen[0] = pane.getContentText();
-                        javafx.scene.control.Button cancel =
-                                FxDialogs.button(pane, javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+                        Button cancel = FxDialogs.button(pane, ButtonBar.ButtonData.CANCEL_CLOSE);
                         seen[1] = String.valueOf(cancel.isDefaultButton());
                     },
                     findButton("settings.reset.button"));
             FxTestSupport.runOnFx(() -> FxTestSupport.call(window, "resetAll", new Class<?>[0]));
             answer.join();
             assertTrue(seen[0].contains("settings.json.before-reset-"), "the dialog names the backup: " + seen[0]);
-            assertTrue(seen[0].contains(com.editora.i18n.Messages.tr("settings.restore.button")), "and how to undo it");
+            assertTrue(seen[0].contains(Messages.tr("settings.restore.button")), "and how to undo it");
             assertEquals("true", seen[1], "Enter cancels");
             // The backup is written on the config writer's thread first; the reset follows when it lands.
-            SettingsRig.awaitFx(
-                    "the reset",
-                    () -> config.getSettings().getFontSize() == new com.editora.config.Settings().getFontSize());
+            SettingsRig.awaitFx("the reset", () -> config.getSettings().getFontSize() == new Settings().getFontSize());
             FxTestSupport.runOnFx(() -> {
-                assertEquals(
-                        new com.editora.config.Settings().getFontSize(),
-                        config.getSettings().getFontSize());
+                assertEquals(new Settings().getFontSize(), config.getSettings().getFontSize());
                 assertEquals("sk-test-not-real", config.getSettings().getAiApiKey(), "credentials are kept");
                 assertEquals(
                         "git@example.invalid:me/sync.git", config.getSettings().getSyncRepoUrl());
@@ -514,10 +529,9 @@ class SettingsFrameFxTest {
                 }
             });
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.Node card = OverlayDriver.card(FxTestSupport.<OverlayHost>field(window, "overlay"));
+                Node card = OverlayDriver.card(FxTestSupport.<OverlayHost>field(window, "overlay"));
                 @SuppressWarnings("unchecked")
-                javafx.scene.control.ListView<java.nio.file.Path> backups =
-                        (javafx.scene.control.ListView<java.nio.file.Path>) card.lookup(".list-view");
+                ListView<Path> backups = (ListView<Path>) card.lookup(".list-view");
                 assertEquals(SettingsResetFlow.backups(config.getSettingsFile()), List.copyOf(backups.getItems()));
                 OverlayDriver.pick(card, backups.getItems().get(0));
             });
@@ -534,9 +548,8 @@ class SettingsFrameFxTest {
     }
 
     /** A dialog button whose label is the catalog text of {@code key} (matched by text, see answerDialog). */
-    static javafx.scene.control.ButtonType findButton(String key) {
-        return new javafx.scene.control.ButtonType(
-                com.editora.i18n.Messages.tr(key), javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+    static ButtonType findButton(String key) {
+        return new ButtonType(Messages.tr(key), ButtonBar.ButtonData.OK_DONE);
     }
 
     @Test
@@ -557,9 +570,8 @@ class SettingsFrameFxTest {
                 window.show(owner);
             });
             FxTestSupport.runOnFx(() -> {
-                javafx.geometry.Point2D centred = WindowPlacement.centered(
-                        new javafx.geometry.Rectangle2D(
-                                owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight()),
+                Point2D centred = WindowPlacement.centered(
+                        new Rectangle2D(owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight()),
                         910,
                         500,
                         WindowPlacement.screenOf(owner));
@@ -573,14 +585,14 @@ class SettingsFrameFxTest {
 
     @Test
     void chordChipsFollowTheAppThemeNotTheEditorTheme() throws Exception {
-        try (var fx = FxWindowFixture.create(java.nio.file.Files.createTempDirectory("editora-fx-test"), shared -> {
+        try (var fx = FxWindowFixture.create(Files.createTempDirectory("editora-fx-test"), shared -> {
             shared.getSettings().setTheme("Editora Dark"); // the editor theme stays Editora Light
         })) {
             SettingsWindow window = fx.controller.settingsWindow;
             FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
             FxTestSupport.runOnFx(() -> {
                 // The app theme in force, as the app sets it at startup (the fixture leaves the default).
-                javafx.application.Application.setUserAgentStylesheet(Themes.stylesheetFor("Editora Dark"));
+                Application.setUserAgentStylesheet(Themes.stylesheetFor("Editora Dark"));
                 ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
                 sidebar.getSelectionModel().select(category(sidebar, "KEYMAPS"));
                 Stage stage = FxTestSupport.field(window, "stage");
@@ -589,12 +601,11 @@ class SettingsFrameFxTest {
                 stage.getScene().getRoot().applyCss();
                 Node chip = stage.getScene().getRoot().lookup(".shortcut-chord");
                 assertTrue(chip != null, "a bound command shows its chord");
-                javafx.scene.paint.Color ink =
-                        (javafx.scene.paint.Color) ((javafx.scene.control.Labeled) chip).getTextFill();
+                Color ink = (Color) ((Labeled) chip).getTextFill();
                 // The dark window's own periwinkle; StyleContrastTest holds that it reads there (ICON-14).
                 assertEquals(ChordChipThemeFxTest.keyInk(stage), ink, "the app theme's periwinkle, not the editor's");
                 stage.hide();
-                javafx.application.Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT));
+                Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT));
             });
         }
     }
@@ -605,44 +616,42 @@ class SettingsFrameFxTest {
             SettingsWindow window = fx.controller.settingsWindow;
             FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
             FxTestSupport.runOnFx(() -> {
-                java.util.Map<Object, javafx.scene.layout.Region> pages = FxTestSupport.field(window, "pages");
+                Map<Object, Region> pages = FxTestSupport.field(window, "pages");
                 ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
-                String beta = com.editora.i18n.Messages.tr("settings.beta");
+                String beta = Messages.tr("settings.beta");
                 for (String name : List.of("REMOTE", "SYNC", "MCP", "AI_GENERAL")) {
-                    javafx.scene.layout.VBox page = (javafx.scene.layout.VBox) pages.get(category(sidebar, name));
+                    VBox page = (VBox) pages.get(category(sidebar, name));
                     assertEquals(
                             1,
-                            labels(page.getChildren().get(0), beta, new java.util.ArrayList<>())
+                            labels(page.getChildren().get(0), beta, new ArrayList<>())
                                     .size(),
                             name);
                 }
                 // Language servers and debugging are out of beta: no pill, like any settled page.
                 for (String name : List.of("APPEARANCE", "LSP", "DEBUG")) {
-                    javafx.scene.layout.VBox page = (javafx.scene.layout.VBox) pages.get(category(sidebar, name));
+                    VBox page = (VBox) pages.get(category(sidebar, name));
                     assertTrue(
-                            labels(page.getChildren().get(0), beta, new java.util.ArrayList<>())
+                            labels(page.getChildren().get(0), beta, new ArrayList<>())
                                     .isEmpty(),
                             name);
                 }
 
                 // Sizes are relative: a larger root font (a user stylesheet, a zoom) reaches the rows' text too.
                 Stage stage = FxTestSupport.field(window, "stage");
-                javafx.scene.Parent root = stage.getScene().getRoot();
+                Parent root = stage.getScene().getRoot();
                 root.applyCss();
-                double before = ((javafx.scene.control.Labeled) root.lookup(".settings-row-title"))
-                        .getFont()
-                        .getSize();
+                double before =
+                        ((Labeled) root.lookup(".settings-row-title")).getFont().getSize();
                 root.setStyle("-fx-font-size: 18px;");
                 root.applyCss();
-                double after = ((javafx.scene.control.Labeled) root.lookup(".settings-row-title"))
-                        .getFont()
-                        .getSize();
+                double after =
+                        ((Labeled) root.lookup(".settings-row-title")).getFont().getSize();
                 assertTrue(after > before + 3, before + " -> " + after);
                 stage.hide();
             });
             // No chord baked into a description: they depend on the keymap.
             for (String key : List.of("settings.toolWindows.stripeNote", "settings.abbrev.note")) {
-                String text = com.editora.i18n.Messages.tr(key);
+                String text = Messages.tr(key);
                 assertTrue(!text.contains("M-1") && !text.contains("C-x"), key + ": " + text);
             }
         }
@@ -653,11 +662,10 @@ class SettingsFrameFxTest {
         try (var fx = FxWindowFixture.create()) {
             SettingsWindow window = fx.controller.settingsWindow;
             FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
-            javafx.scene.control.ToolBar bar = FxTestSupport.field(fx.controller, "toolBar");
-            javafx.scene.control.CheckBox minimap = FxTestSupport.field(window, "minimapCheck");
-            javafx.scene.control.CheckBox git = SettingsRig.control(window, "gitCheck");
-            java.nio.file.Path file = java.nio.file.Files.writeString(
-                    java.nio.file.Files.createTempFile("editora-reapply", ".txt"), "text\n");
+            ToolBar bar = FxTestSupport.field(fx.controller, "toolBar");
+            CheckBox minimap = FxTestSupport.field(window, "minimapCheck");
+            CheckBox git = SettingsRig.control(window, "gitCheck");
+            Path file = Files.writeString(Files.createTempFile("editora-reapply", ".txt"), "text\n");
             FileWorkflowCoordinator workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
             EditorBuffer buffer = FxTestSupport.callOnFx(() -> {
                 EditorBuffer b = new EditorBuffer();
@@ -682,7 +690,7 @@ class SettingsFrameFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

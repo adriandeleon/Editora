@@ -5,8 +5,13 @@ import java.util.List;
 import java.util.Map;
 
 import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.StackPane;
+import javafx.scene.text.Font;
+import javafx.stage.Stage;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.todo.TodoMark;
@@ -258,11 +263,11 @@ class LazyOverlayFxTest {
             b.setInlineValues(Map.of("x", "1"), 0);
         });
         Object whitespace = FxTestSupport.field(b, "whitespace");
-        javafx.scene.text.Font wsFont = FxTestSupport.field(whitespace, "font");
+        Font wsFont = FxTestSupport.field(whitespace, "font");
         assertEquals(21, wsFont.getSize(), 0.01, "the whitespace overlay draws in the editor font");
         assertTrue((boolean) FxTestSupport.field(whitespace, "suppressed"), "and honours large-file mode");
         assertFalse((boolean) FxTestSupport.field(whitespace, "active"));
-        javafx.scene.text.Font ivFont = FxTestSupport.field(FxTestSupport.field(b, "inlineValues"), "font");
+        Font ivFont = FxTestSupport.field(FxTestSupport.field(b, "inlineValues"), "font");
         assertEquals(21, ivFont.getSize(), 0.01, "so does the inline-values overlay");
 
         FxTestSupport.runOnFx(() -> b.setLargeFile(false));
@@ -320,7 +325,7 @@ class LazyOverlayFxTest {
         EditorBuffer b = newBuffer();
         FxTestSupport.runOnFx(() -> {
             b.setContent("alpha beta\n".repeat(20));
-            new javafx.scene.Scene(new StackPane(b.getNode()), 400, 300);
+            new Scene(new StackPane(b.getNode()), 400, 300);
             b.setWhitespaceVisible(true);
             b.setSearchMatches(SearchMatches.of(0, 5), 0);
             FxTestSupport.invokeWith(
@@ -349,18 +354,16 @@ class LazyOverlayFxTest {
     @Test
     void theContextMenuIsBuiltByTheFirstRequestAndReusedAfter() throws Exception {
         EditorBuffer b = newBuffer();
-        javafx.stage.Stage stage = FxTestSupport.callOnFx(javafx.stage.Stage::new);
+        Stage stage = FxTestSupport.callOnFx(Stage::new);
         FxTestSupport.runOnFx(() -> {
             b.setContent("alpha\n");
-            stage.setScene(new javafx.scene.Scene(new StackPane(b.getNode()), 400, 300));
+            stage.setScene(new Scene(new StackPane(b.getNode()), 400, 300));
             stage.show();
             b.getArea()
                     .getOnContextMenuRequested()
-                    .handle(new javafx.scene.input.ContextMenuEvent(
-                            javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, false, null));
+                    .handle(new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, false, null));
         });
-        javafx.scene.control.ContextMenu menu =
-                FxTestSupport.field(FxTestSupport.field(b, "editorMenu"), "contextMenu");
+        ContextMenu menu = FxTestSupport.field(FxTestSupport.field(b, "editorMenu"), "contextMenu");
         assertNotNull(menu, "the first request builds the menu");
         assertTrue(menu.getStyleClass().contains("editor-context-menu"));
         assertFalse(menu.getItems().isEmpty(), "and fills it");
@@ -368,8 +371,7 @@ class LazyOverlayFxTest {
             menu.hide();
             b.getArea()
                     .getOnContextMenuRequested()
-                    .handle(new javafx.scene.input.ContextMenuEvent(
-                            javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, false, null));
+                    .handle(new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, false, null));
         });
         assertSame(
                 menu,

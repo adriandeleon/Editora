@@ -14,6 +14,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.scene.control.ButtonBar;
+import javafx.stage.Window;
+
 import com.editora.config.ConfigManager;
 import com.editora.config.Deployment;
 import com.editora.config.RunConfiguration;
@@ -142,7 +145,7 @@ class DeploymentFxTest {
         }
 
         @Override
-        public javafx.stage.Window window() {
+        public Window window() {
             return null;
         }
 
@@ -279,7 +282,7 @@ class DeploymentFxTest {
         deployments.decisions = new DeploymentCoordinator(new Host()).decisions; // the dialogs, as in the app
         Confirm.Choice words = DeploymentCoordinator.conflictsQuestion(List.of("src/notes.txt"));
 
-        try (DialogAnswers answers = DialogAnswers.pressing(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE)) {
+        try (DialogAnswers answers = DialogAnswers.pressing(ButtonBar.ButtonData.CANCEL_CLOSE)) {
             deploy(new Console());
             Dialogs.Asked asked = answers.only();
             assertEquals(words.title(), asked.title());
@@ -287,15 +290,9 @@ class DeploymentFxTest {
             assertEquals(words.message(), asked.content());
             assertEquals(
                     List.of(
-                            new Dialogs.Answer(
-                                    words.answer(0), javafx.scene.control.ButtonBar.ButtonData.OK_DONE, false, true),
-                            new Dialogs.Answer(
-                                    words.answer(1), javafx.scene.control.ButtonBar.ButtonData.OTHER, false, false),
-                            new Dialogs.Answer(
-                                    words.cancel(),
-                                    javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE,
-                                    true,
-                                    false)),
+                            new Dialogs.Answer(words.answer(0), ButtonBar.ButtonData.OK_DONE, false, true),
+                            new Dialogs.Answer(words.answer(1), ButtonBar.ButtonData.OTHER, false, false),
+                            new Dialogs.Answer(words.cancel(), ButtonBar.ButtonData.CANCEL_CLOSE, true, false)),
                     asked.answers(),
                     "Overwrite is red and never the default; Cancel is");
             assertEquals(

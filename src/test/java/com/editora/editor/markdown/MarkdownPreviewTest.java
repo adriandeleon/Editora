@@ -5,6 +5,9 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
+import com.editora.markdown.MarkdownToc;
+import org.commonmark.node.Node;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -74,7 +77,7 @@ class MarkdownPreviewTest {
         assertEquals("hello-world-1", u.get(2).slug());
         assertNull(u.get(3).slug());
         // The same anchors the table of contents writes (one numbering: MarkdownToc.uniqueAnchor).
-        String toc = com.editora.markdown.MarkdownToc.build("# Hello, World!\n\n## Set `x` up\n\n# Hello, World!\n");
+        String toc = MarkdownToc.build("# Hello, World!\n\n## Set `x` up\n\n# Hello, World!\n");
         for (int i = 0; i < 3; i++) {
             assertTrue(toc.contains("(#" + u.get(i).slug() + ")"), toc);
         }
@@ -105,7 +108,7 @@ class MarkdownPreviewTest {
         assertNotEquals(before.get(0).key(), after.get(0).key(), "the file was replaced: the block is rebuilt");
         assertNotEquals(before.get(1).key(), after.get(1).key(), "an HTML <img> too");
         assertEquals(before.get(2).key(), after.get(2).key());
-        org.commonmark.node.Node ast = MarkdownRenderer.parseForRender(md, false);
+        Node ast = MarkdownRenderer.parseForRender(md, false);
         assertEquals(
                 List.of("a.png", "a.png"), MarkdownPreview.imageDestinations(ast.getFirstChild(), ast.getLastChild()));
     }
@@ -192,6 +195,6 @@ class MarkdownPreviewTest {
         assertEquals(PreviewLayout.DEFAULT, new PreviewLayout(Double.NaN, Double.NaN));
         assertTrue(PreviewLayout.DEFAULT.isDefault());
         assertTrue(new PreviewLayout(1.001, 0.5).isDefault(), "a reset is the default again");
-        org.junit.jupiter.api.Assertions.assertFalse(layout.isDefault());
+        Assertions.assertFalse(layout.isDefault());
     }
 }

@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
@@ -25,6 +26,7 @@ import com.editora.externaltool.ExternalTool;
 import com.editora.externaltool.ToolInvocation;
 import com.editora.process.ProcessRunner;
 import com.editora.run.StackTraceLinks;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -103,7 +105,7 @@ class ExternalToolFlowFxTest {
     }
 
     private String consoleText() throws Exception {
-        org.fxmisc.richtext.CodeArea output = FxTestSupport.field(coordinator.panel(), "output");
+        CodeArea output = FxTestSupport.field(coordinator.panel(), "output");
         return FxTestSupport.callOnFx(output::getText);
     }
 
@@ -338,7 +340,7 @@ class ExternalToolFlowFxTest {
                 new ProcessRunner.Result(0, "new\n", ""),
                 whole);
         // A whole-document rewrite is prepared off the FX thread (PERF-01): it lands a moment later.
-        OnFx.holdsWithin(() -> "new\n".equals(whole.getContent()), java.time.Duration.ofSeconds(10));
+        OnFx.holdsWithin(() -> "new\n".equals(whole.getContent()), Duration.ofSeconds(10));
         assertEquals("new\n", FxTestSupport.callOnFx(whole::getContent), "a whole-buffer result keeps its newline");
         assertEquals(tr("status.externalTool.done", "Format"), host.last);
 

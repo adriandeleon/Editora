@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** An install that cannot be moved aside is refused and left whole, never deleted in place (third review CT6). */
+/** An install that cannot be moved aside is refused and left whole, never deleted in place. */
 class InstallSwapTest {
 
     @Test

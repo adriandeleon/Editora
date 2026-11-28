@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -156,7 +158,7 @@ class StyleContrastTest {
      * does not read. The test walks every rule of the sheets that colour by role and fails any other that sets a
      * text fill to it, so a readable selector it does not name cannot slip through.
      */
-    private static final java.util.Set<String> SUBTLE_TEXT = java.util.Set.of(
+    private static final Set<String> SUBTLE_TEXT = Set.of(
             ".status-bar .status-format-sep", // the dot between the status bar's format segments
             ".text.csv-delimiter", // a CSV file's separators: they mark the columns, the fields are what is read
             ".editor-area .fold-chevron"); // the adaptive theme's fold chevron, a glyph
@@ -330,7 +332,7 @@ class StyleContrastTest {
             String[] bundled = Themes.BUNDLED.get(name);
             Map<String, String> p = bundled != null
                     ? palette(bundled[0])
-                    : builtInPalette(name.toLowerCase(java.util.Locale.ROOT).replace(' ', '-'));
+                    : builtInPalette(name.toLowerCase(Locale.ROOT).replace(' ', '-'));
             for (String surface : List.of("-color-bg-default", "-color-bg-subtle")) {
                 Color ground = color(p, surface);
                 Color ink = ladder(color(p, "-color-bg-default"), offsets, colors);
@@ -392,7 +394,7 @@ class StyleContrastTest {
     /**
      * The Git "untracked" olive and "renamed" violet (also the Project Map's Structure tint) are ladders of the
      * app theme's ground like {@code -state-key}: one fixed light-theme hex read at 3.2:1 on Editora Dark. Each
-     * reads at 4.5:1 on the default and subtle surfaces of every bundled app theme (Map review B20).
+     * reads at 4.5:1 on the default and subtle surfaces of every bundled app theme.
      */
     @Test
     void theGitOliveAndVioletFollowTheAppThemesGround() throws Exception {
@@ -414,7 +416,7 @@ class StyleContrastTest {
                 String[] bundled = Themes.BUNDLED.get(name);
                 Map<String, String> p = bundled != null
                         ? palette(bundled[0])
-                        : builtInPalette(name.toLowerCase(java.util.Locale.ROOT).replace(' ', '-'));
+                        : builtInPalette(name.toLowerCase(Locale.ROOT).replace(' ', '-'));
                 Color ink = ladder(color(p, "-color-bg-default"), offsets, colors);
                 for (String surface : List.of("-color-bg-default", "-color-bg-subtle")) {
                     double ratio = contrast(ink, color(p, surface));
@@ -442,9 +444,8 @@ class StyleContrastTest {
         List<String> problems = new ArrayList<>();
         for (String name : Themes.NAMES) {
             String[] bundled = Themes.BUNDLED.get(name);
-            String base = bundled != null
-                    ? bundled[0]
-                    : name.toLowerCase(java.util.Locale.ROOT).replace(' ', '-');
+            String base =
+                    bundled != null ? bundled[0] : name.toLowerCase(Locale.ROOT).replace(' ', '-');
             Map<String, String> p = bundled != null ? palette(base) : builtInPalette(base);
             Color row = color(p, "-color-bg-subtle");
             Color heat = color(p, "-color-accent-fg");
@@ -487,8 +488,7 @@ class StyleContrastTest {
                     name,
                     bundled != null
                             ? palette(bundled[0])
-                            : builtInPalette(
-                                    name.toLowerCase(java.util.Locale.ROOT).replace(' ', '-')));
+                            : builtInPalette(name.toLowerCase(Locale.ROOT).replace(' ', '-')));
         }
         return out;
     }
@@ -531,7 +531,7 @@ class StyleContrastTest {
         }
     }
 
-    /** A faded Map label recedes but keeps 3.5:1 (Map review B19); moved from ProjectMapLayoutReviewFxTest. */
+    /** A faded Map label recedes but keeps 3.5:1; moved from ProjectMapLayoutReviewFxTest. */
     @Test
     void aFadedMapLabelRecedesButStaysReadableInBothEditoraThemes() throws Exception {
         for (String theme : FLAGSHIP) {
@@ -673,7 +673,7 @@ class StyleContrastTest {
     void theHighContrastEditorThemesReadAtSevenToOne() throws Exception {
         List<String> problems = new ArrayList<>();
         for (String name : List.of(SystemTheme.HIGH_CONTRAST_LIGHT, SystemTheme.HIGH_CONTRAST_DARK)) {
-            String base = name.toLowerCase(java.util.Locale.ROOT).replace(' ', '-');
+            String base = name.toLowerCase(Locale.ROOT).replace(' ', '-');
             String css = read("editor-themes/" + base + ".css");
             Color ground = Color.web(fill(css, ".editor-area", "-fx-background-color"));
             assertEquals(ground, EditorThemes.editorBackgroundFor(name), name + ": the code's ground is the sheet's");

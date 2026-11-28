@@ -4,7 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
+import com.editora.AppInfo;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -178,7 +180,7 @@ final class McpProtocol {
             if (f == null || !f.isObject()) {
                 return new Filters(false, false, false, List.of());
             }
-            java.util.TreeSet<String> uris = new java.util.TreeSet<>();
+            TreeSet<String> uris = new TreeSet<>();
             if (f.path("resourceSubscriptions").isArray()) {
                 f.get("resourceSubscriptions").forEach(u -> {
                     if (u.isTextual() && !u.asText().isEmpty()) {
@@ -231,7 +233,7 @@ final class McpProtocol {
         ObjectNode info = m.createObjectNode();
         info.put("name", "editora");
         info.put("title", "Editora");
-        info.put("version", com.editora.AppInfo.VERSION);
+        info.put("version", AppInfo.VERSION);
         return info;
     }
 }

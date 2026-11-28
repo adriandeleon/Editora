@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckMenuItem;
@@ -11,7 +12,9 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Popup;
@@ -48,7 +51,7 @@ class FocusCommandsFxTest {
     }
 
     /** A shown stage holding {@code root}; the caller closes it. */
-    private static Stage stage(javafx.scene.Parent root) {
+    private static Stage stage(Parent root) {
         Stage stage = new Stage();
         stage.setScene(new Scene(root, 300, 200));
         stage.show();
@@ -328,12 +331,12 @@ class FocusCommandsFxTest {
             FocusCommands.menu(owner, () -> List.of(off));
             assertNull(FocusCommands.actionAt(owner, "terminal.paste"), "a disabled row: nothing to run");
 
-            javafx.scene.control.RadioMenuItem lone = new javafx.scene.control.RadioMenuItem("Lone");
+            RadioMenuItem lone = new RadioMenuItem("Lone");
             FocusCommands.choose(lone);
             assertTrue(lone.isSelected());
             FocusCommands.choose(lone);
             assertFalse(lone.isSelected(), "a radio row with no group turns over");
-            javafx.scene.control.ToggleGroup group = new javafx.scene.control.ToggleGroup();
+            ToggleGroup group = new ToggleGroup();
             lone.setToggleGroup(group);
             FocusCommands.choose(lone);
             FocusCommands.choose(lone);

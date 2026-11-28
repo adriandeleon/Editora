@@ -1,5 +1,6 @@
 package com.editora.run;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -12,6 +13,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import com.editora.Os;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,7 +55,7 @@ public final class PythonInterpreters {
 
     /**
      * With no project root, how many folders above the first {@link #PROJECT_MARKERS project marker} are still
-     * searched: a uv workspace keeps one {@code .venv} at its top for every member package (review 2, B104).
+     * searched: a uv workspace keeps one {@code .venv} at its top for every member package.
      */
     static final int WORKSPACE_LEVELS = 3;
 
@@ -161,7 +164,7 @@ public final class PythonInterpreters {
      * usual install folders), or empty — the {@link Inputs#onPath} for a local resolution.
      */
     public static Optional<String> onAugmentedPath(String name) {
-        List<String> resolved = com.editora.process.ProcessRunner.resolveExecutable(List.of(name));
+        List<String> resolved = ProcessRunner.resolveExecutable(List.of(name));
         String exe = resolved.isEmpty() ? name : resolved.get(0);
         return exe.equals(name) ? Optional.empty() : Optional.of(exe);
     }
@@ -197,7 +200,7 @@ public final class PythonInterpreters {
 
     /** Whether this JVM runs on Windows. */
     public static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     /** Resolves the interpreter for {@code in}. Never null: the last step always answers. */
@@ -326,7 +329,7 @@ public final class PythonInterpreters {
      * {@code projectRoot} (inclusive) is checked for {@link #VENV_DIRS}. With no project root the walk stops at
      * a repository's top (a {@code .git}), {@link #WORKSPACE_LEVELS} folders above the first one holding a {@link
      * #PROJECT_MARKERS project marker} — a uv workspace member's environment is its workspace's, above its own
-     * {@code pyproject.toml} (review 2, B104) — after {@link #NO_PROJECT_LEVELS} folders when there is no marker,
+     * {@code pyproject.toml} — after {@link #NO_PROJECT_LEVELS} folders when there is no marker,
      * or below the home folder: an environment in the home folder itself is never taken for a loose script.
      */
     public static Optional<Path> findProjectVenv(
@@ -388,7 +391,7 @@ public final class PythonInterpreters {
                     .sorted()
                     .filter(d -> isVenv(d, Files::isRegularFile, windows))
                     .forEach(found::add);
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             // unreadable root: the fixed names above are all there is
         }
         return List.copyOf(found);

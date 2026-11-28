@@ -12,6 +12,8 @@ import javafx.scene.control.SeparatorMenuItem;
 
 import com.editora.config.ProjectMapState;
 import com.editora.config.ProjectMapWorkingSet;
+import com.editora.editor.RowReasons;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -48,7 +50,7 @@ final class ProjectMapWorkingSets {
     /** Show Working Set… ({@code delete} false) and Delete Working Set…: the folder's sets, the one picked shown or deleted. */
     private void pick(boolean delete) {
         Path root = view.root;
-        List<ProjectMapWorkingSet> mine = root != null && com.editora.vfs.Vfs.isLocal(root) ? forRoot() : List.of();
+        List<ProjectMapWorkingSet> mine = root != null && Vfs.isLocal(root) ? forRoot() : List.of();
         view.pick(
                 delete ? "projectMap.deleteWorkingSet" : "projectMap.showWorkingSet",
                 mine.stream().map(ProjectMapWorkingSet::getName).toList(),
@@ -88,10 +90,10 @@ final class ProjectMapWorkingSets {
     void fill() {
         List<MenuItem> items = new ArrayList<>();
         Path root = view.root;
-        boolean local = root != null && com.editora.vfs.Vfs.isLocal(root);
+        boolean local = root != null && Vfs.isLocal(root);
         MenuItem save =
                 MapButtonCommands.row(new MenuItem(tr("project.map.workingSets.save")), "projectMap.saveWorkingSet");
-        com.editora.editor.RowReasons.when(save, local, "row.unavailable.needsLocalFolder");
+        RowReasons.when(save, local, "row.unavailable.needsLocalFolder");
         save.setOnAction(event -> askAndSave());
         items.add(save);
         items.add(new SeparatorMenuItem());
@@ -123,7 +125,7 @@ final class ProjectMapWorkingSets {
 
     /** A row that says something about the list (none here, a remote folder): a label, not a command. */
     private static MenuItem disabled(String text) {
-        return com.editora.editor.RowReasons.placeholder(new MenuItem(text));
+        return RowReasons.placeholder(new MenuItem(text));
     }
 
     /** Save current as…: asks for a name (the current set's offered), then {@link #save}. */

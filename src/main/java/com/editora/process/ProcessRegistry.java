@@ -6,6 +6,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,12 +14,18 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 
+import javafx.application.Platform;
+
+import com.editora.Os;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -325,7 +332,7 @@ public final class ProcessRegistry {
      * TEST SEAM — a task on the grace-period scheduler due {@link #GRACE_MS} from now: once it has run, so has
      * every grace-period task scheduled before it (one thread, earlier first).
      */
-    static java.util.concurrent.Future<?> afterGraceForTest() {
+    static Future<?> afterGraceForTest() {
         return SCHEDULER.schedule(() -> {}, GRACE_MS, TimeUnit.MILLISECONDS);
     }
 
@@ -393,7 +400,7 @@ public final class ProcessRegistry {
             ProcessRunner.applyStandardEnv(pb);
             Process kill = pb.start();
             kill.waitFor(2, TimeUnit.SECONDS);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             // no `kill`: the scheduled killTree is the fallback
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -401,7 +408,7 @@ public final class ProcessRegistry {
     }
 
     private static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     /** {@link #killTree} for a child on another machine: the target signals the group, there are no handles. */
@@ -459,14 +466,14 @@ public final class ProcessRegistry {
     /** Whether this is the JavaFX application thread; false where the toolkit is not loaded. */
     private static boolean onFxThread() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
     }
 
     private static List<ProcessHandle> descendantsOf(Process process) {
-        com.editora.perf.BlockingSites.enter("ProcessRegistry.descendants");
+        BlockingSites.enter("ProcessRegistry.descendants");
         try {
             return process.descendants().toList();
         } catch (RuntimeException ignored) {
@@ -631,7 +638,7 @@ public final class ProcessRegistry {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REMOTE_KILL_WAIT_MS);
         for (Thread t : asking) {
             try {
-                t.join(java.time.Duration.ofNanos(Math.max(1, deadline - System.nanoTime())));
+                t.join(Duration.ofNanos(Math.max(1, deadline - System.nanoTime())));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
@@ -690,7 +697,7 @@ public final class ProcessRegistry {
         if (legacy == null) {
             return;
         }
-        com.editora.perf.BlockingSites.enter("ProcessRegistry.reapOrphans");
+        BlockingSites.enter("ProcessRegistry.reapOrphans");
         int reaped = 0;
         List<LedgerEntry> remoteOrphans = new ArrayList<>();
         for (Path file : ledgerFiles(legacy)) {
@@ -787,7 +794,7 @@ public final class ProcessRegistry {
         if (dir == null || legacyName == null || !Files.isDirectory(dir)) {
             return out;
         }
-        try (java.util.stream.Stream<Path> siblings = Files.list(dir)) {
+        try (Stream<Path> siblings = Files.list(dir)) {
             siblings.filter(p -> isOwnLedgerName(
                             legacyName.toString(), p.getFileName().toString()))
                     .filter(Files::isRegularFile)
@@ -1106,7 +1113,7 @@ public final class ProcessRegistry {
             }
             return;
         }
-        com.editora.perf.BlockingSites.enter("ProcessRegistry.writeLedger");
+        BlockingSites.enter("ProcessRegistry.writeLedger");
         synchronized (LEDGER_FILE_LOCK) {
             // Snapshot inside the lock: two writers racing with the snapshot outside could land out of order
             // and leave the older rows on disk.

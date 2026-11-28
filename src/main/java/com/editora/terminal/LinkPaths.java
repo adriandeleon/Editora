@@ -3,7 +3,9 @@ package com.editora.terminal;
 import java.net.URI;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.function.Function;
 
+import com.editora.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -45,7 +47,7 @@ public final class LinkPaths {
      * container mounts). Null when it is not a path or there is no directory to resolve a relative one against.
      * {@code ~} is not expanded: it is that machine's home, not this one's.
      */
-    public static @Nullable Path resolveOn(String token, String cwd, java.util.function.Function<String, Path> toPath) {
+    public static @Nullable Path resolveOn(String token, String cwd, Function<String, Path> toPath) {
         if (token == null || token.isBlank()) return null;
         try {
             if (token.startsWith("/")) return toPath.apply(token).normalize();
@@ -83,7 +85,7 @@ public final class LinkPaths {
             // which is how ls --hyperlink and every OSC 7 spell a local file.
             if (host != null && !ShellIntegration.isThisMachine(host)) return null;
             if (uri.getPath() == null) return null;
-            return Paths.get(uriPath(uri.getPath(), com.editora.Os.isWindows())).normalize();
+            return Paths.get(uriPath(uri.getPath(), Os.isWindows())).normalize();
         } catch (Exception e) {
             return null;
         }

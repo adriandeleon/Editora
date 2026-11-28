@@ -1,14 +1,22 @@
 package com.editora.ui;
 
+import java.util.List;
+
 import javafx.geometry.Bounds;
 import javafx.scene.Scene;
+import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.effect.DropShadow;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.stage.PopupWindow;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.command.KeymapManager;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -71,18 +79,18 @@ class MenuPopupBoundsFxTest {
         });
         try {
             Window popup = FxTestSupport.callOnFx(() -> Window.getWindows().stream()
-                    .filter(w -> w.isShowing() && w instanceof javafx.stage.PopupWindow)
+                    .filter(w -> w.isShowing() && w instanceof PopupWindow)
                     .findFirst()
                     .orElse(null));
-            org.junit.jupiter.api.Assumptions.assumeTrue(
+            Assumptions.assumeTrue(
                     popup != null, "the headless platform did not map a popup window; run this on a desktop");
 
-            if (!com.editora.command.KeymapManager.isMac()) {
+            if (!KeymapManager.isMac()) {
                 // The menu's rows were built by this, its first opening (PERF-14), and are in the popup it shows.
                 FxTestSupport.runOnFx(() -> {}); // one more turn for the popup's skin
-                java.util.List<String> titles =
+                List<String> titles =
                         FxTestSupport.callOnFx(() -> popup.getScene().getRoot().lookupAll(".menu-item-title").stream()
-                                .map(n -> ((javafx.scene.control.Label) n).getText())
+                                .map(n -> ((Label) n).getText())
                                 .filter(t -> t != null && !t.isBlank())
                                 .toList());
                 assertTrue(titles.size() > 3, "the first opening put the menu's rows in its popup: " + titles);
@@ -117,10 +125,10 @@ class MenuPopupBoundsFxTest {
     @Test
     void aPopupsShadowNeverReachesAboveThePopup() throws Exception {
         DropShadow shadow = FxTestSupport.callOnFx(() -> {
-            javafx.scene.layout.Region r = new javafx.scene.layout.Region();
+            Region r = new Region();
             r.getStyleClass().add("context-menu");
             r.setPrefSize(300, 400);
-            javafx.scene.layout.StackPane root = new javafx.scene.layout.StackPane(r);
+            StackPane root = new StackPane(r);
             Scene s = new Scene(root, 600, 700);
             s.getStylesheets()
                     .add(MenuPopupBoundsFxTest.class

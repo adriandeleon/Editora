@@ -3,13 +3,16 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
+import javafx.scene.Node;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.command.KeyDispatcher;
 import com.editora.ui.ProjectPanel.RowKey;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -72,7 +75,7 @@ class ProjectPanelRowKeysFxTest {
     }
 
     /** Delivers a key press to the panel's key handler as if {@code target} had the focus. */
-    private static KeyEvent deliver(ProjectPanel panel, javafx.scene.Node target, KeyCode code) {
+    private static KeyEvent deliver(ProjectPanel panel, Node target, KeyCode code) {
         KeyEvent e =
                 new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false).copyFor(target, target);
         FxTestSupport.invokeWith(panel, "onKey", KeyEvent.class, e);
@@ -97,13 +100,11 @@ class ProjectPanelRowKeysFxTest {
         Harness h = harness();
         FxTestSupport.runOnFx(() -> {
             assertEquals(
-                    java.util.Set.of("f2", "delete", "M-insert", "Cmd-n"),
-                    h.tree().getProperties().get(com.editora.command.KeyDispatcher.CLAIMED_KEYS));
-            assertTrue(!h.panel().getProperties().containsKey(com.editora.command.KeyDispatcher.CLAIMED_KEYS));
+                    Set.of("f2", "delete", "M-insert", "Cmd-n"),
+                    h.tree().getProperties().get(KeyDispatcher.CLAIMED_KEYS));
+            assertTrue(!h.panel().getProperties().containsKey(KeyDispatcher.CLAIMED_KEYS));
             // The filter field claims only its own selection chords (C-n / C-p), never the row keys.
-            assertEquals(
-                    java.util.Set.of("C-n", "C-p"),
-                    h.filter().getProperties().get(com.editora.command.KeyDispatcher.CLAIMED_KEYS));
+            assertEquals(Set.of("C-n", "C-p"), h.filter().getProperties().get(KeyDispatcher.CLAIMED_KEYS));
         });
     }
 

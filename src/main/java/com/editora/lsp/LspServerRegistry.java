@@ -1,11 +1,16 @@
 package com.editora.lsp;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import com.editora.run.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -68,14 +73,13 @@ public final class LspServerRegistry {
     public static String workspaceDirName(Path root) {
         String key = root == null ? "" : root.toAbsolutePath().toString();
         try {
-            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            byte[] h = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder(16);
             for (int i = 0; i < 8; i++) {
                 sb.append(Character.forDigit((h[i] >> 4) & 0xF, 16)).append(Character.forDigit(h[i] & 0xF, 16));
             }
             return sb.toString();
-        } catch (java.security.NoSuchAlgorithmException e) {
+        } catch (NoSuchAlgorithmException e) {
             return Integer.toHexString(key.hashCode()); // SHA-256 is always present; defensive fallback
         }
     }
@@ -375,14 +379,14 @@ public final class LspServerRegistry {
     /**
      * As {@link #protocolLanguageId(String)} for the document {@code file}: an XML-routed DTD ({@code .dtd},
      * {@code .ent}, {@code .mod}) opens as {@code dtd} and an XSLT stylesheet as {@code xsl}, the ids vscode-xml
-     * sends lemminx for them (XML review A8). lemminx itself tells a DTD by its URI, so this only keeps Editora in
+     * sends lemminx for them. lemminx itself tells a DTD by its URI, so this only keeps Editora in
      * step with the reference client.
      */
     public static String protocolLanguageId(String routeLanguageId, @Nullable Path file) {
         String id = protocolLanguageId(routeLanguageId);
         Path name = file == null ? null : file.getFileName();
         if ("json".equals(routeLanguageId) && file != null) {
-            return JsonServer.languageId(file); // comments and trailing commas allowed where they are (JS review A102)
+            return JsonServer.languageId(file); // comments and trailing commas allowed where they are
         }
         return "xml".equals(routeLanguageId) && name != null ? XmlServer.languageId(name.toString()) : id;
     }
@@ -392,7 +396,7 @@ public final class LspServerRegistry {
      * project files ({@link #PYTHON_PROJECT_MARKERS}) first, then the repository,
      * and only then a {@code requirements.txt}/{@code Pipfile}. Nearest-of-any let a {@code docs/requirements.txt}
      * (Read the Docs) make {@code docs/} a server root of its own, where the project's package did not resolve
-     * (review B9). Kotlin: a Gradle settings file first, so a multi-module build is one root. Every other server:
+     *. Kotlin: a Gradle settings file first, so a multi-module build is one root. Every other server:
      * its markers as one tier.
      */
     public static List<List<String>> rootMarkerTiersForServer(String serverId) {
@@ -414,7 +418,7 @@ public final class LspServerRegistry {
         if (MAVEN_POM_SERVER_ID.equals(serverId)) {
             // The nearest pom first, then the repository; the coordinator then widens a pom root to the outermost
             // pom of its contiguous chain (RootResolver.outermostContiguous), so a reactor opened without a
-            // project is one lemminx-maven JVM, not one per module (Maven review C11).
+            // project is one lemminx-maven JVM, not one per module.
             return List.of(List.of("pom.xml"), List.of(".git"));
         }
         return List.of(rootMarkersForServer(serverId));
@@ -442,7 +446,7 @@ public final class LspServerRegistry {
      * As {@link #displayNameFor(String)} for a server started with {@code argv}: the HTML, CSS and JSON servers are
      * named by their program ({@code vscode-html-language-server}) when the command starts with a generic launcher —
      * {@code node …/htmlServerNodeMain.js}, a wrapper script — whose name would say "node" in the status bar and
-     * could not tell the three apart (HTML review A15). A command running another program keeps that program's name.
+     * could not tell the three apart. A command running another program keeps that program's name.
      * Pure.
      */
     public static @Nullable String displayNameFor(@Nullable String serverId, @Nullable List<String> argv) {
@@ -452,7 +456,7 @@ public final class LspServerRegistry {
         }
         String exe = argv == null || argv.isEmpty() ? "" : argv.get(0);
         String base = exe.substring(Math.max(exe.lastIndexOf('/'), exe.lastIndexOf('\\')) + 1)
-                .toLowerCase(java.util.Locale.ROOT);
+                .toLowerCase(Locale.ROOT);
         if (base.endsWith(".exe")) {
             base = base.substring(0, base.length() - 4);
         }
@@ -488,15 +492,15 @@ public final class LspServerRegistry {
      * server are otherwise off from {@code Settings.largeFileThreshold}, 50,000 lines by default since
      * 2026-11-22, when these overrides equal it; they stay for a user who lowers it). Pyright
      * checks a 10,000-line file in about four seconds, and long generated or vendored Python modules are
-     * common, so Python keeps it to 50,000 lines (Python review B10). jdtls reconciles a 12,000-line file in well
+     * common, so Python keeps it to 50,000 lines. jdtls reconciles a 12,000-line file in well
      * under a second, and large generated parsers, protobuf classes and legacy classes lost every diagnostic and
-     * navigation, so Java keeps it to 50,000 lines too (Java review C16). lemminx validates and outlines a
+     * navigation, so Java keeps it to 50,000 lines too. lemminx validates and outlines a
      * 60,000-line document in under a second, so XML keeps it to {@link XmlServer#HEAVY_FILE_LINE_LIMIT} (XML review
      * A10). vscode-html-language-server answers a 48,000-line page in under 0.3 s (symbols, folding, formatting), so
-     * HTML keeps it to 50,000 lines (HTML review A14). tsserver reports a 20,000-line TypeScript file's diagnostics
+     * HTML keeps it to 50,000 lines. tsserver reports a 20,000-line TypeScript file's diagnostics
      * 1.6 s after it opens and completes in 8–16 ms, while generated API clients, big reducers and {@code
      * lib.dom.d.ts} (45,000 lines, reached by Go to Definition) had no server at all, so JavaScript and TypeScript
-     * keep it to 50,000 lines too (JS review E103). 0 = the tier's default (no server).
+     * keep it to 50,000 lines too. 0 = the tier's default (no server).
      */
     public static int heavyFileLspLineLimit(String languageId) {
         if ("xml".equals(languageId)) {
@@ -510,7 +514,7 @@ public final class LspServerRegistry {
 
     /**
      * Pure: whether a file of {@code lines} lines in {@code languageId} gets its language server. The limit is
-     * inclusive: "up to 50,000 lines" keeps a file of exactly 50,000 (Python review 2 E109).
+     * inclusive: "up to 50,000 lines" keeps a file of exactly 50,000.
      */
     public static boolean lspAllowedForSize(String languageId, boolean heavyFile, int lines) {
         return !heavyFile || lines <= heavyFileLspLineLimit(languageId);
@@ -519,7 +523,7 @@ public final class LspServerRegistry {
     /**
      * Pure: the line count a reader means, from the editor's paragraph count. A file that ends with a line break
      * has an empty last paragraph, which is not a line: a 49,999-line file with a final newline is 50,000
-     * paragraphs, and counting those lost Pyright below the documented limit (Python review 2 E109).
+     * paragraphs, and counting those lost Pyright below the documented limit.
      */
     public static int lineCount(int paragraphs, boolean lastParagraphEmpty) {
         return paragraphs > 1 && lastParagraphEmpty ? paragraphs - 1 : paragraphs;
@@ -558,7 +562,7 @@ public final class LspServerRegistry {
         }
         String configured = commands == null ? null : commands.get(d.id);
         String cmd = configured == null || configured.isBlank() ? d.defaultCommand : configured;
-        return new ServerSpec(d.id, com.editora.run.ProgramArgs.commandLine(cmd), d.rootMarkers);
+        return new ServerSpec(d.id, ProgramArgs.commandLine(cmd), d.rootMarkers);
     }
 
     /**
@@ -586,7 +590,7 @@ public final class LspServerRegistry {
      * Whether {@code argv} loads code from a path of this machine: a {@code -cp}/{@code -classpath}/
      * {@code --class-path}/{@code -jar} argument that is a path. {@code java -cp "<config>/plugins/lsp/maven/*" …}
      * starts with a bare {@code java}, yet sent to an SSH host it ran with a classpath that exists only here and
-     * crash-looped (review 2, A5). Pure.
+     * crash-looped. Pure.
      */
     static boolean loadsLocalPath(List<String> argv) {
         for (int i = 1; i + 1 < argv.size(); i++) {
@@ -608,7 +612,7 @@ public final class LspServerRegistry {
         if (def.isEmpty() && (configured == null || configured.isBlank())) {
             return List.of();
         }
-        return com.editora.run.ProgramArgs.commandLine(configured == null || configured.isBlank() ? def : configured);
+        return ProgramArgs.commandLine(configured == null || configured.isBlank() ? def : configured);
     }
 
     /**

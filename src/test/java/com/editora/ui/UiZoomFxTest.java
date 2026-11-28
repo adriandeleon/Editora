@@ -3,10 +3,13 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.application.Application;
+import javafx.geometry.Insets;
 import javafx.scene.Group;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -14,6 +17,7 @@ import javafx.stage.Stage;
 
 import com.editora.config.Settings;
 import com.editora.editor.UiZoom;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -46,7 +50,7 @@ class UiZoomFxTest {
         FxTestSupport.runOnFx(UiZoom::install);
         // The FX thread never reads or scales a sheet (PERF-01): the launch makes the copies its window needs ahead,
         // off it, and so does this test, for the zooms it switches to, before it reads them on the FX thread.
-        String theme = FxTestSupport.callOnFx(javafx.application.Application::getUserAgentStylesheet);
+        String theme = FxTestSupport.callOnFx(Application::getUserAgentStylesheet);
         List<String> sheets = new ArrayList<>(List.of(APP_CSS));
         sheets.addAll(FxTestSupport.callOnFx(() -> new ArrayList<>(mainScene().getStylesheets())));
         if (theme != null) {
@@ -111,7 +115,7 @@ class UiZoomFxTest {
             List<String> before = new ArrayList<>(scene.getStylesheets());
             assertTrue(before.contains(APP_CSS), "precondition: the window carries app.css");
             Label label = new Label("status");
-            ((javafx.scene.layout.Pane) scene.getRoot()).getChildren().add(label);
+            ((Pane) scene.getRoot()).getChildren().add(label);
             try {
                 scene.getRoot().applyCss();
                 double size = label.getFont().getSize();
@@ -121,7 +125,7 @@ class UiZoomFxTest {
                 assertFalse(scene.getStylesheets().contains(APP_CSS), "app.css is replaced by its zoomed copy");
                 assertEquals(before, UiZoom.bases(scene.getStylesheets()));
                 assertEquals(size * 1.5, label.getFont().getSize(), 0.01, "every font follows the root size");
-                String theme = javafx.application.Application.getUserAgentStylesheet();
+                String theme = Application.getUserAgentStylesheet();
                 assertNotEquals(UiZoom.base(theme), theme, "the theme's sheet is zoomed too");
 
                 assertFalse(Themes.applyUiZoom(150), "no change, nothing to do");
@@ -130,7 +134,7 @@ class UiZoomFxTest {
                 assertEquals(before, new ArrayList<>(scene.getStylesheets()));
                 assertEquals(size, label.getFont().getSize(), 0.01);
             } finally {
-                ((javafx.scene.layout.Pane) scene.getRoot()).getChildren().remove(label);
+                ((Pane) scene.getRoot()).getChildren().remove(label);
             }
         });
     }
@@ -184,7 +188,7 @@ class UiZoomFxTest {
 
             Themes.applyUiZoom(150);
             assertEquals(420, panel.getPrefWidth(), 0.01);
-            assertEquals(new javafx.geometry.Insets(12, 18, 12, 18), box.getPadding());
+            assertEquals(new Insets(12, 18, 12, 18), box.getPadding());
             assertEquals(9, box.getSpacing(), 0.01);
             assertEquals(Double.MAX_VALUE, free.getMaxWidth(), "no limit is not a length");
             assertEquals(Region.USE_COMPUTED_SIZE, computed.getPrefHeight(), "computed is not a length");
@@ -206,7 +210,7 @@ class UiZoomFxTest {
             page.getStylesheets().add(UiZoom.sheet(APP_CSS));
             UiZoom.pin(page);
             assertEquals(List.of(APP_CSS), new ArrayList<>(page.getStylesheets()));
-            String theme = javafx.application.Application.getUserAgentStylesheet();
+            String theme = Application.getUserAgentStylesheet();
             assertEquals(UiZoom.base(theme), page.getUserAgentStylesheet(), "the theme at 100%, not the zoomed one");
 
             Themes.applyUiZoom(100);
@@ -249,7 +253,7 @@ class UiZoomFxTest {
         s.setUiZoom(10);
         assertEquals(Settings.MIN_UI_ZOOM, s.getUiZoom());
         s.setUiZoom(130);
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var mapper = new ObjectMapper();
         assertEquals(
                 130,
                 mapper.readValue(mapper.writeValueAsString(s), Settings.class).getUiZoom());

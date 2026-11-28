@@ -1,17 +1,32 @@
 package com.editora.editor.markdown;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import javafx.collections.FXCollections;
+import javafx.css.PseudoClass;
+import javafx.geometry.Bounds;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Separator;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.FlowPane;
 import javafx.util.StringConverter;
 
+import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuIcons;
 import com.editora.editor.UiZoom;
+import com.editora.markdown.MarkdownHeading;
+import com.editora.markdown.MarkdownInline;
+import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -25,7 +40,7 @@ import static com.editora.i18n.Messages.tr;
  */
 public final class MarkdownFormatBar {
 
-    private static final javafx.css.PseudoClass SELECTED = javafx.css.PseudoClass.getPseudoClass("selected");
+    private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
     /** Set on a view while the primary button is down in it: a selection being dragged out is not finished. */
     private static final String DRAGGING = "editora.formatBar.dragging";
 
@@ -37,7 +52,7 @@ public final class MarkdownFormatBar {
 
     private final EditorBuffer buffer;
     /** The inline markers whose buttons light up when the selection already carries them. */
-    private final java.util.Map<Button, String> toggles = new java.util.LinkedHashMap<>();
+    private final Map<Button, String> toggles = new LinkedHashMap<>();
 
     private final ComboBox<Integer> heading;
     /** True while {@link #sync} sets the Style box, so that is not taken for the user picking a level. */
@@ -54,7 +69,7 @@ public final class MarkdownFormatBar {
         node.setFocusTraversable(false);
         UiZoom.padding(node, 3);
         node.setAlignment(Pos.CENTER_LEFT);
-        node.setRowValignment(javafx.geometry.VPos.CENTER);
+        node.setRowValignment(VPos.CENTER);
         heading = headingBox(buffer);
 
         // Icon glyphs (the same MenuIcons used by the editor right-click menu) instead of letter labels —
@@ -74,7 +89,7 @@ public final class MarkdownFormatBar {
                                     MenuIcons.table(),
                                     "tooltip.markdown.insertTable",
                                     buffer::insertTypstTableInteractive),
-                            new Separator(javafx.geometry.Orientation.VERTICAL),
+                            new Separator(Orientation.VERTICAL),
                             heading);
         } else {
             node.getChildren()
@@ -95,7 +110,7 @@ public final class MarkdownFormatBar {
                                     "tooltip.markdown.blockquote",
                                     () -> buffer.markdown().formatBlockquote()),
                             button(MenuIcons.table(), "tooltip.markdown.insertTable", buffer::insertTableInteractive),
-                            new Separator(javafx.geometry.Orientation.VERTICAL),
+                            new Separator(Orientation.VERTICAL),
                             heading);
         }
     }
@@ -120,13 +135,13 @@ public final class MarkdownFormatBar {
      * Keeps the bar away while a selection is still being dragged out with the mouse: it comes up on
      * release ({@code onRelease} asks for the update), not over the text the pointer is heading for.
      */
-    public static void trackMouse(org.fxmisc.richtext.CodeArea view, Runnable onRelease) {
-        view.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> {
-            if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+    public static void trackMouse(CodeArea view, Runnable onRelease) {
+        view.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (e.getButton() == MouseButton.PRIMARY) {
                 view.getProperties().put(DRAGGING, Boolean.TRUE);
             }
         });
-        view.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_RELEASED, e -> {
+        view.addEventFilter(MouseEvent.MOUSE_RELEASED, e -> {
             if (view.getProperties().remove(DRAGGING) != null) {
                 onRelease.run();
             }
@@ -134,7 +149,7 @@ public final class MarkdownFormatBar {
     }
 
     /** Whether {@code view}'s selection calls for the bar: some text other than blanks, and not mid-drag. */
-    public static boolean wanted(org.fxmisc.richtext.CodeArea view) {
+    public static boolean wanted(CodeArea view) {
         return view.getSelection().getLength() > 0
                 && !view.getProperties().containsKey(DRAGGING)
                 && !view.getSelectedText().isBlank();
@@ -158,9 +173,9 @@ public final class MarkdownFormatBar {
     }
 
     /** Shows the bar for {@code view}'s selection inside {@code pane}; false when the caret is not on screen. */
-    public boolean showFor(org.fxmisc.richtext.CodeArea view, javafx.scene.layout.AnchorPane pane) {
-        javafx.geometry.Bounds screen = view.getCaretBounds().orElse(null);
-        javafx.geometry.Bounds local = screen == null ? null : pane.screenToLocal(screen);
+    public boolean showFor(CodeArea view, AnchorPane pane) {
+        Bounds screen = view.getCaretBounds().orElse(null);
+        Bounds local = screen == null ? null : pane.screenToLocal(screen);
         if (local == null) {
             node.setVisible(false);
             return false;
@@ -169,7 +184,7 @@ public final class MarkdownFormatBar {
         // selection or a scroll (PERF-10).
         boolean placedNow = node.getParent() != pane || !node.isVisible();
         if (node.getParent() != pane) {
-            if (node.getParent() instanceof javafx.scene.layout.AnchorPane old) {
+            if (node.getParent() instanceof AnchorPane old) {
                 old.getChildren().remove(node);
             }
             pane.getChildren().add(node);
@@ -186,9 +201,9 @@ public final class MarkdownFormatBar {
         double w = Math.min(node.prefWidth(-1), room);
         double h = node.prefHeight(w);
         var sel = view.getSelection();
-        boolean oneLine = view.offsetToPosition(sel.getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+        boolean oneLine = view.offsetToPosition(sel.getStart(), TwoDimensional.Bias.Forward)
                         .getMajor()
-                == view.offsetToPosition(sel.getEnd(), org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
+                == view.offsetToPosition(sel.getEnd(), TwoDimensional.Bias.Backward)
                         .getMajor();
         boolean below = !oneLine && view.getCaretPosition() >= sel.getEnd();
         double x = Math.max(0, Math.min(local.getMinX(), Math.max(0, pane.getWidth() - w)));
@@ -201,31 +216,25 @@ public final class MarkdownFormatBar {
     private void sync() {
         // The lines of the selection and one either side, read once: the buttons and the Style value used to
         // copy the whole document once each, on every Shift+arrow and scroll pulse (PERF-08, Pauta 6.2.0).
-        org.fxmisc.richtext.CodeArea a = buffer.getFocusedArea() != null ? buffer.getFocusedArea() : buffer.getArea();
+        CodeArea a = buffer.getFocusedArea() != null ? buffer.getFocusedArea() : buffer.getArea();
         var sel = a.getSelection();
         int first = Math.max(
                 0,
-                a.offsetToPosition(sel.getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                                .getMajor()
-                        - 1);
+                a.offsetToPosition(sel.getStart(), TwoDimensional.Bias.Forward).getMajor() - 1);
         int last = Math.min(
                 a.getParagraphs().size() - 1,
-                a.offsetToPosition(sel.getEnd(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                                .getMajor()
-                        + 1);
+                a.offsetToPosition(sel.getEnd(), TwoDimensional.Bias.Forward).getMajor() + 1);
         int base = a.getAbsolutePosition(first, 0);
         String around = a.getText(first, 0, last, a.getParagraphLength(last));
         boolean typst = buffer.isTypst();
         toggles.forEach((b, marker) -> b.pseudoClassStateChanged(
                 SELECTED,
-                !typst
-                        && com.editora.markdown.MarkdownInline.isMarked(
-                                around, sel.getStart() - base, sel.getEnd() - base, marker)));
+                !typst && MarkdownInline.isMarked(around, sel.getStart() - base, sel.getEnd() - base, marker)));
         for (Node n : node.getChildren()) {
             if (n instanceof Button b && b.getProperties().get(HINT) instanceof String key) {
                 // one string again, so a screen reader hears the chord the tooltip shows
                 String name = hint(tr(key), buffer.markdown().chord(commandFor(key, buffer.isTypst())));
-                com.editora.editor.ControlNames.name(b, name);
+                ControlNames.name(b, name);
             }
         }
         syncing = true;
@@ -233,7 +242,7 @@ public final class MarkdownFormatBar {
             heading.setValue(
                     typst
                             ? buffer.markdown().headingLevel()
-                            : com.editora.markdown.MarkdownHeading.levelAt(around, a.getCaretPosition() - base));
+                            : MarkdownHeading.levelAt(around, a.getCaretPosition() - base));
         } finally {
             syncing = false;
         }
@@ -270,7 +279,7 @@ public final class MarkdownFormatBar {
         b.getStyleClass().addAll("flat", "md-fmt-btn");
         b.setFocusTraversable(false);
         String name = tr(tooltipKey); // icon-only: the tooltip text is its name (sync adds the command's chord)
-        com.editora.editor.ControlNames.name(b, name);
+        ControlNames.name(b, name);
         b.getProperties().put(HINT, tooltipKey);
         b.setOnAction(e -> action.run());
         return b;

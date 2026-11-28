@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Regression (HN dry run, 2026-11-27): an MCP agent's {@code execute_command} ran any command but plugin and trust
+ * Regression: an MCP agent's {@code execute_command} ran any command but plugin and trust
  * ones without asking, Run, build and git push included. Against a real window, through the bridge the MCP server
  * talks to: the user is asked first, Don't Run runs nothing, Always Allow is remembered, and turning the question off
  * runs at once.

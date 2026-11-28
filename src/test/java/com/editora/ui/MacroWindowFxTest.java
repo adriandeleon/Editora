@@ -1,11 +1,16 @@
 package com.editora.ui;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 import javafx.scene.Node;
+import javafx.scene.control.Control;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -100,7 +105,7 @@ class MacroWindowFxTest {
      */
     private Node focus() {
         Node owner = area().getScene().getFocusOwner();
-        if (owner instanceof javafx.scene.control.Control control && control.getSkin() == null) {
+        if (owner instanceof Control control && control.getSkin() == null) {
             control.applyCss();
         }
         return owner == null ? area() : owner;
@@ -176,17 +181,17 @@ class MacroWindowFxTest {
     }
 
     private void await(BooleanSupplier done, long millis) throws Exception {
-        if (!OnFx.holdsWithin(done::getAsBoolean, java.time.Duration.ofMillis(millis))) {
+        if (!OnFx.holdsWithin(done::getAsBoolean, Duration.ofMillis(millis))) {
             throw new AssertionError("timed out waiting; status=" + FxTestSupport.callOnFx(this::status));
         }
     }
 
     /** Waits for an overlay prompt's field to hold the focus — it takes it a turn or two after it is shown. */
     private void awaitPromptFocus() throws Exception {
-        await(() -> focus() instanceof javafx.scene.control.TextInputControl, 5_000);
+        await(() -> focus() instanceof TextInputControl, 5_000);
     }
 
-    private <T> T get(java.util.concurrent.Callable<T> c) throws Exception {
+    private <T> T get(Callable<T> c) throws Exception {
         return FxTestSupport.callOnFx(c);
     }
 
@@ -943,7 +948,7 @@ class MacroWindowFxTest {
      */
     @Test
     void abbreviationExpansionReplaysInOrder() throws Exception {
-        on(() -> buf().setAbbrevs(java.util.Map.of("teh", "the quick"), true));
+        on(() -> buf().setAbbrevs(Map.of("teh", "the quick"), true));
         on(() -> {
             reg.run("macro.startRecording");
             type("teh");
@@ -958,6 +963,6 @@ class MacroWindowFxTest {
             reg.run("macro.replayLast");
         });
         assertEquals(live, get(this::text));
-        on(() -> buf().setAbbrevs(java.util.Map.of(), false));
+        on(() -> buf().setAbbrevs(Map.of(), false));
     }
 }

@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -12,11 +13,16 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import com.editora.command.CommandRegistry;
+import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.DotnetLaunch;
+import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -113,7 +119,7 @@ class CsharpDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** The netcoredbg to use: {@code -Dnetcoredbg.path}, else wherever Editora looks; the test skipped without it. */
@@ -149,7 +155,7 @@ class CsharpDebugProbeFxTest {
 
     /** Builds {@code plan} with {@code dotnet build} and returns the assembly it made. */
     private static Path build(DotnetLaunch.Plan plan) {
-        List<String> argv = new java.util.ArrayList<>(List.of("dotnet"));
+        List<String> argv = new ArrayList<>(List.of("dotnet"));
         argv.addAll(plan.buildArgs());
         ProcessRunner.Result r = ProcessRunner.run(
                 plan.root(), Duration.ofMinutes(5), ProcessRunner.resolveExecutable(argv), DotnetLaunch.BUILD_ENV);
@@ -162,7 +168,7 @@ class CsharpDebugProbeFxTest {
         return assembly;
     }
 
-    private static <T> T onFx(java.util.function.Consumer<java.util.function.Consumer<T>> ask) throws Exception {
+    private static <T> T onFx(Consumer<Consumer<T>> ask) throws Exception {
         CompletableFuture<T> f = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> ask.accept(f::complete));
         return f.get(60, TimeUnit.SECONDS);
@@ -257,7 +263,7 @@ class CsharpDebugProbeFxTest {
         Path lone = Files.createDirectory(dir.resolve("scratch")).toRealPath().resolve("tally.cs");
         Files.writeString(lone, PROGRAM);
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         seed.getSettings().setCsharpDebugPath(configured);
@@ -272,11 +278,10 @@ class CsharpDebugProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("C# debugging available", 60, () -> call(() -> debug.debugEffectiveFor("csharp")));
-            com.editora.editor.EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             assertTrue(call(b::isBreakpointsEnabled), "a C# file has the breakpoint gutter");
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(8));
-            FxTestSupport.runOnFx(() ->
-                    ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             awaitStop(dap, debug, 8);
             assertEquals("shelf", call(() -> (String) FxTestSupport.field(debug.panel(), "sessionFile")));
             FxTestSupport.runOnFx(dap::stop);
@@ -288,10 +293,9 @@ class CsharpDebugProbeFxTest {
                     30,
                     () -> call(() -> c.activeBuffer() != null
                             && lone.equals(c.activeBuffer().getPath())));
-            com.editora.editor.EditorBuffer loneBuffer = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer loneBuffer = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> loneBuffer.toggleBreakpoint(8));
-            FxTestSupport.runOnFx(() ->
-                    ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             awaitStop(dap, debug, 8);
             assertEquals("tally.cs", call(() -> (String) FxTestSupport.field(debug.panel(), "sessionFile")));
             FxTestSupport.runOnFx(dap::stop);

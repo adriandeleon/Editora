@@ -1,23 +1,42 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.event.EventHandler;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Separator;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 import javafx.stage.Popup;
+import javafx.stage.PopupWindow;
+import javafx.util.Duration;
 
+import com.editora.completion.Completion;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.PopupSheets;
 import com.editora.editor.UiZoom;
+import com.editora.editor.completion.CaretPopupPlacement;
 import com.editora.editor.markdown.MarkdownRenderer;
+import com.editora.lsp.JavaExpectedType;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.SignatureFormat;
+import com.editora.lsp.SignatureSelection;
+import com.editora.lsp.SmartTypeFilter;
 import com.editora.text.LspDiagnostic;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
@@ -56,12 +75,11 @@ final class LspPopups {
     private long signatureGeneration;
     private long hoverGeneration;
     private @Nullable Path pendingSignaturePath;
-    private final com.editora.lsp.SignatureSelection signatureSelection = new com.editora.lsp.SignatureSelection();
+    private final SignatureSelection signatureSelection = new SignatureSelection();
     private @Nullable CodeArea signatureArea;
     private long signatureRequestVersion = -1;
     private int signatureRequestCaret = -1;
-    private final javafx.animation.PauseTransition signatureCaretDebounce =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(120));
+    private final PauseTransition signatureCaretDebounce = new PauseTransition(Duration.millis(120));
 
     LspPopups(CoordinatorHost host, LspManager lspManager, LspCoordinator.Ops ops, Host lsp, LspNavigation navigation) {
         this.host = host;
@@ -87,13 +105,13 @@ final class LspPopups {
         List<LspDiagnostic> here = path == null
                 ? List.of()
                 : CaretProblems.at(lsp.problemsOf(path), area.getCurrentParagraph(), area.getCaretColumn());
-        java.util.function.BooleanSupplier stale = () -> b != host.activeBuffer()
+        BooleanSupplier stale = () -> b != host.activeBuffer()
                 || b.isDisposed()
                 || area != b.getFocusedArea()
                 || generation != hoverGeneration
                 || version != b.docVersion()
                 || caret != area.getCaretPosition()
-                || !java.util.Objects.equals(path, lsp.lspPath(b));
+                || !Objects.equals(path, lsp.lspPath(b));
         lspManager.hoverAt(
                 origin.anchor(),
                 origin.libraryUri(),
@@ -109,7 +127,7 @@ final class LspPopups {
                 },
                 failure -> {
                     if (stale.getAsBoolean()) return;
-                    // The server failed, which is not "nothing here": say so (Maven review C2).
+                    // The server failed, which is not "nothing here": say so.
                     host.setStatus(tr("status.lsp.hoverFailed", failure));
                     if (!here.isEmpty()) {
                         showHoverPopup(area, "", here);
@@ -131,7 +149,7 @@ final class LspPopups {
         long generation = ++hoverGeneration;
         int caret = showOn.getCaretPosition();
         List<LspDiagnostic> here = CaretProblems.at(lsp.problemsOf(path), line, column);
-        java.util.function.BooleanSupplier stale =
+        BooleanSupplier stale =
                 () -> generation != hoverGeneration || caret != showOn.getCaretPosition() || b.isDisposed();
         lspManager.hoverAt(
                 path,
@@ -195,7 +213,7 @@ final class LspPopups {
             }
         }
         if (problemsNode != null && content != problemsNode) {
-            content = UiZoom.spacing(new VBox(problemsNode, new javafx.scene.control.Separator(), content), 10);
+            content = UiZoom.spacing(new VBox(problemsNode, new Separator(), content), 10);
         }
         Popup[] shown = new Popup[1];
         shown[0] = HoverCard.show(area, content, markdown, () -> {
@@ -211,14 +229,14 @@ final class LspPopups {
      * A8: hover and signature help covered the line they describe near the window's bottom). The height is
      * only known once shown, so it is moved after showing.
      */
-    static void showAtCaret(javafx.stage.PopupWindow popup, CodeArea area) {
+    static void showAtCaret(PopupWindow popup, CodeArea area) {
         var bounds = area.getCaretBounds().orElse(null);
         if (bounds == null) {
             popup.show(area, 0, 0);
             return;
         }
         popup.show(area, bounds.getMinX(), bounds.getMaxY());
-        double top = com.editora.editor.completion.CaretPopupPlacement.top(bounds, popup.getHeight());
+        double top = CaretPopupPlacement.top(bounds, popup.getHeight());
         if (top < bounds.getMinY()) {
             popup.setAnchorY(top);
         }
@@ -251,7 +269,7 @@ final class LspPopups {
         CodeArea area = b.getFocusedArea();
         int caret = area.getCaretPosition();
         long version = b.docVersion();
-        var expected = com.editora.lsp.JavaExpectedType.at(area.getText(), caret);
+        var expected = JavaExpectedType.at(area.getText(), caret);
         if (expected == null) {
             host.setStatus(tr("status.lsp.smartTypeUnknown"));
             b.triggerCompletion();
@@ -271,16 +289,14 @@ final class LspPopups {
                 return;
             }
             // Every overload's parameter here, the active one's first: println(count) fits println(int) although
-            // jdtls lists println(char[]) first (fourth review AF2). Each binds its type variables from its own
+            // jdtls lists println(char[]) first. Each binds its type variables from its own
             // return type against what the line declares (AF1).
-            String target = com.editora.lsp.JavaExpectedType.declaredTarget(area.getText(), caret);
-            java.util.LinkedHashSet<String> types = new java.util.LinkedHashSet<>();
-            Integer argument = com.editora.lsp.JavaExpectedType.argumentIndex(area.getText(), caret);
-            for (var parameter : com.editora.lsp.SignatureFormat.parametersAtCaret(help, argument)) {
-                types.addAll(com.editora.lsp.JavaExpectedType.bindTypeVariables(
-                        com.editora.lsp.JavaExpectedType.parameterTypes(parameter.label()),
-                        target,
-                        parameter.returnType()));
+            String target = JavaExpectedType.declaredTarget(area.getText(), caret);
+            LinkedHashSet<String> types = new LinkedHashSet<>();
+            Integer argument = JavaExpectedType.argumentIndex(area.getText(), caret);
+            for (var parameter : SignatureFormat.parametersAtCaret(help, argument)) {
+                types.addAll(JavaExpectedType.bindTypeVariables(
+                        JavaExpectedType.parameterTypes(parameter.label()), target, parameter.returnType()));
             }
             if (types.isEmpty()) {
                 host.setStatus(tr("status.lsp.smartTypeUnknown"));
@@ -300,8 +316,7 @@ final class LspPopups {
         host.setStatus(
                 others == 0 ? tr("status.lsp.smartType", type) : tr("status.lsp.smartTypeOverloads", type, others));
         b.triggerCompletion(items -> {
-            List<com.editora.completion.Completion> kept =
-                    com.editora.lsp.SmartTypeFilter.filter(items, types, afterNew);
+            List<Completion> kept = SmartTypeFilter.filter(items, types, afterNew);
             if (kept.isEmpty() && !items.isEmpty()) {
                 Platform.runLater(() -> host.setStatus(tr("status.lsp.smartTypeNone", type)));
             }
@@ -404,21 +419,20 @@ final class LspPopups {
      * Shows (replacing any previous) the signature popup above/below the caret. Unlike the hover popup it
      * survives multiline argument edits until the server reports no call; caret navigation is debounced.
      */
-    private void showSignaturePopup(CodeArea area, com.editora.lsp.SignatureFormat.Active active) {
+    private void showSignaturePopup(CodeArea area, SignatureFormat.Active active) {
         String label = active.label();
-        javafx.scene.text.Text pre = new javafx.scene.text.Text(label.substring(0, active.paramStart()));
-        javafx.scene.text.Text param =
-                new javafx.scene.text.Text(label.substring(active.paramStart(), active.paramEnd()));
+        Text pre = new Text(label.substring(0, active.paramStart()));
+        Text param = new Text(label.substring(active.paramStart(), active.paramEnd()));
         param.setStyle("-fx-font-weight: bold; -fx-underline: true");
-        javafx.scene.text.Text post = new javafx.scene.text.Text(label.substring(active.paramEnd()));
-        javafx.scene.text.TextFlow flow = new javafx.scene.text.TextFlow(pre, param, post);
+        Text post = new Text(label.substring(active.paramEnd()));
+        TextFlow flow = new TextFlow(pre, param, post);
         UiZoom.maxWidth(flow, 560);
         VBox box = UiZoom.spacing(new VBox(flow), 4);
         if (active.total() > 1) {
             Label count = new Label((active.index() + 1) + "/" + active.total());
             count.getStyleClass().add("lsp-signature-count");
-            javafx.scene.control.Button previous = new javafx.scene.control.Button("‹");
-            javafx.scene.control.Button next = new javafx.scene.control.Button("›");
+            Button previous = new Button("‹");
+            Button next = new Button("›");
             previous.setFocusTraversable(false);
             next.setFocusTraversable(false);
             // Each arrow is its command's: named after it, chord and all, for the tooltip and a screen reader.
@@ -426,7 +440,7 @@ final class LspPopups {
             CommandTips.name(next, "lsp.nextSignature");
             previous.setOnAction(e -> ops.executeCommand("lsp.previousSignature"));
             next.setOnAction(e -> ops.executeCommand("lsp.nextSignature"));
-            box.getChildren().add(0, UiZoom.spacing(new javafx.scene.layout.HBox(previous, count, next), 6));
+            box.getChildren().add(0, UiZoom.spacing(new HBox(previous, count, next), 6));
         }
         if (!active.documentation().isBlank()) {
             // Plain text first, its rendering when the parse made off the FX thread lands (PERF-01).
@@ -438,13 +452,13 @@ final class LspPopups {
         UiZoom.maxWidth(box, 560);
         box.getStylesheets()
                 .addAll(
-                        com.editora.editor.UiZoom.sheet(getClass()
+                        UiZoom.sheet(getClass()
                                 .getResource("/com/editora/styles/app.css")
                                 .toExternalForm()),
-                        com.editora.editor.UiZoom.sheet(getClass()
+                        UiZoom.sheet(getClass()
                                 .getResource("/com/editora/styles/syntax.css")
                                 .toExternalForm()));
-        com.editora.editor.PopupSheets.followOwnerTheme(
+        PopupSheets.followOwnerTheme(
                 box, area.getScene() == null ? null : area.getScene().getWindow());
 
         if (signaturePopup != null) {
@@ -472,18 +486,18 @@ final class LspPopups {
             signatureCaretDebounce.setOnFinished(event -> refreshSignatureHelpIfShowing());
             signatureCaretDebounce.playFromStart();
         };
-        javafx.event.EventHandler<javafx.scene.input.ScrollEvent> scroll = event -> hideSignaturePopup();
+        EventHandler<ScrollEvent> scroll = event -> hideSignaturePopup();
         ChangeListener<Boolean> focus = (o, was, now) -> {
             if (!now) hideSignaturePopup();
         };
         area.addEventFilter(KeyEvent.KEY_PRESSED, esc);
         area.caretPositionProperty().addListener(caret);
-        area.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, scroll);
+        area.addEventFilter(ScrollEvent.SCROLL, scroll);
         area.focusedProperty().addListener(focus);
         popup.setOnHidden(ev -> {
             area.removeEventFilter(KeyEvent.KEY_PRESSED, esc);
             area.caretPositionProperty().removeListener(caret);
-            area.removeEventFilter(javafx.scene.input.ScrollEvent.SCROLL, scroll);
+            area.removeEventFilter(ScrollEvent.SCROLL, scroll);
             area.focusedProperty().removeListener(focus);
             if (signaturePopup == popup) {
                 signaturePopup = null;

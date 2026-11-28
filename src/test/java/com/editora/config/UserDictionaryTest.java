@@ -1,7 +1,11 @@
 package com.editora.config;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -40,10 +44,10 @@ class UserDictionaryTest {
     // --- load robustness: dictionary.txt is a plain text file the user can also hand-edit -----------
 
     /** Loads dictionary.txt fresh (as a new launch would). */
-    private static java.util.Set<String> reload(Path dir) {
+    private static Set<String> reload(Path dir) {
         ConfigManager fresh = new ConfigManager(dir);
         fresh.load();
-        return java.util.Set.copyOf(fresh.getUserDictionary());
+        return Set.copyOf(fresh.getUserDictionary());
     }
 
     @Test
@@ -53,7 +57,7 @@ class UserDictionaryTest {
         byte[] bad = {'a', 'l', 'p', 'h', 'a', '\n', (byte) 0xE9, '\n', 'g', 'a', 'm', 'm', 'a', '\n'};
         Files.write(dir.resolve("dictionary.txt"), bad);
 
-        java.util.Set<String> words = reload(dir);
+        Set<String> words = reload(dir);
         assertTrue(words.contains("alpha"), "a bad byte must not discard the surrounding words");
         assertTrue(words.contains("gamma"));
     }
@@ -62,21 +66,17 @@ class UserDictionaryTest {
     void aByteOrderMarkDoesNotBreakTheFirstWord(@TempDir Path dir) throws Exception {
         // String.strip() does NOT remove U+FEFF (it's Cf, not whitespace), so the first word stayed
         // permanently unmatchable.
-        Files.write(
-                dir.resolve("dictionary.txt"),
-                "﻿editora\nhunspell\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Files.write(dir.resolve("dictionary.txt"), "﻿editora\nhunspell\n".getBytes(StandardCharsets.UTF_8));
 
-        java.util.Set<String> words = reload(dir);
+        Set<String> words = reload(dir);
         assertTrue(words.contains("editora"), "a BOM'd first word is still usable");
         assertFalse(words.contains("﻿editora"));
     }
 
     @Test
     void blankAndDuplicateLinesAreTolerated(@TempDir Path dir) throws Exception {
-        Files.write(
-                dir.resolve("dictionary.txt"),
-                "alpha\n\n  \nALPHA\r\nbeta\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        assertEquals(java.util.Set.of("alpha", "beta"), reload(dir));
+        Files.write(dir.resolve("dictionary.txt"), "alpha\n\n  \nALPHA\r\nbeta\n".getBytes(StandardCharsets.UTF_8));
+        assertEquals(Set.of("alpha", "beta"), reload(dir));
     }
 
     @Test
@@ -88,10 +88,10 @@ class UserDictionaryTest {
 
         c.addUserWord("gamma");
 
-        assertEquals(java.util.Set.of("alpha", "beta", "gamma"), reload(dir), "not alpha + betagamma");
+        assertEquals(Set.of("alpha", "beta", "gamma"), reload(dir), "not alpha + betagamma");
         c.addUserWord("delta");
         assertEquals(
-                java.util.List.of("alpha", "beta", "gamma", "delta"),
+                List.of("alpha", "beta", "gamma", "delta"),
                 Files.readAllLines(dir.resolve("dictionary.txt")),
                 "and a terminated file gets no blank line");
     }
@@ -119,19 +119,19 @@ class UserDictionaryTest {
         ConfigManager c = new ConfigManager(dir);
         c.addUserWord("alpha");
         c.addUserWord("beta");
-        java.util.Set<String> shared = c.getUserDictionary(); // the very set every buffer's checker holds
+        Set<String> shared = c.getUserDictionary(); // the very set every buffer's checker holds
         assertFalse(reloadWords(c), "nothing changed on disk");
 
         Files.writeString(c.getUserDictionaryFile(), "alpha\nParagraf\n"); // beta removed, a word added
         assertTrue(reloadWords(c));
-        assertEquals(java.util.Set.of("alpha", "paragraf"), shared, "updated in place");
+        assertEquals(Set.of("alpha", "paragraf"), shared, "updated in place");
         assertTrue(shared == c.getUserDictionary());
 
         // A later add still appends to what is on disk rather than rewriting from a stale base.
         c.addUserWord("gamma");
-        assertEquals(java.util.Set.of("alpha", "paragraf", "gamma"), reload(dir));
+        assertEquals(Set.of("alpha", "paragraf", "gamma"), reload(dir));
         c.removeUserWord("alpha");
-        assertEquals(java.util.Set.of("paragraf", "gamma"), reload(dir));
+        assertEquals(Set.of("paragraf", "gamma"), reload(dir));
 
         Files.delete(c.getUserDictionaryFile());
         assertTrue(reloadWords(c));
@@ -143,8 +143,7 @@ class UserDictionaryTest {
      * the words changed is handed over there before this (non-FX) caller's wait ends.
      */
     private static boolean reloadWords(ConfigManager c) {
-        java.util.concurrent.atomic.AtomicReference<Boolean> changed =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<Boolean> changed = new AtomicReference<>();
         c.shared().setFxThreadForTest(Runnable::run); // no FX thread here, even when another test started one
         c.reloadUserDictionary(changed::set);
         assertNotNull(changed.get(), "the reload landed before reloadUserDictionary returned");

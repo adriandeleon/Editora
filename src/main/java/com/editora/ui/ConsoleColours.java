@@ -6,7 +6,7 @@ import javafx.scene.Node;
 import com.editora.config.Settings;
 
 /**
- * The Debug and Run consoles under a UI theme and an editor theme that disagree on light vs dark (review 3, C205).
+ * The Debug and Run consoles under a UI theme and an editor theme that disagree on light vs dark.
  * A console is an editor-themed area, but its own lines are drawn in the UI theme's colours: stderr in the UI's
  * danger red, Editora's lines in its muted grey, a program's ANSI colours from its palette. On the other theme's
  * background they measured 2.6:1 to 3.3:1. Marked {@code :ui-colours}, the console takes the UI's background and ink

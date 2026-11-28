@@ -1,5 +1,7 @@
 package com.editora.lsp;
 
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 
 import com.google.gson.JsonArray;
@@ -50,7 +52,7 @@ class JdtlsRefactorTest {
     }
 
     private static List<JsonElement> args(String... parts) {
-        return java.util.Arrays.stream(parts).map(JdtlsRefactorTest::json).toList();
+        return Arrays.stream(parts).map(JdtlsRefactorTest::json).toList();
     }
 
     @Test
@@ -90,7 +92,7 @@ class JdtlsRefactorTest {
                 List.of("(default package)", "demo.other"),
                 packages.stream().map(JdtlsRefactor.Destination::label).toList());
         assertEquals(
-                java.nio.file.Path.of("/p/src/main/java/demo/other").toString(),
+                Path.of("/p/src/main/java/demo/other").toString(),
                 packages.get(1).detail());
         assertTrue(packages.get(1).raw().getAsJsonObject().has("uri"), "the node goes back verbatim");
     }
@@ -152,9 +154,8 @@ class JdtlsRefactorTest {
 
     @Test
     void aNewPackageGoesUnderTheCurrentPackagesSourceRootOnDisk() {
-        // jdtls's `path` is the Eclipse workspace path (project name first), never a folder on disk (re-review BN2)
-        java.nio.file.Path root =
-                java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "geo", "src", "main", "java");
+        // jdtls's `path` is the Eclipse workspace path (project name first), never a folder on disk
+        Path root = Path.of(System.getProperty("java.io.tmpdir"), "geo", "src", "main", "java");
         String uri = root.resolve("com/acme").toUri().toString();
         assertEquals(
                 root.toString(),
@@ -338,7 +339,7 @@ class JdtlsRefactorTest {
                 .toList();
     }
 
-    // --- Extract at a caret, field scopes, move confirmation (Java review D7, D10, D11) -------------------
+    // --- Extract at a caret, field scopes, move confirmation -------------------
 
     private static JdtlsRefactor.Request request(String name, String params, String info) {
         return JdtlsRefactor.parse(JdtlsRefactor.COMMAND, List.of(json("\"" + name + "\""), json(params), json(info)));

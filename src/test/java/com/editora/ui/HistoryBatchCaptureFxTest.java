@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -22,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A Rollback of many files copies them to Local History as one publication: every file is listed, and the index is
- * written once for the batch, not once per file (F3, perf review 2026-11-23).
+ * written once for the batch, not once per file (F3).
  */
 @Tag("fx")
 @org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class)
@@ -67,7 +68,7 @@ class HistoryBatchCaptureFxTest {
 
     /** Wraps the coordinator's config operations so each durable index write ({@code saveHistory(completion)}) counts. */
     private static void countDurableWrites(HistoryCoordinator history, AtomicInteger writes) throws Exception {
-        java.lang.reflect.Field field = HistoryCoordinator.class.getDeclaredField("ops");
+        Field field = HistoryCoordinator.class.getDeclaredField("ops");
         field.setAccessible(true);
         Object real = field.get(history);
         InvocationHandler counting = (proxy, method, args) -> {

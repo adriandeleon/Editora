@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.editora.completion.Completion;
 import com.editora.completion.CompletionIconKind;
+import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
 import org.eclipse.lsp4j.CompletionItemLabelDetails;
@@ -14,6 +15,7 @@ import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -218,7 +220,7 @@ class CompletionMapperTest {
         CompletionItem keywordArgument = new CompletionItem("timeout=");
         keywordArgument.setFilterText("timeout");
         CompletionItem detailed = new CompletionItem("ssh-keygen");
-        org.eclipse.lsp4j.CompletionItemLabelDetails details = new org.eclipse.lsp4j.CompletionItemLabelDetails();
+        CompletionItemLabelDetails details = new CompletionItemLabelDetails();
         details.setDetail(" (command)");
         detailed.setLabelDetails(details);
 
@@ -240,27 +242,27 @@ class CompletionMapperTest {
 
     @Test
     void aMethodIsMatchedOnItsNameNotItsParameterList() {
-        var item = new org.eclipse.lsp4j.CompletionItem("addAll(Collection<? extends Item> c) : boolean");
-        item.setKind(org.eclipse.lsp4j.CompletionItemKind.Method);
+        var item = new CompletionItem("addAll(Collection<? extends Item> c) : boolean");
+        item.setKind(CompletionItemKind.Method);
         item.setFilterText("addAll(Collection<? extends Item> c) : boolean"); // as jdtls 1.63 sends it (A16)
-        org.junit.jupiter.api.Assertions.assertEquals("addAll", CompletionMapper.filterTextOf(item));
-        var field = new org.eclipse.lsp4j.CompletionItem("size");
-        field.setKind(org.eclipse.lsp4j.CompletionItemKind.Field);
+        Assertions.assertEquals("addAll", CompletionMapper.filterTextOf(item));
+        var field = new CompletionItem("size");
+        field.setKind(CompletionItemKind.Field);
         field.setFilterText("weird(name");
-        org.junit.jupiter.api.Assertions.assertEquals("weird(name", CompletionMapper.filterTextOf(field));
+        Assertions.assertEquals("weird(name", CompletionMapper.filterTextOf(field));
     }
 
-    /** The HTML/CSS servers' follow-up command is the editor's to run, never the server's (HTML review B7). */
+    /** The HTML/CSS servers' follow-up command is the editor's to run, never the server's. */
     @Test
     void anEditorCommandRidesOnTheCompletionAndIsNotSentToTheServer() {
         CompletionItem color = new CompletionItem("color");
-        color.setCommand(new org.eclipse.lsp4j.Command("Suggest", Completion.Protocol.TRIGGER_SUGGEST));
+        color.setCommand(new Command("Suggest", Completion.Protocol.TRIGGER_SUGGEST));
         Completion mapped = CompletionMapper.map(List.of(color)).get(0);
         assertEquals(Completion.Protocol.TRIGGER_SUGGEST, mapped.protocol().command());
         assertNull(CompletionMapper.serverCommandOf(color));
 
         CompletionItem organize = new CompletionItem("thing");
-        organize.setCommand(new org.eclipse.lsp4j.Command("Organize", "java.apply.workspaceEdit"));
+        organize.setCommand(new Command("Organize", "java.apply.workspaceEdit"));
         assertNull(CompletionMapper.map(List.of(organize)).get(0).protocol().command());
         assertEquals(
                 "java.apply.workspaceEdit",

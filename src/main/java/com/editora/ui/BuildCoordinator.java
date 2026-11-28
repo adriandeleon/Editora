@@ -7,21 +7,39 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 import javafx.scene.Node;
+import javafx.stage.Window;
 
+import com.editora.Os;
 import com.editora.build.BuildActionsProvider;
 import com.editora.build.BuildService;
 import com.editora.build.BuildTool;
 import com.editora.build.BuildTrust;
+import com.editora.build.NpmPackageManager;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.RootResolver;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
+import com.editora.perf.OffFx;
+import com.editora.process.BlockingTasks;
+import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRunner;
+import com.editora.run.JdkToolchain;
+import com.editora.run.NodeRuntimes;
 import com.editora.run.ProgramArgs;
+import com.editora.run.RuntimeProbe;
 import com.editora.test.TestRunRecognizer;
 import org.jspecify.annotations.Nullable;
 
@@ -206,7 +224,7 @@ final class BuildCoordinator {
 
     /** Whether {@link #trustedExecutable} for {@code root} would answer from memory (nothing to look at first). */
     boolean trustedExecutableKnown(Path root) {
-        return com.editora.perf.Looked.allKnown(() -> trustFacts(root));
+        return Looked.allKnown(() -> trustFacts(root));
     }
 
     /**
@@ -308,12 +326,12 @@ final class BuildCoordinator {
         if (tree == null) {
             return;
         }
-        if (root == null || !BuildTrust.gates(tool) || com.editora.perf.Looked.allKnown(() -> trustRoot(root))) {
+        if (root == null || !BuildTrust.gates(tool) || Looked.allKnown(() -> trustRoot(root))) {
             tree.setHeader(root, ops.projectRoot(), trustState(root));
             return;
         }
-        com.editora.perf.OffFx.then("BuildCoordinator.trustRoot", () -> trustRoot(root), looked -> {
-            if (tree != null && java.util.Objects.equals(root, markerRoot)) {
+        OffFx.then("BuildCoordinator.trustRoot", () -> trustRoot(root), looked -> {
+            if (tree != null && Objects.equals(root, markerRoot)) {
                 tree.setHeader(root, ops.projectRoot(), trustState(root));
             }
         });
@@ -325,10 +343,10 @@ final class BuildCoordinator {
         if (root == null) {
             return;
         }
-        if (!com.editora.perf.Looked.allKnown(() -> trustRoot(root))) {
+        if (!Looked.allKnown(() -> trustRoot(root))) {
             // The folder whose trust it is depends on the wrapper: looked at off the FX thread first (PERF-01).
-            com.editora.perf.OffFx.then("BuildCoordinator.trustRoot", () -> trustRoot(root), looked -> {
-                if (java.util.Objects.equals(root, markerRoot)) {
+            OffFx.then("BuildCoordinator.trustRoot", () -> trustRoot(root), looked -> {
+                if (Objects.equals(root, markerRoot)) {
                     revokeTrust();
                 }
             });
@@ -360,12 +378,12 @@ final class BuildCoordinator {
         if (root == null) {
             return null;
         }
-        if (!com.editora.perf.Looked.allKnown(() -> {
+        if (!Looked.allKnown(() -> {
             tool.repoWrapper(root, wrapperBoundary(root), isWindows());
             executable(root);
         })) {
             // Not looked at yet: said once it is (the next ask), looked at off the FX thread now (PERF-01).
-            com.editora.perf.OffFx.run("BuildCoordinator.executableSummary", () -> trustFacts(root), failed -> {});
+            OffFx.run("BuildCoordinator.executableSummary", () -> trustFacts(root), failed -> {});
             return null;
         }
         Path wrapper = tool.repoWrapper(root, wrapperBoundary(root), isWindows());
@@ -431,10 +449,10 @@ final class BuildCoordinator {
     private @Nullable String parseError;
 
     /** For npm: the package manager the detected project uses and what said so; null otherwise. */
-    private com.editora.build.NpmPackageManager.@Nullable Detection detectedManager;
+    private NpmPackageManager.@Nullable Detection detectedManager;
 
     /** For npm: {@code pnpm (pnpm-lock.yaml)} for the detected project, or null (Settings shows it). */
-    com.editora.build.NpmPackageManager.@Nullable Detection detectedManager() {
+    NpmPackageManager.@Nullable Detection detectedManager() {
         return markerRoot == null ? null : detectedManager;
     }
 
@@ -468,11 +486,11 @@ final class BuildCoordinator {
             return;
         }
         Path context = contextPath();
-        if (context != null && com.editora.run.NodeRuntimes.inNodeModules(context)) {
+        if (context != null && NodeRuntimes.inNodeModules(context)) {
             // A dependency's file (Go to Definition into node_modules) still belongs to the project that holds
             // node_modules: its own package.json must not take over the tool window, or install/scripts run
             // inside node_modules/<pkg>.
-            context = com.editora.run.NodeRuntimes.outsideNodeModules(context);
+            context = NodeRuntimes.outsideNodeModules(context);
         }
         if (context == null || !RemoteExec.runsFor(context)) {
             appliedStamp = null;
@@ -482,7 +500,7 @@ final class BuildCoordinator {
         BuildDetection.Stamp known = appliedStamp;
         Path project = ops.projectRoot();
         // A root picked in the Projects section holds until the active file changes; then the file leads.
-        if (pinnedRoot != null && !java.util.Objects.equals(pinnedContext, context)) {
+        if (pinnedRoot != null && !Objects.equals(pinnedContext, context)) {
             pinnedRoot = null;
         }
         Path searchFrom = pinnedRoot != null ? pinnedRoot : context;
@@ -494,7 +512,7 @@ final class BuildCoordinator {
             // filesOnly: every build marker is a file (pom.xml/package.json/go.mod/…), so a directory
             // merely named like one must not root the tool there (it would then fail to parse) — #451.
             // The walk stops at the open project: a project opened inside a module must not build the pom
-            // above the folder the user opened (review B27).
+            // above the folder the user opened.
             Path root = RootResolver.findMarkerRoot(searchFrom, tool.markers(), true, project);
             List<Path> found = scanProjects
                     ? RootResolver.findMarkerRootsBelow(project, tool.markers(), PROJECT_SCAN_DEPTH, PROJECT_SCAN_DIRS)
@@ -528,7 +546,7 @@ final class BuildCoordinator {
             BuildActionsProvider parsed = null;
             String label = null;
             String error = null;
-            com.editora.build.NpmPackageManager.Detection manager = null;
+            NpmPackageManager.Detection manager = null;
             if (root != null) {
                 BuildDetection.countParse();
                 try {
@@ -552,7 +570,7 @@ final class BuildCoordinator {
             BuildActionsProvider finalProvider = parsed;
             String finalLabel = label;
             String finalError = error;
-            com.editora.build.NpmPackageManager.Detection finalManager = manager;
+            NpmPackageManager.Detection finalManager = manager;
             Platform.runLater(() -> {
                 if (gen == detectGeneration) {
                     appliedStamp = stamp;
@@ -830,7 +848,7 @@ final class BuildCoordinator {
      * Where a build's plan is looked up. TEST SEAM — a test that drives the coordinator directly may plan in
      * place ({@code Runnable::run}), and then the plan lands at once.
      */
-    java.util.concurrent.Executor planner = com.editora.process.BlockingTasks.named("build-plan");
+    Executor planner = BlockingTasks.named("build-plan");
 
     /** A plan is being looked up: a second press waits for it rather than looking again. */
     private boolean planning;
@@ -860,18 +878,18 @@ final class BuildCoordinator {
             return;
         }
         planning = true;
-        String hostTool = com.editora.process.ExecTargets.remoteTool(root, tool.id());
+        String hostTool = ExecTargets.remoteTool(root, tool.id());
         String command = hostTool != null ? hostTool : host.projectScope().buildCommand(tool, host.settings());
         Path boundary = wrapperBoundary(root);
         boolean windows = isWindows();
         boolean gated = BuildTrust.gates(tool);
         String projectCommand = gated ? host.projectScope().projectBuildCommand(tool) : "";
-        boolean localJdk = onSettingsJdk() && com.editora.process.ExecTargets.runsHere(root);
+        boolean localJdk = onSettingsJdk() && ExecTargets.runsHere(root);
         String jdkHome = host.projectScope().jdkHome(host.settings());
         planner.execute(() -> {
             Plan plan;
             RuntimeException failure = null;
-            com.editora.perf.BlockingSites.enter("BuildCoordinator.plan");
+            BlockingSites.enter("BuildCoordinator.plan");
             try {
                 if (checkFolder && !Files.isDirectory(root)) {
                     plan = new Plan(true, List.of(), null, null, null, null);
@@ -881,10 +899,8 @@ final class BuildCoordinator {
                     Path trustRoot = wrapper != null ? wrapper.getParent() : boundary;
                     BuildTrust.Summary summary =
                             gated ? BuildTrust.describe(tool, root, wrapper, projectCommand) : null;
-                    java.util.Map<String, String> jdkEnv = localJdk
-                            ? com.editora.run.JdkToolchain.environment(
-                                    jdkHome, com.editora.process.ProcessRunner.augmentedPath())
-                            : null;
+                    Map<String, String> jdkEnv =
+                            localJdk ? JdkToolchain.environment(jdkHome, ProcessRunner.augmentedPath()) : null;
                     plan = new Plan(false, exe, wrapper, trustRoot, summary, jdkEnv);
                 }
             } catch (RuntimeException e) {
@@ -897,8 +913,7 @@ final class BuildCoordinator {
                 planning = false;
                 if (failed != null) {
                     host.setStatus(tr("status.build.notDetected", tool.displayName()));
-                    java.util.logging.Logger.getLogger(BuildCoordinator.class.getName())
-                            .log(java.util.logging.Level.WARNING, "build plan failed", failed);
+                    Logger.getLogger(BuildCoordinator.class.getName()).log(Level.WARNING, "build plan failed", failed);
                     return;
                 }
                 if (planned == null || planned.folderMissing()) {
@@ -946,7 +961,7 @@ final class BuildCoordinator {
     private List<String> executable(Path root) {
         // On a host the user names the tool there (Settings → Remote → tools, e.g. a Maven outside the login
         // PATH); this machine's command override names a path here. The host's wrapper still comes first.
-        String hostTool = com.editora.process.ExecTargets.remoteTool(root, tool.id());
+        String hostTool = ExecTargets.remoteTool(root, tool.id());
         return tool.executable(
                 root,
                 wrapperBoundary(root),
@@ -1040,7 +1055,7 @@ final class BuildCoordinator {
             java.util.@Nullable Map<String, String> jdkEnvironment) {
         if (tool == BuildTool.NPM) {
             // npm runs on the Node.js Run File would pick here (.nvmrc, the setting, PATH): its folder goes first
-            // on PATH, and the npm beside it runs (review C101). Which Node is a disk question: planned off FX.
+            // on PATH, and the npm beside it runs. Which Node is a disk question: planned off FX.
             NpmRunSupport.prepare(root, ops.projectRoot(), host.settings().getNodePath(), argv, npm -> {
                 if (!isRunning()) {
                     launchNow(root, npm.argv(), taskArgs, toggleArgs, npm, null);
@@ -1082,36 +1097,34 @@ final class BuildCoordinator {
             ops.openConsole();
         }
         String label = String.join(" ", taskArgs);
-        // npm's tab is the Package Scripts window's: the header line names the manager that runs (JS review E108).
+        // npm's tab is the Package Scripts window's: the header line names the manager that runs.
         String tabName = tool == BuildTool.NPM ? tr("toolwindow.npm") : tool.displayName();
         panel.started(this, tabName, label, tool.outputStyle(), this::stop);
         if (tree != null) {
             tree.setRunning(true);
         }
         // Always names the folder: Rerun Last runs where the last build did, which may be a root whose tool
-        // windows are no longer shown (review B21).
+        // windows are no longer shown.
         Path rootName = root.toAbsolutePath().normalize().getFileName();
         // npm's messages name the manager that runs ("pnpm finished successfully"), as its tab does.
         String runName = tool == BuildTool.NPM ? tabName : tool.displayName();
         host.setStatus(tr("status.build.startedIn", runName, label, String.valueOf(rootName)));
         // Maven and the Scala tools (sbt, Mill, Scala CLI) run on the JDK chosen in Settings, as Run does; Gradle
         // picks its own through its toolchains.
-        java.util.Map<String, String> environment = jdkEnvironment != null
+        Map<String, String> environment = jdkEnvironment != null
                 ? jdkEnvironment
                 : !onSettingsJdk()
-                        ? java.util.Map.of()
-                        : !com.editora.process.ExecTargets.runsHere(root)
+                        ? Map.of()
+                        : !ExecTargets.runsHere(root)
                                 // Where the build runs elsewhere: the JDK there, or the one configured for it; never
                                 // this machine's JDK or PATH.
-                                ? RunCoordinator.remoteJdkEnvironment(
-                                        com.editora.process.ExecTargets.remoteTool(root, "jdk.home"))
-                                : com.editora.run.JdkToolchain.environment(
-                                        host.projectScope().jdkHome(host.settings()),
-                                        com.editora.process.ProcessRunner.augmentedPath());
+                                ? RunCoordinator.remoteJdkEnvironment(ExecTargets.remoteTool(root, "jdk.home"))
+                                : JdkToolchain.environment(
+                                        host.projectScope().jdkHome(host.settings()), ProcessRunner.augmentedPath());
         if (npm != null) {
             environment = npm.env();
             long generation = ++runtimeGeneration;
-            com.editora.run.RuntimeProbe.probe(npm.probe(), root, environment, version -> {
+            RuntimeProbe.probe(npm.probe(), root, environment, version -> {
                 if (generation == runtimeGeneration) {
                     // the Node (or Bun) the script runs under, and on hover why that Node.js
                     panel.setRuntime(
@@ -1175,7 +1188,7 @@ final class BuildCoordinator {
                 outputWatcher = null; // the run is over; drop any JDWP watcher that never fired
                 appliedStamp = null; // the run may have changed what a parse reads (downloaded plugins)
                 // A deliberate Stop is "Stopped" everywhere — the console header, the status bar, Test Results —
-                // whatever code the killed tree reported (143 after SIGTERM): not a crash (Maven review B5).
+                // whatever code the killed tree reported (143 after SIGTERM): not a crash.
                 boolean stopped = stopRequested;
                 stopRequested = false;
                 if (stopped) {
@@ -1215,7 +1228,7 @@ final class BuildCoordinator {
                 stopRequested = false;
                 afterStop = null; // nothing ran, so nothing was stopped: a queued run would start from a failure
                 // "pnpm was not found. This project uses pnpm (package.json)…" in the header too, not the JDK's
-                // "Cannot run program …: error: 2" above the friendly line (review C104).
+                // "Cannot run program …: error: 2" above the friendly line.
                 String friendly = NpmRunSupport.missingMessage(
                         runArgv.get(0), message, detectedManager == null ? "" : detectedManager.reason());
                 panel.failed(BuildCoordinator.this, friendly != null ? friendly : message);
@@ -1242,7 +1255,7 @@ final class BuildCoordinator {
 
     /** Observes the next run's output lines (line, isStderr) until the run ends — the Debug-via-build flow
      *  watches for the JDWP banner. Set before {@link #runTask}; auto-cleared on run completion. */
-    void setOutputWatcher(java.util.function.BiConsumer<String, Boolean> watcher) {
+    void setOutputWatcher(BiConsumer<String, Boolean> watcher) {
         this.outputWatcher = watcher;
     }
 
@@ -1280,12 +1293,12 @@ final class BuildCoordinator {
     private java.util.function.@Nullable BiPredicate<String, String> stopAndRunPrompt;
 
     /** For tests: answers the "Stop and run" question without a dialog ({@code null} restores the dialog). */
-    void setStopAndRunPrompt(java.util.function.BiPredicate<String, String> prompt) {
+    void setStopAndRunPrompt(BiPredicate<String, String> prompt) {
         this.stopAndRunPrompt = prompt;
     }
 
     /**
-     * The busy guard (Maven review B13). A second run while one is in progress used to be refused with one
+     * The busy guard. A second run while one is in progress used to be refused with one
      * status line; now it asks "Stop the running build and run <task>?" — accepted, the running build is
      * stopped and {@code rerun} is queued for the moment its exit has been delivered ({@code BuildService}
      * refuses a start before that, and the tree's Run button is greyed meanwhile); declined, the old status
@@ -1321,7 +1334,7 @@ final class BuildCoordinator {
     }
 
     /** The "Stop and run" question: a modal confirmation whose default is Cancel (Enter must not kill a build). */
-    private static boolean confirmStopAndRun(javafx.stage.Window owner, String toolName, String task) {
+    private static boolean confirmStopAndRun(Window owner, String toolName, String task) {
         // It ends a running build: the action is red and Cancel is the default.
         return Confirm.ask(owner, stopAndRunQuestion(toolName, task));
     }
@@ -1360,7 +1373,7 @@ final class BuildCoordinator {
         Path trustBoundary = wrapperBoundary(root);
         boolean windows = isWindows();
         String projectCommand = host.projectScope().projectBuildCommand(tool);
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "BuildCoordinator.loadAllTasks",
                 () -> {
                     Path wrapper = tool.repoWrapper(root, trustBoundary, windows);
@@ -1424,7 +1437,7 @@ final class BuildCoordinator {
     }
 
     private static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     void registerCommands(CommandRegistry registry) {
@@ -1441,7 +1454,7 @@ final class BuildCoordinator {
 
     /** Fires the row tagged {@code commandId} where the keyboard is, or runs {@code otherwise}. */
     private void rowOr(String commandId, Runnable otherwise) {
-        if (!FocusCommands.runWhereFocused(commandId, host::setStatus, javafx.stage.Window.getWindows())) {
+        if (!FocusCommands.runWhereFocused(commandId, host::setStatus, Window.getWindows())) {
             otherwise.run();
         }
     }

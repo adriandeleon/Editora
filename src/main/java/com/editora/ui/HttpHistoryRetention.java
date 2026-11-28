@@ -6,6 +6,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.editora.config.HttpResponseHistory;
+
 /**
  * Which responses a full History keeps. A plain "newest N" let one Run All of a long file push out every older
  * response, including the only response of a request the Run All never reached. Here the newest entry of each
@@ -49,6 +51,6 @@ final class HttpHistoryRetention {
      */
     static String key(HttpHistoryEntry e) {
         var ex = e.exchange();
-        return com.editora.config.HttpResponseHistory.requestKey(e.name(), e.requestIndex(), ex.method(), ex.url());
+        return HttpResponseHistory.requestKey(e.name(), e.requestIndex(), ex.method(), ex.url());
     }
 }

@@ -41,7 +41,7 @@ public final class ToolWindow {
 
     /**
      * A bottom window that is unusable at the default strip height asks for more on its first open: the Debug
-     * window showed one variable row in a 1000×650 window (review C4). The user's own size wins afterwards.
+     * window showed one variable row in a 1000×650 window. The user's own size wins afterwards.
      */
     public void setFirstOpenShare(double share) {
         this.firstOpenShare = Math.max(0, Math.min(0.8, share));
@@ -79,7 +79,7 @@ public final class ToolWindow {
 
     /**
      * The first-open share of the bottom windows that show a program's output: at the default strip height the
-     * Run console showed three lines, Test Results two rows and Output four (JS review C106).
+     * Run console showed three lines, Test Results two rows and Output four.
      */
     static double defaultFirstOpenShare(String id) {
         return switch (id == null ? "" : id) {

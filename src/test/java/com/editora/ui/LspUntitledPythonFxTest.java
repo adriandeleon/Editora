@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * An untitled buffer set to Python is served by the language server (Python review B14): before, every
+ * An untitled buffer set to Python is served by the language server: before, every
  * request was keyed by a file, so it got no completion, errors or hover until saved. It is opened under a
  * made-up {@code Untitled-N.py}; saved, its real file takes over.
  */

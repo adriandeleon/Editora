@@ -3,7 +3,9 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
+import com.editora.markdown.WikiTargets;
 import com.editora.search.GitignoreFilter;
 import com.editora.search.ProjectWalk;
 import org.jspecify.annotations.Nullable;
@@ -24,7 +26,7 @@ final class WikiNoteNames {
     private final @Nullable Path root;
     private final long built = System.currentTimeMillis();
     /** The one resolver every wiki link goes through — the editor's follow and completion use it too. */
-    private com.editora.markdown.WikiTargets targets = com.editora.markdown.WikiTargets.EMPTY;
+    private WikiTargets targets = WikiTargets.EMPTY;
 
     private WikiNoteNames(@Nullable Path root) {
         this.root = root;
@@ -41,12 +43,12 @@ final class WikiNoteNames {
             files.add(file);
             return ProjectWalk.Verdict.ACCEPT;
         });
-        names.targets = new com.editora.markdown.WikiTargets(root, files);
+        names.targets = new WikiTargets(root, files);
         return names;
     }
 
     boolean stale(@Nullable Path forRoot) {
-        return !java.util.Objects.equals(root, forRoot) || System.currentTimeMillis() - built > MAX_AGE_MILLIS;
+        return !Objects.equals(root, forRoot) || System.currentTimeMillis() - built > MAX_AGE_MILLIS;
     }
 
     /**
@@ -60,7 +62,7 @@ final class WikiNoteNames {
             return null;
         }
         // The resolver asks which document the link is in; only its folder matters.
-        com.editora.markdown.WikiTargets.Resolved r = targets.resolve(folder.resolve("-"), target);
+        WikiTargets.Resolved r = targets.resolve(folder.resolve("-"), target);
         return r == null ? null : r.file();
     }
 }

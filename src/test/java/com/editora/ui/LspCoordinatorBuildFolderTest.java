@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * {@link LspCoordinator#buildFolderAbove}: what the per-folder build-folder memo looks up, once per server root and
- * source folder rather than per publish (perf review 2026-11-23 L10).
+ * source folder rather than per publish.
  */
 class LspCoordinatorBuildFolderTest {
 

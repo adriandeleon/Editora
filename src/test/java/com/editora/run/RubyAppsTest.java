@@ -1,9 +1,12 @@
 package com.editora.run;
 
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.editora.editor.highlight.GrammarRegistry;
+import com.editora.text.LanguageRegistry;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,7 +56,7 @@ class RubyAppsTest {
                 List.of("bundle", "exec", "ruby", "bin/rails", "test", "test/controllers/hello_controller_test.rb:9"),
                 plan.command());
         assertEquals(ROOT, plan.cwd());
-        Set<Path> notInstalled = new java.util.HashSet<>(rails());
+        Set<Path> notInstalled = new HashSet<>(rails());
         notInstalled.remove(ROOT.resolve("Gemfile.lock"));
         assertEquals(
                 List.of("ruby", "bin/rails", "test", "test/controllers/hello_controller_test.rb:9"),
@@ -167,7 +170,7 @@ class RubyAppsTest {
                 plan(ROOT.resolve("app.rb"), "", -1, null, Set.of(ROOT.resolve("Gemfile")))
                         .kind(),
                 "no config.ru: not a Rack app");
-        Set<Path> railsWithRackup = new java.util.HashSet<>(rails());
+        Set<Path> railsWithRackup = new HashSet<>(rails());
         railsWithRackup.add(ROOT.resolve("config.ru"));
         assertEquals(
                 RubyApps.Kind.RAILS_SERVER,
@@ -177,7 +180,7 @@ class RubyAppsTest {
 
     @Test
     void aConfigRuIsRuby() {
-        assertEquals("ruby", com.editora.text.LanguageRegistry.forFileName("config.ru"));
-        assertTrue(com.editora.editor.highlight.GrammarRegistry.shared().hasGrammarFor("config.ru"));
+        assertEquals("ruby", LanguageRegistry.forFileName("config.ru"));
+        assertTrue(GrammarRegistry.shared().hasGrammarFor("config.ru"));
     }
 }

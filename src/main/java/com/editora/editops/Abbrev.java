@@ -2,6 +2,7 @@ package com.editora.editops;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -43,7 +44,7 @@ public final class Abbrev {
     }
 
     /** The opener + closer pairs auto-close inserts as one change. */
-    private static final java.util.Set<String> PAIRS = java.util.Set.of("()", "[]", "{}", "<>", "\"\"", "''", "``");
+    private static final Set<String> PAIRS = Set.of("()", "[]", "{}", "<>", "\"\"", "''", "``");
 
     private static boolean isWordChar(char c) {
         return Character.isLetterOrDigit(c);

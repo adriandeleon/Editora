@@ -1,9 +1,11 @@
 package com.editora.dap;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
+import com.editora.Os;
 import com.editora.run.ElixirRun;
 
 /**
@@ -23,14 +25,14 @@ public final class ElixirLaunch {
      * out at the usual 30 s on CI (its language server, compiling the same project, held the build lock meanwhile).
      * The compiler's output streams to the Debug console while it waits, and Stop ends it.
      */
-    public static final java.time.Duration LAUNCH_WAIT = java.time.Duration.ofMinutes(10);
+    public static final Duration LAUNCH_WAIT = Duration.ofMinutes(10);
 
     /** ElixirLS's configuration type. */
     public static final String TYPE = "mix_task";
 
     /** The adapter's script in an ElixirLS release: {@code debug_adapter.sh}, {@code debug_adapter.bat} on Windows. */
     public static String adapterFile() {
-        return com.editora.Os.isWindows() ? "debug_adapter.bat" : "debug_adapter.sh";
+        return Os.isWindows() ? "debug_adapter.bat" : "debug_adapter.sh";
     }
 
     /**

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -157,7 +158,7 @@ class InstallServiceDownloadTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): a "latest" archive was installed unchecked. HashiCorp lists every build's
+     * Regression: a "latest" archive was installed unchecked. HashiCorp lists every build's
      * SHA-256 in a SHA256SUMS file: the archive installs when it matches, and is refused (nothing installed) when not.
      */
     @Test
@@ -177,7 +178,7 @@ class InstallServiceDownloadTest {
         assertTrue(ok.ok(), ok.message());
         assertEquals(List.of(spec.apiUrl(), asset, sums), web.requests(), "the checksums are read once");
 
-        java.nio.file.Path binary = config.resolve("plugins/lsp/terraform/terraform-ls");
+        Path binary = config.resolve("plugins/lsp/terraform/terraform-ls");
         Files.delete(binary);
         web.serve(sums, "0".repeat(64) + "  terraform-ls_0.39.1_" + mine + ".zip\n");
         InstallService.Result refused =
@@ -381,8 +382,7 @@ class InstallServiceDownloadTest {
     void aTransferCutOffPartWayInstallsNothing() throws IOException {
         Path dest = installedMavenServer();
         byte[] whole = TestArchives.zip("lemminx.jar", "v2".repeat(2000), "new-only.jar", "v2");
-        web.cutOff(
-                InstallCatalog.LEMMINX_MAVEN_ZIP_URL, java.util.Arrays.copyOf(whole, whole.length / 2), whole.length);
+        web.cutOff(InstallCatalog.LEMMINX_MAVEN_ZIP_URL, Arrays.copyOf(whole, whole.length / 2), whole.length);
 
         InstallService.Result result = install(mavenPom());
 
@@ -397,7 +397,7 @@ class InstallServiceDownloadTest {
     void anOversizeDownloadIsAbandonedAtTheCap() throws IOException {
         Path dest = installedMavenServer();
         byte[] big = new byte[(int) DOWNLOAD_CAP + 1];
-        java.util.Arrays.fill(big, (byte) 'x');
+        Arrays.fill(big, (byte) 'x');
         web.serve(InstallCatalog.LEMMINX_MAVEN_ZIP_URL, big);
 
         InstallService.Result result = install(mavenPom());
@@ -411,7 +411,7 @@ class InstallServiceDownloadTest {
     void aDownloadExactlyAtTheCapIsAccepted() throws IOException {
         // Stored (incompressible-looking) padding brings the archive to exactly the cap.
         byte[] small = TestArchives.zip("server.jar", "x");
-        byte[] padded = java.util.Arrays.copyOf(small, (int) DOWNLOAD_CAP); // trailing zeros after the zip's end
+        byte[] padded = Arrays.copyOf(small, (int) DOWNLOAD_CAP); // trailing zeros after the zip's end
         web.serve(InstallCatalog.LEMMINX_MAVEN_ZIP_URL, padded);
 
         InstallService.Result result = install(mavenPom());

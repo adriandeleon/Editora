@@ -1,5 +1,7 @@
 package com.editora.run;
 
+import java.util.List;
+
 /**
  * The prompt (placeholder) message keys the Run Configurations form shows for each type, so a blank field says
  * what it means for that type: an npm configuration's target is a script name from {@code package.json}, a
@@ -80,20 +82,20 @@ public final class RunConfigPrompts {
      * The row labels a type names in its own words — a Node.js configuration's Interpreter is its "Node.js", its
      * options "Node.js options", its target a "Script" — as {@code [target, interpreter, options]} keys.
      */
-    public static java.util.List<String> labels(String type) {
+    public static List<String> labels(String type) {
         if (ScriptRunCommand.NODE.equals(type)) {
-            return java.util.List.of(
+            return List.of(
                     "settings.runConfig.targetScript",
                     "settings.runConfig.interpreterNode",
                     "settings.runConfig.interpreterOptionsNode");
         }
         if (ScriptRunCommand.isCompiled(type)) {
-            return java.util.List.of(
+            return List.of(
                     "settings.runConfig.targetSource",
                     "settings.runConfig.interpreter",
                     "settings.runConfig.interpreterOptions");
         }
-        return java.util.List.of(
+        return List.of(
                 ScriptRunCommand.NPM.equals(type) ? "settings.runConfig.targetScript" : "settings.runConfig.target",
                 "settings.runConfig.interpreter",
                 "settings.runConfig.interpreterOptions");

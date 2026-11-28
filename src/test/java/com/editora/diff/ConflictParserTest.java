@@ -1,5 +1,7 @@
 package com.editora.diff;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import com.editora.diff.ConflictParser.Choice;
@@ -194,7 +196,7 @@ class ConflictParserTest {
 
     private static List<String> unresolved(List<String> lines) {
         ConflictFile file = ConflictParser.parse(lines);
-        return ConflictParser.resolve(file, java.util.Collections.nCopies(file.conflictCount(), Choice.UNRESOLVED));
+        return ConflictParser.resolve(file, Collections.nCopies(file.conflictCount(), Choice.UNRESOLVED));
     }
 
     @Test
@@ -265,9 +267,9 @@ class ConflictParserTest {
         assertEquals(diff3, unresolved(diff3));
 
         // One resolved, one left: the resolved one changes, the other is byte-for-byte the file's.
-        List<String> two = new java.util.ArrayList<>(List.of("<<<<<<< HEAD", "a", "=======", "b", ">>>>>>> br", "mid"));
+        List<String> two = new ArrayList<>(List.of("<<<<<<< HEAD", "a", "=======", "b", ">>>>>>> br", "mid"));
         two.addAll(spaced);
-        List<String> expected = new java.util.ArrayList<>(List.of("a", "mid"));
+        List<String> expected = new ArrayList<>(List.of("a", "mid"));
         expected.addAll(spaced);
         assertEquals(
                 expected, ConflictParser.resolve(ConflictParser.parse(two), List.of(Choice.OURS, Choice.UNRESOLVED)));

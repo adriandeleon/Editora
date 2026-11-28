@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.lsp.LspManager;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The decisions made before a Java debug launch (review A2, A16, B3). */
+/** The decisions made before a Java debug launch. */
 class JavaLaunchPrepTest {
 
     private static final Path P = Path.of("/w/proj").toAbsolutePath();
@@ -106,18 +107,18 @@ class JavaLaunchPrepTest {
 
     @Test
     void withoutABuildToolJavacDecidesWheneverJdtlsDidNotBuildIt() {
-        var o = com.editora.lsp.LspManager.BuildOutcome.class;
+        var o = LspManager.BuildOutcome.class;
         for (var outcome : o.getEnumConstants()) {
             JavaLaunchPrep.AfterBuild loose = JavaLaunchPrep.afterBuild(outcome, true);
             JavaLaunchPrep.AfterBuild project = JavaLaunchPrep.afterBuild(outcome, false);
-            if (outcome == com.editora.lsp.LspManager.BuildOutcome.SUCCEEDED) {
+            if (outcome == LspManager.BuildOutcome.SUCCEEDED) {
                 assertEquals(JavaLaunchPrep.AfterBuild.LAUNCH_BUILT, loose, "jdtls's fresh output");
                 assertEquals(JavaLaunchPrep.AfterBuild.LAUNCH_BUILT, project);
             } else {
                 // never refused for jdtls's errors, never jdtls's "Unresolved compilation problem" classes
                 assertEquals(JavaLaunchPrep.AfterBuild.COMPILE_WITH_JAVAC, loose, outcome.name());
                 assertEquals(
-                        outcome == com.editora.lsp.LspManager.BuildOutcome.WITH_ERRORS
+                        outcome == LspManager.BuildOutcome.WITH_ERRORS
                                 ? JavaLaunchPrep.AfterBuild.REFUSE
                                 : JavaLaunchPrep.AfterBuild.LAUNCH_BUILT,
                         project,

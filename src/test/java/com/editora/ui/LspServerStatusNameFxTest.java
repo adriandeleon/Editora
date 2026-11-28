@@ -13,7 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** A server's status message names that server; every one used to read "Java LSP: …" (shell review C13). */
+/** A server's status message names that server; every one used to read "Java LSP: …". */
 @Tag("fx")
 class LspServerStatusNameFxTest {
 

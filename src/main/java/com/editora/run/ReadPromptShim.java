@@ -7,6 +7,9 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import javafx.application.Platform;
+
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -93,7 +96,7 @@ public final class ReadPromptShim {
 
     private static boolean onFxThread() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
@@ -110,7 +113,7 @@ public final class ReadPromptShim {
             }
             return f;
         }
-        com.editora.perf.BlockingSites.enter("ReadPromptShim.file");
+        BlockingSites.enter("ReadPromptShim.file");
         if (f != null && Files.isRegularFile(f)) {
             return f;
         }

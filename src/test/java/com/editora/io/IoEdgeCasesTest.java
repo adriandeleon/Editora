@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.Os;
 import com.editora.io.SaveBackups.Leftover;
 import com.editora.io.SaveBackups.State;
 import org.junit.jupiter.api.Test;
@@ -168,14 +169,12 @@ class IoEdgeCasesTest {
     @Test
     void thereIsNoTrashWhenItIsSwitchedOffOrHomeIsUnknown() {
         Map<String, String> env = Map.of();
-        assertSame(Trash.NONE, Trash.forPlatform(com.editora.Os.parse("Linux"), dir.toString(), env, " OFF "));
-        assertSame(Trash.NONE, Trash.forPlatform(com.editora.Os.parse("Linux"), null, env, null));
-        assertSame(Trash.NONE, Trash.forPlatform(com.editora.Os.parse("Linux"), "  ", env, null));
-        assertSame(Trash.NONE, Trash.forPlatform(com.editora.Os.Kind.WINDOWS, dir.toString(), env, "off"));
+        assertSame(Trash.NONE, Trash.forPlatform(Os.parse("Linux"), dir.toString(), env, " OFF "));
+        assertSame(Trash.NONE, Trash.forPlatform(Os.parse("Linux"), null, env, null));
+        assertSame(Trash.NONE, Trash.forPlatform(Os.parse("Linux"), "  ", env, null));
+        assertSame(Trash.NONE, Trash.forPlatform(Os.Kind.WINDOWS, dir.toString(), env, "off"));
         assertSame(
-                Trash.NONE,
-                Trash.forPlatform(com.editora.Os.parse("Linux"), "bad\0home", env, null),
-                "an unusable home directory");
+                Trash.NONE, Trash.forPlatform(Os.parse("Linux"), "bad\0home", env, null), "an unusable home directory");
     }
 
     @Test
@@ -183,7 +182,7 @@ class IoEdgeCasesTest {
         Path home = Files.createDirectory(dir.resolve("home"));
         Path file = Files.writeString(home.resolve("old.txt"), "kept");
 
-        Trash.Bin bin = Trash.forPlatform(com.editora.Os.parse("Mac OS X"), home.toString(), null, null);
+        Trash.Bin bin = Trash.forPlatform(Os.parse("Mac OS X"), home.toString(), null, null);
         assertTrue(bin.accepts(file));
         bin.trash(file);
 
@@ -197,14 +196,12 @@ class IoEdgeCasesTest {
         Path data = Files.createDirectory(dir.resolve("xdg-data"));
 
         Path first = Files.writeString(home.resolve("first.txt"), "one");
-        Trash.forPlatform(
-                        com.editora.Os.parse("Linux"), home.toString(), Map.of("XDG_DATA_HOME", data.toString()), null)
+        Trash.forPlatform(Os.parse("Linux"), home.toString(), Map.of("XDG_DATA_HOME", data.toString()), null)
                 .trash(first);
         assertEquals("one", Files.readString(data.resolve("Trash/files/first.txt")));
 
         Path second = Files.writeString(home.resolve("second.txt"), "two");
-        Trash.forPlatform(
-                        com.editora.Os.parse("Linux"), home.toString(), Map.of("XDG_DATA_HOME", "relative/data"), null)
+        Trash.forPlatform(Os.parse("Linux"), home.toString(), Map.of("XDG_DATA_HOME", "relative/data"), null)
                 .trash(second);
         assertEquals(
                 "two",
@@ -212,8 +209,7 @@ class IoEdgeCasesTest {
                 "the specification ignores a relative XDG_DATA_HOME");
 
         Path third = Files.writeString(home.resolve("third.txt"), "three");
-        Trash.forPlatform(com.editora.Os.parse(null), home.toString(), null, null)
-                .trash(third);
+        Trash.forPlatform(Os.parse(null), home.toString(), null, null).trash(third);
         assertEquals("three", Files.readString(home.resolve(".local/share/Trash/files/third.txt")));
     }
 

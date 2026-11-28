@@ -1,8 +1,15 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ExecTargets;
+import com.editora.run.ProgramArgs;
+import com.editora.run.PythonWebApps;
+import com.editora.run.RunConfigDefaults;
+import com.editora.run.ScriptRunCommand;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -35,21 +42,21 @@ final class WindowRunSuggestions {
             return null;
         }
         String type = runConfigTypeOf(b);
-        if (com.editora.run.ScriptRunCommand.PYTHON.equals(type)) {
+        if (ScriptRunCommand.PYTHON.equals(type)) {
             // A web app's file: its development server (manage.py runserver, flask, uvicorn). Packages looked
             // for on this machine only.
-            boolean here = com.editora.process.ExecTargets.runsHere(file) && !com.editora.vfs.Vfs.isRemote(file);
-            com.editora.run.PythonWebApps.Server web = com.editora.run.PythonWebApps.serve(
+            boolean here = ExecTargets.runsHere(file) && !Vfs.isRemote(file);
+            PythonWebApps.Server web = PythonWebApps.serve(
                     file,
                     b.getContent(),
-                    com.editora.run.ProgramArgs.tokenize(programArgsFor(file)), // Flask's and uvicorn's go after
-                    d -> here && java.nio.file.Files.isRegularFile(d.resolve("__init__.py")));
+                    ProgramArgs.tokenize(programArgsFor(file)), // Flask's and uvicorn's go after
+                    d -> here && Files.isRegularFile(d.resolve("__init__.py")));
             if (web != null) {
-                return com.editora.run.RunConfigDefaults.forWebApp(web, file, mc.windowProjectRoot());
+                return RunConfigDefaults.forWebApp(web, file, mc.windowProjectRoot());
             }
         }
         // (forScript answers null for the types that launch no script file: Java, make, npm.)
-        return type == null ? null : com.editora.run.RunConfigDefaults.forScript(type, file, mc.windowProjectRoot());
+        return type == null ? null : RunConfigDefaults.forScript(type, file, mc.windowProjectRoot());
     }
 
     /**
@@ -63,14 +70,12 @@ final class WindowRunSuggestions {
             return null;
         }
         String type = runConfigTypeOf(b);
-        return type == null
-                ? null
-                : com.editora.run.RunConfigDefaults.blankOfType(type, b.getPath(), mc.windowProjectRoot());
+        return type == null ? null : RunConfigDefaults.blankOfType(type, b.getPath(), mc.windowProjectRoot());
     }
 
     private static @Nullable String runConfigTypeOf(EditorBuffer b) {
         Path name = b.getPath() == null ? null : b.getPath().getFileName();
-        return com.editora.run.RunConfigDefaults.typeFor(name == null ? null : name.toString(), b.getLanguage());
+        return RunConfigDefaults.typeFor(name == null ? null : name.toString(), b.getLanguage());
     }
 
     /**

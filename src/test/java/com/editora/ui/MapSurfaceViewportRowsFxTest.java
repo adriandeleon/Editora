@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -86,7 +87,7 @@ class MapSurfaceViewportRowsFxTest {
 
     private static void setField(Object target, String name, double value) {
         try {
-            java.lang.reflect.Field f = target.getClass().getDeclaredField(name);
+            Field f = target.getClass().getDeclaredField(name);
             f.setAccessible(true);
             f.setDouble(target, value);
         } catch (ReflectiveOperationException e) {

@@ -1,6 +1,8 @@
 package com.editora.lsp;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
@@ -177,7 +179,7 @@ public final class JdtlsRefactor {
      * The new name a {@code java/getRefactorEdit} answer asks to rename: its {@code command} is
      * {@code java.action.rename} with a {@code {uri, offset, length}} argument, offsets in the document as
      * edited. vscode-java starts an inline rename there; without it every extract kept the server's name
-     * ({@code d}, {@code getTotal}) (Java review B12). Null when there is none.
+     * ({@code d}, {@code getTotal}). Null when there is none.
      */
     public static @Nullable RenameAt renameAt(@Nullable JsonElement response) {
         if (response == null || !response.isJsonObject()) {
@@ -287,8 +289,8 @@ public final class JdtlsRefactor {
             }
         }
         // jdtls lists each source root's packages in turn, main and test mixed by name; test roots go last, so
-        // a main class isn't moved into src/test by picking the first of two "com.example.geo" (Java review B20).
-        out.sort(java.util.Comparator.comparingInt(d -> isCurrent(d) ? 0 : inTestRoot(d.detail()) ? 2 : 1));
+        // a main class isn't moved into src/test by picking the first of two "com.example.geo".
+        out.sort(Comparator.comparingInt(d -> isCurrent(d) ? 0 : inTestRoot(d.detail()) ? 2 : 1));
         return out;
     }
 
@@ -299,11 +301,11 @@ public final class JdtlsRefactor {
     /**
      * A package node's folder on disk, from its {@code uri}. Its {@code path} is the Eclipse workspace path
      * ({@code /geo-demo/src/main/java/com/example}: the project's name, then the folders inside it), which is no
-     * place on disk (re-review BN2); it is shown only when there is no {@code uri}.
+     * place on disk; it is shown only when there is no {@code uri}.
      */
     private static @Nullable String folderOf(JsonObject node) {
         String uri = string(node, "uri");
-        java.nio.file.Path folder = uri == null ? null : DocumentUris.toPath(uri);
+        Path folder = uri == null ? null : DocumentUris.toPath(uri);
         return folder != null ? folder.toString() : string(node, "path");
     }
 
@@ -319,7 +321,7 @@ public final class JdtlsRefactor {
     /**
      * The source folder a {@code java/getMoveDestinations} answer's current package lies in — the folder of the
      * node marked {@code isParentOfSelectedFile} (its {@code uri}), less its package's folders — where a typed new
-     * package is created (Java review B20). Null when the answer marks none or gives it no {@code uri}.
+     * package is created. Null when the answer marks none or gives it no {@code uri}.
      */
     public static @Nullable String currentSourceRoot(@Nullable JsonElement response) {
         for (JsonElement e : destinations(response)) {
@@ -328,7 +330,7 @@ public final class JdtlsRefactor {
             }
             JsonObject o = e.getAsJsonObject();
             String uri = string(o, "uri");
-            java.nio.file.Path p = uri == null ? null : DocumentUris.toPath(uri); // never `path`: see folderOf
+            Path p = uri == null ? null : DocumentUris.toPath(uri); // never `path`: see folderOf
             if (p == null) {
                 return null;
             }

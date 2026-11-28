@@ -1,9 +1,11 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.git.GitStatus;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,7 +55,7 @@ class GitDiscardCapturesTest {
                 new GitStatus.FileEntry("docs/guide/C.md", 'M', '.', null),
                 new GitStatus.FileEntry("top.txt", '.', 'M', null));
         List<String> specs = List.of("src/", "docs/guide", "top.txt");
-        List<Path> expected = new java.util.ArrayList<>();
+        List<Path> expected = new ArrayList<>();
         for (String spec : specs) {
             expected.add(ROOT.resolve(spec).normalize());
         }
@@ -70,8 +72,8 @@ class GitDiscardCapturesTest {
 
     @Test
     void thousandsOfSelectedRowsAgainstThousandsOfStatusRowsIsLinear() {
-        List<GitStatus.FileEntry> files = new java.util.ArrayList<>();
-        List<String> specs = new java.util.ArrayList<>();
+        List<GitStatus.FileEntry> files = new ArrayList<>();
+        List<String> specs = new ArrayList<>();
         for (int i = 0; i < 20_000; i++) {
             String path = "pkg" + (i % 50) + "/File" + i + ".java";
             files.add(new GitStatus.FileEntry(path, '.', 'M', null));
@@ -82,6 +84,6 @@ class GitDiscardCapturesTest {
         List<Path> out = GitDiscardCaptures.overwritten(ROOT, status, specs);
         long millis = (System.nanoTime() - start) / 1_000_000;
         assertEquals(20_000, out.size());
-        org.junit.jupiter.api.Assertions.assertTrue(millis < 3_000, "20k x 20k took " + millis + " ms");
+        Assertions.assertTrue(millis < 3_000, "20k x 20k took " + millis + " ms");
     }
 }

@@ -1,18 +1,27 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
@@ -22,6 +31,13 @@ import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.util.Duration;
 
+import com.editora.config.PathDisplay;
+import com.editora.config.ProjectMapState;
+import com.editora.dap.DapModels;
+import com.editora.lsp.LspManager;
+import com.editora.search.ProjectWalk;
+import com.editora.text.LspDiagnostic;
+import com.editora.text.SemanticToken;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -125,7 +141,7 @@ final class MapCardLinks {
         commands.put("lsp.gotoSuperMethod", List.of(Kind.SUPER_METHOD));
         commands.put("lsp.findReferences", List.of(Kind.REFERENCES));
         commands.put(CALLEES_COMMAND, List.of(Kind.CALLEES));
-        return java.util.Collections.unmodifiableMap(commands);
+        return Collections.unmodifiableMap(commands);
     }
 
     /**
@@ -267,7 +283,7 @@ final class MapCardLinks {
             return none(via, note, null);
         }
 
-        /** Nothing found for {@code name}, with why (review 4, C12: the status names what was asked about). */
+        /** Nothing found for {@code name}, with why (C12: the status names what was asked about). */
         static Answer none(Via via, @Nullable String note, @Nullable String name) {
             return new Answer(List.of(), via, false, note, name);
         }
@@ -320,8 +336,7 @@ final class MapCardLinks {
          * problems} its diagnostics — the ones known now, then each new set — on the FX thread; the handle that stops.
          * Null when no server runs for it: nothing is started. None by default.
          */
-        default @Nullable Runnable watchProblems(
-                Path file, String text, Consumer<java.util.List<com.editora.text.LspDiagnostic>> problems) {
+        default @Nullable Runnable watchProblems(Path file, String text, Consumer<List<LspDiagnostic>> problems) {
             return null;
         }
 
@@ -334,7 +349,7 @@ final class MapCardLinks {
         default void usages(
                 Path file,
                 List<MapUsageCounts.Declaration> declarations,
-                java.util.function.BooleanSupplier wanted,
+                BooleanSupplier wanted,
                 Consumer<java.util.@Nullable Map<Integer, Integer>> answer) {
             answer.accept(null);
         }
@@ -344,7 +359,7 @@ final class MapCardLinks {
          * the server that holds it (a card lends it), once on the FX thread; none without one (nothing is started).
          */
         default void semanticTokens(
-                Path file, int lineCount, int lastLineLength, Consumer<List<com.editora.text.SemanticToken>> tokens) {
+                Path file, int lineCount, int lastLineLength, Consumer<List<SemanticToken>> tokens) {
             tokens.accept(List.of());
         }
 
@@ -358,7 +373,7 @@ final class MapCardLinks {
                 int endLine,
                 int lineCount,
                 int lastLineLength,
-                Consumer<List<com.editora.lsp.LspManager.InlayHintSpan>> hints) {
+                Consumer<List<LspManager.InlayHintSpan>> hints) {
             hints.accept(List.of());
         }
     }
@@ -474,7 +489,7 @@ final class MapCardLinks {
      * Go to results that are previews (Map code browser gap 6): the next Go to from one, while nothing keeps it, opens
      * its result where it stands and closes it, so following the code does not leave a card per step.
      */
-    private final Set<ProjectMapPreview> previewCards = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<ProjectMapPreview> previewCards = Collections.newSetFromMap(new IdentityHashMap<>());
     /** Where the result of a Go to from a preview goes, by its key: that preview's bounds as drawn. */
     private final Map<Path, double[]> takePlace = new HashMap<>();
     /** A hierarchy tree's levels waiting for their files' outlines. */
@@ -517,8 +532,7 @@ final class MapCardLinks {
             keepCard(from); // asked something else: a card the reader works with, not a preview
         }
         long id = ++requestSequence;
-        asked.computeIfAbsent(from, ignored -> new java.util.EnumMap<>(Kind.class))
-                .put(request.kind(), id);
+        asked.computeIfAbsent(from, ignored -> new EnumMap<>(Kind.class)).put(request.kind(), id);
         // A file card's name is found only once its text is read: until then the status names no file (C12).
         cards.status(findingText(request.kind(), request.name()));
         answering.find(root, request, answer -> answered(from, request, id, answer));
@@ -526,7 +540,7 @@ final class MapCardLinks {
 
     private void answered(ProjectMapPreview from, Request request, long id, Answer answer) {
         Map<Kind, Long> newest = asked.get(from);
-        if (newest == null || !java.util.Objects.equals(newest.get(request.kind()), id) || !cards.isOpen(from)) {
+        if (newest == null || !Objects.equals(newest.get(request.kind()), id) || !cards.isOpen(from)) {
             return; // asked again since, or the card was closed
         }
         String name = answer.name() != null ? answer.name() : request.name();
@@ -580,9 +594,7 @@ final class MapCardLinks {
     }
 
     private static String relative(@Nullable Path root, Path file) {
-        return root != null && file.startsWith(root)
-                ? com.editora.search.ProjectWalk.relativize(root, file)
-                : file.toString();
+        return root != null && file.startsWith(root) ? ProjectWalk.relativize(root, file) : file.toString();
     }
 
     /** The outline of {@code file} arrived: the questions that waited for it go on once they have all theirs. */
@@ -641,9 +653,7 @@ final class MapCardLinks {
     private void finish(Pending waiting) {
         ProjectMapPreview from = waiting.from;
         Map<Kind, Long> newest = asked.get(from);
-        if (newest == null
-                || !java.util.Objects.equals(newest.get(waiting.request.kind()), waiting.id)
-                || !cards.isOpen(from)) {
+        if (newest == null || !Objects.equals(newest.get(waiting.request.kind()), waiting.id) || !cards.isOpen(from)) {
             return;
         }
         Path root = cards.root();
@@ -775,7 +785,7 @@ final class MapCardLinks {
     }
 
     /**
-     * The groups in the order their cards open (review 4, C9): those outside test folders and test files before the
+     * The groups in the order their cards open: those outside test folders and test files before the
      * rest (unless the question was asked from a test), then nearest the asked file's folder — the most path
      * segments in common — then in path and line order. A popular name's first cards are the code beside it, not
      * whatever the file walk met first. Pure.
@@ -815,7 +825,7 @@ final class MapCardLinks {
     static boolean linksLooksLikeTest(String relative) {
         String[] parts = relative.replace('\\', '/').split("/");
         for (int i = 0; i < parts.length - 1; i++) {
-            if (TEST_FOLDERS.contains(parts[i].toLowerCase(java.util.Locale.ROOT))) {
+            if (TEST_FOLDERS.contains(parts[i].toLowerCase(Locale.ROOT))) {
                 return true;
             }
         }
@@ -860,7 +870,7 @@ final class MapCardLinks {
             int line,
             @Nullable String name,
             Consumer<@Nullable ProjectMapPreview> opened,
-            javafx.animation.PauseTransition timeout) {}
+            PauseTransition timeout) {}
 
     private @Nullable PlaceWaiting placeWaiting;
 
@@ -880,7 +890,7 @@ final class MapCardLinks {
         if (line >= 0 && structure.supports(file)) {
             structure.ensure(file);
             if (structure.view(file).problem() == ProjectMapStructure.Problem.LOADING) {
-                javafx.animation.PauseTransition timeout = new javafx.animation.PauseTransition(OUTLINE_WAIT);
+                PauseTransition timeout = new PauseTransition(OUTLINE_WAIT);
                 PlaceWaiting waiting = new PlaceWaiting(file, line, name, opened, timeout);
                 timeout.setOnFinished(event -> placeArrived(waiting));
                 placeWaiting = waiting;
@@ -912,12 +922,7 @@ final class MapCardLinks {
      * the card the last one opened, where it stood, unless something keeps it (moved, pinned, asked from); with
      * {@code keep} the card stays. Nothing opens when every open card is pinned.
      */
-    void openSearchHit(
-            Path file,
-            int line,
-            java.util.regex.Pattern mark,
-            boolean keep,
-            Consumer<@Nullable ProjectMapPreview> opened) {
+    void openSearchHit(Path file, int line, Pattern mark, boolean keep, Consumer<@Nullable ProjectMapPreview> opened) {
         Path normalized = file.toAbsolutePath().normalize();
         HitWaiting older = hitWaiting;
         if (older != null) {
@@ -927,7 +932,7 @@ final class MapCardLinks {
         if (structure.supports(normalized)) {
             structure.ensure(normalized); // its declarations, for the card that holds the line
             if (structure.view(normalized).problem() == ProjectMapStructure.Problem.LOADING) {
-                javafx.animation.PauseTransition timeout = new javafx.animation.PauseTransition(OUTLINE_WAIT);
+                PauseTransition timeout = new PauseTransition(OUTLINE_WAIT);
                 HitWaiting waiting = new HitWaiting(normalized, line, mark, keep, opened, timeout);
                 timeout.setOnFinished(event -> hitArrived(waiting));
                 hitWaiting = waiting;
@@ -942,10 +947,10 @@ final class MapCardLinks {
     private record HitWaiting(
             Path file,
             int line,
-            java.util.regex.Pattern mark,
+            Pattern mark,
             boolean keep,
             Consumer<@Nullable ProjectMapPreview> opened,
-            javafx.animation.PauseTransition timeout) {}
+            PauseTransition timeout) {}
 
     private @Nullable HitWaiting hitWaiting;
 
@@ -960,11 +965,7 @@ final class MapCardLinks {
     }
 
     private void openSearchHitNow(
-            Path normalized,
-            int line,
-            java.util.regex.Pattern mark,
-            boolean keep,
-            Consumer<@Nullable ProjectMapPreview> opened) {
+            Path normalized, int line, Pattern mark, boolean keep, Consumer<@Nullable ProjectMapPreview> opened) {
         List<ProjectMapStructure.Node> roots = outlineOf(normalized);
         ProjectMapStructure.Node node = roots == null ? null : enclosing(roots, line);
         Path key = node != null ? node.path() : normalized;
@@ -997,7 +998,7 @@ final class MapCardLinks {
         opened.accept(card);
     }
 
-    // --- The debugger's stop on the Map (Map gaps round 3, item 2) -----------------------------------------------
+    // --- The debugger's stop on the Map -----------------------------------------------
 
     /** The card the debugger's last stop opened or marked, or null. */
     private @Nullable ProjectMapPreview stopCard;
@@ -1010,9 +1011,9 @@ final class MapCardLinks {
     private record StopWaiting(
             Path file,
             MapDebugStop stop,
-            Consumer<com.editora.dap.DapModels.StackFrameInfo> pick,
+            Consumer<DapModels.StackFrameInfo> pick,
             Consumer<ProjectMapPreview> opened,
-            javafx.animation.PauseTransition timeout) {}
+            PauseTransition timeout) {}
 
     private @Nullable StopWaiting stopWaiting;
 
@@ -1023,10 +1024,7 @@ final class MapCardLinks {
      * The keyboard stays where it is. With no frame (the program runs) the mark and the call stack go; a frame with no
      * file the Map can show leaves the card unmarked, its call stack still listed.
      */
-    void showStop(
-            MapDebugStop stop,
-            Consumer<com.editora.dap.DapModels.StackFrameInfo> pick,
-            Consumer<ProjectMapPreview> opened) {
+    void showStop(MapDebugStop stop, Consumer<DapModels.StackFrameInfo> pick, Consumer<ProjectMapPreview> opened) {
         StopWaiting older = stopWaiting;
         if (older != null) {
             older.timeout().stop();
@@ -1051,7 +1049,7 @@ final class MapCardLinks {
         if (frame.line() >= 0 && structure.supports(normalized)) {
             structure.ensure(normalized);
             if (structure.view(normalized).problem() == ProjectMapStructure.Problem.LOADING) {
-                javafx.animation.PauseTransition timeout = new javafx.animation.PauseTransition(OUTLINE_WAIT);
+                PauseTransition timeout = new PauseTransition(OUTLINE_WAIT);
                 StopWaiting waiting = new StopWaiting(normalized, stop, pick, opened, timeout);
                 timeout.setOnFinished(event -> stopArrived(waiting));
                 stopWaiting = waiting;
@@ -1075,7 +1073,7 @@ final class MapCardLinks {
     private void showStopNow(
             Path normalized,
             MapDebugStop stop,
-            Consumer<com.editora.dap.DapModels.StackFrameInfo> pick,
+            Consumer<DapModels.StackFrameInfo> pick,
             Consumer<ProjectMapPreview> opened) {
         var frame = stop.frame();
         if (frame == null) {
@@ -1122,8 +1120,7 @@ final class MapCardLinks {
     }
 
     /** Lists {@code stop}'s call stack beside {@code card}, moving the column there from another card. */
-    private void showCallStack(
-            ProjectMapPreview card, MapDebugStop stop, Consumer<com.editora.dap.DapModels.StackFrameInfo> pick) {
+    private void showCallStack(ProjectMapPreview card, MapDebugStop stop, Consumer<DapModels.StackFrameInfo> pick) {
         var frame = stop.frame();
         if (frame == null || stop.stack().isEmpty()) {
             closeCallStack();
@@ -1229,9 +1226,7 @@ final class MapCardLinks {
             String caller = hit.name();
             String label = node != null
                     ? node.symbol().label()
-                    : caller != null && !caller.isBlank()
-                            ? caller
-                            : com.editora.config.PathDisplay.fileName(hit.file());
+                    : caller != null && !caller.isBlank() ? caller : PathDisplay.fileName(hit.file());
             Group group = new Group(hit.file(), node, label, hit.line(), Math.max(1, hit.count()), hit.name());
             byKey.merge(
                     group.key(),
@@ -1251,13 +1246,13 @@ final class MapCardLinks {
      * The innermost declaration among {@code roots} and all their descendants whose own lines hold {@code line} — the
      * one starting nearest above it, then the shortest — or null. The whole outline is searched, not only inside
      * parents that hold the line: a Go type's lines are its struct's, and its methods, listed under it, lie outside
-     * them (review 4, C1).
+     * them.
      */
     static ProjectMapStructure.@Nullable Node enclosing(List<ProjectMapStructure.Node> roots, int line) {
         ProjectMapStructure.Node found = null;
         int foundStart = Integer.MIN_VALUE;
         int foundEnd = Integer.MAX_VALUE;
-        java.util.ArrayDeque<ProjectMapStructure.Node> todo = new java.util.ArrayDeque<>(roots);
+        ArrayDeque<ProjectMapStructure.Node> todo = new ArrayDeque<>(roots);
         while (!todo.isEmpty()) {
             ProjectMapStructure.Node node = todo.pop();
             ProjectMapModel.Symbol symbol = node.symbol();
@@ -1280,7 +1275,7 @@ final class MapCardLinks {
 
     /** The edge set of {@code kind} asked from {@code from}, new: one asked before is taken off (its cards stay). */
     private EdgeSet replaceSet(ProjectMapPreview from, Kind kind, Via via, @Nullable String name) {
-        Map<Kind, EdgeSet> of = sets.computeIfAbsent(from, ignored -> new java.util.EnumMap<>(Kind.class));
+        Map<Kind, EdgeSet> of = sets.computeIfAbsent(from, ignored -> new EnumMap<>(Kind.class));
         EdgeSet old = of.remove(kind);
         EdgeSet set = new EdgeSet(from, kind, via, name);
         if (old != null) {
@@ -1307,18 +1302,18 @@ final class MapCardLinks {
      * up to {@link #MAX_SAVED_PLACES} of its places, paths relative to {@code root}. What lies outside {@code root} (a
      * library class) is left out.
      */
-    List<com.editora.config.ProjectMapState.Answer> savedAnswers(ProjectMapPreview card, Path root) {
+    List<ProjectMapState.Answer> savedAnswers(ProjectMapPreview card, Path root) {
         Map<Kind, EdgeSet> of = sets.get(card);
         if (of == null) {
             return List.of();
         }
-        List<com.editora.config.ProjectMapState.Answer> saved = new ArrayList<>();
+        List<ProjectMapState.Answer> saved = new ArrayList<>();
         for (EdgeSet set : of.values()) {
-            com.editora.config.ProjectMapState.Answer answer = new com.editora.config.ProjectMapState.Answer();
+            ProjectMapState.Answer answer = new ProjectMapState.Answer();
             answer.setKind(set.kind.name());
             answer.setVia(set.via.name());
             answer.setName(set.name);
-            List<com.editora.config.ProjectMapState.Group> groups = new ArrayList<>();
+            List<ProjectMapState.Group> groups = new ArrayList<>();
             for (Group group : set.groups) {
                 String key = ProjectMapView.bearingsRelative(root, group.key());
                 String file = ProjectMapView.bearingsRelative(root, group.file());
@@ -1329,7 +1324,7 @@ final class MapCardLinks {
                         .filter(e -> e.group == group)
                         .findFirst()
                         .orElse(null);
-                com.editora.config.ProjectMapState.Group kept = new com.editora.config.ProjectMapState.Group();
+                ProjectMapState.Group kept = new ProjectMapState.Group();
                 kept.setPath(key);
                 kept.setFile(file);
                 kept.setLabel(group.label());
@@ -1341,7 +1336,7 @@ final class MapCardLinks {
                 groups.add(kept);
             }
             answer.setGroups(groups);
-            List<com.editora.config.ProjectMapState.Place> places = new ArrayList<>();
+            List<ProjectMapState.Place> places = new ArrayList<>();
             for (Hit hit : set.hits) {
                 String file = ProjectMapView.bearingsRelative(root, hit.file());
                 if (file == null) {
@@ -1350,7 +1345,7 @@ final class MapCardLinks {
                 if (places.size() == MAX_SAVED_PLACES) {
                     break;
                 }
-                com.editora.config.ProjectMapState.Place place = new com.editora.config.ProjectMapState.Place();
+                ProjectMapState.Place place = new ProjectMapState.Place();
                 place.setFile(file);
                 place.setLine(hit.line());
                 place.setColumn(hit.column());
@@ -1369,8 +1364,8 @@ final class MapCardLinks {
      * asking again: an edge to each of its cards that is open, the others on the chip until their cards come back
      * ({@link #cardRestored}), and its places for its list. An answer of an unknown kind is skipped.
      */
-    void restoreAnswers(ProjectMapPreview from, List<com.editora.config.ProjectMapState.Answer> answers, Path root) {
-        for (com.editora.config.ProjectMapState.Answer answer : answers) {
+    void restoreAnswers(ProjectMapPreview from, List<ProjectMapState.Answer> answers, Path root) {
+        for (ProjectMapState.Answer answer : answers) {
             Kind kind = enumOf(Kind.class, answer.getKind());
             Via via = enumOf(Via.class, answer.getVia());
             if (kind == null || via == null) {
@@ -1378,7 +1373,7 @@ final class MapCardLinks {
             }
             EdgeSet set = replaceSet(from, kind, via, answer.getName());
             List<Hit> hits = new ArrayList<>();
-            for (com.editora.config.ProjectMapState.Place place : answer.getPlaces()) {
+            for (ProjectMapState.Place place : answer.getPlaces()) {
                 Path file = ProjectMapView.bearingsResolve(root, place.getFile());
                 if (file != null) {
                     hits.add(new Hit(file, place.getLine(), place.getColumn(), place.getCount(), place.getName()));
@@ -1386,7 +1381,7 @@ final class MapCardLinks {
             }
             set.hits = List.copyOf(hits);
             List<Group> groups = new ArrayList<>();
-            for (com.editora.config.ProjectMapState.Group kept : answer.getGroups()) {
+            for (ProjectMapState.Group kept : answer.getGroups()) {
                 Path key = ProjectMapView.bearingsResolve(root, kept.getPath());
                 Path file = ProjectMapView.bearingsResolve(root, kept.getFile());
                 if (key == null || file == null) {
@@ -1446,10 +1441,7 @@ final class MapCardLinks {
         Map<Kind, EdgeSet> of = sets.get(card);
         List<CardAttachment> all = new ArrayList<>(of == null ? List.of() : of.values());
         if (of != null) {
-            of.values().stream()
-                    .map(set -> set.list)
-                    .filter(java.util.Objects::nonNull)
-                    .forEach(all::add);
+            of.values().stream().map(set -> set.list).filter(Objects::nonNull).forEach(all::add);
         }
         MapHierarchyTree tree = trees.get(card);
         if (tree != null) {
@@ -1469,7 +1461,7 @@ final class MapCardLinks {
         sets.values()
                 .forEach(of -> of.values().stream()
                         .map(set -> set.list)
-                        .filter(java.util.Objects::nonNull)
+                        .filter(Objects::nonNull)
                         .forEach(all::add));
         all.addAll(trees.values());
         MapCallStack stack = callStack;
@@ -1505,7 +1497,7 @@ final class MapCardLinks {
     }
 
     /**
-     * {@code card} now shows another declaration (‹ › stepping, review 4 C5): what its questions found was about the
+     * {@code card} now shows another declaration (‹ › stepping): what its questions found was about the
      * declaration it showed, so their edges go and the result cards they opened are returned to be closed, as when it
      * closes; and the edge another card's answer drew to it goes with its link text, though it stays that answer's
      * card (it closes with that answer's card).
@@ -1552,7 +1544,7 @@ final class MapCardLinks {
 
     /**
      * Whether a card being opened now for an answer may not be evicted to make room: the card that answer was asked
-     * from and the answer's other results (review 4, C4: a question no longer evicts its own first results).
+     * from and the answer's other results (C4: a question no longer evicts its own first results).
      */
     boolean linksKeepsWhileOpening(Region card) {
         EdgeSet set = filling;
@@ -1747,7 +1739,7 @@ final class MapCardLinks {
         cards.touch(from);
         if (card != from) {
             treeOpened
-                    .computeIfAbsent(from, ignored -> java.util.Collections.newSetFromMap(new IdentityHashMap<>()))
+                    .computeIfAbsent(from, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()))
                     .add(card);
         }
         cards.follow(from, card); // where from's caret was, for Back, before the place moves a caret
@@ -1839,7 +1831,7 @@ final class MapCardLinks {
 
         final Button chip = new Button();
         /** The result cards this answer opened (not those open before it): they close with its card (C11). */
-        final Set<ProjectMapPreview> owned = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        final Set<ProjectMapPreview> owned = Collections.newSetFromMap(new IdentityHashMap<>());
 
         EdgeSet(ProjectMapPreview from, Kind kind, Via via, @Nullable String name) {
             this.from = from;
@@ -1973,7 +1965,7 @@ final class MapCardLinks {
                     cards::connectorsMoved);
             list = shown;
             shown.show(cards.structureSide(from) != CardAttachment.Side.LEFT);
-            shown.show(hits, groups, javafx.application.Platform::runLater);
+            shown.show(hits, groups, Platform::runLater);
             cards.touch(from);
             cards.connectorsMoved();
         }
@@ -2240,7 +2232,7 @@ final class MapCardLinks {
         final Consumer<MapHierarchyTree.Level> then;
         final Set<Path> outlined = new LinkedHashSet<>();
         final Set<Path> waitingFor = new LinkedHashSet<>();
-        final javafx.animation.PauseTransition timeout = new javafx.animation.PauseTransition(OUTLINE_WAIT);
+        final PauseTransition timeout = new PauseTransition(OUTLINE_WAIT);
 
         LevelWaiting(Request request, Answer answer, @Nullable String name, Consumer<MapHierarchyTree.Level> then) {
             this.request = request;
@@ -2259,7 +2251,7 @@ final class MapCardLinks {
         final @Nullable String name;
         final Set<Path> outlined = new LinkedHashSet<>();
         final Set<Path> waitingFor = new LinkedHashSet<>();
-        final javafx.animation.PauseTransition timeout = new javafx.animation.PauseTransition(OUTLINE_WAIT);
+        final PauseTransition timeout = new PauseTransition(OUTLINE_WAIT);
 
         Pending(ProjectMapPreview from, Request request, long id, Answer answer, @Nullable String name) {
             this.from = from;

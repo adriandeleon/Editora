@@ -2,6 +2,7 @@ package com.editora.ai;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -11,10 +12,16 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
+import com.editora.io.LazyHttpClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -50,12 +57,11 @@ public final class AiClient {
     }
 
     /** Shared daemon scheduler for the streaming idle-read watchdog (one thread — the checks are trivial). */
-    private static final java.util.concurrent.ScheduledExecutorService IDLE_WATCHDOG =
-            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "ai-idle-watchdog");
-                t.setDaemon(true);
-                return t;
-            });
+    private static final ScheduledExecutorService IDLE_WATCHDOG = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "ai-idle-watchdog");
+        t.setDaemon(true);
+        return t;
+    });
 
     /**
      * TEST SEAM — run after each idle check of a stream the watchdog let go on: a test paces a slow stream by the
@@ -65,7 +71,7 @@ public final class AiClient {
 
     private final ObjectMapper mapper = new ObjectMapper();
     /** Built by the first request, not with the client: see {@link com.editora.io.LazyHttpClient}. */
-    private final com.editora.io.LazyHttpClient http = new com.editora.io.LazyHttpClient(
+    private final LazyHttpClient http = new LazyHttpClient(
             () -> HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
 
     /** Releases the connection pool and its selector thread (window close). */
@@ -126,14 +132,14 @@ public final class AiClient {
             listener.onError(AiErrors.describe(e));
             return;
         }
-        java.util.concurrent.atomic.AtomicBoolean idleTimedOut = new java.util.concurrent.atomic.AtomicBoolean(false);
+        AtomicBoolean idleTimedOut = new AtomicBoolean(false);
         try {
-            HttpResponse<java.io.InputStream> resp = sendUntilHeaders(req, responseTimeout);
+            HttpResponse<InputStream> resp = sendUntilHeaders(req, responseTimeout);
             if (resp.statusCode() != 200) {
                 listener.onError(errorBody(resp));
                 return;
             }
-            java.io.InputStream body = resp.body();
+            InputStream body = resp.body();
             // sendUntilHeaders bounds only the header phase. An endpoint that returns "200 …" and then
             // writes nothing would still block this read forever — and because AiService runs on a
             // single-thread executor, every later request would queue behind it permanently (until restart).
@@ -142,11 +148,10 @@ public final class AiClient {
             // stall past responseTimeout closes the stream, failing the read fast so the worker thread returns
             // to the queue. (cancel() is polled between lines, which can't interrupt a read already blocked
             // mid-line — closing the stream is what actually unblocks it.)
-            java.util.concurrent.atomic.AtomicLong lastActivity =
-                    new java.util.concurrent.atomic.AtomicLong(System.nanoTime());
+            AtomicLong lastActivity = new AtomicLong(System.nanoTime());
             long idleNanos = responseTimeout.toNanos();
             long checkMillis = Math.max(100, Math.min(2000, responseTimeout.toMillis() / 4));
-            java.util.concurrent.ScheduledFuture<?> watchdog = IDLE_WATCHDOG.scheduleAtFixedRate(
+            ScheduledFuture<?> watchdog = IDLE_WATCHDOG.scheduleAtFixedRate(
                     () -> {
                         if (System.nanoTime() - lastActivity.get() > idleNanos) {
                             idleTimedOut.set(true);
@@ -164,7 +169,7 @@ public final class AiClient {
                     },
                     checkMillis,
                     checkMillis,
-                    java.util.concurrent.TimeUnit.MILLISECONDS);
+                    TimeUnit.MILLISECONDS);
             // Null until the provider names one: a body that merely ends is not a finished answer.
             String stopReason = null;
             boolean modelReported = false;
@@ -278,9 +283,9 @@ public final class AiClient {
      * its future as soon as the headers and stream are available; body liveness is then owned by the idle
      * watchdog above.
      */
-    private HttpResponse<java.io.InputStream> sendUntilHeaders(HttpRequest request, Duration timeout)
+    private HttpResponse<InputStream> sendUntilHeaders(HttpRequest request, Duration timeout)
             throws IOException, InterruptedException, TimeoutException {
-        CompletableFuture<HttpResponse<java.io.InputStream>> exchange =
+        CompletableFuture<HttpResponse<InputStream>> exchange =
                 http.get().sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
         try {
             return exchange.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
@@ -304,7 +309,7 @@ public final class AiClient {
      * "timed out" instead. Used by the Settings connection check.
      */
     public @Nullable String check(
-            AiProvider provider, String endpoint, String apiKey, JsonNode request, java.time.Duration timeout) {
+            AiProvider provider, String endpoint, String apiKey, JsonNode request, Duration timeout) {
         String refusal = insecureKeyRefusal(endpoint, apiKey);
         if (refusal != null) {
             return refusal;
@@ -356,7 +361,7 @@ public final class AiClient {
         }
     }
 
-    private String errorBody(HttpResponse<java.io.InputStream> resp) {
+    private String errorBody(HttpResponse<InputStream> resp) {
         try (var in = resp.body()) {
             JsonNode body = mapper.readTree(in);
             String msg = body.path("error").path("message").asText("");

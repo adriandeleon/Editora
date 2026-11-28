@@ -1,6 +1,10 @@
 package com.editora.maven;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
@@ -242,14 +246,14 @@ public final class PomEdits {
      * {@link #dependencyVersions} and {@link #pluginVersions} leave out, so an update can <em>say</em> what
      * it skipped instead of silently checking a fraction.
      */
-    public static java.util.List<VersionSite> versionSites(String pom) {
-        java.util.List<VersionSite> out = new java.util.ArrayList<>();
+    public static List<VersionSite> versionSites(String pom) {
+        List<VersionSite> out = new ArrayList<>();
         if (blank(pom)) {
             return out;
         }
-        java.util.List<int[]> all = new java.util.ArrayList<>(elementsNamed(pom, "dependency"));
+        List<int[]> all = new ArrayList<>(elementsNamed(pom, "dependency"));
         all.addAll(elementsNamed(pom, "plugin"));
-        all.sort(java.util.Comparator.comparingInt(s -> s[0]));
+        all.sort(Comparator.comparingInt(s -> s[0]));
         for (int[] span : all) {
             boolean plugin = nameAt(pom, span[0]).equals("plugin");
             String ga = coordinateKey(pom, span, plugin ? "org.apache.maven.plugins" : null);
@@ -374,8 +378,8 @@ public final class PomEdits {
     }
 
     /** Every element with this exact name in the document, in document order. */
-    private static java.util.List<int[]> elementsNamed(String pom, String element) {
-        java.util.List<int[]> spans = new java.util.ArrayList<>();
+    private static List<int[]> elementsNamed(String pom, String element) {
+        List<int[]> spans = new ArrayList<>();
         int i = 0;
         while (i < pom.length()) {
             int open = pom.indexOf("<" + element, i);
@@ -398,9 +402,9 @@ public final class PomEdits {
         return spans;
     }
 
-    private static java.util.List<int[]> reversed(java.util.List<int[]> in) {
-        java.util.List<int[]> out = new java.util.ArrayList<>(in);
-        java.util.Collections.reverse(out);
+    private static List<int[]> reversed(List<int[]> in) {
+        List<int[]> out = new ArrayList<>(in);
+        Collections.reverse(out);
         return out;
     }
 

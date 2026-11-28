@@ -11,6 +11,7 @@ import com.editora.editops.LineEndings;
 import com.editora.editor.markdown.MarkdownAnswers;
 import com.editora.markdown.MarkdownTable;
 import com.editora.typst.TypstMarkup;
+import com.editora.ui.OffFxInPlace;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -25,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * left, and that each action refuses the buffers it does not belong to (another language, read-only).
  */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(com.editora.ui.OffFxInPlace.class)
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class)
 class MarkupEditingFxTest {
 
     private static final String TABLE = "| a | b |\n| --- | --- |\n| 1 | 2 |";

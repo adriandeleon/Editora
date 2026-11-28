@@ -2,25 +2,58 @@ package com.editora.config;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.stream.Stream;
 
+import javafx.application.Platform;
+
+import com.editora.AppInfo;
 import com.editora.config.migration.ConfigLoadProblem;
 import com.editora.config.migration.ConfigMigrations;
 import com.editora.config.migration.ConfigSchema;
 import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryRetention;
 import com.editora.history.HistoryService;
+import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.perf.BlockingSites;
+import com.editora.plugin.PluginInstaller;
+import com.editora.process.BlockingTasks;
+import com.editora.secrets.EncryptedFileStore;
+import com.editora.secrets.SecretStore;
+import com.editora.vfs.RemoteConnection;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -64,7 +97,7 @@ public class SharedConfig {
      * Where a result worked out on the writer thread is handed back to the FX thread: {@code Platform.runLater},
      * or the calling thread when no toolkit runs (a test, a tool).
      */
-    private volatile java.util.concurrent.Executor fxThread = SharedConfig::runOnFx;
+    private volatile Executor fxThread = SharedConfig::runOnFx;
 
     /**
      * The body hashes of revisions that are in the Local History index on disk but not in this process's
@@ -128,12 +161,12 @@ public class SharedConfig {
     /** User abbreviation dictionary (app-global), stored in {@code abbreviations.json} — see {@link AbbrevStore}. */
     private AbbrevStore abbrevStore = new AbbrevStore();
     /** User-added spell-check words (one per line in {@code dictionary.txt}); lower-cased, shared globally. */
-    private final java.util.Set<String> userDictionary = new java.util.LinkedHashSet<>();
+    private final Set<String> userDictionary = new LinkedHashSet<>();
     /**
      * The dictionary as this process last read or wrote it: what its own additions and removals are relative to.
      * Owned by the writer thread after the load.
      */
-    private final java.util.Set<String> userDictionaryBase = new java.util.LinkedHashSet<>();
+    private final Set<String> userDictionaryBase = new LinkedHashSet<>();
     /** The shared projects index ({@code projects.json}) — one source of truth across all windows. */
     private final ProjectManager projects;
 
@@ -166,7 +199,7 @@ public class SharedConfig {
 
     /** What {@link #load()} could not read as written, held until a window shows it (see {@link #takeLoadProblems}). */
     // Synchronized: a restored window's session is read on a thread of its own while the FX thread takes these.
-    private final List<ConfigLoadProblem> loadProblems = java.util.Collections.synchronizedList(new ArrayList<>());
+    private final List<ConfigLoadProblem> loadProblems = Collections.synchronizedList(new ArrayList<>());
     /**
      * Files that must not be written this session: each holds content this build did not load (it is newer
      * than this build, or unreadable) and could not be copied aside, so saving would destroy the only copy.
@@ -192,7 +225,7 @@ public class SharedConfig {
      * Picks, at the moment of a save on the FX thread, the window the change it carries came from (see
      * {@link #setSettingsChanger}); the answer travels with the save to {@link #onSettingsChanged}.
      */
-    private java.util.function.UnaryOperator<@Nullable ConfigManager> settingsChanger = saver -> saver;
+    private UnaryOperator<@Nullable ConfigManager> settingsChanger = saver -> saver;
 
     /**
      * Re-reads of {@code settings.json} asked for on the FX thread and not applied yet. While one is under way the
@@ -309,7 +342,7 @@ public class SharedConfig {
      * What, if anything, keeps the bodies {@code sha256s} on disk after a purge removed their rows: the first
      * reason that applies, or {@link HistoryPurgeHold#NONE} when the next collection deletes them.
      */
-    public HistoryPurgeHold historyPurgeHold(java.util.Collection<String> sha256s) {
+    public HistoryPurgeHold historyPurgeHold(Collection<String> sha256s) {
         InstanceLock lock = instanceLock;
         if (lock != null && (!lock.primary() || lock.othersPresent())) {
             return HistoryPurgeHold.OTHER_PROCESS;
@@ -446,7 +479,7 @@ public class SharedConfig {
      */
     public void reloadSettings(
             @Nullable FileWork<?> first,
-            java.util.function.BiConsumer<@Nullable IOException, @Nullable List<SettingsFileCheck.Issue>> done) {
+            BiConsumer<@Nullable IOException, @Nullable List<SettingsFileCheck.Issue>> done) {
         settingsReloadsInFlight++;
         writer.run(() -> {
             if (first != null) {
@@ -461,8 +494,8 @@ public class SharedConfig {
             try {
                 reloaded = readSettingsForReload();
             } catch (RuntimeException e) {
-                java.util.logging.Logger.getLogger(SharedConfig.class.getName())
-                        .log(java.util.logging.Level.WARNING, "Could not re-read " + getSettingsFile(), e);
+                Logger.getLogger(SharedConfig.class.getName())
+                        .log(Level.WARNING, "Could not re-read " + getSettingsFile(), e);
                 reloaded = null;
             }
             Reloaded result = reloaded;
@@ -477,8 +510,7 @@ public class SharedConfig {
      * {@code settings.json} made right after a save — without the FX thread waiting for them (PERF-01, Pauta
      * 6.2.0).
      */
-    public <T> void afterWrites(
-            FileWork<T> work, java.util.function.BiConsumer<@Nullable T, @Nullable Exception> done) {
+    public <T> void afterWrites(FileWork<T> work, BiConsumer<@Nullable T, @Nullable Exception> done) {
         writer.run(() -> {
             T result;
             try {
@@ -498,7 +530,7 @@ public class SharedConfig {
     /** The writer thread's half of {@link #reloadSettings}: null when the file cannot be applied. */
     private @Nullable Reloaded readSettingsForReload() {
         Path file = getSettingsFile();
-        com.editora.perf.BlockingSites.enter("reloadSettings");
+        BlockingSites.enter("reloadSettings");
         List<ConfigLoadProblem> problems = new ArrayList<>();
         try {
             if (!json.readTree(file.toFile()).isObject()) {
@@ -607,7 +639,7 @@ public class SharedConfig {
     private void storeLoaded(Path file, Object store) {
         try {
             sync.loaded(file, json.writeValueAsBytes(store));
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (JsonProcessingException e) {
             throw new UncheckedIOException("Failed to serialize " + file.getFileName(), e);
         }
     }
@@ -635,10 +667,10 @@ public class SharedConfig {
      * Pauta 6.2.0); named for {@link com.editora.perf.BlockingSites} so a test can tell.
      */
     byte[] serialize(Object value, Path file) {
-        com.editora.perf.BlockingSites.enter("json " + file.getFileName());
+        BlockingSites.enter("json " + file.getFileName());
         try {
             return json.writeValueAsBytes(value);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (JsonProcessingException e) {
             throw new UncheckedIOException("Failed to serialize " + file.getFileName(), e);
         }
     }
@@ -649,7 +681,7 @@ public class SharedConfig {
      * whether everything queued is on disk (true when nobody waited).
      */
     boolean settleUnlessFx() {
-        if (javafx.application.Platform.isFxApplicationThread() || writer.onWriterThread()) {
+        if (Platform.isFxApplicationThread() || writer.onWriterThread()) {
             return true;
         }
         return writer.awaitQueued();
@@ -658,14 +690,14 @@ public class SharedConfig {
     /** {@code Platform.runLater}, or the calling thread when no JavaFX toolkit is running (a test, a tool). */
     private static void runOnFx(Runnable task) {
         try {
-            javafx.application.Platform.runLater(task);
+            Platform.runLater(task);
         } catch (IllegalStateException noToolkit) {
             task.run();
         }
     }
 
     /** TEST SEAM — where results worked out on the writer thread are handed back to the FX thread. */
-    void setFxThreadForTest(java.util.concurrent.Executor executor) {
+    void setFxThreadForTest(Executor executor) {
         this.fxThread = executor;
     }
 
@@ -689,8 +721,7 @@ public class SharedConfig {
                 try {
                     Files.deleteIfExists(file);
                 } catch (IOException e) {
-                    java.util.logging.Logger.getLogger(SharedConfig.class.getName())
-                            .log(java.util.logging.Level.WARNING, "Failed to delete " + file, e);
+                    Logger.getLogger(SharedConfig.class.getName()).log(Level.WARNING, "Failed to delete " + file, e);
                 }
             }
 
@@ -748,10 +779,7 @@ public class SharedConfig {
             }
             Files.createDirectories(configDir);
             Files.writeString(
-                    ledger,
-                    line + System.lineSeparator(),
-                    java.nio.file.StandardOpenOption.CREATE,
-                    java.nio.file.StandardOpenOption.APPEND);
+                    ledger, line + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException | RuntimeException e) {
             // not recorded: it is reported again next launch
         }
@@ -799,11 +827,11 @@ public class SharedConfig {
      * waits for its answer: for file work that must not interleave with a store's save (Settings sync writing the
      * config directory's files). Never on the FX thread (PERF-01, Pauta 6.2.0): it waits.
      */
-    public <T> T callWithWrites(java.util.concurrent.Callable<T> work) throws java.io.IOException {
-        if (javafx.application.Platform.isFxApplicationThread()) {
+    public <T> T callWithWrites(Callable<T> work) throws IOException {
+        if (Platform.isFxApplicationThread()) {
             throw new IllegalStateException("callWithWrites waits for the config writer: never on the FX thread");
         }
-        java.util.concurrent.CompletableFuture<T> done = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<T> done = new CompletableFuture<>();
         writer.run(() -> {
             try {
                 done.complete(work.call());
@@ -812,18 +840,18 @@ public class SharedConfig {
             }
         });
         try {
-            return done.get(1, java.util.concurrent.TimeUnit.MINUTES);
-        } catch (java.util.concurrent.ExecutionException e) {
+            return done.get(1, TimeUnit.MINUTES);
+        } catch (ExecutionException e) {
             Throwable cause = e.getCause();
-            if (cause instanceof java.io.IOException io) {
+            if (cause instanceof IOException io) {
                 throw io;
             }
-            throw new java.io.IOException(cause);
-        } catch (java.util.concurrent.TimeoutException e) {
-            throw new java.io.IOException(e);
+            throw new IOException(cause);
+        } catch (TimeoutException e) {
+            throw new IOException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new java.io.IOException(e);
+            throw new IOException(e);
         }
     }
 
@@ -873,10 +901,10 @@ public class SharedConfig {
 
     /** One serialization, made on first use on the writer thread and then reused by the write and the comparison. */
     private static final class Serialized {
-        private final java.util.function.Supplier<byte[]> make;
+        private final Supplier<byte[]> make;
         private byte @Nullable [] bytes;
 
-        Serialized(java.util.function.Supplier<byte[]> make) {
+        Serialized(Supplier<byte[]> make) {
             this.make = make;
         }
 
@@ -937,7 +965,7 @@ public class SharedConfig {
      * is what {@link #setOnSettingsChanged}'s handler is given once the comparison, made on the writer thread,
      * finds a change.
      */
-    public void setSettingsChanger(java.util.function.UnaryOperator<@Nullable ConfigManager> changer) {
+    public void setSettingsChanger(UnaryOperator<@Nullable ConfigManager> changer) {
         this.settingsChanger = changer == null ? saver -> saver : changer;
     }
 
@@ -1002,7 +1030,7 @@ public class SharedConfig {
 
     /** Routes config-file write failures to {@code handler} (on the writer thread) so they can be surfaced
      *  instead of silently swallowed (#418). See {@link ConfigWriter#setOnWriteError}. */
-    public void setOnWriteError(java.util.function.BiConsumer<Path, java.io.IOException> handler) {
+    public void setOnWriteError(BiConsumer<Path, IOException> handler) {
         writer.setOnWriteError(handler);
     }
 
@@ -1048,21 +1076,20 @@ public class SharedConfig {
         return ConfigExporter.export(
                 configDir,
                 destinationDir,
-                com.editora.AppInfo.VERSION,
+                AppInfo.VERSION,
                 System.getProperty("user.name"),
-                java.time.LocalDateTime.now(),
+                LocalDateTime.now(),
                 includeHttpHistory,
                 includePluginData);
     }
 
     /** Whether a plugin keeps data of its own ({@code plugins/<id>/data/}), which an export leaves out unless asked. */
     public boolean hasPluginData() {
-        com.editora.perf.BlockingSites.enter("SharedConfig.hasPluginData");
+        BlockingSites.enter("SharedConfig.hasPluginData");
         Path plugins = getPluginsDir();
         try (Stream<Path> dirs = Files.list(plugins)) {
             return dirs.filter(d -> !d.getFileName().toString().startsWith("."))
-                    .filter(d -> !com.editora.plugin.PluginInstaller.isReservedId(
-                            d.getFileName().toString()))
+                    .filter(d -> !PluginInstaller.isReservedId(d.getFileName().toString()))
                     .anyMatch(d -> Files.isDirectory(d.resolve("data")));
         } catch (IOException | RuntimeException none) {
             return false;
@@ -1078,8 +1105,8 @@ public class SharedConfig {
      * {@link ApiKeyVault#open}) and blanking it in the file's older copies beside it. Blocking — the launch calls it
      * off the FX thread. Tests pass a fake keychain, so they never reach a real one.
      */
-    public void useSecretStore(com.editora.secrets.SecretStore store) {
-        ApiKeyVault vault = ApiKeyVault.open(store, new com.editora.secrets.EncryptedFileStore(configDir), settings);
+    public void useSecretStore(SecretStore store) {
+        ApiKeyVault vault = ApiKeyVault.open(store, new EncryptedFileStore(configDir), settings);
         apiKeys = vault;
         if (vault.settingsChanged()) {
             saveSettings();
@@ -1103,13 +1130,13 @@ public class SharedConfig {
                     continue;
                 }
                 try {
-                    String text = Files.readString(f, java.nio.charset.StandardCharsets.UTF_8);
+                    String text = Files.readString(f, StandardCharsets.UTF_8);
                     String blank = ConfigExporter.withoutApiKeys(text);
                     if (!blank.equals(text)) {
-                        ConfigWriter.writeAtomicChecked(f, blank.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        ConfigWriter.writeAtomicChecked(f, blank.getBytes(StandardCharsets.UTF_8));
                     }
                 } catch (IOException | UncheckedIOException e) {
-                    java.util.logging.Logger.getLogger(SharedConfig.class.getName())
+                    Logger.getLogger(SharedConfig.class.getName())
                             .warning("Could not blank the API keys in " + f + ": " + e.getMessage());
                 }
             }
@@ -1133,7 +1160,7 @@ public class SharedConfig {
 
     /** Whether the HTTP Client has saved responses, which an export leaves out unless the user asks. */
     public boolean hasHttpHistory() {
-        com.editora.perf.BlockingSites.enter("SharedConfig.hasHttpHistory");
+        BlockingSites.enter("SharedConfig.hasHttpHistory");
         Path dir = configDir.resolve(HttpResponseHistory.DIR_NAME);
         try (Stream<Path> files = Files.list(dir)) {
             return files.anyMatch(f -> f.getFileName().toString().endsWith(".json"));
@@ -1149,31 +1176,31 @@ public class SharedConfig {
      * itself. A call made while an export is running joins it rather than starting a second one (both would
      * be named for the same second).
      */
-    public synchronized java.util.concurrent.CompletableFuture<Path> exportConfigAsync() {
+    public synchronized CompletableFuture<Path> exportConfigAsync() {
         return exportConfigAsync(false);
     }
 
     /** As {@link #exportConfigAsync()}, with the HTTP response history when {@code includeHttpHistory}. */
-    public synchronized java.util.concurrent.CompletableFuture<Path> exportConfigAsync(boolean includeHttpHistory) {
+    public synchronized CompletableFuture<Path> exportConfigAsync(boolean includeHttpHistory) {
         return exportConfigAsync(exportDirectory(), includeHttpHistory, true);
     }
 
     /** As above, and the plugins' data folders when {@code includePluginData}. */
-    public synchronized java.util.concurrent.CompletableFuture<Path> exportConfigAsync(
+    public synchronized CompletableFuture<Path> exportConfigAsync(
             boolean includeHttpHistory, boolean includePluginData) {
         return exportConfigAsync(exportDirectory(), includeHttpHistory, includePluginData);
     }
 
-    synchronized java.util.concurrent.CompletableFuture<Path> exportConfigAsync(Path destinationDir) {
+    synchronized CompletableFuture<Path> exportConfigAsync(Path destinationDir) {
         return exportConfigAsync(destinationDir, false, true);
     }
 
-    synchronized java.util.concurrent.CompletableFuture<Path> exportConfigAsync(
+    synchronized CompletableFuture<Path> exportConfigAsync(
             Path destinationDir, boolean includeHttpHistory, boolean includePluginData) {
         if (runningExport != null && !runningExport.isDone()) {
             return runningExport;
         }
-        java.util.concurrent.CompletableFuture<Path> export = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<Path> export = new CompletableFuture<>();
         runningExport = export;
         Thread thread = new Thread(
                 () -> {
@@ -1343,13 +1370,12 @@ public class SharedConfig {
     private final List<Consumer<AgentSessionHistory>> waitingForAgentSessions = new ArrayList<>();
 
     /** Starts reading the agent session history on a thread of its own, unless it is read or being read. */
-    public synchronized java.util.concurrent.CompletableFuture<AgentSessionHistory> readAgentSessionsAhead() {
-        java.util.concurrent.CompletableFuture<AgentSessionHistory> read = agentSessionsRead;
+    public synchronized CompletableFuture<AgentSessionHistory> readAgentSessionsAhead() {
+        CompletableFuture<AgentSessionHistory> read = agentSessionsRead;
         if (read == null) {
             read = agentSessions != null
-                    ? java.util.concurrent.CompletableFuture.completedFuture(agentSessions)
-                    : java.util.concurrent.CompletableFuture.supplyAsync(
-                            this::agentSessions, com.editora.process.BlockingTasks.named("agent-sessions-read"));
+                    ? CompletableFuture.completedFuture(agentSessions)
+                    : CompletableFuture.supplyAsync(this::agentSessions, BlockingTasks.named("agent-sessions-read"));
             agentSessionsRead = read;
         }
         return read;
@@ -1435,21 +1461,21 @@ public class SharedConfig {
 
     // --- abbreviations (app-global) ---
 
-    public java.util.List<Abbreviation> getAbbreviations() {
-        return abbrevStore.abbreviations == null ? java.util.List.of() : abbrevStore.abbreviations;
+    public List<Abbreviation> getAbbreviations() {
+        return abbrevStore.abbreviations == null ? List.of() : abbrevStore.abbreviations;
     }
 
-    public void setAbbreviations(java.util.List<Abbreviation> abbreviations) {
-        abbrevStore.abbreviations = abbreviations == null ? new java.util.ArrayList<>() : abbreviations;
+    public void setAbbreviations(List<Abbreviation> abbreviations) {
+        abbrevStore.abbreviations = abbreviations == null ? new ArrayList<>() : abbreviations;
     }
 
     /** The abbreviations as a lower-cased-key → expansion map, for {@link com.editora.editops.Abbrev}. */
-    public java.util.Map<String, String> abbreviationMap() {
-        java.util.Map<String, String> m = new java.util.HashMap<>();
+    public Map<String, String> abbreviationMap() {
+        Map<String, String> m = new HashMap<>();
         for (Abbreviation a : getAbbreviations()) {
             if (a.getAbbreviation() != null && !a.getAbbreviation().isBlank()) {
                 // Stripped: Settings stores the field as typed, and a stray space would never match.
-                m.put(a.getAbbreviation().strip().toLowerCase(java.util.Locale.ROOT), a.getExpansion());
+                m.put(a.getAbbreviation().strip().toLowerCase(Locale.ROOT), a.getExpansion());
             }
         }
         return m;
@@ -1493,11 +1519,11 @@ public class SharedConfig {
 
     // --- SFTP connections ---
 
-    public List<com.editora.vfs.RemoteConnection> getConnections() {
+    public List<RemoteConnection> getConnections() {
         return connectionStore.connections;
     }
 
-    public void putConnection(com.editora.vfs.RemoteConnection conn) {
+    public void putConnection(RemoteConnection conn) {
         connectionStore.put(conn);
         saveConnections();
     }
@@ -1508,8 +1534,8 @@ public class SharedConfig {
     }
 
     /** Replaces the whole saved-connection list (preserving order) and persists — backs the Settings editor. */
-    public void setConnections(List<com.editora.vfs.RemoteConnection> conns) {
-        connectionStore.connections = new java.util.ArrayList<>(conns == null ? List.of() : conns);
+    public void setConnections(List<RemoteConnection> conns) {
+        connectionStore.connections = new ArrayList<>(conns == null ? List.of() : conns);
         saveConnections();
     }
 
@@ -1601,7 +1627,7 @@ public class SharedConfig {
     /** Marks {@code path} of {@code repoKey} viewed at {@code digest} ({@code null}: not viewed); writes the file. */
     public void setReviewViewed(String repoKey, String path, @Nullable String digest) {
         Map<String, Map<String, String>> all = reviewStore.getViewed();
-        Map<String, String> files = new java.util.LinkedHashMap<>(all.getOrDefault(repoKey, Map.of()));
+        Map<String, String> files = new LinkedHashMap<>(all.getOrDefault(repoKey, Map.of()));
         if (digest == null) {
             files.remove(path);
         } else {
@@ -1617,7 +1643,7 @@ public class SharedConfig {
 
     /** Every repository's review threads, by repository key. */
     public Map<String, List<ReviewThread>> allReviewThreads() {
-        return java.util.Collections.unmodifiableMap(reviewStore.getByRepo());
+        return Collections.unmodifiableMap(reviewStore.getByRepo());
     }
 
     public void deleteNotesForProject(String projectKey) {
@@ -1683,7 +1709,7 @@ public class SharedConfig {
     // --- user dictionary ---
 
     /** The user's added spell-check words (lower-cased). Mutated in place; persisted by {@link #addUserWord}. */
-    public java.util.Set<String> getUserDictionary() {
+    public Set<String> getUserDictionary() {
         return userDictionary;
     }
 
@@ -1708,12 +1734,12 @@ public class SharedConfig {
         if (!Files.isRegularFile(file)) {
             return false;
         }
-        try (java.nio.channels.SeekableByteChannel channel = Files.newByteChannel(file)) {
+        try (SeekableByteChannel channel = Files.newByteChannel(file)) {
             long size = channel.size();
             if (size == 0) {
                 return false;
             }
-            java.nio.ByteBuffer last = java.nio.ByteBuffer.allocate(1);
+            ByteBuffer last = ByteBuffer.allocate(1);
             return channel.position(size - 1).read(last) == 1 && last.get(0) != '\n';
         }
     }
@@ -1735,7 +1761,7 @@ public class SharedConfig {
      * written to the file and never matched.
      */
     public static String dictionaryForm(String word) {
-        return word.strip().replace('’', '\'').replace('‘', '\'').toLowerCase(java.util.Locale.ROOT);
+        return word.strip().replace('’', '\'').replace('‘', '\'').toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -1743,7 +1769,7 @@ public class SharedConfig {
      * their result has not been applied on the FX thread. Their absence from a later copy of the set is not a
      * removal made here. Owned by the writer thread; emptied of what a result brought once it is applied.
      */
-    private final java.util.Set<String> userDictionaryForeign = new java.util.LinkedHashSet<>();
+    private final Set<String> userDictionaryForeign = new LinkedHashSet<>();
 
     /**
      * Counts the changes made to the shared word set on the FX thread. A result worked out on the writer thread
@@ -1766,10 +1792,10 @@ public class SharedConfig {
      */
     private void queueDictionaryWrite() {
         long change = ++userDictionaryChanges;
-        java.util.Set<String> wanted = new java.util.LinkedHashSet<>(userDictionary);
+        Set<String> wanted = new LinkedHashSet<>(userDictionary);
         Path file = getUserDictionaryFile();
         writer.enqueue(file, () -> {
-            java.util.Set<String> merged = writeUserDictionary(file, wanted);
+            Set<String> merged = writeUserDictionary(file, wanted);
             if (!merged.equals(wanted)) {
                 fxThread.execute(() -> applyUserDictionary(change, merged, null));
             }
@@ -1786,19 +1812,19 @@ public class SharedConfig {
      */
     public void reloadUserDictionary(Consumer<Boolean> done) {
         long change = userDictionaryChanges;
-        java.util.Set<String> wanted = new java.util.LinkedHashSet<>(userDictionary);
+        Set<String> wanted = new LinkedHashSet<>(userDictionary);
         Path file = getUserDictionaryFile();
         writer.run(() -> {
-            java.util.Set<String> onDisk;
+            Set<String> onDisk;
             try {
-                com.editora.perf.BlockingSites.enter("dictionary read");
+                BlockingSites.enter("dictionary read");
                 onDisk = readUserDictionary(file);
             } catch (IOException e) {
                 fxThread.execute(() -> done.accept(false)); // unreadable right now: keep what is in memory
                 return;
             }
             // What this process added or removed and has not managed to write yet still applies on top.
-            java.util.Set<String> merged = new java.util.LinkedHashSet<>(onDisk);
+            Set<String> merged = new LinkedHashSet<>(onDisk);
             for (String known : userDictionaryBase) {
                 if (!wanted.contains(known) && !userDictionaryForeign.contains(known)) {
                     merged.remove(known);
@@ -1821,7 +1847,7 @@ public class SharedConfig {
      * On the FX thread: makes the shared set {@code merged}, worked out from the set as it was at change
      * {@code change}, unless the set has changed again since (that change's write brings a newer result).
      */
-    private void applyUserDictionary(long change, java.util.Set<String> merged, @Nullable Consumer<Boolean> done) {
+    private void applyUserDictionary(long change, Set<String> merged, @Nullable Consumer<Boolean> done) {
         boolean current = change == userDictionaryChanges;
         boolean changed = current && !merged.equals(userDictionary);
         if (changed) {
@@ -1850,10 +1876,10 @@ public class SharedConfig {
      *
      * @throws IOException when it could not be written: the writer reports it and tries again later
      */
-    private java.util.Set<String> writeUserDictionary(Path file, java.util.Set<String> wanted) throws IOException {
-        com.editora.perf.BlockingSites.enter("dictionary write");
-        java.util.Set<String> onDisk = readUserDictionary(file);
-        java.util.Set<String> merged = new java.util.LinkedHashSet<>(onDisk);
+    private Set<String> writeUserDictionary(Path file, Set<String> wanted) throws IOException {
+        BlockingSites.enter("dictionary write");
+        Set<String> onDisk = readUserDictionary(file);
+        Set<String> merged = new LinkedHashSet<>(onDisk);
         boolean removes = false;
         for (String removedHere : userDictionaryBase) {
             if (!wanted.contains(removedHere) && !userDictionaryForeign.contains(removedHere)) {
@@ -1872,7 +1898,7 @@ public class SharedConfig {
             for (String w : merged) {
                 sb.append(w).append(System.lineSeparator());
             }
-            com.editora.io.AtomicFileWrite.write(file, sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            AtomicFileWrite.write(file, sb.toString().getBytes(StandardCharsets.UTF_8));
         } else if (!append.isEmpty()) {
             // A hand-edited or synced file may not end in a line break; appending straight after it would
             // glue this word onto the last one ("beta" + "gamma" -> "betagamma", losing both).
@@ -1880,11 +1906,7 @@ public class SharedConfig {
             for (String w : append) {
                 sb.append(w).append(System.lineSeparator());
             }
-            Files.writeString(
-                    file,
-                    sb.toString(),
-                    java.nio.file.StandardOpenOption.CREATE,
-                    java.nio.file.StandardOpenOption.APPEND);
+            Files.writeString(file, sb.toString(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         }
         userDictionaryBase.clear();
         userDictionaryBase.addAll(merged);
@@ -1893,7 +1915,7 @@ public class SharedConfig {
     }
 
     /** On the writer thread: the words of {@code merged} that the copy {@code wanted} of the set did not hold. */
-    private void noteForeign(java.util.Set<String> merged, java.util.Set<String> wanted) {
+    private void noteForeign(Set<String> merged, Set<String> wanted) {
         userDictionaryForeign.clear();
         for (String word : merged) {
             if (!wanted.contains(word)) {
@@ -1914,15 +1936,15 @@ public class SharedConfig {
     }
 
     /** The words in {@code file}, lower-cased, in file order; empty when the file is absent. */
-    private static java.util.Set<String> readUserDictionary(Path file) throws IOException {
-        java.util.Set<String> words = new java.util.LinkedHashSet<>();
+    private static Set<String> readUserDictionary(Path file) throws IOException {
+        Set<String> words = new LinkedHashSet<>();
         if (!Files.isReadable(file)) {
             return words;
         }
         // Lenient decode: Files.readAllLines REPORTs malformed bytes and throws, which silently discarded
         // the ENTIRE personal dictionary over one bad byte — and a later remove would then rewrite the
         // file from that empty set (permanent loss). new String(bytes, UTF_8) replaces instead of throwing.
-        String text = new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8);
+        String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         for (String line : text.split("\r?\n")) {
             String w = dictionaryForm(stripBom(line));
             if (!w.isEmpty()) {
@@ -2061,13 +2083,12 @@ public class SharedConfig {
 
     /** Applies a delta read at load to the index just read, through the store's own maps (its books stay right). */
     private static void applyHistoryDelta(HistoryStore store, HistoryDelta delta) {
-        java.util.Set<String> projects =
-                new java.util.LinkedHashSet<>(delta.removed().keySet());
+        Set<String> projects = new LinkedHashSet<>(delta.removed().keySet());
         projects.addAll(delta.added().keySet());
         for (String project : projects) {
             Map<String, List<HistoryRevision>> plus = delta.added().getOrDefault(project, Map.of());
             Map<String, List<HistoryRevision>> minus = delta.removed().getOrDefault(project, Map.of());
-            java.util.Set<String> files = new java.util.LinkedHashSet<>(minus.keySet());
+            Set<String> files = new LinkedHashSet<>(minus.keySet());
             files.addAll(plus.keySet());
             Map<String, List<HistoryRevision>> bucket = store.bucket(project);
             for (String file : files) {
@@ -2170,7 +2191,7 @@ public class SharedConfig {
                     } else if (done.written()) {
                         foreignDeltaHashes = done.foreignInDelta();
                     }
-                    Set<String> foreign = new java.util.HashSet<>(foreignIndexHashes);
+                    Set<String> foreign = new HashSet<>(foreignIndexHashes);
                     foreign.addAll(foreignDeltaHashes);
                     foreignHistoryHashes = Set.copyOf(foreign);
                     adoptForeignRows(store, done.foreignRows());
@@ -2258,7 +2279,7 @@ public class SharedConfig {
      * left them on disk until a later session.)
      */
     static Set<String> foreignHashes(JsonNode merged, HistoryStore.Snapshot mine) {
-        Map<String, Integer> rows = new java.util.HashMap<>();
+        Map<String, Integer> rows = new HashMap<>();
         for (JsonNode project : merged.path("byProject")) {
             for (JsonNode file : project) {
                 for (JsonNode revision : file) {

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -65,7 +66,7 @@ class DapManagerSourceEdgeTest {
 
     @Test
     void repliesInGsonFormAreReadAndAnythingElseIsNothing() {
-        com.google.gson.JsonObject app = new com.google.gson.JsonObject();
+        JsonObject app = new JsonObject();
         app.addProperty("mainClass", "demo.App");
         app.add("projectName", new JsonArray()); // not a name: left out
         JsonArray listed = new JsonArray();

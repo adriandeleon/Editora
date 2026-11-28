@@ -2,11 +2,13 @@ package com.editora.editor;
 
 import java.util.regex.Pattern;
 
+import com.editora.i18n.Messages;
+
 /**
  * A command's title as a menu row shows it. The palette needs its category prefixes ("LSP:", "Edit:", "Go:") to
  * group its rows; a menu already says where it is, so a prefix only repeated itself down Code ▸ Refactor ("LSP:
  * Extract Variable") and in the editor's LSP submenu ("LSP ▸ LSP: Go to Definition…" — Java review B14/E3), and a
- * menu that dropped only "LSP:" read half-cleaned beside "Edit: Complete Statement" (third review ET3).
+ * menu that dropped only "LSP:" read half-cleaned beside "Edit: Complete Statement".
  */
 public final class MenuTitles {
 
@@ -26,8 +28,8 @@ public final class MenuTitles {
      */
     public static String forCommand(String id, String title) {
         String key = KEY_PREFIX + id;
-        if (com.editora.i18n.Messages.keys().contains(key)) {
-            return com.editora.i18n.Messages.tr(key);
+        if (Messages.keys().contains(key)) {
+            return Messages.tr(key);
         }
         return of(title);
     }

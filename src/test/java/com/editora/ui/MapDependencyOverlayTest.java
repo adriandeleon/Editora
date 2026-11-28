@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Which rows the Map's dependency overlay tints around the selection (Map code browser round 2). */
+/** Which rows the Map's dependency overlay tints around the selection. */
 class MapDependencyOverlayTest {
 
     private final Path root = Path.of("/work/app").toAbsolutePath();

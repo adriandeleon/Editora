@@ -2,15 +2,23 @@ package com.editora.editor.structured;
 
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.io.ByteArrayOutputStream;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import javax.imageio.ImageIO;
 
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -23,9 +31,24 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import javafx.scene.transform.Transform;
 
+import com.editora.cron.Crontab;
+import com.editora.dockerfile.Dockerfile;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.UiZoom;
+import com.editora.fstab.Fstab;
+import com.editora.fstab.FstabEntry;
+import com.editora.ghactions.Workflow;
+import com.editora.markwhen.MarkwhenParser;
+import com.editora.markwhen.Timeline;
+import com.editora.maven.PomSummary;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.sshconfig.SshConfig;
+import com.editora.structured.StructuredNode;
 import com.editora.structured.StructuredParser;
+import com.editora.structured.XmlNode;
 import com.editora.structured.XmlParser;
+import com.editora.systemd.SystemdUnit;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -70,8 +93,7 @@ public final class PreviewSnapshots {
     /** A single (non-chunked) preview drops below {@link #SCALE} — never below 1× — past this many pixels. */
     static final long MAX_SINGLE_PIXELS = 24_000_000;
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(PreviewSnapshots.class.getName());
+    private static final Logger LOG = Logger.getLogger(PreviewSnapshots.class.getName());
 
     private static final ExecutorService ENCODER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "preview-snapshot");
@@ -125,7 +147,7 @@ public final class PreviewSnapshots {
             request = request(b);
             scene = request == null ? null : scene(b, lightUa);
         } catch (RuntimeException e) {
-            LOG.log(java.util.logging.Level.WARNING, "preview snapshot failed", e);
+            LOG.log(Level.WARNING, "preview snapshot failed", e);
             request = null;
             scene = null;
         }
@@ -137,12 +159,12 @@ public final class PreviewSnapshots {
         // parents and imported BOMs read from the disk. The nodes are built and shot on the FX thread.
         Request asked = request;
         Scene sc = scene;
-        com.editora.perf.OffFx.then("preview-snapshot-parse", () -> parse(asked), parsed -> {
+        OffFx.then("preview-snapshot-parse", () -> parse(asked), parsed -> {
             Plan plan;
             try {
                 plan = parsed.ok() ? build(asked, parsed.value()) : null;
             } catch (RuntimeException e) {
-                LOG.log(java.util.logging.Level.WARNING, "preview snapshot failed", e);
+                LOG.log(Level.WARNING, "preview snapshot failed", e);
                 plan = null;
             }
             shootPlan(plan, sc, progress, done);
@@ -226,19 +248,19 @@ public final class PreviewSnapshots {
 
     /** The model {@code r}'s text holds. Off the FX thread: parses, and reads a pom's neighbours. */
     private static Object parse(Request r) {
-        com.editora.perf.BlockingSites.enter("PreviewSnapshots.parse");
+        BlockingSites.enter("PreviewSnapshots.parse");
         String text = r.text();
         return switch (r.kind()) {
-            case GITHUB_ACTIONS -> com.editora.ghactions.Workflow.parse(text);
+            case GITHUB_ACTIONS -> Workflow.parse(text);
             case STRUCTURED -> StructuredParser.parse(text, r.format());
-            case POM -> com.editora.maven.PomSummary.parse(text, r.path());
+            case POM -> PomSummary.parse(text, r.path());
             case XML -> XmlParser.parse(text);
-            case CRONTAB -> com.editora.cron.Crontab.parse(text);
-            case FSTAB -> com.editora.fstab.Fstab.parse(text);
-            case SYSTEMD -> com.editora.systemd.SystemdUnit.parse(text);
-            case SSH_CONFIG -> com.editora.sshconfig.SshConfig.parse(text);
-            case DOCKERFILE -> com.editora.dockerfile.Dockerfile.parse(text);
-            case MARKWHEN -> com.editora.markwhen.MarkwhenParser.parse(text);
+            case CRONTAB -> Crontab.parse(text);
+            case FSTAB -> Fstab.parse(text);
+            case SYSTEMD -> SystemdUnit.parse(text);
+            case SSH_CONFIG -> SshConfig.parse(text);
+            case DOCKERFILE -> Dockerfile.parse(text);
+            case MARKWHEN -> MarkwhenParser.parse(text);
         };
     }
 
@@ -249,11 +271,11 @@ public final class PreviewSnapshots {
         }
         switch (r.kind()) {
             case GITHUB_ACTIONS -> {
-                return Plan.of(GithubActionsPreview.content((com.editora.ghactions.Workflow) model, EXPORT_WIDTH));
+                return Plan.of(GithubActionsPreview.content((Workflow) model, EXPORT_WIDTH));
             }
             case STRUCTURED -> {
                 StructuredParser.Parsed p = (StructuredParser.Parsed) model;
-                com.editora.structured.StructuredNode root = p.root();
+                StructuredNode root = p.root();
                 if (root == null || !p.ok()) {
                     return null;
                 }
@@ -269,39 +291,36 @@ public final class PreviewSnapshots {
                         "structured-tree");
             }
             case POM -> {
-                return Plan.of(PomPreview.content((com.editora.maven.PomSummary) model, EXPORT_WIDTH));
+                return Plan.of(PomPreview.content((PomSummary) model, EXPORT_WIDTH));
             }
             case XML -> {
                 XmlParser.Parsed p = (XmlParser.Parsed) model;
-                return p.ok() && p.root() instanceof com.editora.structured.XmlNode root
+                return p.ok() && p.root() instanceof XmlNode root
                         ? new Plan(
                                 null, XmlTree.printableRows(root, MAX_PRINT_ROWS), XmlTree.rowCount(root), "xml-tree")
                         : null;
             }
             case CRONTAB -> {
-                return Plan.of(CrontabPreview.content(
-                        (com.editora.cron.Crontab) model, java.time.LocalDateTime.now(), EXPORT_WIDTH));
+                return Plan.of(CrontabPreview.content((Crontab) model, LocalDateTime.now(), EXPORT_WIDTH));
             }
             case FSTAB -> {
                 @SuppressWarnings("unchecked")
-                List<com.editora.fstab.FstabEntry> entries = (List<com.editora.fstab.FstabEntry>) model;
+                List<FstabEntry> entries = (List<FstabEntry>) model;
                 return Plan.of(FstabPreview.content(entries, EXPORT_WIDTH));
             }
             case SYSTEMD -> {
-                return Plan.of(SystemdPreview.content(
-                        (com.editora.systemd.SystemdUnit) model, java.time.LocalDateTime.now(), EXPORT_WIDTH));
+                return Plan.of(SystemdPreview.content((SystemdUnit) model, LocalDateTime.now(), EXPORT_WIDTH));
             }
             case SSH_CONFIG -> {
                 @SuppressWarnings("unchecked")
-                List<com.editora.sshconfig.SshConfig.Block> blocks =
-                        (List<com.editora.sshconfig.SshConfig.Block>) model;
+                List<SshConfig.Block> blocks = (List<SshConfig.Block>) model;
                 return Plan.of(SshConfigPreview.content(blocks, EXPORT_WIDTH));
             }
             case DOCKERFILE -> {
-                return Plan.of(DockerfilePreview.content((com.editora.dockerfile.Dockerfile) model, EXPORT_WIDTH));
+                return Plan.of(DockerfilePreview.content((Dockerfile) model, EXPORT_WIDTH));
             }
             case MARKWHEN -> {
-                com.editora.markwhen.Timeline timeline = (com.editora.markwhen.Timeline) model;
+                Timeline timeline = (Timeline) model;
                 Node node = r.calendar()
                         ? MarkwhenCalendar.build(timeline, 1.0, EXPORT_WIDTH)
                         : MarkwhenTimeline.build(timeline, 1.0, EXPORT_WIDTH);
@@ -323,7 +342,7 @@ public final class PreviewSnapshots {
         Scene live = b.getNode().getScene();
         if (live != null) {
             // The 100% sheets: a snapshot is for print or export, laid out at the sizes the page was measured at.
-            sc.getStylesheets().setAll(com.editora.editor.UiZoom.bases(live.getStylesheets()));
+            sc.getStylesheets().setAll(UiZoom.bases(live.getStylesheets()));
         }
         if (lightUa != null) {
             sc.setUserAgentStylesheet(lightUa);
@@ -375,14 +394,14 @@ public final class PreviewSnapshots {
      * span its width, so a cut between their children crosses nothing else). Empty for any other node.
      */
     private static int[] rowCuts(Node node, double scale, int pixelHeight) {
-        java.util.TreeSet<Integer> cuts = new java.util.TreeSet<>();
+        TreeSet<Integer> cuts = new TreeSet<>();
         if (node instanceof VBox box) {
             collectCuts(box, box, scale, pixelHeight, cuts);
         }
         return cuts.stream().mapToInt(Integer::intValue).toArray();
     }
 
-    private static void collectCuts(VBox root, VBox box, double scale, int pixelHeight, java.util.Set<Integer> cuts) {
+    private static void collectCuts(VBox root, VBox box, double scale, int pixelHeight, Set<Integer> cuts) {
         double top = root.getLayoutBounds().getMinY();
         Node previous = null;
         for (Node child : box.getChildren()) {
@@ -412,7 +431,7 @@ public final class PreviewSnapshots {
             try {
                 stage.run();
             } catch (RuntimeException | OutOfMemoryError e) {
-                LOG.log(java.util.logging.Level.WARNING, "preview snapshot failed", e);
+                LOG.log(Level.WARNING, "preview snapshot failed", e);
                 done.accept(null);
             }
         });
@@ -427,12 +446,12 @@ public final class PreviewSnapshots {
         ENCODER.submit(() -> {
             byte[] png = null;
             try {
-                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                if (javax.imageio.ImageIO.write(shot.image(), "png", out)) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                if (ImageIO.write(shot.image(), "png", out)) {
                     png = out.toByteArray();
                 }
             } catch (Throwable e) { // Throwable: an Error on a submit()'d task is otherwise swallowed
-                LOG.log(java.util.logging.Level.WARNING, "preview snapshot encoding failed", e);
+                LOG.log(Level.WARNING, "preview snapshot encoding failed", e);
             }
             byte[] encoded = png;
             Platform.runLater(() -> {
@@ -475,7 +494,7 @@ public final class PreviewSnapshots {
                 chunk.getStyleClass().add(plan.treeClass());
                 chunk.setFillWidth(false);
                 // The 6 px frame of the whole list: its top on the first chunk, its bottom on the last.
-                chunk.setPadding(new javafx.geometry.Insets(at == 0 ? 6 : 0, 6, end >= shown ? 6 : 0, 6));
+                chunk.setPadding(new Insets(at == 0 ? 6 : 0, 6, end >= shown ? 6 : 0, 6));
                 chunk.getChildren().addAll(rows.subList(at, end));
                 if (end >= shown && shown < plan.totalRows()) {
                     chunk.getChildren().add(truncationRow(shown, plan.totalRows()));
@@ -503,7 +522,7 @@ public final class PreviewSnapshots {
         note.getStyleClass().add("structured-punct");
         TextFlow row = new TextFlow(note);
         row.getStyleClass().add("structured-row");
-        row.setPadding(new javafx.geometry.Insets(8, 0, 0, 0));
+        row.setPadding(new Insets(8, 0, 0, 0));
         return row;
     }
 }

@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.util.List;
+
 import com.editora.dap.DapModels;
 import com.editora.editor.debug.BreakpointManager;
 import com.editora.editor.debug.BreakpointManager.LiveState;
@@ -105,15 +107,14 @@ class DebugFeedbackTest {
     @Test
     void aBreakpointStillWaitingOnceItsClassLoadedIsSaidToHaveNoCodeToStopOn() {
         // B17: java-debug left a field initializer's breakpoint pending for good, and the hover blamed loading
-        var verified = new com.editora.dap.DapModels.BreakpointStatus(4, true, false, "", 4);
-        var waiting = new com.editora.dap.DapModels.BreakpointStatus(9, false, false, "", -1);
-        assertEquals("debug.breakpoint.pending", DebugFeedback.pendingKey(java.util.List.of(waiting), "java"));
-        assertEquals("debug.breakpoint.pending", DebugFeedback.pendingKey(java.util.List.of(), "java"));
-        assertEquals(
-                "debug.breakpoint.unplaceable", DebugFeedback.pendingKey(java.util.List.of(verified, waiting), "java"));
+        var verified = new DapModels.BreakpointStatus(4, true, false, "", 4);
+        var waiting = new DapModels.BreakpointStatus(9, false, false, "", -1);
+        assertEquals("debug.breakpoint.pending", DebugFeedback.pendingKey(List.of(waiting), "java"));
+        assertEquals("debug.breakpoint.pending", DebugFeedback.pendingKey(List.of(), "java"));
+        assertEquals("debug.breakpoint.unplaceable", DebugFeedback.pendingKey(List.of(verified, waiting), "java"));
         assertEquals(
                 "debug.breakpoint.pending",
-                DebugFeedback.pendingKey(java.util.List.of(verified, waiting), "python"),
+                DebugFeedback.pendingKey(List.of(verified, waiting), "python"),
                 "debugpy does not bind by class loading");
     }
 }

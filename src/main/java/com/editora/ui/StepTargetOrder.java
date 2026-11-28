@@ -7,7 +7,7 @@ import java.util.List;
 import com.editora.dap.DapModels;
 
 /**
- * Orders Smart Step Into's calls as they run (review E108): java-debug lists the calls of a line in an order that
+ * Orders Smart Step Into's calls as they run: java-debug lists the calls of a line in an order that
  * changes from one session to the next ({@code add(twice(1),twice(2))} first one time, last the next). A call runs
  * when its closing parenthesis is reached, so the calls are sorted by where each one ends in the line's text —
  * {@code twice(1)}, {@code twice(2)}, then {@code add(…)}. java-debug writes a label without the source's spaces,

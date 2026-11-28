@@ -1,5 +1,6 @@
 package com.editora.editops;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -91,7 +92,7 @@ class SmartSelectStackTest {
     @Test
     void malformedChainEntriesAreIgnored() {
         SmartSelectStack st = new SmartSelectStack();
-        List<int[]> chain = new java.util.ArrayList<>();
+        List<int[]> chain = new ArrayList<>();
         chain.add(null);
         chain.add(new int[] {1});
         chain.add(new int[] {0, 10});

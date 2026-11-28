@@ -6,7 +6,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import javafx.scene.control.ButtonBar;
 
@@ -208,7 +211,7 @@ class BookmarkCoordinatorFxTest {
         return FxTestSupport.field(coordinator.panel(), "actions");
     }
 
-    // --- a Map card's gutter (Map gaps round 3, item 1) ------------------------------------------------------
+    // --- a Map card's gutter ------------------------------------------------------
 
     @Test
     void aMapCardsGutterReadsAFilesBookmarkedLinesFromItsTabOrTheStore() throws Exception {
@@ -216,18 +219,18 @@ class BookmarkCoordinatorFxTest {
             coordinator.addBookmark(file("a.txt"), 2);
             coordinator.addBookmark(file("a.txt"), 0);
         });
-        assertEquals(java.util.Set.of(0, 2), FxTestSupport.callOnFx(() -> coordinator.bookmarkedLines(file("a.txt"))));
+        assertEquals(Set.of(0, 2), FxTestSupport.callOnFx(() -> coordinator.bookmarkedLines(file("a.txt"))));
         store().put(key("dir"), List.of(Bookmark.folder()));
         assertEquals(
-                java.util.Set.of(),
+                Set.of(),
                 FxTestSupport.callOnFx(() -> coordinator.bookmarkedLines(file("dir"))),
                 "a folder bookmark marks no line");
-        assertEquals(java.util.Set.of(), FxTestSupport.callOnFx(() -> coordinator.bookmarkedLines(file("none.txt"))));
+        assertEquals(Set.of(), FxTestSupport.callOnFx(() -> coordinator.bookmarkedLines(file("none.txt"))));
 
         EditorBuffer b = buffer("b.txt", "one\ntwo\nthree\n");
         fx(() -> b.getBookmarkManager().toggle(1));
         assertEquals(
-                java.util.Set.of(1),
+                Set.of(1),
                 FxTestSupport.callOnFx(() -> coordinator.bookmarkedLines(file("b.txt"))),
                 "an open tab's own, before they are stored");
     }
@@ -813,9 +816,9 @@ class BookmarkCoordinatorFxTest {
         all.get("").put(key("general.txt"), new ArrayList<>(List.of(new Bookmark(0, "not listed", ""))));
 
         QuickOpen<Object> picker = FxTestSupport.field(coordinator, "jumpPalette");
-        java.util.function.Supplier<List<Object>> items = FxTestSupport.field(picker, "itemsSupplier");
-        java.util.function.Function<Object, String> label = FxTestSupport.field(picker, "label");
-        java.util.function.Function<Object, String> detail = FxTestSupport.field(picker, "detail");
+        Supplier<List<Object>> items = FxTestSupport.field(picker, "itemsSupplier");
+        Function<Object, String> label = FxTestSupport.field(picker, "label");
+        Function<Object, String> detail = FxTestSupport.field(picker, "detail");
         Consumer<Object> choose = FxTestSupport.field(picker, "onChoose");
 
         List<Object> rows = FxTestSupport.callOnFx(items::get);

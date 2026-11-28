@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -19,12 +20,16 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 
 import javafx.application.Platform;
 
+import com.editora.io.LazyHttpClient;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -118,7 +123,7 @@ public final class PluginInstaller {
         return t;
     });
     /** Built by the first download, not with the installer (constructed for every window at startup). */
-    private final com.editora.io.LazyHttpClient client;
+    private final LazyHttpClient client;
 
     /** The cap a downloaded or picked archive is held to ({@link #MAX_DOWNLOAD_BYTES} in production). */
     private final long maxArchiveBytes;
@@ -126,7 +131,7 @@ public final class PluginInstaller {
     private final ObjectMapper mapper = new ObjectMapper().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
     public PluginInstaller(PluginManager manager) {
-        this(manager, com.editora.io.LazyHttpClient.following(CONNECT_TIMEOUT), MAX_DOWNLOAD_BYTES);
+        this(manager, LazyHttpClient.following(CONNECT_TIMEOUT), MAX_DOWNLOAD_BYTES);
     }
 
     /**
@@ -134,7 +139,7 @@ public final class PluginInstaller {
      * plugin archives from a loopback server and reach the cap with a small body. The HTTPS and checksum
      * rules are not part of the seam.
      */
-    PluginInstaller(PluginManager manager, com.editora.io.LazyHttpClient client, long maxArchiveBytes) {
+    PluginInstaller(PluginManager manager, LazyHttpClient client, long maxArchiveBytes) {
         this.manager = manager;
         this.client = client;
         this.maxArchiveBytes = maxArchiveBytes;
@@ -157,7 +162,7 @@ public final class PluginInstaller {
     }
 
     /** Runs {@code work} on the worker and always posts an answer — an Error included (a huge file, OOM). */
-    private void submit(java.util.function.Supplier<Staging> work, Consumer<Staging> onResult) {
+    private void submit(Supplier<Staging> work, Consumer<Staging> onResult) {
         exec.submit(() -> {
             Staging r;
             try {
@@ -197,12 +202,12 @@ public final class PluginInstaller {
                     .timeout(REQUEST_TIMEOUT)
                     .GET()
                     .build();
-            HttpResponse<java.io.InputStream> resp = client.get().send(req, HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> resp = client.get().send(req, HttpResponse.BodyHandlers.ofInputStream());
             if (resp.statusCode() / 100 != 2) {
                 resp.body().close();
                 return failure(PluginProblem.of(PluginProblem.Kind.HTTP_STATUS, String.valueOf(resp.statusCode())));
             }
-            try (java.io.InputStream in = resp.body()) {
+            try (InputStream in = resp.body()) {
                 // bounded in size and in time; aborts an oversized or dripping stream
                 body = PluginRegistry.readCapped(in, maxArchiveBytes, BODY_DEADLINE);
             } catch (PluginRegistry.TooLargeException tooLarge) {
@@ -323,12 +328,12 @@ public final class PluginInstaller {
 
     /** As {@link #discard}, off the FX thread: the staged folder is deleted on a thread of its own. */
     public static void discardAsync(Staged staged) {
-        com.editora.perf.OffFx.run("plugin-discard", () -> discard(staged), failure -> {});
+        OffFx.run("plugin-discard", () -> discard(staged), failure -> {});
     }
 
     /** Drops a staged install the user declined. */
     public static void discard(Staged staged) {
-        com.editora.perf.BlockingSites.enter("PluginInstaller.discard");
+        BlockingSites.enter("PluginInstaller.discard");
         if (staged != null) {
             deleteQuietly(staged.staging());
         }
@@ -341,7 +346,7 @@ public final class PluginInstaller {
      * between puts the old install back. Either way the staging folder is gone afterwards.
      */
     public Commit commit(Staged staged, boolean deferToRestart) {
-        com.editora.perf.BlockingSites.enter("PluginInstaller.commit");
+        BlockingSites.enter("PluginInstaller.commit");
         Path pluginsDir = manager.pluginsDir();
         try {
             if (deferToRestart) {
@@ -450,7 +455,7 @@ public final class PluginInstaller {
      * update of it is dropped.
      */
     public static boolean markForRemoval(Path pluginsDir, String id) {
-        com.editora.perf.BlockingSites.enter("PluginInstaller.markForRemoval");
+        BlockingSites.enter("PluginInstaller.markForRemoval");
         if (!isSafeId(id) || isReservedId(id)) {
             return false;
         }
@@ -527,7 +532,7 @@ public final class PluginInstaller {
         try {
             return Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS)
                     .toInstant()
-                    .isBefore(java.time.Instant.now().minus(STALE_STAGING));
+                    .isBefore(Instant.now().minus(STALE_STAGING));
         } catch (IOException e) {
             return false;
         }
@@ -606,7 +611,7 @@ public final class PluginInstaller {
      * @return false when the plugin has no removable folder, or part of it could not be deleted
      */
     public static boolean deleteInstalled(Path pluginsDir, PluginDescriptor plugin) {
-        com.editora.perf.BlockingSites.enter("PluginInstaller.deleteInstalled");
+        BlockingSites.enter("PluginInstaller.deleteInstalled");
         Path dir = removableDir(pluginsDir, plugin);
         if (dir == null) {
             return false;

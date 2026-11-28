@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.event.Event;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -24,6 +26,7 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.editor.MenuChords;
 import com.editora.git.GitStatus;
 import com.editora.git.GitStatus.FileEntry;
 import org.junit.jupiter.api.AfterEach;
@@ -210,7 +213,7 @@ class GitPanelMenusAndKeysFxTest {
                 before.hide();
             }
             tree.getFocusModel().focus(tree.getRow(row));
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     tree, new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 0, 0, 40, 40, true, null));
             ContextMenu menu = FxTestSupport.field(panel, "openMenu");
             return menu == before ? null : menu;
@@ -222,7 +225,7 @@ class GitPanelMenusAndKeysFxTest {
     }
 
     private static void key(GitPanel panel, KeyCode code, boolean control) throws Exception {
-        FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
+        FxTestSupport.runOnFx(() -> Event.fireEvent(
                 tree(panel), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, control, false, false)));
     }
 
@@ -335,9 +338,7 @@ class GitPanelMenusAndKeysFxTest {
         ContextMenu changed = menuKey(panel, FxTestSupport.callOnFx(() -> fileRow(panel, "MODIFIED", "changed.txt")));
         assertEquals(
                 List.of("git.openSelected", "git.diffSelected", "git.stageSelected", "git.discardSelected"),
-                changed.getItems().stream()
-                        .map(com.editora.editor.MenuChords::commandOf)
-                        .toList());
+                changed.getItems().stream().map(MenuChords::commandOf).toList());
         FxTestSupport.runOnFx(() -> {
             assertTrue(panel.openSelectedFile());
             assertTrue(panel.diffSelected());
@@ -501,9 +502,9 @@ class GitPanelMenusAndKeysFxTest {
                         && ((FileEntry) FxTestSupport.call(cell.getItem(), "entry", new Class<?>[] {}))
                                 .path()
                                 .equals(path)) {
-                    javafx.geometry.Point2D screen = cell.localToScreen(4, 4);
-                    javafx.geometry.Point2D scene = cell.localToScene(4, 4);
-                    javafx.event.Event.fireEvent(
+                    Point2D screen = cell.localToScreen(4, 4);
+                    Point2D scene = cell.localToScene(4, 4);
+                    Event.fireEvent(
                             cell,
                             new ContextMenuEvent(
                                     ContextMenuEvent.CONTEXT_MENU_REQUESTED,
@@ -532,7 +533,7 @@ class GitPanelMenusAndKeysFxTest {
 
         key(panel, KeyCode.ENTER, false);
         key(panel, KeyCode.M, true); // C-m is Enter
-        FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
+        FxTestSupport.runOnFx(() -> Event.fireEvent(
                 tree,
                 new MouseEvent(
                         MouseEvent.MOUSE_CLICKED,
@@ -553,7 +554,7 @@ class GitPanelMenusAndKeysFxTest {
                         false,
                         true,
                         null)));
-        FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
+        FxTestSupport.runOnFx(() -> Event.fireEvent(
                 tree,
                 new MouseEvent(
                         MouseEvent.MOUSE_CLICKED,

@@ -1,10 +1,13 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 import javafx.scene.control.Tab;
+import javafx.stage.Window;
 
 import com.editora.config.Settings;
+import com.editora.config.WorkspaceState;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
@@ -27,7 +30,7 @@ final class WindowServicesHost implements CoordinatorHost {
     }
 
     @Override
-    public void openTab(com.editora.editor.EditorBuffer buffer) {
+    public void openTab(EditorBuffer buffer) {
         mc.addBuffer(buffer, true);
     }
 
@@ -37,7 +40,7 @@ final class WindowServicesHost implements CoordinatorHost {
     }
 
     @Override
-    public com.editora.config.WorkspaceState workspaceState() {
+    public WorkspaceState workspaceState() {
         return mc.config.getWorkspaceState();
     }
 
@@ -62,7 +65,7 @@ final class WindowServicesHost implements CoordinatorHost {
     }
 
     @Override
-    public void forEachBuffer(java.util.function.Consumer<EditorBuffer> action) {
+    public void forEachBuffer(Consumer<EditorBuffer> action) {
         for (Tab tab : mc.editorArea.tabs()) {
             EditorBuffer b = MainController.bufferOf(tab);
             if (b != null) {
@@ -130,12 +133,12 @@ final class WindowServicesHost implements CoordinatorHost {
     }
 
     @Override
-    public void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
+    public void promptText(String title, String label, String initial, Consumer<String> onAccept) {
         mc.promptText(title, label, initial, onAccept);
     }
 
     @Override
-    public boolean isLspManaged(java.nio.file.Path file) {
+    public boolean isLspManaged(Path file) {
         return mc.lspEnabled() && file != null && mc.lspManager.isManaged(file);
     }
 
@@ -145,7 +148,7 @@ final class WindowServicesHost implements CoordinatorHost {
     }
 
     @Override
-    public javafx.stage.Window window() {
+    public Window window() {
         return mc.stage;
     }
 

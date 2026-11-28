@@ -4,8 +4,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import com.editora.lsp.LspManager;
+import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -14,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  * <p>jdtls keeps such a file in an "invisible project" whose source folder it guesses, and during the first
  * import it guesses the file's own folder: {@code src/demo/Main.java} declaring {@code package demo} is class
  * {@code Main} to it, so every file was red with "The declared package "demo" does not match the expected
- * package """ (Java review C6) and a launch named a class that does not exist. When the declared package says
+ * package """ and a launch named a class that does not exist. When the declared package says
  * the source folder is another one, the right folder is added and the wrong ones removed — jdtls's workspace
  * changes, never the user's files. Anything that cannot be corrected (no package, a misplaced file, a folder
  * outside the server's workspace, a file on another host) is left as it is.
@@ -41,12 +43,8 @@ public final class JavaSourceRootFix {
      * with whether jdtls now has the right folder. {@code current} false stops it between requests.
      */
     public static void correct(
-            LspManager lsp,
-            Path file,
-            String declaredPackage,
-            BooleanSupplier current,
-            java.util.function.Consumer<Boolean> then) {
-        Path root = !com.editora.process.ExecTargets.runsHere(file) ? null : sourceRoot(file, declaredPackage);
+            LspManager lsp, Path file, String declaredPackage, BooleanSupplier current, Consumer<Boolean> then) {
+        Path root = !ExecTargets.runsHere(file) ? null : sourceRoot(file, declaredPackage);
         if (root == null) {
             then.accept(false);
             return;
@@ -81,11 +79,7 @@ public final class JavaSourceRootFix {
     }
 
     private static void remove(
-            LspManager lsp,
-            Path file,
-            List<Path> wrong,
-            BooleanSupplier current,
-            java.util.function.Consumer<Boolean> then) {
+            LspManager lsp, Path file, List<Path> wrong, BooleanSupplier current, Consumer<Boolean> then) {
         if (wrong.isEmpty()) {
             then.accept(true);
             return;

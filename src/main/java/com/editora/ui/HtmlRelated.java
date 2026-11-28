@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -11,11 +12,12 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 
 import com.editora.editops.HtmlLinks;
+import com.editora.process.BlockingTasks;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Related File for the HTML round trip (HTML review C16): from a page, the stylesheets and scripts it loads with
+ * Related File for the HTML round trip: from a page, the stylesheets and scripts it loads with
  * {@code <link href>} and {@code <script src>}; from a stylesheet or a script, the project's pages that load it.
  * The name-based candidates of {@link com.editora.search.RelatedFiles} still follow — a {@code css/} and
  * {@code js/} folder layout is the usual one, and matching names never reach it.
@@ -85,9 +87,7 @@ final class HtmlRelated {
      * it.
      */
     static void pagesLinking(Path asset, List<Path> pages, @Nullable Path root, Consumer<List<Path>> done) {
-        CompletableFuture.supplyAsync(
-                        () -> linking(asset, pages, root),
-                        com.editora.process.BlockingTasks.named("html-related-pages"))
+        CompletableFuture.supplyAsync(() -> linking(asset, pages, root), BlockingTasks.named("html-related-pages"))
                 .exceptionally(t -> List.of())
                 .thenAccept(found -> Platform.runLater(() -> done.accept(found)));
     }
@@ -114,7 +114,7 @@ final class HtmlRelated {
                         break;
                     }
                 }
-            } catch (java.io.IOException | RuntimeException unreadable) {
+            } catch (IOException | RuntimeException unreadable) {
                 // a page that cannot be read links nothing
             }
         }

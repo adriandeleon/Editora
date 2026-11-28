@@ -5,8 +5,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import com.editora.i18n.Messages;
 import com.editora.ui.ExternalLinks.Browser;
 import com.editora.ui.ExternalLinks.InDocument;
 import com.editora.ui.ExternalLinks.InEditor;
@@ -32,7 +34,7 @@ class ExternalLinksTest {
 
     @BeforeAll
     static void messages() {
-        com.editora.i18n.Messages.init("en"); // open() localizes its refusal message
+        Messages.init("en"); // open() localizes its refusal message
     }
 
     private static String refusal(Target t) {
@@ -101,7 +103,7 @@ class ExternalLinksTest {
         }
         // An absolute path the platform's way: "/etc/passwd" on Unix, with a drive on Windows — where a
         // leading slash alone is not absolute and would be refused as unresolvable instead.
-        java.nio.file.Path outside = java.nio.file.Path.of("/etc/passwd").toAbsolutePath();
+        Path outside = Path.of("/etc/passwd").toAbsolutePath();
         assertEquals(ExternalLinks.KEY_OUTSIDE, refusal(ExternalLinks.classify(outside.toString(), null, null)));
         assertEquals(
                 ExternalLinks.KEY_OUTSIDE,
@@ -148,7 +150,7 @@ class ExternalLinksTest {
         assertEquals(
                 new Browser("https://example.com/a#b"),
                 ExternalLinks.classify("https://example.com/a#b", readme, null, true));
-        // a file: URL keeps its fragment: a language server's hover link names a line (review 2, E7)
+        // a file: URL keeps its fragment: a language server's hover link names a line
         Path pom = Files.writeString(docs.resolve("pom.xml"), "<project/>");
         String link = pom.toUri().toString().replace("file:///", "file:/") + "#L28,22-L28,22";
         assertEquals(new InDocument(pom, "L28,22-L28,22"), ExternalLinks.classify(link, readme, null, true));
@@ -165,7 +167,7 @@ class ExternalLinksTest {
         List<String> anchors = new ArrayList<>();
         List<Path> editor = new ArrayList<>();
         List<String> status = new ArrayList<>();
-        java.util.function.BiConsumer<Path, String> anchor = (f, frag) -> anchors.add(f + " " + frag);
+        BiConsumer<Path, String> anchor = (f, frag) -> anchors.add(f + " " + frag);
         Consumer<String> noBrowser = null;
         ExternalLinks.open("#top", readme, tmp, noBrowser, editor::add, anchor, status::add);
         ExternalLinks.open("guide.md#install", readme, tmp, noBrowser, editor::add, anchor, status::add);

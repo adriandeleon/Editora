@@ -2,35 +2,57 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
+import javafx.animation.Animation;
+import javafx.animation.AnimationTimer;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.InvalidationListener;
+import javafx.collections.MapChangeListener;
+import javafx.collections.WeakMapChangeListener;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.config.PersonalNote;
+import com.editora.dap.DapModels;
+import com.editora.lsp.InlayHintFilter;
+import com.editora.perf.OffFx;
 import com.editora.text.FoldRegions;
+import com.editora.text.LspDiagnostic;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The cards that float over a Project Map (review 3, stage 1 of the refactor plan): code cards
+ * The cards that float over a Project Map (stage 1 of the refactor plan): code cards
  * ({@link ProjectMapPreview}, a file's or a declaration's), note cards ({@link ProjectMapNotePreview}) and what is stuck
  * on a code card — its sticky notes ({@link ProjectMapStickyNotes}) and its Structure column
  * ({@link ProjectMapCardStructure}). It owns their lifecycle (open, use, eviction under the shared limit, close), their
@@ -166,7 +188,7 @@ final class MapCards {
         }
 
         /** Views (trails): what a code card's menu adds at its end, built each time it opens. */
-        default List<javafx.scene.control.MenuItem> viewsCardMenu(ProjectMapPreview card) {
+        default List<MenuItem> viewsCardMenu(ProjectMapPreview card) {
             return List.of();
         }
 
@@ -219,45 +241,44 @@ final class MapCards {
     final Map<Path, ProjectMapPreview> previews = new LinkedHashMap<>(16, 0.75f, true);
     final Map<Path, ProjectMapNotePreview> notePreviews = new LinkedHashMap<>(16, 0.75f, true);
     /** The sticky notes a code card's Notes button stuck on it, by card. */
-    private final Map<ProjectMapPreview, ProjectMapStickyNotes> stickyNotes = new java.util.IdentityHashMap<>();
+    private final Map<ProjectMapPreview, ProjectMapStickyNotes> stickyNotes = new IdentityHashMap<>();
     /** The Structure columns stuck on file cards (their Structure button). */
-    final Map<ProjectMapPreview, ProjectMapCardStructure> cardStructures = new java.util.IdentityHashMap<>();
+    final Map<ProjectMapPreview, ProjectMapCardStructure> cardStructures = new IdentityHashMap<>();
     /** Views (trails): a trail stop's note, stuck on the stop's card while the trail plays there. */
-    private final Map<ProjectMapPreview, CardAttachment> viewsAttachments = new java.util.IdentityHashMap<>();
-    /** The Overview card, when open (review 3 B4): not counted against the limit and never evicted. */
+    private final Map<ProjectMapPreview, CardAttachment> viewsAttachments = new IdentityHashMap<>();
+    /** The Overview card, when open: not counted against the limit and never evicted. */
     private @Nullable ProjectMapOverviewCard overviewCard;
     /** The declaration History card, when open (gap 12): one at a time, not counted against the limit. */
     private @Nullable ProjectMapHistoryCard historyCard;
     /** The Dependencies card, when open (gap 14): one at a time, not counted against the limit. */
     private @Nullable ProjectMapDependencyCard dependencyCard;
-    /** Which of the editor's reading aids the code cards show: the editor's settings (round 2). */
-    private java.util.function.Supplier<MapCardAids> cardAids = () -> MapCardAids.NONE;
+    /** Which of the editor's reading aids the code cards show: the editor's settings. */
+    private Supplier<MapCardAids> cardAids = () -> MapCardAids.NONE;
 
-    /** The Symbol Graph card, when open (round 2): one at a time, not counted against the limit. */
+    /** The Symbol Graph card, when open: one at a time, not counted against the limit. */
     private @Nullable ProjectMapSymbolGraphCard symbolGraphCard;
     /** The Code Metrics card, when open (gap 15): one at a time, not counted against the limit. */
     private @Nullable ProjectMapMetricsCard metricsCard;
-    /** The working tree's changes (Map code browser round 2), when open. */
+    /** The working tree's changes, when open. */
     private @Nullable ProjectMapChangesCard changesCard;
     /** Changes or Blame: what the last History card showed, and the next one opens with. */
     private ProjectMapHistoryCard.Mode historyMode = ProjectMapHistoryCard.Mode.CHANGES;
     /** When each open card was last used (pressed, focused, scrolled or opened); the oldest is evicted. */
-    private final Map<Region, Long> cardTouches = new java.util.IdentityHashMap<>();
+    private final Map<Region, Long> cardTouches = new IdentityHashMap<>();
     /** The pinned code cards: never evicted (Map explore round, position 7). */
-    private final Set<Region> pinnedCards = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<Region> pinnedCards = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /**
      * Declaration cards last asked for from a file card's Structure column: they stand beside that column and their
      * connector starts there, while one asked for from the Map's own Structure column follows that one (Map Structure
      * previews).
      */
-    private final Set<Region> cardColumnCards = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<Region> cardColumnCards = Collections.newSetFromMap(new IdentityHashMap<>());
     /**
      * Cards opened by Go to Symbol and Go to File (Map code navigation): no row or column asked for them, so they stay
      * until their file's own folder is collapsed (see {@link #cardOrphaned}).
      */
-    private final Set<ProjectMapPreview> pickedCards =
-            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<ProjectMapPreview> pickedCards = Collections.newSetFromMap(new IdentityHashMap<>());
     /** A card of the last session is being brought back: its Structure column opens without moving it (B6). */
     private boolean restoringCard;
 
@@ -267,17 +288,15 @@ final class MapCards {
         CARD_COLUMN
     }
     /** The last Git request each card made: an older answer is dropped (position 9). */
-    private final Map<ProjectMapPreview, Long> cardsGitRequests = new java.util.IdentityHashMap<>();
+    private final Map<ProjectMapPreview, Long> cardsGitRequests = new IdentityHashMap<>();
 
     private long cardsGitSequence;
 
     private long cardTouchSequence;
-    private final javafx.animation.PauseTransition cardRefresh =
-            new javafx.animation.PauseTransition(CARD_REFRESH_DELAY);
-    private final javafx.animation.PauseTransition cardPoll = new javafx.animation.PauseTransition(CARD_POLL_INTERVAL);
+    private final PauseTransition cardRefresh = new PauseTransition(CARD_REFRESH_DELAY);
+    private final PauseTransition cardPoll = new PauseTransition(CARD_POLL_INTERVAL);
     /** Rate limit for re-reading cards after content-only disk changes: a log may be rewritten many times a second. */
-    private final javafx.animation.PauseTransition cardDiskRefresh =
-            new javafx.animation.PauseTransition(CARD_POLL_INTERVAL);
+    private final PauseTransition cardDiskRefresh = new PauseTransition(CARD_POLL_INTERVAL);
     /** The expansion the cards were last checked against (an identity, replaced by every reload). */
     private @Nullable Set<Path> cardsCheckedAgainst;
 
@@ -285,9 +304,9 @@ final class MapCards {
     private boolean disposed;
 
     private ProjectMapPreview.@Nullable MarkerActions previewMarkerActions;
-    /** Where the cards' gutters read breakpoints, bookmarks, ▶ and change bars (Map gaps round 3, item 1). */
+    /** Where the cards' gutters read breakpoints, bookmarks, ▶ and change bars. */
     private MapCardGutter.@Nullable Source gutterSource;
-    /** Where a card's Go to Definition, Find Usages and the rest go (Project Map review 3 C12). */
+    /** Where a card's Go to Definition, Find Usages and the rest go. */
     private ProjectMapPreview.@Nullable FollowActions followActions;
 
     private ProjectPanel.@Nullable MarkerActions notePreviewActions;
@@ -296,19 +315,18 @@ final class MapCards {
     /** The Overview card's last −/+ text zoom: the next Overview opens at it, as code cards do theirs. */
     private double overviewTextZoom = 1.0;
     /** The editor window whose editor font the cards use (see {@link ProjectMapPreview#EDITOR_FONT_KEY}). */
-    private java.util.function.Supplier<javafx.stage.@Nullable Window> cardFontSource = () -> null;
+    private Supplier<javafx.stage.@Nullable Window> cardFontSource = () -> null;
 
     private javafx.stage.@Nullable Window cardFontWindow;
     /** Follows the editor window's font; weakly held by the window, so a closed view is not kept. */
-    private final javafx.collections.MapChangeListener<Object, Object> cardFontListener = change -> {
-        if (ProjectMapPreview.EDITOR_FONT_KEY.equals(change.getKey())
-                && change.getValueAdded() instanceof javafx.scene.text.Font font) {
+    private final MapChangeListener<Object, Object> cardFontListener = change -> {
+        if (ProjectMapPreview.EDITOR_FONT_KEY.equals(change.getKey()) && change.getValueAdded() instanceof Font font) {
             previews.values().forEach(card -> card.setEditorFont(font));
         }
     };
 
-    private final javafx.collections.WeakMapChangeListener<Object, Object> weakCardFontListener =
-            new javafx.collections.WeakMapChangeListener<>(cardFontListener);
+    private final WeakMapChangeListener<Object, Object> weakCardFontListener =
+            new WeakMapChangeListener<>(cardFontListener);
 
     /**
      * @param structure the Map's outlines, which declaration cards and Structure columns read
@@ -568,10 +586,7 @@ final class MapCards {
 
         @Override
         public @Nullable Runnable watchProblems(
-                ProjectMapPreview card,
-                Path file,
-                String text,
-                Consumer<java.util.List<com.editora.text.LspDiagnostic>> problems) {
+                ProjectMapPreview card, Path file, String text, Consumer<List<LspDiagnostic>> problems) {
             MapCardLinks.Source source = links.source();
             return source == null ? null : source.watchProblems(file, text, problems);
         }
@@ -619,7 +634,7 @@ final class MapCards {
             return; // its caret moves to the place; the keyboard is in it already
         }
         to.focusContent();
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             if (!disposed && cardTouches.containsKey(to) && to.getWidth() > 0) {
                 bringIntoView(to);
             }
@@ -652,7 +667,7 @@ final class MapCards {
         card.linksRevealPlace(line, null);
         touchCard(card, true);
         card.focusContent();
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             if (!disposed && isOpen(card) && card.getWidth() > 0) {
                 bringIntoView(card);
             }
@@ -724,7 +739,7 @@ final class MapCards {
      * 0-based {@code line}, the match of {@code mark} there selected — a preview the next hit replaces, or, with
      * {@code keep}, a card that stays. The keyboard stays in the search.
      */
-    void openSearchHit(Path file, int line, java.util.regex.Pattern mark, boolean keep) {
+    void openSearchHit(Path file, int line, Pattern mark, boolean keep) {
         links.openSearchHit(file, line, mark, keep, card -> {
             if (card != null) {
                 pickedCards.add(card); // asked for: the orphan check leaves it, its folder closed or not
@@ -733,16 +748,16 @@ final class MapCards {
     }
 
     /**
-     * The debugger shows {@code stop}'s frame (Map gaps round 3, item 2): its stop card marks the line, with the call
+     * The debugger shows {@code stop}'s frame: its stop card marks the line, with the call
      * stack beside it whose frames go to {@code pick}, and the Map pans to it as far as needed. The keyboard stays.
      */
-    void showDebugStop(MapDebugStop stop, Consumer<com.editora.dap.DapModels.StackFrameInfo> pick) {
+    void showDebugStop(MapDebugStop stop, Consumer<DapModels.StackFrameInfo> pick) {
         if (disposed) {
             return;
         }
         links.showStop(stop, pick, card -> {
             pickedCards.add(card); // the orphan check leaves it, its folder closed or not
-            javafx.application.Platform.runLater(() -> panTo(card));
+            Platform.runLater(() -> panTo(card));
         });
     }
 
@@ -781,7 +796,7 @@ final class MapCards {
     }
 
     /**
-     * Brings back a code card of the last session (Project Map review 3 B6): the card of {@code key} — a file, or a
+     * Brings back a code card of the last session: the card of {@code key} — a file, or a
      * declaration whose file is outlined — where it was ({@code x, y} in the map area's pixels, {@code width ×
      * height} unzoomed), at its text zoom and with its Structure column out if it was. Null when a declaration is
      * not (or no longer) in its file's outline.
@@ -903,7 +918,7 @@ final class MapCards {
 
     /**
      * Opens the Overview card of the project at {@code root} with {@code facts}, or fills the open one again and
-     * brings it up (review 3 B4). {@code reveal} is what a press on one of its folders or files does, {@code open} its
+     * brings it up. {@code reveal} is what a press on one of its folders or files does, {@code open} its
      * README's Open button.
      */
     ProjectMapOverviewCard openOverviewCard(
@@ -1184,7 +1199,7 @@ final class MapCards {
     }
 
     /**
-     * Opens the Changes card (Map code browser round 2) on the project at {@code root}, where a card of the project
+     * Opens the Changes card on the project at {@code root}, where a card of the project
      * would open, or brings the open one up. {@code setUp} is called once, on a new card, to give it its actions.
      */
     ProjectMapChangesCard openChangesCard(Path root, Consumer<ProjectMapChangesCard> setUp) {
@@ -1229,7 +1244,7 @@ final class MapCards {
 
     /**
      * The Symbol Graph of what stands at the file's 0-based {@code line} and {@code column} of {@code card} — with
-     * {@code atPlace} false, a declaration card's declaration — beside the card (Map code browser round 2).
+     * {@code atPlace} false, a declaration card's declaration — beside the card.
      */
     void showSymbolGraph(ProjectMapPreview card, int line, int column, boolean atPlace) {
         MapCardLinks.Request request = linksRequest(card, MapCardLinks.Kind.CALLERS, line, column, atPlace);
@@ -1284,7 +1299,7 @@ final class MapCards {
     }
 
     /** Where the code cards read which of the editor's reading aids to show: the editor's settings. */
-    void setCardAids(java.util.function.Supplier<MapCardAids> aids) {
+    void setCardAids(Supplier<MapCardAids> aids) {
         cardAids = aids;
         applyCardAids();
     }
@@ -1316,7 +1331,7 @@ final class MapCards {
         }
         // The card's lines are counted and split off the FX thread (PERF-01, Pauta 6.2.0), then asked for if the card
         // still shows that text.
-        com.editora.perf.OffFx.then(CARD_LINES_SITE, () -> text.split("\n", -1), a -> {
+        OffFx.then(CARD_LINES_SITE, () -> text.split("\n", -1), a -> {
             String[] lines = a.value();
             if (lines != null && !disposed && card.fullText() == text) { // the same text: not compared, it is held
                 askCardAids(card, aids, source, file, text, lines);
@@ -1345,7 +1360,7 @@ final class MapCards {
             ProjectMapPreview.Range shown = card.range();
             int start = shown == null ? 0 : shown.startLine();
             int end = shown == null ? lineCount - 1 : shown.endLine();
-            com.editora.lsp.InlayHintFilter.Mode mode = com.editora.lsp.InlayHintFilter.Mode.of(aids.inlayMode());
+            InlayHintFilter.Mode mode = InlayHintFilter.Mode.of(aids.inlayMode());
             source.inlayHints(
                     file,
                     start,
@@ -1354,7 +1369,7 @@ final class MapCards {
                     lastLineLength,
                     hints -> card.setInlayHints(
                             text,
-                            com.editora.lsp.InlayHintFilter.filter(
+                            InlayHintFilter.filter(
                                     hints, mode, line -> line >= 0 && line < lines.length ? lines[line] : "")));
         } else {
             card.setInlayHints(text, List.of());
@@ -1621,7 +1636,7 @@ final class MapCards {
         if (graph != null && graphSubject != null) {
             open.add(new OpenCard(graphSubject.file(), graph, graph.title(), false));
         }
-        open.sort(java.util.Comparator.comparingLong((OpenCard card) -> cardTouches.getOrDefault(card.node(), 0L))
+        open.sort(Comparator.comparingLong((OpenCard card) -> cardTouches.getOrDefault(card.node(), 0L))
                 .reversed());
         return open;
     }
@@ -1643,8 +1658,8 @@ final class MapCards {
     static final Set<String> TOWARD_KEYS = Set.of("C-S-left", "C-S-right", "C-S-up", "C-S-down");
 
     /** The way {@code event} moves the keyboard between cards — Ctrl+Shift with an arrow — or null. Pure. */
-    static @Nullable Toward toward(javafx.scene.input.KeyEvent event) {
-        if (event.getEventType() != javafx.scene.input.KeyEvent.KEY_PRESSED
+    static @Nullable Toward toward(KeyEvent event) {
+        if (event.getEventType() != KeyEvent.KEY_PRESSED
                 || !event.isControlDown()
                 || !event.isShiftDown()
                 || event.isAltDown()
@@ -1715,7 +1730,7 @@ final class MapCards {
         if (node instanceof Region card && cardScale(card) != 1) {
             return drawnBounds(card);
         }
-        javafx.geometry.Bounds bounds = node.getBoundsInParent();
+        Bounds bounds = node.getBoundsInParent();
         return new double[] {bounds.getMinX(), bounds.getMinY(), bounds.getWidth(), bounds.getHeight()};
     }
 
@@ -1795,7 +1810,7 @@ final class MapCards {
     /**
      * Brings an open card into view and to the front, with the keyboard in it: the map is panned (and the cards with
      * it) so the card stands in the middle of the map area — or its top-left corner does, for one larger than the area
-     * (review 3, C10). Nothing for a card that is closed or hidden by a filter.
+     *. Nothing for a card that is closed or hidden by a filter.
      */
     void bringIntoView(Region card) {
         if (disposed || !cardTouches.containsKey(card) || !card.isVisible()) {
@@ -1861,7 +1876,7 @@ final class MapCards {
     /**
      * Closes the cards of files at or under {@code directory} (its column closed, Collapse All, Close Other Branches),
      * but not a pinned card nor a linked result card, which the orphan check keeps while its source card is open
-     * (review 4, D4).
+     *.
      */
     void closeUnder(Path directory) {
         closePreviewsUnder(directory);
@@ -1872,7 +1887,7 @@ final class MapCards {
      * or "Hide all open Personal Notes" are not on screen and stay.
      */
     boolean closeVisible() {
-        // A pinned card is kept until its own × or Escape in it closes it (review 4, position 3).
+        // A pinned card is kept until its own × or Escape in it closes it (position 3).
         List<ProjectMapPreview> cards = previews.values().stream()
                 .filter(card -> card.isVisible() && !pinnedCards.contains(card))
                 .toList();
@@ -1892,7 +1907,7 @@ final class MapCards {
     }
 
     /** Where the cards' editor font comes from: the editor window this Map belongs to. */
-    void setEditorFontSource(java.util.function.Supplier<javafx.stage.@Nullable Window> source) {
+    void setEditorFontSource(Supplier<javafx.stage.@Nullable Window> source) {
         cardFontSource = source == null ? () -> null : source;
     }
 
@@ -1901,7 +1916,7 @@ final class MapCards {
         previews.values().forEach(preview -> preview.setMarkerActions(actions));
     }
 
-    /** Where every card's gutter reads its marks from, and what its clicks do (Map gaps round 3, item 1). */
+    /** Where every card's gutter reads its marks from, and what its clicks do. */
     void setGutterSource(MapCardGutter.@Nullable Source source) {
         gutterSource = source;
         previews.values().forEach(preview -> preview.setGutterSource(source));
@@ -1912,7 +1927,7 @@ final class MapCards {
         previews.values().forEach(preview -> preview.refreshGutter(git));
     }
 
-    /** Where every card follows the code to: the editor, the Map's reveal and the Git log (review 3 C12). */
+    /** Where every card follows the code to: the editor, the Map's reveal and the Git log. */
     void setFollowActions(ProjectMapPreview.@Nullable FollowActions actions) {
         followActions = actions;
         previews.values().forEach(preview -> preview.setFollowActions(actions));
@@ -1941,7 +1956,7 @@ final class MapCards {
         if (disposed
                 || previews.isEmpty() && !structure.hasOpenColumns()
                 || !host.onScreen() // the show that follows refreshes every card
-                || cardDiskRefresh.getStatus() == javafx.animation.Animation.Status.RUNNING) {
+                || cardDiskRefresh.getStatus() == Animation.Status.RUNNING) {
             return;
         }
         cardDiskRefresh.playFromStart();
@@ -2018,7 +2033,7 @@ final class MapCards {
     /**
      * The outline of {@code file} arrived or changed: the Structure column of its card lists it, and each of its
      * declaration cards follows its declaration's lines (to its new path when its parameter list was edited). The
-     * other cards are left alone (review 3, D8).
+     * other cards are left alone.
      */
     void outlineChanged(Path file) {
         if (disposed || file == null) {
@@ -2121,7 +2136,7 @@ final class MapCards {
 
     /** The editor window's editor font for cards, following the window from now on; null when not known. */
     private javafx.scene.text.@Nullable Font cardEditorFont() {
-        javafx.stage.Window window;
+        Window window;
         try {
             window = cardFontSource.get();
         } catch (RuntimeException unknown) {
@@ -2136,9 +2151,7 @@ final class MapCards {
                 window.getProperties().addListener(weakCardFontListener);
             }
         }
-        return window != null
-                        && window.getProperties().get(ProjectMapPreview.EDITOR_FONT_KEY)
-                                instanceof javafx.scene.text.Font font
+        return window != null && window.getProperties().get(ProjectMapPreview.EDITOR_FONT_KEY) instanceof Font font
                 ? font
                 : null;
     }
@@ -2276,10 +2289,8 @@ final class MapCards {
         preview.setOnOpenNarrowed(() -> {
             ProjectMapStructure.Node node = structure.node(cardKeyOf(preview, key));
             ProjectMapModel.Symbol current = node == null ? symbol : node.symbol();
-            com.editora.text.FoldRegions.Region block = current.block();
-            host.openNarrowed(
-                    file,
-                    block != null ? block : new com.editora.text.FoldRegions.Region(current.line(), current.endLine()));
+            FoldRegions.Region block = current.block();
+            host.openNarrowed(file, block != null ? block : new FoldRegions.Region(current.line(), current.endLine()));
         });
         preview.showRange(
                 file,
@@ -2479,7 +2490,7 @@ final class MapCards {
         });
         preview.setOnStylesShown(() -> {
             restyleCardStructure(preview); // its Structure column borrows the colours
-            askCardAids(preview); // and the server's semantic tokens and inlay hints go over them (round 2)
+            askCardAids(preview); // and the server's semantic tokens and inlay hints go over them
         });
         preview.setStickyScroll(cardAids.get().stickyScroll());
         // A sticky note's connector meets its line in the text, which scrolls under it.
@@ -2497,8 +2508,8 @@ final class MapCards {
 
     private void installPreviewListeners(Region preview) {
         // A card's place, size and visibility change many times a frame while it is dragged, panned or zoomed:
-        // they only mark the connectors, which are drawn once for the pulse (review 3, D5).
-        javafx.beans.InvalidationListener moved = observable -> connectorsMoved();
+        // they only mark the connectors, which are drawn once for the pulse.
+        InvalidationListener moved = observable -> connectorsMoved();
         preview.layoutXProperty().addListener(moved);
         preview.layoutYProperty().addListener(moved);
         preview.widthProperty().addListener(moved);
@@ -2517,7 +2528,7 @@ final class MapCards {
             if (card instanceof ProjectMapPreview code) {
                 attachments(code).forEach(CardAttachment::raise); // what is stuck on it stays on it
             }
-            links.linksRaiseChips(); // a "+N more" chip is never under a card (review 4, C3)
+            links.linksRaiseChips(); // a "+N more" chip is never under a card
         }
     }
 
@@ -2677,7 +2688,7 @@ final class MapCards {
 
     /**
      * A Shift+click or Shift+Enter on a declaration in a file card's Structure column: the card scrolls to the
-     * declaration and marks its lines (review 3, E8). A declaration past what the card shows opens its own card
+     * declaration and marks its lines. A declaration past what the card shows opens its own card
      * instead.
      */
     private void cardRevealDeclaration(ProjectMapPreview card, ProjectMapStructure.Node node) {
@@ -2746,7 +2757,7 @@ final class MapCards {
         ProjectMapStructure.Node target = declarations.get(next);
         ProjectMapPreview other = previews.get(target.path());
         if (other != null && other != card && pinnedCards.contains(other)) {
-            // The declaration is open on a pinned card, which is kept (review 4, position 3): the keyboard goes there,
+            // The declaration is open on a pinned card, which is kept (position 3): the keyboard goes there,
             // and this card, unless pinned too, closes rather than show the same lines twice.
             touchCard(other, true);
             other.focusContent();
@@ -2758,7 +2769,7 @@ final class MapCards {
         if (other != null && other != card) {
             closePreview(other);
         }
-        // What the card's questions found was about the declaration it showed (review 4, C5).
+        // What the card's questions found was about the declaration it showed.
         List<ProjectMapPreview> results = links.cardChanged(card);
         previews.remove(key);
         previews.put(target.path(), card);
@@ -2772,8 +2783,7 @@ final class MapCards {
     }
 
     /** A file card's caret move waiting for its file's outline (see {@link #cardsMoveCaret}). */
-    private record DeclarationMove(
-            ProjectMapPreview card, Path file, int direction, javafx.animation.PauseTransition timeout) {}
+    private record DeclarationMove(ProjectMapPreview card, Path file, int direction, PauseTransition timeout) {}
 
     private @Nullable DeclarationMove declarationMove;
 
@@ -2798,7 +2808,7 @@ final class MapCards {
             moveCaretNow(card, file, direction);
             return;
         }
-        javafx.animation.PauseTransition timeout = new javafx.animation.PauseTransition(MapCardLinks.OUTLINE_WAIT);
+        PauseTransition timeout = new PauseTransition(MapCardLinks.OUTLINE_WAIT);
         DeclarationMove move = new DeclarationMove(card, file, direction, timeout);
         declarationMove = move;
         timeout.setOnFinished(event -> {
@@ -2992,7 +3002,7 @@ final class MapCards {
      * A Structure column opened on a card, always on its right: the card first steps left as far as the column needs to
      * fit inside the map area. When the column would still cover much of the map or another card, the card moves
      * where the card and its column together cover less, as Move to Free Space places a card, when there is such a
-     * spot (review 3, C9). The map is not panned.
+     * spot. The map is not panned.
      */
     private void nudgeForColumn(ProjectMapPreview card, ProjectMapCardStructure column) {
         Path file = card.path();
@@ -3112,7 +3122,7 @@ final class MapCards {
      * Closes the least recently used cards, of either kind, until one more fits under the shared limit. Cards go
      * by group: a file card with its Structure column out, and the declaration cards of its file, which the column
      * keeps. A group's file card goes only after its declaration cards (the oldest of them first), and {@code
-     * keep} — the file card whose column a new declaration card comes from — never goes (review 3, C1).
+     * keep} — the file card whose column a new declaration card comes from — never goes.
      */
     private boolean makeRoomForCard(@Nullable ProjectMapPreview keep) {
         while (previews.size() + notePreviews.size() >= MAX_OPEN_PREVIEWS) {
@@ -3166,7 +3176,7 @@ final class MapCards {
     /** The declaration cards a file card's Structure column keeps: those of its file. */
     private Set<ProjectMapPreview> cardGroupMembers(ProjectMapPreview owner) {
         Path file = owner.path();
-        Set<ProjectMapPreview> members = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Set<ProjectMapPreview> members = Collections.newSetFromMap(new IdentityHashMap<>());
         if (file == null || !cardStructures.containsKey(owner)) {
             return members;
         }
@@ -3313,7 +3323,7 @@ final class MapCards {
     }
 
     /**
-     * Closes the result cards an answer opened, once the card it was asked from closed or stepped (review 4, C11):
+     * Closes the result cards an answer opened, once the card it was asked from closed or stepped:
      * not a pinned one, nor one another open card's answer still holds.
      */
     private void linksCloseResults(List<ProjectMapPreview> results) {
@@ -3368,7 +3378,7 @@ final class MapCards {
         List<ProjectMapPreview> closing = previews.entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(directory))
                 .map(Map.Entry::getValue)
-                // Pins mean keep (review 4, D4); a result card goes with the card it was found from.
+                // Pins mean keep; a result card goes with the card it was found from.
                 .filter(card -> !pinnedCards.contains(card) && !links.isResult(card))
                 .toList();
         closing.forEach(this::closePreview);
@@ -3393,7 +3403,7 @@ final class MapCards {
         }
         List<ProjectMapPreview> closing = previews.entrySet().stream()
                 // A linked result card stays while the card it was found from does (explore 5), a pinned card always
-                // (review 4, position 3), the card the debugger is paused on while it is (Map gaps round 3, item 2).
+                // (position 3), the card the debugger is paused on while it is.
                 .filter(entry -> cardOrphaned(root, entry.getKey(), entry.getValue(), shown)
                         && !links.isResult(entry.getValue())
                         && !links.holdsStop(entry.getValue())
@@ -3667,7 +3677,7 @@ final class MapCards {
                 continue;
             }
             Site site = host.site(open.getKey());
-            if (site.row() != null && java.util.Arrays.equals(site.column(), column)) {
+            if (site.row() != null && Arrays.equals(site.column(), column)) {
                 siblings.add(drawnBounds(other));
             }
         }
@@ -3882,7 +3892,7 @@ final class MapCards {
         List<double[]> chrome = host.chrome();
         if (site.row() == null) {
             // The row is not on the map (filtered, scrolled off): against the panel's far edge, as before, and ending
-            // above the zoom bar or the overview when it would run over them (review 3, E11).
+            // above the zoom bar or the overview when it would run over them.
             double x = Math.max(margin, parentWidth - fullWidth - margin);
             double h = fullHeight;
             for (double[] c : chrome) {
@@ -4044,8 +4054,8 @@ final class MapCards {
             }
         }
         // Any free part of the panel: the card against each obstacle's edges, and against the panel's.
-        java.util.TreeSet<Double> xs = new java.util.TreeSet<>(List.of(margin, parentWidth - fullWidth - margin));
-        java.util.TreeSet<Double> ys = new java.util.TreeSet<>(List.of(margin, parentHeight - fullHeight - margin));
+        TreeSet<Double> xs = new TreeSet<>(List.of(margin, parentWidth - fullWidth - margin));
+        TreeSet<Double> ys = new TreeSet<>(List.of(margin, parentHeight - fullHeight - margin));
         // Level with the row too, so a card can stand past what is in the way on its flow side (the band the row's
         // next column would open in, a column already open there) without leaving its row's height.
         xs.add(rowX - fullWidth / 2);
@@ -4074,7 +4084,7 @@ final class MapCards {
         }
         // Each spot also cut short of the zoom bar and the overview, down to the card's minimum: a card a little
         // smaller
-        // beats one whose last lines and scroll bar sit under them (review 3, E11).
+        // beats one whose last lines and scroll bar sit under them.
         List<double[]> clamped = new ArrayList<>(spots.size() * 2);
         for (double[] spot : spots) {
             double w = spot[2];
@@ -4252,7 +4262,7 @@ final class MapCards {
 
     /**
      * How much the zoom bar and the overview weigh against a spot, per pixel a card would cover: far above anything
-     * on the map, so a card covers them only when nothing else is left (review 3, E11).
+     * on the map, so a card covers them only when nothing else is left.
      */
     static final double CHROME_WEIGHT = 60;
 
@@ -4325,7 +4335,7 @@ final class MapCards {
 
     /**
      * Something a connector meets moved: the connectors are drawn once, at the map area's next layout pass or the next
-     * pulse, whichever comes first, however many cards and attachments moved in between (review 3, D5).
+     * pulse, whichever comes first, however many cards and attachments moved in between.
      */
     private void connectorsMoved() {
         if (connectorsPending || disposed) {
@@ -4352,7 +4362,7 @@ final class MapCards {
     /** How many times the connector canvas was drawn. For tests. */
     long connectorDraws;
 
-    private final javafx.animation.AnimationTimer connectorPulse = new javafx.animation.AnimationTimer() {
+    private final AnimationTimer connectorPulse = new AnimationTimer() {
         @Override
         public void handle(long now) {
             stop();
@@ -4394,7 +4404,7 @@ final class MapCards {
      */
     List<Node> outputNodes() {
         List<CardAttachment> stuck = allAttachments();
-        Set<Node> cards = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Set<Node> cards = Collections.newSetFromMap(new IdentityHashMap<>());
         cards.addAll(previews.values());
         cards.addAll(notePreviews.values());
         cards.addAll(soloCards());

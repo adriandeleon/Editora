@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Iterator;
@@ -577,11 +578,11 @@ final class HistoryIndexFiles {
                     List<HistoryRevision> ownRows = own.get(file);
                     shared.put(file, ownRows != null && ownRows.equals(rows) ? ownRows : rows);
                 });
-                projects.put(project, java.util.Collections.unmodifiableMap(shared));
+                projects.put(project, Collections.unmodifiableMap(shared));
             }
         });
         return new HistoryStore.Snapshot(
-                from.schemaVersion(), java.util.Collections.unmodifiableMap(projects), from.acknowledgedLimits());
+                from.schemaVersion(), Collections.unmodifiableMap(projects), from.acknowledgedLimits());
     }
 
     private static HistoryStore.Snapshot emptyLike(HistoryStore.Snapshot mine) {
@@ -609,7 +610,7 @@ final class HistoryIndexFiles {
     }
 
     private static Set<String> hashes(Map<String, Map<String, List<HistoryRevision>>> rows) {
-        Set<String> out = new java.util.HashSet<>();
+        Set<String> out = new HashSet<>();
         rows.values().forEach(files -> files.values().forEach(list -> list.forEach(r -> out.add(r.sha256()))));
         return Set.copyOf(out);
     }

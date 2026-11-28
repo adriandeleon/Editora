@@ -2,9 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -115,9 +117,8 @@ class HugeFileSaveFxTest {
         CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
         FxTestSupport.runOnFx(() -> registry.run("file.save"));
         // the save writes off the FX thread: the file is what tells
-        com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.unchecked(() -> "hello\nworld\n".equals(Files.readString(file))),
-                java.time.Duration.ofSeconds(2));
+        Await.holdsWithin(
+                FxTestSupport.unchecked(() -> "hello\nworld\n".equals(Files.readString(file))), Duration.ofSeconds(2));
 
         assertEquals("hello\nworld\n", Files.readString(file), "a normal save still writes");
     }

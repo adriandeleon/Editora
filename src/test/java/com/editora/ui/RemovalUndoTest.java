@@ -2,9 +2,11 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +20,7 @@ class RemovalUndoTest {
 
     @BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private final List<String> said = new ArrayList<>();
@@ -45,7 +47,7 @@ class RemovalUndoTest {
         KeymapManager before = TextInputKeymap.sharedKeymap();
         KeymapManager keymap = new KeymapManager();
         keymap.loadNamed("cua");
-        keymap.applyOverrides(java.util.Map.of("C-M-S-z", RemovalUndo.COMMAND));
+        keymap.applyOverrides(Map.of("C-M-S-z", RemovalUndo.COMMAND));
         TextInputKeymap.setShared(keymap);
         try {
             assertEquals(

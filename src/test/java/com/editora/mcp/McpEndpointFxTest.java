@@ -1,5 +1,6 @@
 package com.editora.mcp;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -67,7 +68,7 @@ class McpEndpointFxTest {
         onFx(() -> {
             try {
                 server.start();
-            } catch (java.io.IOException e) {
+            } catch (IOException e) {
                 throw new IllegalStateException(e);
             }
             tokens[0] = server.token();

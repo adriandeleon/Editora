@@ -1,7 +1,7 @@
 package com.editora.dap;
 
 /**
- * How long the end of a session waits for the program's output still on its way (review E104).
+ * How long the end of a session waits for the program's output still on its way.
  *
  * <p>When java-debug starts the program itself (the program console off), the program's output reaches Editora
  * as the adapter's {@code output} events, which trail far behind a program that prints fast: java-debug sends

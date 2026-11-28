@@ -1,39 +1,97 @@
 package com.editora.ui;
 
+import java.lang.ref.WeakReference;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
+import javafx.css.PseudoClass;
 import javafx.geometry.Orientation;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.Separator;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
+import javafx.util.Duration;
 import javafx.util.StringConverter;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.command.KeymapManager;
+import com.editora.command.TextInputKeymap;
+import com.editora.dap.AutoExpressions;
+import com.editora.dap.ConsoleEvaluation;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.dap.DebugLanguages;
+import com.editora.dap.NumberViews;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.perf.OffFx;
+import com.editora.run.AnsiText;
+import com.editora.run.StackTraceLinks;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -54,24 +112,24 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /**
      * Break on caught / uncaught exceptions, as checked items of one icon button: two text toggles took twice the
-     * height of the icon buttons, outshone them when on, and read "Cau…" / "Uncau…" at 1000 px (review 2 C104).
+     * height of the icon buttons, outshone them when on, and read "Cau…" / "Uncau…" at 1000 px.
      */
-    private final javafx.scene.control.CheckMenuItem caughtToggle = new javafx.scene.control.CheckMenuItem();
+    private final CheckMenuItem caughtToggle = new CheckMenuItem();
 
-    private final javafx.scene.control.CheckMenuItem uncaughtToggle = new javafx.scene.control.CheckMenuItem();
+    private final CheckMenuItem uncaughtToggle = new CheckMenuItem();
 
-    private final javafx.scene.control.MenuButton exceptionsButton = new javafx.scene.control.MenuButton();
+    private final MenuButton exceptionsButton = new MenuButton();
 
-    private static final javafx.css.PseudoClass EXCEPTIONS_ON = javafx.css.PseudoClass.getPseudoClass("on");
+    private static final PseudoClass EXCEPTIONS_ON = PseudoClass.getPseudoClass("on");
 
-    private javafx.scene.control.MenuButton exceptionsButton() {
+    private MenuButton exceptionsButton() {
         caughtToggle.setText(DebugPanelText.bareTitle(tr("command.debug.exceptions.caught")));
         uncaughtToggle.setText(DebugPanelText.bareTitle(tr("command.debug.exceptions.uncaught")));
         // The coordinator owns the state and writes it back through setExceptionToggles.
         caughtToggle.setOnAction(e -> actions.toggleExceptions(true));
         uncaughtToggle.setOnAction(e -> actions.toggleExceptions(false));
-        com.editora.editor.MenuChords.tag(caughtToggle, "debug.exceptions.caught");
-        com.editora.editor.MenuChords.tag(uncaughtToggle, "debug.exceptions.uncaught");
+        MenuChords.tag(caughtToggle, "debug.exceptions.caught");
+        MenuChords.tag(uncaughtToggle, "debug.exceptions.uncaught");
         exceptionsButton.getItems().setAll(caughtToggle, uncaughtToggle);
         exceptionsButton.setGraphic(Icons.warning());
         exceptionsButton.getStyleClass().addAll("flat", "debug-toolbar-button", "debug-exceptions");
@@ -111,8 +169,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         default void viewMemory(String expression) {}
 
         /** The call stack's context menu for {@code frame} of {@code frames} (Restart Frame); empty: no menu. */
-        default List<javafx.scene.control.MenuItem> stackMenuItems(
-                DapModels.StackFrameInfo frame, List<DapModels.StackFrameInfo> frames) {
+        default List<MenuItem> stackMenuItems(DapModels.StackFrameInfo frame, List<DapModels.StackFrameInfo> frames) {
             return List.of();
         }
 
@@ -184,7 +241,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
          * The frames of the shown thread's stack below the first {@code loaded} (callback on the FX thread; an empty
          * page when there are none or the program moved on).
          */
-        default void moreFrames(int loaded, java.util.function.Consumer<DapModels.StackPage> cb) {
+        default void moreFrames(int loaded, Consumer<DapModels.StackPage> cb) {
             cb.accept(DapModels.StackPage.EMPTY);
         }
 
@@ -206,7 +263,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         }
 
         /** Evaluate {@code expression} in the selected frame ({@code frameId}) and deliver the result. */
-        void evaluate(String expression, int frameId, Consumer<com.editora.dap.ConsoleEvaluation> cb);
+        void evaluate(String expression, int frameId, Consumer<ConsoleEvaluation> cb);
 
         /** Evaluate a watch expression (context "watch") keeping the expandable reference + type. */
         void evaluateWatch(String expression, int frameId, Consumer<DapModels.EvalResult> cb);
@@ -224,7 +281,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
         /**
          * {@link #setVariable(int, String, String, Consumer)}, assigning {@code assignTo = value} in frame {@code
-         * frameId} when the adapter cannot set a variable of that type (review 3, B208).
+         * frameId} when the adapter cannot set a variable of that type.
          */
         default void setVariable(
                 int parentRef, String name, String value, String assignTo, int frameId, Consumer<String> cb) {
@@ -331,7 +388,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         default void leaveHistory() {}
 
         /** Show Value History: lists {@code seen} under {@code title}; a pick goes back to that stop. */
-        default void pickValueHistory(String title, List<DebugHistory.Seen> seen, java.util.function.IntConsumer go) {}
+        default void pickValueHistory(String title, List<DebugHistory.Seen> seen, IntConsumer go) {}
 
         /** Whether numbers are shown in hexadecimal. */
         default boolean hexValues() {
@@ -345,7 +402,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
          * Show Value As: the radix chosen for each value, by its language and expression, kept for the window (every
          * session's panel shares it); null: this panel keeps its own.
          */
-        default java.util.@Nullable Map<String, com.editora.dap.NumberViews.Radix> valueFormats() {
+        default java.util.@Nullable Map<String, NumberViews.Radix> valueFormats() {
             return null;
         }
     }
@@ -367,7 +424,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     private final Button runToCursor = new Button();
     private final Button stepBack = new Button();
     private final Button reverseContinue = new Button();
-    private final javafx.scene.control.ToggleButton record = new javafx.scene.control.ToggleButton();
+    private final ToggleButton record = new ToggleButton();
 
     /** The session is GDB's, which records the program when asked (Record Execution). */
     private boolean recordable;
@@ -384,15 +441,13 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     private final ListView<DapModels.ThreadStatus> threadList = new ListView<>();
 
     /** Switches the Call Stack area between the frames and the Threads view. */
-    private final javafx.scene.control.ToggleButton threadsToggle =
-            new javafx.scene.control.ToggleButton(tr("debugpanel.threadsView"));
+    private final ToggleButton threadsToggle = new ToggleButton(tr("debugpanel.threadsView"));
 
     /** The Call Stack area's title: "Call Stack", or "Threads" while the Threads view is shown. */
     private @Nullable Label stackTitle;
 
     /** Coalesces the thread start/exit events of a busy program into one listing. */
-    private final javafx.animation.PauseTransition threadsRefresh =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(250));
+    private final PauseTransition threadsRefresh = new PauseTransition(Duration.millis(250));
 
     private final ListView<DapModels.StackFrameInfo> stack = new ListView<>();
     private final TreeView<VarRow> variables = new TreeView<>();
@@ -409,7 +464,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     private final ConsoleAppender appender = new ConsoleAppender(console, MAX_CONSOLE_CHARS);
     private final TextField evalInput = new TextField();
 
-    /** The evaluate field's history (Up / Down, review C20); every evaluate field walks the same expressions. */
+    /** The evaluate field's history (Up / Down); every evaluate field walks the same expressions. */
     private final DebugPanelText.History history;
 
     /**
@@ -422,7 +477,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     private final Button evalToWatches = new Button();
 
     /** Expands the evaluate field to a code fragment of several lines, or back (Shift+Enter). */
-    private final javafx.scene.control.ToggleButton evalExpand = new javafx.scene.control.ToggleButton();
+    private final ToggleButton evalExpand = new ToggleButton();
 
     /** The evaluate field's last expression and its result (null: none), shown as the first row of Variables. */
     private @Nullable String resultExpression;
@@ -433,10 +488,10 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     private @Nullable TreeItem<VarRow> resultItem;
 
     /** Watches paused by the user: listed, not evaluated at each stop (IntelliJ's Pause Watch). */
-    private final java.util.Set<String> pausedWatches = new java.util.LinkedHashSet<>();
+    private final Set<String> pausedWatches = new LinkedHashSet<>();
 
     /** Paused watches evaluated once, by Evaluate Once, for the stop shown. */
-    private final java.util.Set<String> evaluatedOnce = new java.util.HashSet<>();
+    private final Set<String> evaluatedOnce = new HashSet<>();
 
     /** Told when an expression was evaluated in any evaluate field (the history is persisted). */
     private Runnable onHistoryChanged = () -> {};
@@ -455,7 +510,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             String state, List<DapModels.StackFrameInfo> frames, int selectedFrameId, List<VarLine> variables) {}
 
     Snapshot snapshot(int maxRows) {
-        List<VarLine> lines = new java.util.ArrayList<>();
+        List<VarLine> lines = new ArrayList<>();
         for (TreeItem<VarRow> scope : variables.getRoot() == null
                 ? List.<TreeItem<VarRow>>of()
                 : variables.getRoot().getChildren()) {
@@ -494,11 +549,11 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
      * (a step, another frame). Rows of the new tree that match are re-expanded / re-selected as they load, so
      * inspecting {@code obj.inner} across several steps does not mean re-opening it after each one.
      */
-    private java.util.Set<List<String>> expandWanted = java.util.Set.of();
+    private Set<List<String>> expandWanted = Set.of();
 
     private @Nullable List<String> selectWanted;
     /** Watch expressions (the "Watches" node merged into the variables tree, IntelliJ-style). */
-    private final java.util.List<String> watches = new java.util.ArrayList<>();
+    private final List<String> watches = new ArrayList<>();
 
     private Runnable onWatchesChanged = () -> {};
     private OverlayInput.@Nullable Prompt prompt;
@@ -522,9 +577,9 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     /** Completion in the evaluate field (follow-up 5). */
     private DebugCompletion evalCompletion;
     /** Receives a double-clicked stack-trace location from the console (controller resolves + jumps). */
-    private java.util.function.@Nullable Consumer<com.editora.run.StackTraceLinks.Link> onLink;
+    private java.util.function.@Nullable Consumer<StackTraceLinks.Link> onLink;
 
-    public void setOnLink(java.util.function.Consumer<com.editora.run.StackTraceLinks.Link> onLink) {
+    public void setOnLink(Consumer<StackTraceLinks.Link> onLink) {
         this.onLink = onLink;
     }
     /** File name the current session was started for; shown beside the state so a session left running
@@ -545,7 +600,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     private @Nullable String restartBlocked;
 
     /** Holds the Restart button: a disabled button gets no mouse events, so its reason is shown from here. */
-    private final javafx.scene.layout.StackPane restartHolder = new javafx.scene.layout.StackPane();
+    private final StackPane restartHolder = new StackPane();
 
     private @Nullable Tooltip restartBlockedTip;
 
@@ -557,16 +612,16 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     /** A before-launch build is in flight — see {@link #setPreparing}. */
     private boolean preparing;
 
-    /** The keymap chord bound to a command id ("" when none), for the toolbar tooltips (review C18). */
-    private java.util.function.Function<String, String> chordFor = id -> "";
+    /** The keymap chord bound to a command id ("" when none), for the toolbar tooltips. */
+    private Function<String, String> chordFor = id -> "";
 
-    /** Whether a frame's source can be shown; frames without are drawn muted (review C16). */
-    private java.util.function.Predicate<DapModels.StackFrameInfo> hasSource = f -> f.file() != null;
+    /** Whether a frame's source can be shown; frames without are drawn muted. */
+    private Predicate<DapModels.StackFrameInfo> hasSource = f -> f.file() != null;
 
-    /** The exception of the current exception stop (shown at the top of Variables, review C13), or null. */
+    /** The exception of the current exception stop (shown at the top of Variables), or null. */
     private DapModels.@Nullable ExceptionInfo exception;
 
-    /** The exit code of the program of the session that just ended, or null (review C19). */
+    /** The exit code of the program of the session that just ended, or null. */
     private @Nullable Integer exitCode;
 
     /** Mute Breakpoints is on: the state line says so, or a session that never stops would puzzle. */
@@ -575,7 +630,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     /** The thread the program stopped on (named first and marked in the selector), or -1. */
     private int stoppedThreadId = -1;
 
-    /** Said in the call-stack list while there is no session: how to start one (review C22). */
+    /** Said in the call-stack list while there is no session: how to start one. */
     private final Label stackHint = new Label();
 
     /** Row kinds in the variables tree (watches are merged into it, IntelliJ-style). */
@@ -586,7 +641,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         ADD_WATCH,
         /** "Show N more…" under a container with more children than one page. */
         MORE,
-        /** The exception of an exception stop and its message (review C13). */
+        /** The exception of an exception stop and its message. */
         EXCEPTION,
         /** What the evaluate field at the top of Variables evaluated: the first row, until the program moves on. */
         RESULT,
@@ -800,7 +855,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                     return;
                 }
                 if (StackFolding.isMore(f)) {
-                    // Frames below the ones fetched (perf review 2026-11-23, D3): one muted row, clicked to list them.
+                    // Frames below the ones fetched: one muted row, clicked to list them.
                     Text more = new Text(
                             f.line() > 0 ? tr("debugpanel.moreFrames", f.line()) : tr("debugpanel.moreFramesUnknown"));
                     more.getStyleClass().addAll("debug-frame-name", "debug-frame-nosource", "debug-frame-fold");
@@ -808,7 +863,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                     return;
                 }
                 if (StackFolding.isFold(f)) {
-                    // Runtime/library frames folded away (review D105): one muted row, clicked to show them.
+                    // Runtime/library frames folded away: one muted row, clicked to show them.
                     Text fold = new Text(tr("debugpanel.foldedFrames", f.line()));
                     fold.getStyleClass().addAll("debug-frame-name", "debug-frame-nosource", "debug-frame-fold");
                     setGraphic(CellNames.read(new TextFlow(fold)));
@@ -817,7 +872,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                 Text name = new Text(DebugPanelText.frameName(f.name()));
                 name.getStyleClass().add("debug-frame-name");
                 TextFlow flow = new TextFlow(name);
-                if (com.editora.dap.DapModels.HINT_LABEL.equals(f.hint())) {
+                if (DapModels.HINT_LABEL.equals(f.hint())) {
                     name.getStyleClass().addAll("debug-frame-nosource", "debug-frame-fold"); // "await": a label
                     setGraphic(CellNames.read(flow));
                     return;
@@ -847,12 +902,12 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                 }
                 if (StackFolding.isFold(f)) {
                     // Shows the folded frames, keeping the frame that was selected selected.
-                    javafx.application.Platform.runLater(() -> expandFrames(a));
+                    Platform.runLater(() -> expandFrames(a));
                     return;
                 }
                 if (StackFolding.isMore(f)) {
                     // Asks for the frames below, keeping the frame that was selected selected.
-                    javafx.application.Platform.runLater(() -> loadMoreFrames(a));
+                    Platform.runLater(() -> loadMoreFrames(a));
                     return;
                 }
                 reportFrame(f);
@@ -862,32 +917,32 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         // it is still how the user asks to be taken back to that frame's line (after closing its tab, say).
         DapModels.StackFrameInfo[] pressedOn = {null};
         stack.addEventFilter(
-                javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+                MouseEvent.MOUSE_PRESSED,
                 e -> pressedOn[0] = stack.getSelectionModel().getSelectedItem());
         stack.setOnMouseClicked(e -> {
             DapModels.StackFrameInfo f = stack.getSelectionModel().getSelectedItem();
             if (f != null
                     && f == pressedOn[0]
                     && !StackFolding.isPlaceholder(f)
-                    && e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+                    && e.getButton() == MouseButton.PRIMARY) {
                 reportFrame(f);
             }
         });
         // Call-stack context menu (Restart Frame), built for the frame it opens on; the keyboard's menu key too.
-        javafx.scene.control.ContextMenu stackMenu = new javafx.scene.control.ContextMenu();
+        ContextMenu stackMenu = new ContextMenu();
         stack.setOnContextMenuRequested(e -> {
-            List<javafx.scene.control.MenuItem> items = stackMenuRows();
+            List<MenuItem> items = stackMenuRows();
             stackMenu.getItems().setAll(items);
             if (!items.isEmpty()) {
                 // The Menu key / Shift+F10 open it under the selected frame, not in the middle of the list.
-                javafx.geometry.Point2D at = RowContextMenu.menuPoint(stack, e);
+                Point2D at = RowContextMenu.menuPoint(stack, e);
                 stackMenu.show(stack, at.getX(), at.getY());
             }
             e.consume();
         });
 
         stack.setOnKeyPressed(e -> {
-            if (e.getCode() == javafx.scene.input.KeyCode.C && e.isShortcutDown() && !allFrames.isEmpty()) {
+            if (e.getCode() == KeyCode.C && e.isShortcutDown() && !allFrames.isEmpty()) {
                 copyCallStack();
                 e.consume();
             }
@@ -941,30 +996,30 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             }
         });
         variables.setOnKeyPressed(e -> {
-            if (e.getCode() == javafx.scene.input.KeyCode.ENTER
+            if (e.getCode() == KeyCode.ENTER
                     && variables.getSelectionModel().getSelectedItem() instanceof MoreItem more) {
                 showMore(more);
                 e.consume();
-            } else if (e.getCode() == javafx.scene.input.KeyCode.ENTER
+            } else if (e.getCode() == KeyCode.ENTER
                     && selectedRow() != null
                     && selectedRow().notLoaded()) {
                 loadRow(variables.getSelectionModel().getSelectedItem(), false);
                 e.consume();
-            } else if (e.getCode() == javafx.scene.input.KeyCode.F2) {
+            } else if (e.getCode() == KeyCode.F2) {
                 VarRow row = selectedRow();
                 if (row != null && row.kind() == Kind.VARIABLE && row.parentRef() > 0) {
                     setValuePrompt();
                     e.consume();
                 }
-            } else if (e.getCode() == javafx.scene.input.KeyCode.C && e.isShortcutDown() && selectedRow() != null) {
+            } else if (e.getCode() == KeyCode.C && e.isShortcutDown() && selectedRow() != null) {
                 copyToClipboard(DebugPanelText.copyValue(shownOf(selectedRow()).value())); // review C7, as shown
                 e.consume();
-            } else if (e.getCode() == javafx.scene.input.KeyCode.DELETE
+            } else if (e.getCode() == KeyCode.DELETE
                     && selectedRow() != null
                     && selectedRow().kind() == Kind.WATCH) {
                 removeWatch(selectedRow().name());
                 e.consume();
-            } else if (e.getCode() == javafx.scene.input.KeyCode.DELETE
+            } else if (e.getCode() == KeyCode.DELETE
                     && selectedRow() != null
                     && selectedRow().kind() == Kind.RESULT) {
                 clearResult();
@@ -972,25 +1027,24 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             }
         });
         // Built for the row it opens on. ContextMenu.show() returns before ON_SHOWING when it has no items, so an
-        // empty menu here never opened at all (review C101): a placeholder stands in until the first rebuild.
-        javafx.scene.control.ContextMenu varsMenu =
-                new javafx.scene.control.ContextMenu(new javafx.scene.control.MenuItem());
+        // empty menu here never opened at all: a placeholder stands in until the first rebuild.
+        ContextMenu varsMenu = new ContextMenu(new MenuItem());
         varsMenu.setOnShowing(e -> rebuildVarsMenu(varsMenu));
         variables.setContextMenu(varsMenu);
         // From the Menu key or Shift+F10 it opens at the selected row, as in the other trees — not in the middle of
-        // the tree (review 3, C207). A filter, so the control's own handler does not show it there first.
+        // the tree. A filter, so the control's own handler does not show it there first.
         RowContextMenu.anchor(variables, varsMenu);
 
         console.setEditable(false);
         // Wrapped: the console is a third of the strip, and a build error or the Attach hint was cut at its edge
-        // with no way to read the rest but scrolling sideways (review 3, A104).
+        // with no way to read the rest but scrolling sideways.
         console.setWrapText(true);
         console.getStyleClass().addAll("editor-area", "debug-console");
-        installLinkClicks(); // click a stack-trace line → jump (review C21)
+        installLinkClicks(); // click a stack-trace line → jump
         // Tab leaves the read-only console for the evaluate field, Shift+Tab for Variables: the console's own Tab
-        // handling kept keyboard focus in it for good (review C9).
+        // handling kept keyboard focus in it for good.
         console.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == javafx.scene.input.KeyCode.TAB && !e.isControlDown() && !e.isAltDown()) {
+            if (e.getCode() == KeyCode.TAB && !e.isControlDown() && !e.isAltDown()) {
                 (e.isShiftDown() || evalInput.isDisabled() ? variables : evalInput).requestFocus();
                 e.consume();
             }
@@ -1027,8 +1081,8 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             }
         });
         // Ctrl+D ends the program's input, as in a terminal — only while the field is the program's input.
-        evalInput.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == javafx.scene.input.KeyCode.D
+        evalInput.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.D
                     && e.isControlDown()
                     && !e.isAltDown()
                     && !e.isMetaDown()
@@ -1039,12 +1093,12 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             }
         });
         // The configured keymap's motion and editing (Emacs C-a, M-f, C-k…), after the filters above have had theirs.
-        com.editora.command.TextInputKeymap.installShared(evalInput);
-        evalInput.getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, java.util.Set.of("M-p", "M-n"));
+        TextInputKeymap.installShared(evalInput);
+        evalInput.getProperties().put(KeyDispatcher.CLAIMED_KEYS, Set.of("M-p", "M-n"));
 
         // The thread selector shares the header's row: on its own row it took a third of the default strip.
         Label stackLabel = sectionLabel("debugpanel.callStack");
-        stackLabel.setMinWidth(Region.USE_PREF_SIZE); // the thread selector shrinks first ("Call St…", review C16)
+        stackLabel.setMinWidth(Region.USE_PREF_SIZE); // the thread selector shrinks first ("Call St…")
         stackTitle = stackLabel;
         threadsToggle.setMinWidth(Region.USE_PREF_SIZE);
         // The Threads view hides the dropdown but keeps its room: taken out of the row, the row lost the
@@ -1052,7 +1106,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         HBox stackHeader = UiZoom.spacing(new HBox(stackLabel, threads, threadsToggle), 6);
         stackHeader.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(threads, Priority.ALWAYS);
-        javafx.scene.layout.StackPane stackArea = new javafx.scene.layout.StackPane(stack, threadList);
+        StackPane stackArea = new StackPane(stack, threadList);
         VBox stackBox = UiZoom.spacing(new VBox(stackHeader, stackArea), 2);
         VBox.setVgrow(stackArea, Priority.ALWAYS);
         Label varsHeader = sectionLabel("debugpanel.variables");
@@ -1062,11 +1116,10 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         varsFilter.getStyleClass().addAll("debug-eval", "debug-vars-filter");
         varsFilter.textProperty().addListener((o, was, now) -> applyFilter());
         varsFilter.setOnKeyPressed(e -> {
-            if (e.getCode() == javafx.scene.input.KeyCode.ESCAPE
-                    && !varsFilter.getText().isEmpty()) {
+            if (e.getCode() == KeyCode.ESCAPE && !varsFilter.getText().isEmpty()) {
                 varsFilter.clear();
                 e.consume();
-            } else if (e.getCode() == javafx.scene.input.KeyCode.DOWN) {
+            } else if (e.getCode() == KeyCode.DOWN) {
                 variables.requestFocus();
                 if (variables.getSelectionModel().isEmpty()) {
                     variables.getSelectionModel().selectFirst();
@@ -1075,17 +1128,17 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             }
         });
         HBox varsHeaderRow = UiZoom.spacing(new HBox(varsHeader, spacer(), varsFilter), 6);
-        varsHeaderRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        varsHeaderRow.setAlignment(Pos.CENTER_LEFT);
         VBox varsBox = UiZoom.spacing(new VBox(varsHeaderRow, evaluateBar(), variables), 2);
         VBox.setVgrow(variables, Priority.ALWAYS);
 
         // The console under the layer that paints every match of its find bar.
-        javafx.scene.Node consoleScroll = ConsoleFindBar.withMarks(console, new VirtualizedScrollPane<>(console));
+        Node consoleScroll = ConsoleFindBar.withMarks(console, new VirtualizedScrollPane<>(console));
         VBox consoleContent = UiZoom.spacing(new VBox(consoleScroll, evalInput), 2);
         VBox.setVgrow(consoleScroll, Priority.ALWAYS);
         // Console | Disassembly | Memory share the third area, as tabs (VS Code and IntelliJ show them as views).
-        javafx.scene.control.ToggleGroup lowLevel = new javafx.scene.control.ToggleGroup();
-        for (javafx.scene.control.ToggleButton tab : List.of(consoleTab, disassemblyTab, memoryTab)) {
+        ToggleGroup lowLevel = new ToggleGroup();
+        for (ToggleButton tab : List.of(consoleTab, disassemblyTab, memoryTab)) {
             tab.setToggleGroup(lowLevel);
             tab.getStyleClass().addAll("debug-threads-toggle", "small", "debug-area-tab");
             tab.setFocusTraversable(false);
@@ -1100,8 +1153,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         });
         disassembly.setVisible(false);
         memory.setVisible(false);
-        javafx.scene.layout.StackPane consoleArea =
-                new javafx.scene.layout.StackPane(consoleContent, disassembly, memory);
+        StackPane consoleArea = new StackPane(consoleContent, disassembly, memory);
         consoleContentNode = consoleContent;
         HBox consoleHeader = UiZoom.spacing(new HBox(consoleTab, disassemblyTab, memoryTab), 4);
         consoleHeader.setAlignment(Pos.CENTER_LEFT);
@@ -1109,13 +1161,12 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         consoleFindBar = ConsoleFindBar.install(console);
         VBox consoleBox = UiZoom.spacing(new VBox(consoleHeader, consoleFindBar, consoleArea), 2);
         VBox.setVgrow(consoleArea, Priority.ALWAYS);
-        javafx.scene.control.ContextMenu consoleMenu = new javafx.scene.control.ContextMenu();
-        javafx.scene.control.MenuItem clear = clearConsoleRow;
-        javafx.scene.control.MenuItem endInput = new javafx.scene.control.MenuItem(tr("debugpanel.endInput"));
+        ContextMenu consoleMenu = new ContextMenu();
+        MenuItem clear = clearConsoleRow;
+        MenuItem endInput = new MenuItem(tr("debugpanel.endInput"));
         endInput.setOnAction(e -> actions.endInput());
-        com.editora.editor.MenuChords.tag(endInput, "debug.endProgramInput");
-        consoleMenu.setOnShowing(
-                e -> com.editora.editor.RowReasons.when(endInput, inputMode(), "row.unavailable.notReadingInput"));
+        MenuChords.tag(endInput, "debug.endProgramInput");
+        consoleMenu.setOnShowing(e -> RowReasons.when(endInput, inputMode(), "row.unavailable.notReadingInput"));
         consoleMenu.getItems().addAll(clear, endInput);
         console.setContextMenu(consoleMenu);
 
@@ -1136,7 +1187,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
         historyBanner.getStyleClass().add("debug-history-banner");
         historyBanner.setAlignment(Pos.CENTER_LEFT);
-        javafx.scene.control.Hyperlink live = new javafx.scene.control.Hyperlink(tr("debugpanel.history.live"));
+        Hyperlink live = new Hyperlink(tr("debugpanel.history.live"));
         live.setOnAction(e -> leaveHistory());
         historyBanner.getChildren().addAll(historyBannerText, spacer(), live);
         showBanner(false);
@@ -1150,12 +1201,9 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     static final String AREA_DISASSEMBLY = "disassembly";
     static final String AREA_MEMORY = "memory";
 
-    private final javafx.scene.control.ToggleButton consoleTab =
-            new javafx.scene.control.ToggleButton(tr("debugpanel.console"));
-    private final javafx.scene.control.ToggleButton disassemblyTab =
-            new javafx.scene.control.ToggleButton(tr("debugpanel.disassembly"));
-    private final javafx.scene.control.ToggleButton memoryTab =
-            new javafx.scene.control.ToggleButton(tr("debugpanel.memory"));
+    private final ToggleButton consoleTab = new ToggleButton(tr("debugpanel.console"));
+    private final ToggleButton disassemblyTab = new ToggleButton(tr("debugpanel.disassembly"));
+    private final ToggleButton memoryTab = new ToggleButton(tr("debugpanel.memory"));
     private final DebugDisassemblyView disassembly = new DebugDisassemblyView();
     private final DebugMemoryView memory = new DebugMemoryView();
     private javafx.scene.@Nullable Node consoleContentNode;
@@ -1169,7 +1217,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /** Shows the third area's {@code area} view: the console, the Disassembly or the Memory view. */
     void showArea(String area) {
-        javafx.scene.control.ToggleButton tab = switch (area) {
+        ToggleButton tab = switch (area) {
             case AREA_DISASSEMBLY -> disassemblyTab;
             case AREA_MEMORY -> memoryTab;
             default -> consoleTab;
@@ -1211,7 +1259,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         }
         arranged = wanted;
         areas.setOrientation(wanted);
-        // Variables gets the widest column: it is what a stop is read from (review C4).
+        // Variables gets the widest column: it is what a stop is read from.
         areas.setDividerPositions(sideBySide ? new double[] {0.24, 0.64} : new double[] {0.25, 0.65});
     }
 
@@ -1238,12 +1286,12 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
      */
     static final String TOKEN = "debug-token";
 
-    private static final javafx.css.PseudoClass PLAIN_VALUES = javafx.css.PseudoClass.getPseudoClass("plain-values");
+    private static final PseudoClass PLAIN_VALUES = PseudoClass.getPseudoClass("plain-values");
 
     /** Draws names and values in the UI's text colours instead of the editor theme's (see {@link #TOKEN}). */
     public void setPlainValueColours(boolean plain) {
         pseudoClassStateChanged(PLAIN_VALUES, plain);
-        ConsoleColours.apply(console, plain); // the console's own lines too (review 3, C205)
+        ConsoleColours.apply(console, plain); // the console's own lines too
     }
 
     /** Whether {@code node} (the Debug window, or the value popup's root) draws values in plain colours. */
@@ -1255,7 +1303,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
      * Pure: whether the editor theme's token colours need the plain fallback — the UI theme and the editor theme
      * disagree on light vs dark, judged by their backgrounds.
      */
-    static boolean themesDisagree(javafx.scene.paint.Color uiBackground, javafx.scene.paint.Color editorBackground) {
+    static boolean themesDisagree(Color uiBackground, Color editorBackground) {
         return (uiBackground.getBrightness() < 0.5) != (editorBackground.getBrightness() < 0.5);
     }
 
@@ -1312,7 +1360,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                     return flow;
                 }
                 if (row.kind() != Kind.VARIABLE && row.value().isEmpty() && !row.failed()) {
-                    flow.getChildren().add(name); // not paused: no value, and no dangling " = " (review C19)
+                    flow.getChildren().add(name); // not paused: no value, and no dangling " = "
                     if (row.note() == DapModels.ValueNote.PAUSED) {
                         Text note = new Text("  " + DebugPanelText.valueNote(row.note()));
                         note.getStyleClass().add("debug-val-note");
@@ -1331,7 +1379,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                 if (row.failed()) {
                     // A watch that did not evaluate shows the adapter's message where its value would be: it
                     // must not be coloured as one ("Cannot evaluate…" is not a string or a number).
-                    // On one line: wrapped, it drew over the rows below (review C17).
+                    // On one line: wrapped, it drew over the rows below.
                     Text value = new Text(DebugPanelText.oneLine(row.value(), 160));
                     value.getStyleClass().add("debug-val-error");
                     flow.getChildren().add(value);
@@ -1371,7 +1419,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** An icon-only toolbar button: the command title, its keymap chord and its panel letter are its name,
-     *  the tooltip (IntelliJ-style) and the accessible text alike, for a screen reader (review C9). */
+     *  the tooltip (IntelliJ-style) and the accessible text alike, for a screen reader. */
     private Button btn(Button b, DebugPanelText.Control control, Runnable action, Node icon) {
         b.setGraphic(icon);
         Icons.name(b, toolbarName(control));
@@ -1413,23 +1461,23 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         stackHint.setText(lastState == DapManager.State.INACTIVE ? emptyHint() : "");
     }
 
-    /** What the empty call stack says while there is no session: how to start one (review C22). */
+    /** What the empty call stack says while there is no session: how to start one. */
     private String emptyHint() {
         if (preparing) {
-            return tr("debugpanel.preparingHint"); // the launch is on its way: Stop cancels it (review 3, C204)
+            return tr("debugpanel.preparingHint"); // the launch is on its way: Stop cancels it
         }
         String chord = chordFor.apply("debug.start");
         boolean bound = chord != null && !chord.isBlank();
         if (exitCode != null) {
             // The program just ended (the state line says how): how to go again, not how to set a breakpoint
-            // beside the ones already set (review 2 C110).
+            // beside the ones already set.
             return bound ? tr("debugpanel.endedHintChord", chord) : tr("debugpanel.endedHint");
         }
         return bound ? tr("debugpanel.emptyHintChord", chord) : tr("debugpanel.emptyHint");
     }
 
-    /** The keymap chord of a command id ("" when unbound): the toolbar tooltips name it (review C18). */
-    public void setChordLookup(java.util.function.Function<String, String> chordFor) {
+    /** The keymap chord of a command id ("" when unbound): the toolbar tooltips name it. */
+    public void setChordLookup(Function<String, String> chordFor) {
         this.chordFor = chordFor == null ? id -> "" : chordFor;
         refreshTooltips();
         // A keymap switch names every command button again (CommandTips.refresh); this toolbar's names have
@@ -1438,7 +1486,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** Whether a frame's source can be shown; frames without are drawn muted. */
-    public void setSourceCheck(java.util.function.Predicate<DapModels.StackFrameInfo> hasSource) {
+    public void setSourceCheck(Predicate<DapModels.StackFrameInfo> hasSource) {
         this.hasSource = hasSource == null ? f -> f.file() != null : hasSource;
         stack.refresh();
     }
@@ -1542,9 +1590,9 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         if (running && !wasRunning) {
             // A step's stop comes within a moment, and the stack stays meanwhile (no flicker). A program still
             // running after that ran on — a Step out of a callback into code it skips — and the old stack,
-            // variables and "(paused)" no longer describe it (review D107).
+            // variables and "(paused)" no longer describe it.
             long token = runToken;
-            javafx.animation.PauseTransition later = new javafx.animation.PauseTransition(STALE_STOP_DELAY);
+            PauseTransition later = new PauseTransition(STALE_STOP_DELAY);
             later.setOnFinished(e -> {
                 if (token == runToken && lastState == DapManager.State.RUNNING) {
                     clearStaleStop();
@@ -1612,7 +1660,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /**
      * As {@link #setPreparing(boolean)}, with the state line to show meanwhile ({@code null}: "Building…"). It said
-     * "Not debugging", or the last session's "Exited with code 0", beside the spinner (review 3, C204).
+     * "Not debugging", or the last session's "Exited with code 0", beside the spinner.
      */
     public void setPreparing(boolean preparing, @Nullable String text) {
         this.preparing = preparing;
@@ -1648,7 +1696,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /**
      * A launch that never started — its build failed — says so in the state line ({@code text}) until the next
-     * launch: the last session's "Exited with code 0" stood beside the build's errors (review 2, A105).
+     * launch: the last session's "Exited with code 0" stood beside the build's errors.
      */
     public void setLaunchRefused(@Nullable String text) {
         refused = text == null || text.isBlank() ? null : text;
@@ -1677,7 +1725,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     private void refreshBackward() {
         boolean suspended = lastState == DapManager.State.SUSPENDED;
         boolean shown = recordable || reversible;
-        for (javafx.scene.control.ButtonBase b : List.of(stepBack, reverseContinue)) {
+        for (ButtonBase b : List.of(stepBack, reverseContinue)) {
             b.setVisible(shown);
             b.setManaged(shown);
         }
@@ -1689,7 +1737,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** Record Execution's toggle: shown in a GDB session, selected while GDB records. */
-    private javafx.scene.control.ToggleButton recordButton() {
+    private ToggleButton recordButton() {
         record.getStyleClass().addAll("flat", "debug-record");
         record.setGraphic(Icons.debugRecord());
         record.setFocusTraversable(false);
@@ -1724,7 +1772,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         if (record.isVisible() && record.isSelected() && lastState != DapManager.State.INACTIVE) {
             state = state + " · " + tr("debugpanel.recording"); // GDB records: the program can go back over it
         }
-        // The console keeps only its last characters; say so, as the Run console does (review E107).
+        // The console keeps only its last characters; say so, as the Run console does.
         String trimNote = appender.trimmed() ? " " + tr("run.outputTrimmed", MAX_CONSOLE_CHARS) : "";
         status.setText((sessionFile.isEmpty() ? state : state + " — " + sessionFile) + trimNote);
         RunPanel.showSpinner(
@@ -1759,7 +1807,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         if (lastState == DapManager.State.SUSPENDED && !stoppedIn.isEmpty() && !stoppedIn.equals(sessionFile)) {
             return tr("debugpanel.state.suspendedIn", stoppedIn); // a child process or worker, not its file (D109)
         }
-        return tr("debugpanel.state." + lastState.name().toLowerCase(java.util.Locale.ROOT));
+        return tr("debugpanel.state." + lastState.name().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -1768,7 +1816,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
      */
     public void setRestartBlocked(@Nullable String reason) {
         String blocked = reason == null || reason.isBlank() ? null : reason;
-        if (java.util.Objects.equals(blocked, restartBlocked)) {
+        if (Objects.equals(blocked, restartBlocked)) {
             return;
         }
         restartBlocked = blocked;
@@ -1795,7 +1843,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /**
      * The exception of the current exception stop, shown as the first row of Variables with its message under it
-     * (review C13): the state line alone was all an exception stop said.
+     *: the state line alone was all an exception stop said.
      */
     public void setExceptionInfo(DapModels.ExceptionInfo info) {
         exception = info == null || info.isEmpty() ? null : info;
@@ -1839,7 +1887,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** How long a resumed program runs before the last stop's stack and variables are cleared. */
-    static final javafx.util.Duration STALE_STOP_DELAY = javafx.util.Duration.millis(600);
+    static final Duration STALE_STOP_DELAY = Duration.millis(600);
 
     /** Counts state changes, so a pending stale-stop clear knows it was overtaken. */
     private long runToken;
@@ -1902,17 +1950,17 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             }
         });
         threadList.setOnMouseClicked(e -> {
-            if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY && e.getClickCount() == 2) {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
                 showSelectedThread();
             }
         });
         threadList.setOnKeyPressed(e -> {
-            if (e.getCode() == javafx.scene.input.KeyCode.ENTER) {
+            if (e.getCode() == KeyCode.ENTER) {
                 showSelectedThread();
                 e.consume();
             }
         });
-        javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu();
+        ContextMenu menu = new ContextMenu();
         menu.setOnShowing(e -> rebuildThreadMenu(menu));
         threadList.setContextMenu(menu);
         RowContextMenu.anchor(threadList, menu); // the Menu key / Shift+F10: at the selected thread's row
@@ -1920,18 +1968,18 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** The call stack's menu for the selected frame: its frame actions, then Copy Call Stack, Thread Dump, Parallel Stacks. */
-    private List<javafx.scene.control.MenuItem> stackMenuRows() {
+    private List<MenuItem> stackMenuRows() {
         DapModels.StackFrameInfo f = stack.getSelectionModel().getSelectedItem();
-        List<javafx.scene.control.MenuItem> items = new java.util.ArrayList<>(
+        List<MenuItem> items = new ArrayList<>(
                 f == null || StackFolding.isPlaceholder(f) ? List.of() : actions.stackMenuItems(f, allFrames));
         if (!allFrames.isEmpty()) {
             if (!items.isEmpty()) {
-                items.add(new javafx.scene.control.SeparatorMenuItem());
+                items.add(new SeparatorMenuItem());
             }
-            javafx.scene.control.MenuItem copy = new javafx.scene.control.MenuItem(tr("debugpanel.copyCallStack"));
+            MenuItem copy = new MenuItem(tr("debugpanel.copyCallStack"));
             copy.setGraphic(Icons.copy());
             copy.setOnAction(ev -> copyCallStack());
-            items.add(com.editora.editor.MenuChords.tag(copy, "debug.copyCallStack"));
+            items.add(MenuChords.tag(copy, "debug.copyCallStack"));
             items.add(threadDumpItem());
             items.add(parallelStacksItem());
         }
@@ -1956,12 +2004,12 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** The rows of this window's right-click menus as a right-click on the selection would build them now. */
-    private List<javafx.scene.control.MenuItem> menuRows() {
-        javafx.scene.control.ContextMenu vars = new javafx.scene.control.ContextMenu();
+    private List<MenuItem> menuRows() {
+        ContextMenu vars = new ContextMenu();
         rebuildVarsMenu(vars);
-        javafx.scene.control.ContextMenu threads = new javafx.scene.control.ContextMenu();
+        ContextMenu threads = new ContextMenu();
         rebuildThreadMenu(threads);
-        List<javafx.scene.control.MenuItem> rows = new java.util.ArrayList<>(vars.getItems());
+        List<MenuItem> rows = new ArrayList<>(vars.getItems());
         rows.addAll(threads.getItems());
         rows.addAll(stackMenuRows());
         rows.add(clearConsoleRow);
@@ -1981,7 +2029,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** The thread menu for the selected row: Show Frames and Resume Thread when it is suspended, else Pause Thread. */
-    private void rebuildThreadMenu(javafx.scene.control.ContextMenu menu) {
+    private void rebuildThreadMenu(ContextMenu menu) {
         menu.getItems().clear();
         DapModels.ThreadStatus t = threadList.getSelectionModel().getSelectedItem();
         if (t == null) {
@@ -1989,22 +2037,22 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             return;
         }
         if (t.paused()) {
-            javafx.scene.control.MenuItem show = new javafx.scene.control.MenuItem(tr("debugpanel.showFrames"));
-            com.editora.editor.MenuChords.tag(show, "debug.showSelectedThreadFrames");
+            MenuItem show = new MenuItem(tr("debugpanel.showFrames"));
+            MenuChords.tag(show, "debug.showSelectedThreadFrames");
             show.setOnAction(e -> showSelectedThread());
-            javafx.scene.control.MenuItem resume = new javafx.scene.control.MenuItem(tr("debugpanel.resumeThread"));
-            com.editora.editor.MenuChords.tag(resume, "debug.resumeSelectedThread");
+            MenuItem resume = new MenuItem(tr("debugpanel.resumeThread"));
+            MenuChords.tag(resume, "debug.resumeSelectedThread");
             resume.setGraphic(Icons.run());
             resume.setOnAction(e -> actions.resumeThread(t.id()));
             menu.getItems().addAll(show, resume);
         } else {
-            javafx.scene.control.MenuItem pause = new javafx.scene.control.MenuItem(tr("debugpanel.pauseThread"));
-            com.editora.editor.MenuChords.tag(pause, "debug.pauseSelectedThread");
+            MenuItem pause = new MenuItem(tr("debugpanel.pauseThread"));
+            MenuChords.tag(pause, "debug.pauseSelectedThread");
             pause.setGraphic(Icons.debugPause());
             pause.setOnAction(e -> actions.pauseThread(t.id()));
             menu.getItems().add(pause);
         }
-        menu.getItems().addAll(new javafx.scene.control.SeparatorMenuItem(), threadDumpItem(), parallelStacksItem());
+        menu.getItems().addAll(new SeparatorMenuItem(), threadDumpItem(), parallelStacksItem());
         menu.getItems().addAll(goroutineItems());
     }
 
@@ -2012,33 +2060,32 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
      * A Go session's Hide Runtime Goroutines and Filter Goroutines… (GoLand's and VS Code's goroutine options, through
      * Delve's own), after a separator; none for another language.
      */
-    private List<javafx.scene.control.MenuItem> goroutineItems() {
-        if (!com.editora.dap.DebugLanguages.GO.id().equals(actions.language())) {
+    private List<MenuItem> goroutineItems() {
+        if (!DebugLanguages.GO.id().equals(actions.language())) {
             return List.of();
         }
-        javafx.scene.control.CheckMenuItem hide =
-                new javafx.scene.control.CheckMenuItem(tr("debugpanel.hideRuntimeGoroutines"));
+        CheckMenuItem hide = new CheckMenuItem(tr("debugpanel.hideRuntimeGoroutines"));
         hide.setSelected(actions.runtimeGoroutinesHidden());
         hide.setOnAction(e -> actions.toggleRuntimeGoroutines());
-        com.editora.editor.MenuChords.tag(hide, "debug.toggleRuntimeGoroutines");
-        javafx.scene.control.MenuItem filter = new javafx.scene.control.MenuItem(tr("debugpanel.filterGoroutines"));
+        MenuChords.tag(hide, "debug.toggleRuntimeGoroutines");
+        MenuItem filter = new MenuItem(tr("debugpanel.filterGoroutines"));
         filter.setOnAction(e -> actions.filterGoroutines());
-        com.editora.editor.MenuChords.tag(filter, "debug.filterGoroutines");
-        return List.of(new javafx.scene.control.SeparatorMenuItem(), hide, filter);
+        MenuChords.tag(filter, "debug.filterGoroutines");
+        return List.of(new SeparatorMenuItem(), hide, filter);
     }
 
     /** Thread Dump…, in the Threads view's menu and the call stack's. */
-    private javafx.scene.control.MenuItem threadDumpItem() {
-        javafx.scene.control.MenuItem dump = new javafx.scene.control.MenuItem(tr("debugpanel.threadDump"));
+    private MenuItem threadDumpItem() {
+        MenuItem dump = new MenuItem(tr("debugpanel.threadDump"));
         dump.setOnAction(e -> actions.threadDump());
-        return com.editora.editor.MenuChords.tag(dump, "debug.threadDump");
+        return MenuChords.tag(dump, "debug.threadDump");
     }
 
     /** Parallel Stacks…, beside Thread Dump in the Threads view's menu and the call stack's. */
-    private javafx.scene.control.MenuItem parallelStacksItem() {
-        javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(tr("debugpanel.parallelStacks"));
+    private MenuItem parallelStacksItem() {
+        MenuItem item = new MenuItem(tr("debugpanel.parallelStacks"));
         item.setOnAction(e -> actions.parallelStacks());
-        return com.editora.editor.MenuChords.tag(item, "debug.parallelStacks");
+        return MenuChords.tag(item, "debug.parallelStacks");
     }
 
     /** Shows the frames of the selected thread when it is suspended (Enter, a double-click, Show Frames). */
@@ -2083,7 +2130,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
      * a debounce: a pool that starts and ends threads more often than that would otherwise never be listed again.
      */
     public void threadsChanged() {
-        if (threadsShown() && threadsRefresh.getStatus() != javafx.animation.Animation.Status.RUNNING) {
+        if (threadsShown() && threadsRefresh.getStatus() != Animation.Status.RUNNING) {
             threadsRefresh.playFromStart();
         }
     }
@@ -2119,7 +2166,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         settingThreads = true;
         try {
             stoppedThreadId = currentThreadId;
-            // The JVM's own housekeeping threads left out, the stopped one first and marked (review C15).
+            // The JVM's own housekeeping threads left out, the stopped one first and marked.
             list = DebugPanelText.visibleThreads(list, currentThreadId);
             threads.getItems().setAll(list);
             for (DapModels.ThreadInfo t : list) {
@@ -2163,14 +2210,14 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         framesAsked++;
         if (historyStopPending && lastState == DapManager.State.SUSPENDED) {
             historyStopPending = false;
-            stopHistory.newStop(historyReason, java.time.LocalTime.now(), historyThreadId, frames, index, framesDepth);
+            stopHistory.newStop(historyReason, LocalTime.now(), historyThreadId, frames, index, framesDepth);
             refreshHistoryControls();
         }
         allFrames = List.copyOf(frames);
         framesExpanded = false;
         showFrames(index);
-        java.nio.file.Path at = frames.isEmpty() ? null : frames.get(index).file();
-        // DebugValues.sourceName: a jdt:// frame's last segment is a piece of its query (review 2, B107).
+        Path at = frames.isEmpty() ? null : frames.get(index).file();
+        // DebugValues.sourceName: a jdt:// frame's last segment is a piece of its query.
         String in = at == null ? "" : DebugValues.sourceName(at);
         if (!in.isEmpty()) {
             evalField.setLanguageFile(in); // the evaluate field highlights in the language stopped in
@@ -2224,7 +2271,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         settingStack = true;
         try {
             if (moreFrames) {
-                List<DapModels.StackFrameInfo> rows = new java.util.ArrayList<>(shown.rows());
+                List<DapModels.StackFrameInfo> rows = new ArrayList<>(shown.rows());
                 rows.add(StackFolding.moreRow(framesDepth > allFrames.size() ? framesDepth - allFrames.size() : -1));
                 stack.getItems().setAll(rows);
             } else {
@@ -2267,7 +2314,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                 return; // another stack is shown now, or an earlier stop
             }
             DapModels.StackFrameInfo selected = stack.getSelectionModel().getSelectedItem();
-            List<DapModels.StackFrameInfo> all = new java.util.ArrayList<>(allFrames);
+            List<DapModels.StackFrameInfo> all = new ArrayList<>(allFrames);
             all.addAll(page.frames());
             allFrames = List.copyOf(all);
             framesDepth = Math.max(page.depth(), allFrames.size());
@@ -2299,7 +2346,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         String member = "function breakpoint".equals(reason)
                 ? "debugpanel.state.methodBreakpoint"
                 : "data breakpoint".equals(reason) ? "debugpanel.state.fieldWatchpoint" : null;
-        if (!java.util.Objects.equals(member, stoppedOnMember)) {
+        if (!Objects.equals(member, stoppedOnMember)) {
             stoppedOnMember = member;
             refreshStatus();
         }
@@ -2385,25 +2432,21 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                 .filter(f -> f.id() == selectedFrameId)
                 .findFirst()
                 .orElse(allFrames.isEmpty() ? null : allFrames.getFirst());
-        java.nio.file.Path file = frame == null ? null : frame.file();
-        if (frame == null
-                || file == null
-                || frame.line() < 0
-                || file.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+        Path file = frame == null ? null : frame.file();
+        if (frame == null || file == null || frame.line() < 0 || file.getFileSystem() != FileSystems.getDefault()) {
             return; // code without a file here (a sourceReference, a host's file): no Autos
         }
         int line = frame.line();
         int frameId = frame.id();
         String language = actions.language();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "debug-autos",
                 () -> {
-                    if (java.nio.file.Files.size(file) > AUTOS_MAX_FILE) {
+                    if (Files.size(file) > AUTOS_MAX_FILE) {
                         return List.<String>of();
                     }
-                    String[] lines =
-                            com.editora.dap.AutoExpressions.linesAround(java.nio.file.Files.readString(file), line);
-                    return com.editora.dap.AutoExpressions.of(language, lines[0], lines[1]);
+                    String[] lines = AutoExpressions.linesAround(Files.readString(file), line);
+                    return AutoExpressions.of(language, lines[0], lines[1]);
                 },
                 a -> {
                     List<String> exprs = a.value();
@@ -2422,10 +2465,9 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                         node.setExpanded(true);
                         evaluate.run();
                     } else {
-                        node.expandedProperty().addListener(new javafx.beans.value.ChangeListener<>() {
+                        node.expandedProperty().addListener(new ChangeListener<>() {
                             @Override
-                            public void changed(
-                                    javafx.beans.value.ObservableValue<? extends Boolean> o, Boolean was, Boolean now) {
+                            public void changed(ObservableValue<? extends Boolean> o, Boolean was, Boolean now) {
                                 if (now) {
                                     node.expandedProperty().removeListener(this);
                                     evaluate.run();
@@ -2508,7 +2550,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /** The row names from the top-level node down to {@code item}. */
     private static List<String> pathOf(TreeItem<VarRow> item) {
-        java.util.LinkedList<String> path = new java.util.LinkedList<>();
+        LinkedList<String> path = new LinkedList<>();
         for (TreeItem<VarRow> i = item; i != null && i.getValue() != null; i = i.getParent()) {
             path.addFirst(i.getValue().name());
         }
@@ -2516,7 +2558,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     private void rememberTreeState() {
-        java.util.Set<List<String>> expanded = new java.util.HashSet<>();
+        Set<List<String>> expanded = new HashSet<>();
         TreeItem<VarRow> root = variables.getRoot();
         if (root != null) {
             for (TreeItem<VarRow> top : root.getChildren()) {
@@ -2531,7 +2573,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         }
     }
 
-    private static void collectExpanded(TreeItem<VarRow> item, java.util.Set<List<String>> out) {
+    private static void collectExpanded(TreeItem<VarRow> item, Set<List<String>> out) {
         VarRow row = item.getValue();
         if (row == null || !item.isExpanded() || item.isLeaf()) {
             return;
@@ -2666,7 +2708,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** Rebuilds the variables-tree context menu for the selected row's kind. */
-    private void rebuildVarsMenu(javafx.scene.control.ContextMenu menu) {
+    private void rebuildVarsMenu(ContextMenu menu) {
         menu.getItems().clear();
         VarRow row = selectedRow();
         if (viewing != null) {
@@ -2674,12 +2716,12 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             return;
         }
         if (row != null && row.kind() == Kind.WATCH) {
-            javafx.scene.control.MenuItem edit = new javafx.scene.control.MenuItem(tr("debugpanel.editWatch"));
-            com.editora.editor.MenuChords.tag(edit, "debug.editSelectedWatch");
+            MenuItem edit = new MenuItem(tr("debugpanel.editWatch"));
+            MenuChords.tag(edit, "debug.editSelectedWatch");
             edit.setGraphic(Icons.edit());
             edit.setOnAction(e -> editWatchPrompt(row.name()));
-            javafx.scene.control.MenuItem remove = new javafx.scene.control.MenuItem(tr("debugpanel.removeWatch"));
-            com.editora.editor.MenuChords.tag(remove, "debug.removeSelectedWatch");
+            MenuItem remove = new MenuItem(tr("debugpanel.removeWatch"));
+            MenuChords.tag(remove, "debug.removeSelectedWatch");
             remove.setGraphic(Icons.remove());
             remove.getStyleClass().add("danger"); // a destructive row reads red
             remove.setOnAction(e -> removeWatch(row.name()));
@@ -2687,30 +2729,29 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             // IntelliJ's Pause Watch: kept in the list, not evaluated at each stop (an expensive or side-effecting
             // watch); Evaluate Once gives its value at this stop without resuming it.
             boolean paused = pausedWatches.contains(row.name());
-            javafx.scene.control.MenuItem pause =
-                    new javafx.scene.control.MenuItem(tr(paused ? "debugpanel.resumeWatch" : "debugpanel.pauseWatch"));
-            com.editora.editor.MenuChords.tag(pause, "debug.pauseSelectedWatch");
+            MenuItem pause = new MenuItem(tr(paused ? "debugpanel.resumeWatch" : "debugpanel.pauseWatch"));
+            MenuChords.tag(pause, "debug.pauseSelectedWatch");
             pause.setOnAction(e -> setWatchPaused(row.name(), !paused));
             menu.getItems().add(pause);
             if (paused && lastState == DapManager.State.SUSPENDED && !evaluatedOnce.contains(row.name())) {
-                javafx.scene.control.MenuItem once = new javafx.scene.control.MenuItem(tr("debugpanel.evaluateOnce"));
-                com.editora.editor.MenuChords.tag(once, "debug.evaluateSelectedWatchOnce");
+                MenuItem once = new MenuItem(tr("debugpanel.evaluateOnce"));
+                MenuChords.tag(once, "debug.evaluateSelectedWatchOnce");
                 once.setOnAction(e -> evaluateWatchOnce(row.name()));
                 menu.getItems().add(once);
             }
             if (settableWatch(row)) {
-                javafx.scene.control.MenuItem set = new javafx.scene.control.MenuItem(tr("debugpanel.setValue"));
+                MenuItem set = new MenuItem(tr("debugpanel.setValue"));
                 set.setGraphic(Icons.edit());
                 set.setOnAction(e -> setValuePrompt());
-                com.editora.editor.MenuChords.tag(set, "debug.setValue");
+                MenuChords.tag(set, "debug.setValue");
                 menu.getItems().add(set);
             }
         }
         if (row != null && row.kind() == Kind.VARIABLE && row.parentRef() > 0) {
-            javafx.scene.control.MenuItem set = new javafx.scene.control.MenuItem(tr("debugpanel.setValue"));
+            MenuItem set = new MenuItem(tr("debugpanel.setValue"));
             set.setGraphic(Icons.edit());
             set.setOnAction(e -> setValuePrompt());
-            com.editora.editor.MenuChords.tag(set, "debug.setValue");
+            MenuChords.tag(set, "debug.setValue");
             menu.getItems().add(set);
         }
         if (row != null
@@ -2720,31 +2761,30 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                         || row.kind() == Kind.RESULT
                         || row.kind() == Kind.AUTO)) {
             // Review C7: a value could not be copied at all, and Add Watch started from an empty prompt.
-            javafx.scene.control.MenuItem copyValue = new javafx.scene.control.MenuItem(tr("debugpanel.copyValue"));
-            com.editora.editor.MenuChords.tag(copyValue, "debug.copySelectedValue");
+            MenuItem copyValue = new MenuItem(tr("debugpanel.copyValue"));
+            MenuChords.tag(copyValue, "debug.copySelectedValue");
             VarRow shownRow = shownOf(row);
             copyValue.setOnAction(e -> copyToClipboard(
                     row.kind() == Kind.EXCEPTION ? row.name() : DebugPanelText.copyValue(shownRow.value())));
             menu.getItems().add(copyValue);
             if (row.kind() != Kind.EXCEPTION) {
-                javafx.scene.control.MenuItem copyName = new javafx.scene.control.MenuItem(tr("debugpanel.copyName"));
-                com.editora.editor.MenuChords.tag(copyName, "debug.copySelectedName");
+                MenuItem copyName = new MenuItem(tr("debugpanel.copyName"));
+                MenuChords.tag(copyName, "debug.copySelectedName");
                 copyName.setOnAction(e -> copyToClipboard(row.name()));
                 menu.getItems().add(copyName);
             }
-            javafx.scene.control.MenuItem valueHistory = valueHistoryItem();
+            MenuItem valueHistory = valueHistoryItem();
             if (valueHistory != null && row.kind() != Kind.EXCEPTION && row.kind() != Kind.RESULT) {
                 menu.getItems().add(valueHistory);
             }
             if (row.kind() == Kind.RESULT) {
-                javafx.scene.control.MenuItem toWatches = new javafx.scene.control.MenuItem(
-                        tr("debugpanel.addToWatches", DebugPanelText.oneLine(row.name(), 60)));
-                com.editora.editor.MenuChords.tag(toWatches, "debug.watchSelected");
+                MenuItem toWatches =
+                        new MenuItem(tr("debugpanel.addToWatches", DebugPanelText.oneLine(row.name(), 60)));
+                MenuChords.tag(toWatches, "debug.watchSelected");
                 toWatches.setGraphic(Icons.newFile());
                 toWatches.setOnAction(e -> addWatchExpression(row.name()));
-                javafx.scene.control.MenuItem clearResult =
-                        new javafx.scene.control.MenuItem(tr("debugpanel.clearResult"));
-                com.editora.editor.MenuChords.tag(clearResult, "debug.clearResult");
+                MenuItem clearResult = new MenuItem(tr("debugpanel.clearResult"));
+                MenuChords.tag(clearResult, "debug.clearResult");
                 clearResult.setOnAction(e -> clearResult());
                 menu.getItems().addAll(toWatches, clearResult);
             }
@@ -2752,30 +2792,26 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                 String expression = expression(variables.getSelectionModel().getSelectedItem());
                 // VS Code's Copy as Expression: what evaluates to this value in the stopped frame, for a watch,
                 // a condition or the console.
-                javafx.scene.control.MenuItem copyExpression =
-                        new javafx.scene.control.MenuItem(tr("debugpanel.copyExpression"));
-                com.editora.editor.MenuChords.tag(copyExpression, "debug.copySelectedExpression");
+                MenuItem copyExpression = new MenuItem(tr("debugpanel.copyExpression"));
+                MenuChords.tag(copyExpression, "debug.copySelectedExpression");
                 copyExpression.setOnAction(e -> copyToClipboard(expression));
                 menu.getItems().add(copyExpression);
-                javafx.scene.control.MenuItem toWatches =
-                        new javafx.scene.control.MenuItem(tr("debugpanel.addToWatches", expression));
-                com.editora.editor.MenuChords.tag(toWatches, "debug.watchSelected");
+                MenuItem toWatches = new MenuItem(tr("debugpanel.addToWatches", expression));
+                MenuChords.tag(toWatches, "debug.watchSelected");
                 toWatches.setGraphic(Icons.newFile());
                 toWatches.setOnAction(e -> addWatchPrompt(expression));
                 menu.getItems().add(toWatches);
                 if (actions.canViewMemory()) {
                     // VS Code's View Binary Data, Visual Studio's Memory window at a variable.
-                    javafx.scene.control.MenuItem viewMemory =
-                            new javafx.scene.control.MenuItem(tr("debugpanel.viewMemory"));
-                    com.editora.editor.MenuChords.tag(viewMemory, "debug.viewSelectedMemory");
+                    MenuItem viewMemory = new MenuItem(tr("debugpanel.viewMemory"));
+                    MenuChords.tag(viewMemory, "debug.viewSelectedMemory");
                     viewMemory.setOnAction(e -> actions.viewMemory(expression));
                     menu.getItems().add(viewMemory);
                 }
                 if (row.parentRef() > 0 && actions.canWatchField()) {
                     // IntelliJ's and VS Code's "Break When Value Changes": a watchpoint on the field this row is
-                    javafx.scene.control.MenuItem watchField =
-                            new javafx.scene.control.MenuItem(tr("debugpanel.watchField"));
-                    com.editora.editor.MenuChords.tag(watchField, "debug.watchSelectedField");
+                    MenuItem watchField = new MenuItem(tr("debugpanel.watchField"));
+                    MenuChords.tag(watchField, "debug.watchSelectedField");
                     watchField.setOnAction(e -> actions.watchField(row.parentRef(), row.name()));
                     menu.getItems().add(watchField);
                 }
@@ -2784,17 +2820,15 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                     && DebugTypeSource.parse(row.type(), row.value()) != null
                     && actions.canJumpToType()) {
                 // IntelliJ's Jump to Type Source: the class of the value, which may be a subclass of the declared one.
-                javafx.scene.control.MenuItem jumpToType =
-                        new javafx.scene.control.MenuItem(tr("debugpanel.jumpToTypeSource"));
-                com.editora.editor.MenuChords.tag(jumpToType, "debug.jumpToSelectedType");
+                MenuItem jumpToType = new MenuItem(tr("debugpanel.jumpToTypeSource"));
+                MenuChords.tag(jumpToType, "debug.jumpToSelectedType");
                 jumpToType.setOnAction(e -> actions.jumpToType(row.type(), row.value()));
                 menu.getItems().add(jumpToType);
             }
             if (row.kind() != Kind.EXCEPTION && DebugTypeSource.parse(row.type(), row.value()) != null) {
                 // IntelliJ's Customize Data Views → Java Type Renderers, for this value's type.
-                javafx.scene.control.MenuItem customize =
-                        new javafx.scene.control.MenuItem(tr("debugpanel.customizeRendering"));
-                com.editora.editor.MenuChords.tag(customize, "debug.customizeSelectedRendering");
+                MenuItem customize = new MenuItem(tr("debugpanel.customizeRendering"));
+                MenuChords.tag(customize, "debug.customizeSelectedRendering");
                 customize.setOnAction(e -> actions.customizeRendering(row.type(), row.value()));
                 menu.getItems().add(customize);
             }
@@ -2817,13 +2851,13 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                             : row.name();
                     // A DataFrame's rows, not its attributes: PyCharm's View as DataFrame / View as Array.
                     boolean data = !expression.isBlank() && actions.viewsAsData(row.type());
-                    javafx.scene.control.MenuItem asTable = new javafx.scene.control.MenuItem(tr(
+                    MenuItem asTable = new MenuItem(tr(
                             !data
                                     ? "debugpanel.viewAsTable"
                                     : PythonDataTable.frame(row.type())
                                             ? "debugpanel.viewAsDataFrame"
                                             : "debugpanel.viewAsArray"));
-                    com.editora.editor.MenuChords.tag(asTable, "debug.viewSelectedAsTable");
+                    MenuChords.tag(asTable, "debug.viewSelectedAsTable");
                     asTable.setOnAction(e -> {
                         if (data) {
                             actions.viewAsData(row.name(), expression);
@@ -2834,49 +2868,47 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                     menu.getItems().add(asTable);
                 }
             }
-            menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+            menu.getItems().add(new SeparatorMenuItem());
         }
         TreeItem<VarRow> selectedItem = variables.getSelectionModel().getSelectedItem();
         if (offersGoToIndex(selectedItem)) {
-            javafx.scene.control.MenuItem goTo = new javafx.scene.control.MenuItem(tr("debugpanel.goToIndex"));
-            com.editora.editor.MenuChords.tag(goTo, "debug.goToSelectedIndex");
+            MenuItem goTo = new MenuItem(tr("debugpanel.goToIndex"));
+            MenuChords.tag(goTo, "debug.goToSelectedIndex");
             goTo.setOnAction(e -> goToIndexPrompt(selectedItem));
-            menu.getItems().addAll(goTo, new javafx.scene.control.SeparatorMenuItem());
+            menu.getItems().addAll(goTo, new SeparatorMenuItem());
         }
-        javafx.scene.control.MenuItem add = new javafx.scene.control.MenuItem(tr("debugpanel.addWatch"));
+        MenuItem add = new MenuItem(tr("debugpanel.addWatch"));
         add.setGraphic(Icons.newFile());
         add.setOnAction(e -> addWatchPrompt());
-        com.editora.editor.MenuChords.tag(add, "debug.addWatch");
+        MenuChords.tag(add, "debug.addWatch");
         menu.getItems().add(add);
         boolean onWatches = row != null
                 && (row.kind() == Kind.WATCH
                         || row.kind() == Kind.ADD_WATCH
                         || row.kind() == Kind.SCOPE && row.name().equals(tr("debugpanel.watches")));
         if (!watches.isEmpty() && onWatches) {
-            javafx.scene.control.MenuItem removeAll =
-                    new javafx.scene.control.MenuItem(tr("debugpanel.removeAllWatches"));
-            com.editora.editor.MenuChords.tag(removeAll, "debug.removeAllWatches");
+            MenuItem removeAll = new MenuItem(tr("debugpanel.removeAllWatches"));
+            MenuChords.tag(removeAll, "debug.removeAllWatches");
             removeAll.setGraphic(Icons.remove());
             removeAll.getStyleClass().add("danger");
             removeAll.setOnAction(e -> removeAllWatches());
             menu.getItems().add(removeAll);
         }
         if (!marks.isEmpty()) {
-            javafx.scene.control.MenuItem unmarkAll = new javafx.scene.control.MenuItem(tr("debugpanel.unmarkAll"));
-            com.editora.editor.MenuChords.tag(unmarkAll, "debug.unmarkAllObjects");
+            MenuItem unmarkAll = new MenuItem(tr("debugpanel.unmarkAll"));
+            MenuChords.tag(unmarkAll, "debug.unmarkAllObjects");
             unmarkAll.setOnAction(e -> unmarkAll());
             menu.getItems().add(unmarkAll);
         }
-        javafx.scene.control.CheckMenuItem hex = new javafx.scene.control.CheckMenuItem(tr("debugpanel.hexValues"));
+        CheckMenuItem hex = new CheckMenuItem(tr("debugpanel.hexValues"));
         hex.setSelected(actions.hexValues());
         hex.setOnAction(e -> toggleHexValues());
-        com.editora.editor.MenuChords.tag(hex, "debug.toggleHex");
-        javafx.scene.control.CheckMenuItem mute =
-                new javafx.scene.control.CheckMenuItem(tr("debugpanel.muteRenderers"));
+        MenuChords.tag(hex, "debug.toggleHex");
+        CheckMenuItem mute = new CheckMenuItem(tr("debugpanel.muteRenderers"));
         mute.setSelected(actions.renderersMuted());
         mute.setOnAction(e -> actions.toggleRenderersMuted());
-        com.editora.editor.MenuChords.tag(mute, "debug.muteRenderers");
-        menu.getItems().addAll(new javafx.scene.control.SeparatorMenuItem(), hex, mute);
+        MenuChords.tag(mute, "debug.muteRenderers");
+        menu.getItems().addAll(new SeparatorMenuItem(), hex, mute);
     }
 
     /**
@@ -2942,7 +2974,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         RemovalUndo undo = removalUndo;
         if (undo != null) {
             // Weak: the window's removals outlive a closed session, and must not keep its panel.
-            java.lang.ref.WeakReference<DebugPanel> panel = new java.lang.ref.WeakReference<>(this);
+            WeakReference<DebugPanel> panel = new WeakReference<>(this);
             undo.removed(tr("status.debug.watchRemoved", expr), tr("status.debug.watchRestored", expr), () -> {
                 DebugPanel p = panel.get();
                 return p != null && p.restoreWatch(expr, index, paused);
@@ -2971,13 +3003,13 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     private @Nullable RemovalUndo removalUndo;
 
     /** Whether this panel is still one of the window's (its session was not closed). */
-    private java.util.function.BooleanSupplier stillShown = () -> true;
+    private BooleanSupplier stillShown = () -> true;
 
     /**
      * Gives the panel the window's {@link RemovalUndo}; {@code stillShown} says whether the panel is still one of the
      * window's when a removal is taken back.
      */
-    void setRemovalUndo(RemovalUndo undo, java.util.function.BooleanSupplier stillShown) {
+    void setRemovalUndo(RemovalUndo undo, BooleanSupplier stillShown) {
         this.removalUndo = undo;
         this.stillShown = stillShown;
     }
@@ -3173,32 +3205,31 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** The console menu's Clear Console row, which {@code debug.clearConsole} fires too. */
-    private final javafx.scene.control.MenuItem clearConsoleRow = clearConsoleRow();
+    private final MenuItem clearConsoleRow = clearConsoleRow();
 
-    private javafx.scene.control.MenuItem clearConsoleRow() {
-        javafx.scene.control.MenuItem clear = new javafx.scene.control.MenuItem(tr("debugpanel.clearConsole"));
+    private MenuItem clearConsoleRow() {
+        MenuItem clear = new MenuItem(tr("debugpanel.clearConsole"));
         clear.setGraphic(Icons.remove());
         clear.setOnAction(e -> clearConsole());
-        return com.editora.editor.MenuChords.tag(clear, "debug.clearConsole");
+        return MenuChords.tag(clear, "debug.clearConsole");
     }
 
     // --- Mark Object and View As -----------------------------------------------------------------------------
 
     /** Mark Object… (or Edit Mark…) and Unmark Object for a row whose value shows an object's identity. */
-    private List<javafx.scene.control.MenuItem> markItems(VarRow row) {
+    private List<MenuItem> markItems(VarRow row) {
         if (ObjectMarks.identity(row.value()) == null) {
             return List.of();
         }
         String current = marks.labelOf(row.value());
-        javafx.scene.control.MenuItem mark = new javafx.scene.control.MenuItem(
-                tr(current == null ? "debugpanel.markObject" : "debugpanel.editMark"));
-        com.editora.editor.MenuChords.tag(mark, "debug.markSelectedObject");
+        MenuItem mark = new MenuItem(tr(current == null ? "debugpanel.markObject" : "debugpanel.editMark"));
+        MenuChords.tag(mark, "debug.markSelectedObject");
         mark.setOnAction(e -> markPrompt(row));
         if (current == null) {
             return List.of(mark);
         }
-        javafx.scene.control.MenuItem unmark = new javafx.scene.control.MenuItem(tr("debugpanel.unmarkObject"));
-        com.editora.editor.MenuChords.tag(unmark, "debug.unmarkSelectedObject");
+        MenuItem unmark = new MenuItem(tr("debugpanel.unmarkObject"));
+        MenuChords.tag(unmark, "debug.unmarkSelectedObject");
         unmark.setOnAction(e -> {
             marks.mark(row.value(), "");
             variables.refresh();
@@ -3225,19 +3256,18 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     // --- Show Value As: a number in the radix chosen for it --------------------------------------------
 
     /** The radixes Show Value As offers, with each one's command. */
-    private static final List<com.editora.dap.NumberViews.Radix> RADIXES =
-            List.of(com.editora.dap.NumberViews.Radix.values());
+    private static final List<NumberViews.Radix> RADIXES = List.of(NumberViews.Radix.values());
 
     /** Show Value As kept by this panel when the host keeps none ({@link Actions#valueFormats}). */
-    private final java.util.Map<String, com.editora.dap.NumberViews.Radix> ownFormats = new java.util.HashMap<>();
+    private final Map<String, NumberViews.Radix> ownFormats = new HashMap<>();
 
-    private java.util.Map<String, com.editora.dap.NumberViews.Radix> formats() {
-        java.util.Map<String, com.editora.dap.NumberViews.Radix> host = actions.valueFormats();
+    private Map<String, NumberViews.Radix> formats() {
+        Map<String, NumberViews.Radix> host = actions.valueFormats();
         return host != null ? host : ownFormats;
     }
 
     /** The command that shows the selected value in {@code radix} ({@code debug.showSelectedAsHex}…). */
-    static String showAsCommand(com.editora.dap.NumberViews.Radix radix) {
+    static String showAsCommand(NumberViews.Radix radix) {
         return switch (radix) {
             case DEFAULT -> "debug.showSelectedAsDefault";
             case DECIMAL -> "debug.showSelectedAsDecimal";
@@ -3270,22 +3300,22 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
      * The radix chosen for {@code item}'s value, or for the nearest value above it: one chosen for an array or an
      * object is its elements' and fields' too, until one of them has its own.
      */
-    com.editora.dap.NumberViews.Radix radixFor(@Nullable TreeItem<VarRow> item) {
-        java.util.Map<String, com.editora.dap.NumberViews.Radix> formats = formats();
+    NumberViews.Radix radixFor(@Nullable TreeItem<VarRow> item) {
+        Map<String, NumberViews.Radix> formats = formats();
         if (formats.isEmpty()) {
-            return com.editora.dap.NumberViews.Radix.DEFAULT;
+            return NumberViews.Radix.DEFAULT;
         }
         for (TreeItem<VarRow> i = item; i != null && i.getValue() != null; i = i.getParent()) {
             String key = formatKey(i);
             if (key == null) {
                 break;
             }
-            com.editora.dap.NumberViews.Radix r = formats.get(key);
+            NumberViews.Radix r = formats.get(key);
             if (r != null) {
                 return r;
             }
         }
-        return com.editora.dap.NumberViews.Radix.DEFAULT;
+        return NumberViews.Radix.DEFAULT;
     }
 
     /** {@code row} as shown: its value in the radix chosen for it, when it is a whole number. */
@@ -3297,11 +3327,11 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                         && row.kind() != Kind.AUTO)) {
             return row;
         }
-        com.editora.dap.NumberViews.Radix radix = radixFor(item);
-        if (radix == com.editora.dap.NumberViews.Radix.DEFAULT) {
+        NumberViews.Radix radix = radixFor(item);
+        if (radix == NumberViews.Radix.DEFAULT) {
             return row;
         }
-        String formatted = com.editora.dap.NumberViews.format(row.value(), row.type(), actions.language(), radix);
+        String formatted = NumberViews.format(row.value(), row.type(), actions.language(), radix);
         return formatted == null ? row : row.withValue(formatted);
     }
 
@@ -3321,37 +3351,36 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
      * Show Value As ▸ As the Debugger Shows It, Decimal, Hexadecimal, Binary, Octal, Character: for a whole number,
      * and for an array or object, whose numbers it shows that way. Grayed, saying why, for any other value.
      */
-    private javafx.scene.control.Menu showAsMenu(TreeItem<VarRow> item) {
-        javafx.scene.control.Menu menu = new javafx.scene.control.Menu(tr("debugpanel.showAs"));
+    private Menu showAsMenu(TreeItem<VarRow> item) {
+        Menu menu = new Menu(tr("debugpanel.showAs"));
         VarRow row = item == null ? null : item.getValue();
         String key = formatKey(item);
-        boolean number =
-                row != null && com.editora.dap.NumberViews.isNumber(row.value(), row.type(), actions.language());
-        com.editora.dap.NumberViews.Radix current = radixFor(item);
-        javafx.scene.control.ToggleGroup group = new javafx.scene.control.ToggleGroup();
-        for (com.editora.dap.NumberViews.Radix radix : RADIXES) {
-            javafx.scene.control.RadioMenuItem choice = new javafx.scene.control.RadioMenuItem(
-                    tr("debugpanel.showAs." + radix.name().toLowerCase(java.util.Locale.ROOT)));
+        boolean number = row != null && NumberViews.isNumber(row.value(), row.type(), actions.language());
+        NumberViews.Radix current = radixFor(item);
+        ToggleGroup group = new ToggleGroup();
+        for (NumberViews.Radix radix : RADIXES) {
+            RadioMenuItem choice =
+                    new RadioMenuItem(tr("debugpanel.showAs." + radix.name().toLowerCase(Locale.ROOT)));
             choice.setToggleGroup(group);
             choice.setSelected(radix == current);
-            com.editora.editor.MenuChords.tag(choice, showAsCommand(radix));
+            MenuChords.tag(choice, showAsCommand(radix));
             choice.setOnAction(e -> showAs(key, radix));
             menu.getItems().add(choice);
         }
         boolean offered = key != null && row != null && (number || row.ref() > 0);
-        com.editora.editor.RowReasons.when(menu, offered, "debugpanel.showAs.notANumber");
-        for (javafx.scene.control.MenuItem choice : menu.getItems()) {
-            com.editora.editor.RowReasons.when(choice, offered, "debugpanel.showAs.notANumber");
+        RowReasons.when(menu, offered, "debugpanel.showAs.notANumber");
+        for (MenuItem choice : menu.getItems()) {
+            RowReasons.when(choice, offered, "debugpanel.showAs.notANumber");
         }
         return menu;
     }
 
     /** Shows the value kept by {@code key} (and the numbers under it) in {@code radix}, from now on. */
-    private void showAs(@Nullable String key, com.editora.dap.NumberViews.Radix radix) {
+    private void showAs(@Nullable String key, NumberViews.Radix radix) {
         if (key == null) {
             return;
         }
-        if (radix == com.editora.dap.NumberViews.Radix.DEFAULT) {
+        if (radix == NumberViews.Radix.DEFAULT) {
             formats().remove(key);
         } else {
             formats().put(key, radix);
@@ -3382,16 +3411,15 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** View As ▸ JSON / XML / Text, for a string value. */
-    private javafx.scene.control.Menu viewAsMenu(VarRow row) {
-        javafx.scene.control.Menu menu = new javafx.scene.control.Menu(tr("debugpanel.viewAs"));
+    private Menu viewAsMenu(VarRow row) {
+        Menu menu = new Menu(tr("debugpanel.viewAs"));
         String expression = row.kind() == Kind.VARIABLE
                 ? expression(variables.getSelectionModel().getSelectedItem())
                 : row.name();
         for (ViewAs how : ViewAs.values()) {
-            javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(
-                    tr("debugpanel.viewAs." + how.name().toLowerCase(java.util.Locale.ROOT)));
+            MenuItem item = new MenuItem(tr("debugpanel.viewAs." + how.name().toLowerCase(Locale.ROOT)));
             item.setOnAction(e -> viewAs(row, expression, how));
-            com.editora.editor.MenuChords.tag(item, how.commandId());
+            MenuChords.tag(item, how.commandId());
             menu.getItems().add(item);
         }
         return menu;
@@ -3445,7 +3473,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
      * {@code obj.field} for a field, {@code arr[3]} for an element (the prompt it pre-fills is editable).
      */
     static String pathExpression(TreeItem<VarRow> item) {
-        java.util.LinkedList<String> parts = new java.util.LinkedList<>();
+        LinkedList<String> parts = new LinkedList<>();
         for (TreeItem<VarRow> i = item; i != null && i.getValue() != null; i = i.getParent()) {
             VarRow r = i.getValue();
             if (r.kind() != Kind.VARIABLE
@@ -3488,9 +3516,9 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /** Puts {@code text} on the system clipboard. */
     static void copyToClipboard(String text) {
-        javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+        ClipboardContent content = new ClipboardContent();
         content.putString(text == null ? "" : text);
-        javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+        Clipboard.getSystemClipboard().setContent(content);
     }
 
     /** The Variables tree's selected row, its value copied (the {@code debug.copyValue} command). */
@@ -3628,11 +3656,11 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /** The command the configured keymap binds {@code e}'s chord to, or null. */
     private static @Nullable String keymapCommand(KeyEvent e) {
-        com.editora.command.KeymapManager keymap = com.editora.command.TextInputKeymap.sharedKeymap();
+        KeymapManager keymap = TextInputKeymap.sharedKeymap();
         if (keymap == null) {
             return null;
         }
-        String token = com.editora.command.KeyDispatcher.chord(e);
+        String token = KeyDispatcher.chord(e);
         return token == null ? null : keymap.commandFor(token);
     }
 
@@ -3712,12 +3740,12 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             appender.append(text, DebugConsoleStyle.spans(text, style));
             return;
         }
-        // The program's colours, drawn as the Run console draws them (review D104); the parser keeps a colour
+        // The program's colours, drawn as the Run console draws them; the parser keeps a colour
         // that is still on across output events, per stream.
-        com.editora.run.AnsiText.Chunk chunk = ansiParser(category).feed(text);
+        AnsiText.Chunk chunk = ansiParser(category).feed(text);
         String shown = chunk.text();
-        if (shown.indexOf(com.editora.run.AnsiText.CLEAR_SCREEN) >= 0) {
-            shown = shown.replace(String.valueOf(com.editora.run.AnsiText.CLEAR_SCREEN), "");
+        if (shown.indexOf(AnsiText.CLEAR_SCREEN) >= 0) {
+            shown = shown.replace(String.valueOf(AnsiText.CLEAR_SCREEN), "");
             appender.append(shown, DebugConsoleStyle.spans(shown, style)); // no colours rather than wrong ones
             return;
         }
@@ -3725,16 +3753,15 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** One ANSI parser per output category, so a colour left on in stdout does not tint stderr. */
-    private final java.util.Map<String, com.editora.run.AnsiText.Parser> ansiParsers = new java.util.HashMap<>();
+    private final Map<String, AnsiText.Parser> ansiParsers = new HashMap<>();
 
-    private com.editora.run.AnsiText.Parser ansiParser(String category) {
-        return ansiParsers.computeIfAbsent(
-                category == null ? "" : category, c -> new com.editora.run.AnsiText.Parser());
+    private AnsiText.Parser ansiParser(String category) {
+        return ansiParsers.computeIfAbsent(category == null ? "" : category, c -> new AnsiText.Parser());
     }
 
     /** Whether a colour the program turned on in {@code category} is still on. */
     private boolean ansiOpen(String category) {
-        com.editora.run.AnsiText.Parser p = ansiParsers.get(category == null ? "" : category);
+        AnsiText.Parser p = ansiParsers.get(category == null ? "" : category);
         return p != null && p.active();
     }
 
@@ -3781,7 +3808,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /**
      * The program has ended and its output is still arriving (the program console off, a flood): one muted line says
-     * so, and the state line no longer says Running, nor is Pause offered (review 3, choice 27).
+     * so, and the state line no longer says Running, nor is Pause offered (choice 27).
      */
     public void showOutputTrailing() {
         appendLine(tr("debug.notice.outputTrailing"), DapManager.COMMAND_CATEGORY);
@@ -3890,8 +3917,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     private final TextField varsFilter = new TextField();
 
     /** Every row loaded under each scope of the tree shown, filtered out or not (in load order). */
-    private final java.util.IdentityHashMap<TreeItem<VarRow>, List<TreeItem<VarRow>>> scopeRows =
-            new java.util.IdentityHashMap<>();
+    private final IdentityHashMap<TreeItem<VarRow>, List<TreeItem<VarRow>>> scopeRows = new IdentityHashMap<>();
 
     /** The Variables filter field (tests, and Find in the Debug window). */
     TextField variablesFilter() {
@@ -3914,9 +3940,9 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     private boolean matchesFilter(TreeItem<VarRow> item) {
         VarRow row = item.getValue();
-        String text = varsFilter.getText().strip().toLowerCase(java.util.Locale.ROOT);
+        String text = varsFilter.getText().strip().toLowerCase(Locale.ROOT);
         return text.isEmpty()
-                || row != null && row.name().toLowerCase(java.util.Locale.ROOT).contains(text);
+                || row != null && row.name().toLowerCase(Locale.ROOT).contains(text);
     }
 
     /** Shows, under each scope, the rows the filter lets through (all of them when it is empty). */
@@ -3933,7 +3959,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             var children = scope.getChildren();
             TreeItem<VarRow> more =
                     !children.isEmpty() && children.get(children.size() - 1) instanceof MoreItem m ? m : null;
-            List<TreeItem<VarRow>> shown = new java.util.ArrayList<>();
+            List<TreeItem<VarRow>> shown = new ArrayList<>();
             for (TreeItem<VarRow> row : all) {
                 if (matchesFilter(row)) {
                     shown.add(row);
@@ -4083,7 +4109,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         item.getChildren().addAll(children); // one change event, however many rows
         children.forEach(this::noteValue);
         if (filterable(item)) {
-            scopeRows.computeIfAbsent(item, k -> new java.util.ArrayList<>()).addAll(children);
+            scopeRows.computeIfAbsent(item, k -> new ArrayList<>()).addAll(children);
             if (filtering()) {
                 item.getChildren().removeIf(c -> !(c instanceof MoreItem) && !matchesFilter(c));
                 children = children.stream().filter(this::matchesFilter).toList();
@@ -4096,7 +4122,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     private List<TreeItem<VarRow>> rows(VarRow parent, List<DapModels.VariableInfo> vars) {
-        List<TreeItem<VarRow>> out = new java.util.ArrayList<>(vars.size());
+        List<TreeItem<VarRow>> out = new ArrayList<>(vars.size());
         for (DapModels.VariableInfo v : vars) {
             out.add(lazyItem(variableRow(v, parent.ref())));
         }
@@ -4203,23 +4229,22 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /**
      * A click on a stack-trace line ({@code at Main.main(Main.java:22)}, drawn as a link) opens that line; one
-     * click, as IntelliJ and VS Code do — it took a double-click before (review C21). A drag that selects text is
+     * click, as IntelliJ and VS Code do — it took a double-click before. A drag that selects text is
      * not a click on a link.
      */
     private void installLinkClicks() {
         console.setOnMouseClicked(e -> {
             if (onLink == null
-                    || e.getButton() != javafx.scene.input.MouseButton.PRIMARY
+                    || e.getButton() != MouseButton.PRIMARY
                     || !e.isStillSincePress()
                     || console.getSelection().getLength() > 0) {
                 return;
             }
             var hit = console.hit(e.getX(), e.getY());
-            int par = console.offsetToPosition(
-                            hit.getInsertionIndex(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+            int par = console.offsetToPosition(hit.getInsertionIndex(), TwoDimensional.Bias.Forward)
                     .getMajor();
-            com.editora.run.StackTraceLinks.Link link = com.editora.run.StackTraceLinks.parse(
-                    console.getParagraph(par).getText());
+            StackTraceLinks.Link link =
+                    StackTraceLinks.parse(console.getParagraph(par).getText());
             if (link != null) {
                 onLink.accept(link);
             }
@@ -4306,8 +4331,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** The live frame's values were painted beside {@code line} of {@code file}: kept with the live stop. */
-    void recordInlineValues(
-            DapModels.StackFrameInfo frame, java.nio.file.Path file, int line, java.util.Map<String, String> values) {
+    void recordInlineValues(DapModels.StackFrameInfo frame, Path file, int line, Map<String, String> values) {
         DebugHistory.Stop live = stopHistory.last();
         if (historyLive() && live != null) {
             stopHistory.recordInline(live.frames.indexOf(frame), file, line, values);
@@ -4315,7 +4339,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** The live stop painted pinned values {@code shown} (by line) in {@code file}; null: none. */
-    void recordPins(java.nio.file.Path file, java.util.@Nullable Map<Integer, String> shown) {
+    void recordPins(Path file, java.util.@Nullable Map<Integer, String> shown) {
         if (historyLive()) {
             stopHistory.recordPins(file, shown);
         }
@@ -4463,7 +4487,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             root.getChildren().add(new TreeItem<>(new VarRow(exceptionText, "", "", 0, 0, Kind.EXCEPTION)));
         }
         String watchesName = tr("debugpanel.watches");
-        java.util.Map<List<String>, TreeItem<VarRow>> items = new java.util.HashMap<>();
+        Map<List<String>, TreeItem<VarRow>> items = new HashMap<>();
         for (DebugHistory.Row r : stop.rows(frame)) {
             TreeItem<VarRow> parent = root;
             for (int depth = 1; depth < r.path().size(); depth++) {
@@ -4504,22 +4528,22 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** The variables menu at an earlier stop: copy, and Show Value History, as nothing there can be changed. */
-    private void historyVarsMenu(javafx.scene.control.ContextMenu menu, @Nullable VarRow row) {
+    private void historyVarsMenu(ContextMenu menu, @Nullable VarRow row) {
         if (row == null || !(row.kind() == Kind.VARIABLE || row.kind() == Kind.WATCH || row.kind() == Kind.AUTO)) {
-            javafx.scene.control.MenuItem live = new javafx.scene.control.MenuItem(tr("debugpanel.history.live"));
-            com.editora.editor.MenuChords.tag(live, "debug.historyLive");
+            MenuItem live = new MenuItem(tr("debugpanel.history.live"));
+            MenuChords.tag(live, "debug.historyLive");
             live.setOnAction(e -> leaveHistory());
             menu.getItems().add(live);
             return;
         }
-        javafx.scene.control.MenuItem copyValue = new javafx.scene.control.MenuItem(tr("debugpanel.copyValue"));
-        com.editora.editor.MenuChords.tag(copyValue, "debug.copySelectedValue");
+        MenuItem copyValue = new MenuItem(tr("debugpanel.copyValue"));
+        MenuChords.tag(copyValue, "debug.copySelectedValue");
         copyValue.setOnAction(e -> copyToClipboard(DebugPanelText.copyValue(row.value())));
-        javafx.scene.control.MenuItem copyName = new javafx.scene.control.MenuItem(tr("debugpanel.copyName"));
-        com.editora.editor.MenuChords.tag(copyName, "debug.copySelectedName");
+        MenuItem copyName = new MenuItem(tr("debugpanel.copyName"));
+        MenuChords.tag(copyName, "debug.copySelectedName");
         copyName.setOnAction(e -> copyToClipboard(row.name()));
         menu.getItems().addAll(copyValue, copyName);
-        javafx.scene.control.MenuItem valueHistory = valueHistoryItem();
+        MenuItem valueHistory = valueHistoryItem();
         if (valueHistory != null) {
             menu.getItems().add(valueHistory);
         }
@@ -4536,9 +4560,9 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             return null;
         }
         List<String> path = pathOf(item);
-        javafx.scene.control.MenuItem show = new javafx.scene.control.MenuItem(tr("debugpanel.history.valueHistory"));
+        MenuItem show = new MenuItem(tr("debugpanel.history.valueHistory"));
         show.setOnAction(e -> showValueHistory(key, path));
-        return com.editora.editor.MenuChords.tag(show, "debug.selectedValueHistory");
+        return MenuChords.tag(show, "debug.selectedValueHistory");
     }
 
     /** The history key of the frame whose values are shown (an earlier stop's, or the live one's), or null. */

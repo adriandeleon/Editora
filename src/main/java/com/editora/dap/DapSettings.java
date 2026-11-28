@@ -1,8 +1,10 @@
 package com.editora.dap;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
@@ -46,13 +48,13 @@ final class DapSettings {
      * The external adapters detection found, by adapter language: the executable each is started with (a configured
      * path, or the command found on the PATH). See {@link DapManager#configureExternal}.
      */
-    final Map<String, String> externalLocated = new java.util.concurrent.ConcurrentHashMap<>();
+    final Map<String, String> externalLocated = new ConcurrentHashMap<>();
 
     /**
      * Folders put first on an external adapter's PATH, by adapter language: the Go toolchain Settings names, which
      * Delve builds the program with. Empty: the adapter finds its tools on the PATH Editora's processes get.
      */
-    final Map<String, List<String>> externalPathDirs = new java.util.concurrent.ConcurrentHashMap<>();
+    final Map<String, List<String>> externalPathDirs = new ConcurrentHashMap<>();
 
     /** The Debugging setting's Node.js ("" = automatic), see {@link com.editora.run.NodeRuntimes}. */
     volatile String nodePath = "";
@@ -68,22 +70,22 @@ final class DapSettings {
     Supplier<List<DapModels.FileBreakpoints>> breakpointsSupplier = List::of;
 
     /** The exception filters chosen per adapter language; a language with none starts with the adapter's defaults. */
-    final Map<String, List<String>> exceptionChoices = new java.util.HashMap<>();
+    final Map<String, List<String>> exceptionChoices = new HashMap<>();
 
-    /** Mute Breakpoints also mutes the exception stops (review 2, B109), as IntelliJ's Mute does. */
+    /** Mute Breakpoints also mutes the exception stops, as IntelliJ's Mute does. */
     boolean exceptionsMuted;
 
     /**
      * Language → exception filters turned on for its exception breakpoints, beyond the user's choice: the adapter
      * must stop on thrown exceptions for Editora to check their type ({@link DapClient#setExtraExceptionFilters}).
      */
-    final Map<String, List<String>> exceptionExtras = new java.util.HashMap<>();
+    final Map<String, List<String>> exceptionExtras = new HashMap<>();
 
     /**
      * Language → the exception types its exception breakpoints name, when its adapter can be told them in place of
      * {@link #exceptionExtras} ({@link PythonExceptionTypes}; {@link DapClient#setExtraExceptionFilters(List, List)}).
      */
-    final Map<String, List<String>> exceptionTypes = new java.util.HashMap<>();
+    final Map<String, List<String>> exceptionTypes = new HashMap<>();
 
     /** Don't step into: every language's filters, as Settings keeps them ({@link StepFilters}). */
     volatile List<StepFilter> stepFilters = List.of();

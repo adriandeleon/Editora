@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 
+import javafx.scene.Node;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
@@ -14,6 +15,7 @@ import javafx.stage.Stage;
 
 import com.editora.Os;
 import com.editora.command.Command;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -72,12 +74,12 @@ class SameOnEveryOsFxTest {
                 }
                 // A row that is there on every OS and disabled where the OS cannot serve it: on macOS the menu
                 // belongs to the system bar, so the window cannot draw its own title bar.
-                boolean offered = !FxTestSupport.<javafx.scene.Node>field(settings, "extendedWindowCheck")
+                boolean offered = !FxTestSupport.<Node>field(settings, "extendedWindowCheck")
                         .isDisable();
-                boolean menuBarRow = !FxTestSupport.<javafx.scene.Node>field(settings, "menuBarCheck")
-                        .isDisable();
-                boolean adminSave = !FxTestSupport.<javafx.scene.Node>field(settings, "adminSaveCheck")
-                        .isDisable();
+                boolean menuBarRow =
+                        !FxTestSupport.<Node>field(settings, "menuBarCheck").isDisable();
+                boolean adminSave =
+                        !FxTestSupport.<Node>field(settings, "adminSaveCheck").isDisable();
                 FxTestSupport.<Stage>field(settings, "stage").hide();
                 return new Surface(
                         commands,
@@ -144,7 +146,7 @@ class SameOnEveryOsFxTest {
     void whatWindowsCannotDoStaysWhereItIsDisabledAndSaysWhy() throws Exception {
         Surface windows = surfaceAs(Os.Kind.WINDOWS);
         // Read after a window exists: the message catalog is loaded with the first one.
-        String why = com.editora.i18n.Messages.tr("palette.disabled.adminSaveWindows");
+        String why = Messages.tr("palette.disabled.adminSaveWindows");
         assertEquals(true, windows.commands().contains("file.saveAsAdmin"), "registered on Windows too");
         assertEquals(true, windows.commands().contains("view.toggleAdminSave"));
         assertEquals(why, windows.adminSaveReason());

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javafx.scene.control.ToggleButton;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import org.junit.jupiter.api.AfterEach;
@@ -155,7 +156,7 @@ class SettingsCommandsFxTest {
     @Test
     void aRowsResetIsItsCommandOnlyWhileTheRowIsChanged() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.layout.VBox row = new javafx.scene.layout.VBox();
+            VBox row = new VBox();
             SettingRowState state = SettingRowState.of(row);
             int[] resets = {0};
             assertFalse(FocusCommands.find(row, "settings.resetRow").action().getAsBoolean(), "nothing to reset");

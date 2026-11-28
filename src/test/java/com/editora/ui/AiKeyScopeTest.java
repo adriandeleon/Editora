@@ -18,7 +18,7 @@ class AiKeyScopeTest {
 
     @Test
     void codexNeverUsesOrOverwritesApiKeys() {
-        var settings = new com.editora.config.Settings();
+        var settings = new Settings();
         settings.setAiApiKey("anthropic-secret");
         settings.setAiApiKeyOpenai("local-secret");
         settings.setApiKeyFor(AiProvider.CODEX, "ignored");

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.markdown.MarkdownWikiLinks.WikiLink;
+import org.commonmark.Extension;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.ext.task.list.items.TaskListItemsExtension;
 import org.commonmark.node.AbstractVisitor;
@@ -21,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MarkdownWikiLinksTest {
 
-    private static final List<org.commonmark.Extension> EXT = List.of(
+    private static final List<Extension> EXT = List.of(
             MarkdownWikiLinks.extension(),
             TablesExtension.create(),
             TaskListItemsExtension.create(),

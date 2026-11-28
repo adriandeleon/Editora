@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.util.List;
 
 import com.editora.editor.markdown.MarkdownRenderer;
+import org.commonmark.renderer.html.HtmlRenderer;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.MarkedString;
 import org.eclipse.lsp4j.MarkupContent;
@@ -17,9 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class HoverMarkdownTest {
 
     private static String html(String markdown) {
-        return org.commonmark.renderer.html.HtmlRenderer.builder()
-                .build()
-                .render(MarkdownRenderer.parseToDocument(markdown));
+        return HtmlRenderer.builder().build().render(MarkdownRenderer.parseToDocument(markdown));
     }
 
     /** Pyright's plaintext hover: {@code __init__} was shown as a bold "init", and the lines were folded. */

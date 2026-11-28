@@ -3,6 +3,7 @@ package com.editora;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -70,7 +71,7 @@ class PautaConformanceTest {
                 entry("A-07", "MUST", Kind.APP_ONLY),
                 entry("A-08", "SHOULD", Kind.APP_ONLY));
         assertEquals(Conformance.COMPLETE, PautaConformance.of(none));
-        List<Entry> core = new java.util.ArrayList<>(none);
+        List<Entry> core = new ArrayList<>(none);
         core.add(entry("A-05", "SHOULD", Kind.PENDING));
         assertEquals(Conformance.CORE, PautaConformance.of(core));
     }

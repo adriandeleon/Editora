@@ -2,11 +2,16 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 import com.editora.git.GitStatus;
 import com.editora.git.GitStatus.FileEntry;
+import com.editora.i18n.Messages;
+import com.editora.process.ProcessRunner;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -200,7 +205,7 @@ class GitCommitFlowDecisionsTest {
 
     @Test
     void theErrorShownNamesTheNextStep() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
         String shown = GitAuthFailure.withGuidance("fatal: terminal prompts disabled\n");
         assertTrue(shown.startsWith("fatal: terminal prompts disabled\n\n"), shown);
         assertTrue(shown.contains("gh auth setup-git"), shown);
@@ -233,7 +238,7 @@ class GitCommitFlowDecisionsTest {
      * one nested in it, a submodule's {@code .git} file, and one under {@code node_modules}, which is skipped.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // find(1)
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // find(1)
     void theHostScanFindsEveryRepositoryButNotInsideSkippedFolders(@TempDir Path dir) throws Exception {
         Files.createDirectories(dir.resolve(".git"));
         Files.createDirectories(dir.resolve("libs/inner/.git/objects"));
@@ -241,11 +246,10 @@ class GitCommitFlowDecisionsTest {
         Files.writeString(dir.resolve("modules/sub/.git"), "gitdir: ../../.git/modules/sub\n");
         Files.createDirectories(dir.resolve("node_modules/pkg/.git"));
 
-        com.editora.process.ProcessRunner.Result r =
-                com.editora.process.ProcessRunner.run(dir, java.time.Duration.ofSeconds(20), GitPathScope.scanArgv());
+        ProcessRunner.Result r = ProcessRunner.run(dir, Duration.ofSeconds(20), GitPathScope.scanArgv());
 
         assertEquals(0, r.exit(), r.err());
-        assertEquals(java.util.Set.of("", "libs/inner", "modules/sub"), GitPathScope.parseScan(r.out()));
+        assertEquals(Set.of("", "libs/inner", "modules/sub"), GitPathScope.parseScan(r.out()));
     }
 
     @Test

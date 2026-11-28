@@ -1,8 +1,11 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
@@ -52,7 +55,7 @@ final class InstructionBreakpoints {
         }
         DapModels.InstructionConditions was =
                 dap.instructionConditions().getOrDefault(address, DapModels.InstructionConditions.NONE);
-        java.util.function.Consumer<String> askHits = condition -> {
+        Consumer<String> askHits = condition -> {
             if (!takes[1]) {
                 apply(address, new DapModels.InstructionConditions(condition, ""));
                 return;
@@ -88,8 +91,7 @@ final class InstructionBreakpoints {
         if (!dap.instructionBreakpoints().contains(address)) {
             return; // taken off while the prompt was open
         }
-        java.util.Map<String, DapModels.InstructionConditions> all =
-                new java.util.LinkedHashMap<>(dap.instructionConditions());
+        Map<String, DapModels.InstructionConditions> all = new LinkedHashMap<>(dap.instructionConditions());
         all.put(address, conditions);
         dap.setInstructionBreakpoints(
                 dap.instructionBreakpoints(),
@@ -106,10 +108,9 @@ final class InstructionBreakpoints {
     }
 
     /** The shown session's instruction breakpoints with their conditions, for the Breakpoints list. */
-    java.util.Map<String, DapModels.InstructionConditions> listed() {
-        java.util.Map<String, DapModels.InstructionConditions> out = new java.util.LinkedHashMap<>();
-        java.util.Map<String, DapModels.InstructionConditions> conditions =
-                d.dap().instructionConditions();
+    Map<String, DapModels.InstructionConditions> listed() {
+        Map<String, DapModels.InstructionConditions> out = new LinkedHashMap<>();
+        Map<String, DapModels.InstructionConditions> conditions = d.dap().instructionConditions();
         for (String a : d.dap().instructionBreakpoints()) {
             out.put(a, conditions.getOrDefault(a, DapModels.InstructionConditions.NONE));
         }

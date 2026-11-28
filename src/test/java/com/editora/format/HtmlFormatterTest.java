@@ -1,12 +1,14 @@
 package com.editora.format;
 
+import java.util.stream.Collectors;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Format Document for HTML without a language server (HTML review C17, E21). */
+/** Format Document for HTML without a language server. */
 class HtmlFormatterTest {
 
     private static final String MESSY = """
@@ -81,7 +83,7 @@ class HtmlFormatterTest {
     }
     /**
      * Elements that are not blocks stay on the line of the text around them, custom elements included, and a comment
-     * inside a word stays in it: a line break there renders as a space (HTML review 2 E106, reviewer E's probe).
+     * inside a word stays in it: a line break there renders as a space (reviewer E's probe).
      */
     @Test
     void inlineElementsAndCommentsInsideAWordStayOnTheirLine() {
@@ -117,7 +119,7 @@ class HtmlFormatterTest {
 
     /**
      * A {@code <style>}'s or {@code <script>}'s code moves with its start tag, one level in, and the end tag lines up
-     * with the start tag (HTML review 2 C107, reviewer C's fixture page); a template literal over lines keeps them.
+     * with the start tag (reviewer C's fixture page); a template literal over lines keeps them.
      */
     @Test
     void scriptAndStyleContentMovesWithItsStartTag() {
@@ -236,7 +238,7 @@ class HtmlFormatterTest {
                 <app-footer />
                 """;
         assertEquals(angular, HtmlFormatter.format(angular, "  "), "an indented Angular template is left as it is");
-        String flat = angular.lines().map(String::strip).collect(java.util.stream.Collectors.joining("\n")) + "\n";
+        String flat = angular.lines().map(String::strip).collect(Collectors.joining("\n")) + "\n";
         assertEquals(angular, HtmlFormatter.format(flat, "  "), "and a flat one indented by its blocks");
         String inline = "<ul>\n<li>@if (a) {<b>x</b>}</li>\n<li>y</li>\n</ul>\n";
         assertEquals(

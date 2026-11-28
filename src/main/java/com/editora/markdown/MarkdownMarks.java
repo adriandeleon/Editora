@@ -1,6 +1,7 @@
 package com.editora.markdown;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.commonmark.Extension;
@@ -261,7 +262,7 @@ public final class MarkdownMarks {
                 @Override
                 public void render(Node node) {
                     String tag = node instanceof Highlight ? "mark" : node instanceof Superscript ? "sup" : "sub";
-                    context.getWriter().tag(tag, context.extendAttributes(node, tag, java.util.Map.of()));
+                    context.getWriter().tag(tag, context.extendAttributes(node, tag, Map.of()));
                     for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
                         context.render(child);
                     }

@@ -1,5 +1,6 @@
 package com.editora.git;
 
+import java.util.Collections;
 import java.util.List;
 
 import com.editora.git.DiffParser.Hunk;
@@ -17,8 +18,8 @@ class HunkStagingTest {
                 oldCount,
                 newStart,
                 newCount,
-                java.util.Collections.nCopies(oldCount, "-"),
-                java.util.Collections.nCopies(newCount, "+"),
+                Collections.nCopies(oldCount, "-"),
+                Collections.nCopies(newCount, "+"),
                 false,
                 false);
     }

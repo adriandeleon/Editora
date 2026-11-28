@@ -1,10 +1,19 @@
 package com.editora.config;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
+import com.editora.config.migration.ConfigLoadProblem;
 import com.editora.config.migration.ConfigMigrations;
 import com.editora.config.migration.ConfigSchema;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -34,7 +43,7 @@ class ConfigDurabilityTest {
         ObjectMapper mapper = new ObjectMapper();
         Files.writeString(file, "{\"schemaVersion\":1,\"old\":true}");
 
-        ConfigWriter.writeAtomic(file, mapper, java.util.Map.of("schemaVersion", 1, "fresh", true));
+        ConfigWriter.writeAtomic(file, mapper, Map.of("schemaVersion", 1, "fresh", true));
 
         assertTrue(Files.readString(file).contains("fresh"), "the new content landed");
         assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")), "the temp file is moved, not left");
@@ -64,15 +73,13 @@ class ConfigDurabilityTest {
     void anEmptyFileIsDamageNotAFirstRun() throws IOException {
         // A store that exists is never written empty, so zero bytes is what a power cut leaves of a write the
         // OS had not flushed. It used to load as "no config yet", silently, and the next save made that
-        // permanent (data-loss review C5). Now it is reported, and a copy is kept like any other damage.
+        // permanent. Now it is reported, and a copy is kept like any other damage.
         Path file = dir.resolve("notes.json");
         Files.writeString(file, "");
-        List<com.editora.config.migration.ConfigLoadProblem> problems = new java.util.ArrayList<>();
+        List<ConfigLoadProblem> problems = new ArrayList<>();
         ConfigMigrations.readVersioned(file, new ObjectMapper(), new NoteStore(), ConfigSchema.NOTES, problems::add);
         assertEquals(1, problems.size());
-        assertEquals(
-                com.editora.config.migration.ConfigLoadProblem.Kind.UNREADABLE,
-                problems.get(0).kind());
+        assertEquals(ConfigLoadProblem.Kind.UNREADABLE, problems.get(0).kind());
         assertTrue(Files.exists(file.resolveSibling("notes.json.corrupt.bak")));
     }
 
@@ -114,13 +121,13 @@ class ConfigDurabilityTest {
         PausableExecutor exec = new PausableExecutor();
         ConfigWriter writer = new ConfigWriter(exec);
 
-        writer.enqueue(file, "{\"resurrected\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        writer.enqueue(file, "{\"resurrected\":true}".getBytes(StandardCharsets.UTF_8));
         writer.cancel(file); // reaches the queue before the (still-paused) drain
         exec.resume(); // now the drain runs — it must find nothing to write
         assertFalse(Files.exists(file), "a cancelled write must not land");
 
         // Sanity: without the cancel it does land (so the test proves the cancel, not a broken writer).
-        writer.enqueue(file, "{\"written\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        writer.enqueue(file, "{\"written\":true}".getBytes(StandardCharsets.UTF_8));
         writer.flush();
         assertTrue(Files.exists(file));
         writer.shutdown();
@@ -136,19 +143,19 @@ class ConfigDurabilityTest {
         Files.createDirectories(file.getParent());
         ConfigWriter writer = new ConfigWriter(); // real daemon writer thread
 
-        java.util.concurrent.CountDownLatch claimed = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch cancelDone = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch claimed = new CountDownLatch(1);
+        CountDownLatch cancelDone = new CountDownLatch(1);
         writer.afterBatchClaimedForTest = () -> {
             claimed.countDown();
             try {
-                cancelDone.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                cancelDone.await(5, TimeUnit.SECONDS);
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
             }
         };
 
-        writer.enqueue(file, "{\"resurrected\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        assertTrue(claimed.await(5, java.util.concurrent.TimeUnit.SECONDS), "the drain claimed the batch");
+        writer.enqueue(file, "{\"resurrected\":true}".getBytes(StandardCharsets.UTF_8));
+        assertTrue(claimed.await(5, TimeUnit.SECONDS), "the drain claimed the batch");
         writer.cancel(file); // the race: cancel AFTER the drain already claimed the bytes
         cancelDone.countDown(); // release the drain to finish (it must re-check `cancelled` and skip)
 
@@ -163,8 +170,8 @@ class ConfigDurabilityTest {
      * {@link #resume} is called. Lets a test fix the {@code enqueue}→{@code cancel}→drain ordering that the
      * real writer thread would otherwise race.
      */
-    private static final class PausableExecutor extends java.util.concurrent.AbstractExecutorService {
-        private final java.util.Queue<Runnable> queued = new java.util.ArrayDeque<>();
+    private static final class PausableExecutor extends AbstractExecutorService {
+        private final Queue<Runnable> queued = new ArrayDeque<>();
         private boolean paused = true;
 
         @Override
@@ -177,10 +184,10 @@ class ConfigDurabilityTest {
         }
 
         void resume() {
-            java.util.List<Runnable> toRun;
+            List<Runnable> toRun;
             synchronized (this) {
                 paused = false;
-                toRun = new java.util.ArrayList<>(queued);
+                toRun = new ArrayList<>(queued);
                 queued.clear();
             }
             toRun.forEach(Runnable::run);
@@ -190,7 +197,7 @@ class ConfigDurabilityTest {
         public void shutdown() {}
 
         @Override
-        public java.util.List<Runnable> shutdownNow() {
+        public List<Runnable> shutdownNow() {
             return List.of();
         }
 
@@ -205,7 +212,7 @@ class ConfigDurabilityTest {
         }
 
         @Override
-        public boolean awaitTermination(long timeout, java.util.concurrent.TimeUnit unit) {
+        public boolean awaitTermination(long timeout, TimeUnit unit) {
             return true;
         }
     }
@@ -213,7 +220,7 @@ class ConfigDurabilityTest {
     @Test
     void everyStoreIsWrittenAtomically() throws IOException {
         // A regression net: no config store may go back to mapper.writeValue(File, …), which truncates first.
-        List<String> offenders = new java.util.ArrayList<>();
+        List<String> offenders = new ArrayList<>();
         Path src = Path.of("src/main/java/com/editora/config");
         try (var files = Files.walk(src)) {
             for (Path f : files.filter(p -> p.toString().endsWith(".java")).toList()) {

@@ -1,9 +1,12 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.StopFilters;
@@ -12,8 +15,10 @@ import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
 import org.eclipse.lsp4j.debug.SetBreakpointsArguments;
+import org.eclipse.lsp4j.debug.Source;
 import org.eclipse.lsp4j.debug.SourceBreakpoint;
 import org.eclipse.lsp4j.debug.StackFrame;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -47,7 +52,7 @@ class BreakpointFiltersWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -105,7 +110,7 @@ class BreakpointFiltersWindowFxTest {
     }
 
     private static void await(String what, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(20));
+        Await.until(condition, what, Duration.ofSeconds(20));
     }
 
     private void run(String command) throws Exception {
@@ -117,7 +122,7 @@ class BreakpointFiltersWindowFxTest {
         f.setId(id);
         f.setName(name);
         f.setLine(line + 1);
-        org.eclipse.lsp4j.debug.Source source = new org.eclipse.lsp4j.debug.Source();
+        Source source = new Source();
         source.setPath(path);
         f.setSource(source);
         return f;
@@ -127,8 +132,7 @@ class BreakpointFiltersWindowFxTest {
      * Opens the script with a breakpoint on {@link #LINE} set up by {@code breakpoint}, starts it, and has the stack
      * be the line called from {@code caller}; the session.
      */
-    private FakeDebugAdapter.Session start(String caller, java.util.function.Consumer<EditorBuffer> breakpoint)
-            throws Exception {
+    private FakeDebugAdapter.Session start(String caller, Consumer<EditorBuffer> breakpoint) throws Exception {
         FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.openPath(script));
         await(
                 "orders.rb in front",
@@ -255,7 +259,7 @@ class BreakpointFiltersWindowFxTest {
         session.stop(session.mainThread, "breakpoint");
         await(
                 "written",
-                () -> call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
+                () -> call(() -> FxTestSupport.<CodeArea>field(debug.panel(), "console")
                         .getText()
                         .contains("saved val(o)")));
         await("and gone on", () -> continues(session) > before);

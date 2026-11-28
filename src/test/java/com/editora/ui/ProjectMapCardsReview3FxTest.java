@@ -1,24 +1,41 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 import javafx.event.Event;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TreeCell;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
+import javafx.scene.paint.Color;
+import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
+import com.editora.command.KeyDispatcher;
 import com.editora.editor.ControlNames;
+import com.editora.i18n.Messages;
+import com.editora.text.FoldRegions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -203,24 +220,23 @@ class ProjectMapCardsReview3FxTest {
                     column.tree(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.P, false, true, false, false));
             assertEquals(before, column.tree().getSelectionModel().getSelectedIndex(), "C-p moves up");
             @SuppressWarnings("unchecked")
-            var back = (java.util.function.Predicate<String>)
-                    column.node().getProperties().get(com.editora.command.KeyDispatcher.HANDLED_COMMANDS);
+            var back = (Predicate<String>) column.node().getProperties().get(KeyDispatcher.HANDLED_COMMANDS);
             assertTrue(back.test(ProjectMapPreview.STRUCTURE_COMMAND), "typed in the column it goes back");
             assertSame(card.editor(), map.scene().getFocusOwner());
 
             FxTestSupport.call(card, "rebuildEditorContextMenu", new Class<?>[] {int.class}, 0);
-            javafx.scene.control.ContextMenu menu = FxTestSupport.field(card, "editorContextMenu");
-            javafx.scene.control.MenuItem hide = ProjectMapPreview.flatten(menu.getItems()).stream()
-                    .filter(item -> com.editora.i18n.Messages.tr("project.map.preview.hideStructure")
-                            .equals(item.getText()))
+            ContextMenu menu = FxTestSupport.field(card, "editorContextMenu");
+            MenuItem hide = ProjectMapPreview.flatten(menu.getItems()).stream()
+                    .filter(item ->
+                            Messages.tr("project.map.preview.hideStructure").equals(item.getText()))
                     .findFirst()
                     .orElseThrow();
             hide.fire();
             assertFalse(card.structureShown(), "the card menu takes it off");
             FxTestSupport.call(card, "rebuildEditorContextMenu", new Class<?>[] {int.class}, 0);
             ProjectMapPreview.flatten(menu.getItems()).stream()
-                    .filter(item -> com.editora.i18n.Messages.tr("project.map.preview.showStructure")
-                            .equals(item.getText()))
+                    .filter(item ->
+                            Messages.tr("project.map.preview.showStructure").equals(item.getText()))
                     .findFirst()
                     .orElseThrow()
                     .fire();
@@ -240,21 +256,21 @@ class ProjectMapCardsReview3FxTest {
         await("the card opens on the package line", () -> firstVisible(card) == opening);
         FxTestSupport.runOnFx(() -> {
             assertEquals(opening, card.editor().getCurrentParagraph(), "the caret starts there too");
-            javafx.scene.control.Label status = FxTestSupport.field(card, "status");
+            Label status = FxTestSupport.field(card, "status");
             status.setText("Preview truncated · Colours for the first 3048 lines · Unsaved changes in the editor");
             card.resize(ProjectMapPreview.MIN_WIDTH, card.getHeight());
             card.applyCss();
             card.layout();
-            javafx.scene.layout.HBox bar = FxTestSupport.field(card, "titleBar");
+            HBox bar = FxTestSupport.field(card, "titleBar");
             bar.layout();
-            javafx.scene.control.Label title = FxTestSupport.field(card, "title");
-            javafx.scene.text.Text name = new javafx.scene.text.Text("ReconcilerControllerManager.java");
+            Label title = FxTestSupport.field(card, "title");
+            Text name = new Text("ReconcilerControllerManager.java");
             name.setFont(title.getFont());
             double wanted = Math.min(name.getLayoutBounds().getWidth(), ProjectMapPreview.MIN_WIDTH * 0.5);
             assertTrue(title.getWidth() >= wanted - 1, "the file's name keeps its room: " + title.getWidth());
             assertTrue(status.getWidth() < title.getWidth(), "the status gives way first");
             assertNotNull(ControlNames.tipText(status), "and is read in full from its tooltip");
-            javafx.scene.control.Button open = FxTestSupport.field(card, "open");
+            Button open = FxTestSupport.field(card, "open");
             // At least its preferred width (macOS snaps the laid-out width up to whole pixels).
             assertTrue(
                     open.getWidth() >= open.prefWidth(-1) - 0.5,
@@ -366,7 +382,7 @@ class ProjectMapCardsReview3FxTest {
         double[] row = {30, 610, 164, 24};
         double[] column = {20, 20, 180, 660};
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.layout.Pane pane = new javafx.scene.layout.Pane();
+            Pane pane = new Pane();
             pane.resize(1000, 700);
             MapCards cards = new MapCards(
                     new StubHost(
@@ -383,7 +399,7 @@ class ProjectMapCardsReview3FxTest {
                         MapCards.cardOverlapCost(
                                 placed.x(), placed.y(), placed.width(), placed.height(), List.of(chrome)),
                         1e-9,
-                        "covers nothing of " + java.util.Arrays.toString(chrome) + ": " + placed);
+                        "covers nothing of " + Arrays.toString(chrome) + ": " + placed);
             }
             assertTrue(placed.height() >= 220 && placed.width() >= 340, "and keeps at least its minimum: " + placed);
 
@@ -417,10 +433,9 @@ class ProjectMapCardsReview3FxTest {
 
             // The options menu lists them, the most recently used first, and brings one back.
             FxTestSupport.call(map.view(), "fillOpenCardsMenu", new Class<?>[0]);
-            javafx.scene.control.Menu menu = FxTestSupport.field(map.view(), "openCardsMenu");
-            List<String> labels = menu.getItems().stream()
-                    .map(javafx.scene.control.MenuItem::getText)
-                    .toList();
+            Menu menu = FxTestSupport.field(map.view(), "openCardsMenu");
+            List<String> labels =
+                    menu.getItems().stream().map(MenuItem::getText).toList();
             assertEquals(List.of("other.txt", "Big.java"), labels);
             menu.getItems().get(1).fire();
             assertInside(card, host);
@@ -439,10 +454,10 @@ class ProjectMapCardsReview3FxTest {
                     MapCards.drawnBounds(second));
             double ox = (double) FxTestSupport.call(overview, "x", new Class<?>[0]);
             double oy = (double) FxTestSupport.call(overview, "y", new Class<?>[0]);
-            javafx.scene.Node canvas = FxTestSupport.field(map.surface(), "overviewCanvas");
+            Node canvas = FxTestSupport.field(map.surface(), "overviewCanvas");
             double x = mark[0] + mark[2] / 2;
             double y = mark[1] + mark[3] / 2;
-            javafx.geometry.Point2D scene = canvas.localToScene(x, y);
+            Point2D scene = canvas.localToScene(x, y);
             Event.fireEvent(
                     canvas,
                     new MouseEvent(
@@ -476,7 +491,7 @@ class ProjectMapCardsReview3FxTest {
                         && drawn[1] >= 0
                         && drawn[0] + drawn[2] <= host.getWidth()
                         && drawn[1] + drawn[3] <= host.getHeight(),
-                "the card is back in view: " + java.util.Arrays.toString(drawn));
+                "the card is back in view: " + Arrays.toString(drawn));
     }
 
     /** A map with one row's site and the chrome given, for placement alone. */
@@ -512,8 +527,8 @@ class ProjectMapCardsReview3FxTest {
         }
 
         @Override
-        public java.util.Set<Path> expandedSnapshot() {
-            return java.util.Set.of();
+        public Set<Path> expandedSnapshot() {
+            return Set.of();
         }
 
         @Override
@@ -522,13 +537,13 @@ class ProjectMapCardsReview3FxTest {
         }
 
         @Override
-        public javafx.scene.paint.Color accent() {
-            return javafx.scene.paint.Color.BLUE;
+        public Color accent() {
+            return Color.BLUE;
         }
 
         @Override
-        public javafx.scene.paint.Color note() {
-            return javafx.scene.paint.Color.ORANGE;
+        public Color note() {
+            return Color.ORANGE;
         }
 
         @Override
@@ -558,8 +573,8 @@ class ProjectMapCardsReview3FxTest {
         }
 
         @Override
-        public javafx.scene.control.ContextMenu symbolMenu(ProjectMapModel.Entry entry, Runnable preview) {
-            return new javafx.scene.control.ContextMenu();
+        public ContextMenu symbolMenu(ProjectMapModel.Entry entry, Runnable preview) {
+            return new ContextMenu();
         }
 
         @Override
@@ -577,7 +592,7 @@ class ProjectMapCardsReview3FxTest {
         public void openAt(Path file, int line) {}
 
         @Override
-        public void openNarrowed(Path file, com.editora.text.FoldRegions.Region block) {}
+        public void openNarrowed(Path file, FoldRegions.Region block) {}
 
         @Override
         public void panBy(double dx, double dy) {}
@@ -585,7 +600,7 @@ class ProjectMapCardsReview3FxTest {
 
     private static void setDouble(Object target, String name, double value) {
         try {
-            java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+            Field field = target.getClass().getDeclaredField(name);
             field.setAccessible(true);
             field.setDouble(target, value);
         } catch (ReflectiveOperationException e) {
@@ -702,7 +717,7 @@ class ProjectMapCardsReview3FxTest {
         double x = cell.getWidth() - 20;
         double y = cell.getHeight() / 2;
         for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED)) {
-            javafx.geometry.Point2D scene = cell.localToScene(x, y);
+            Point2D scene = cell.localToScene(x, y);
             Event.fireEvent(
                     cell,
                     new MouseEvent(

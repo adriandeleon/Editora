@@ -5,16 +5,30 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.Tab;
+
+import com.editora.config.HistoryRevision;
+import com.editora.config.PathKeys;
 import com.editora.crypto.EncryptedFiles;
 import com.editora.crypto.Gpg;
 import com.editora.crypto.GpgKey;
 import com.editora.crypto.GpgTestHome;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.crypto.EncryptionState;
+import com.editora.history.HistoryBlobStore;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -53,7 +67,7 @@ class EncryptedFilesFxTest {
 
     @AfterAll
     static void cleanUp() throws Exception {
-        EncryptionCoordinator.gpgEnvironment = java.util.Map.of();
+        EncryptionCoordinator.gpgEnvironment = Map.of();
         if (home != null) {
             home.close();
         }
@@ -80,8 +94,7 @@ class EncryptedFilesFxTest {
         Object tab = FxTestSupport.call(fx.controller, "tabForPath", new Class<?>[] {Path.class}, file);
         return tab == null
                 ? null
-                : (EditorBuffer) FxTestSupport.call(
-                        fx.controller, "bufferOf", new Class<?>[] {javafx.scene.control.Tab.class}, tab);
+                : (EditorBuffer) FxTestSupport.call(fx.controller, "bufferOf", new Class<?>[] {Tab.class}, tab);
     }
 
     private static EditorBuffer open(FxWindowFixture fx, Path file) throws Exception {
@@ -120,9 +133,8 @@ class EncryptedFilesFxTest {
             assertTrue(state.recipients().get(0).you());
             assertEquals(adrian, state.recipients().get(0).id());
             assertTrue(FxTestSupport.callOnFx(buffer::isEditable));
-            String chip = FxTestSupport.callOnFx(
-                    () -> ((javafx.scene.control.Label) fx.controller.statusBar.encryptionNode()).getText());
-            assertEquals(com.editora.i18n.Messages.tr("encryption.chip.count", "1"), chip);
+            String chip = FxTestSupport.callOnFx(() -> ((Label) fx.controller.statusBar.encryptionNode()).getText());
+            assertEquals(Messages.tr("encryption.chip.count", "1"), chip);
 
             FxTestSupport.runOnFx(() -> {
                 buffer.getArea().appendText("more\n");
@@ -165,7 +177,7 @@ class EncryptedFilesFxTest {
             FxTestSupport.drainFx();
             assertNotNull(FxTestSupport.callOnFx(() -> buffer.encryption().notice()), "the Not saved banner");
             assertTrue(FxTestSupport.callOnFx(buffer::isDirty), "the edits stay");
-            assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(file)), "the file is untouched");
+            assertTrue(Arrays.equals(before, Files.readAllBytes(file)), "the file is untouched");
         }
     }
 
@@ -237,7 +249,7 @@ class EncryptedFilesFxTest {
             EditorBuffer buffer = open(fx, file);
             awaitUnlocked(buffer);
             assertEquals("diary\n", FxTestSupport.callOnFx(buffer::getContent));
-            assertEquals(List.of(com.editora.i18n.Messages.tr("encryption.passphrase.wrong"), "done"), said);
+            assertEquals(List.of(Messages.tr("encryption.passphrase.wrong"), "done"), said);
             EncryptionState state =
                     FxTestSupport.callOnFx(() -> buffer.encryption().state());
             assertEquals(EncryptionState.Mode.PASSPHRASE, state.mode());
@@ -360,10 +372,10 @@ class EncryptedFilesFxTest {
             EditorBuffer buffer = open(fx, plain);
             await("loaded", () -> !buffer.isLoading());
             HistoryCoordinator history = FxTestSupport.field(fx.controller, "historyCoordinator");
-            java.util.concurrent.CompletableFuture<Boolean> kept = new java.util.concurrent.CompletableFuture<>();
-            FxTestSupport.runOnFx(() -> history.recordDurably(
-                    plain, "# Client draft\n", com.editora.config.HistoryRevision.REASON_SAVE, kept::complete));
-            assertTrue(kept.get(30, java.util.concurrent.TimeUnit.SECONDS));
+            CompletableFuture<Boolean> kept = new CompletableFuture<>();
+            FxTestSupport.runOnFx(() ->
+                    history.recordDurably(plain, "# Client draft\n", HistoryRevision.REASON_SAVE, kept::complete));
+            assertTrue(kept.get(30, TimeUnit.SECONDS));
             EncryptionCoordinator encryption = fx.controller.fileWorkflows.encryption();
             encryption.picker = (request, choose) -> choose.accept(new RecipientPicker.Choice(
                     EncryptionState.Mode.PUBLIC_KEY,
@@ -377,10 +389,10 @@ class EncryptedFilesFxTest {
             FxTestSupport.runOnFx(encryption::encryptFile);
             await("the banner about the original", () -> buffer.encryption().notice() != null);
 
-            String copies = com.editora.i18n.Messages.tr("encryption.original.history", 1, "client.md");
+            String copies = Messages.tr("encryption.original.history", 1, "client.md");
             assertTrue(FxTestSupport.callOnFx(() -> bannerText(buffer)).contains(copies));
-            javafx.scene.control.Button delete = FxTestSupport.callOnFx(
-                    () -> bannerButton(buffer, com.editora.i18n.Messages.tr("encryption.original.deleteHistory")));
+            Button delete = FxTestSupport.callOnFx(
+                    () -> bannerButton(buffer, Messages.tr("encryption.original.deleteHistory")));
             assertNotNull(delete, "Delete History is offered");
             List<String> asked = new ArrayList<>();
             FxTestSupport.runOnFx(() -> {
@@ -393,7 +405,7 @@ class EncryptedFilesFxTest {
                     FxTestSupport.callOnFx(() -> PlainHistoryCopies.count(fx.shared.historyByProject(), plain)));
             assertFalse(FxTestSupport.callOnFx(() -> bannerText(buffer)).contains(copies), "the banner says so");
             assertNull(FxTestSupport.callOnFx(
-                    () -> bannerButton(buffer, com.editora.i18n.Messages.tr("encryption.original.deleteHistory"))));
+                    () -> bannerButton(buffer, Messages.tr("encryption.original.deleteHistory"))));
             assertTrue(Files.exists(plain), "the original is still offered for the trash");
         }
     }
@@ -412,10 +424,10 @@ class EncryptedFilesFxTest {
             FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.encryption().decryptToFile(buffer, file, target));
             await("decrypted onto the file", () -> "fresh secret\n".equals(Files.readString(target)));
 
-            com.editora.history.HistoryBlobStore blobs = FxTestSupport.field(fx.shared.historyService(), "blobs");
+            HistoryBlobStore blobs = FxTestSupport.field(fx.shared.historyService(), "blobs");
             List<String> kept = FxTestSupport.callOnFx(() -> {
                 List<String> texts = new ArrayList<>();
-                String key = com.editora.config.PathKeys.normalizedKey(target);
+                String key = PathKeys.normalizedKey(target);
                 for (var bucket : fx.shared.historyByProject().values()) {
                     for (var revision : bucket.getOrDefault(key, List.of())) {
                         texts.add(blobs.get(revision.sha256()));
@@ -450,25 +462,25 @@ class EncryptedFilesFxTest {
     }
 
     private static String bannerText(EditorBuffer buffer) {
-        javafx.scene.Node notice = buffer.encryption().notice();
-        if (!(notice instanceof javafx.scene.Parent parent)) {
+        Node notice = buffer.encryption().notice();
+        if (!(notice instanceof Parent parent)) {
             return "";
         }
         StringBuilder text = new StringBuilder();
-        for (javafx.scene.Node child : parent.getChildrenUnmodifiable()) {
-            if (child instanceof javafx.scene.control.Label label) {
+        for (Node child : parent.getChildrenUnmodifiable()) {
+            if (child instanceof Label label) {
                 text.append(label.getText());
             }
         }
         return text.toString();
     }
 
-    private static javafx.scene.control.Button bannerButton(EditorBuffer buffer, String text) {
-        if (!(buffer.encryption().notice() instanceof javafx.scene.Parent parent)) {
+    private static Button bannerButton(EditorBuffer buffer, String text) {
+        if (!(buffer.encryption().notice() instanceof Parent parent)) {
             return null;
         }
-        for (javafx.scene.Node child : parent.getChildrenUnmodifiable()) {
-            if (child instanceof javafx.scene.control.Button button && text.equals(button.getText())) {
+        for (Node child : parent.getChildrenUnmodifiable()) {
+            if (child instanceof Button button && text.equals(button.getText())) {
                 return button;
             }
         }

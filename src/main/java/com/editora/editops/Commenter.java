@@ -160,7 +160,7 @@ public final class Commenter {
 
     /**
      * As {@link #toggle(String, int, int, String)} for the buffer of {@code file} (null: untitled), whose extension
-     * picks a template's comment syntax ({@link TemplateComments}, HTML review 2 C109).
+     * picks a template's comment syntax ({@link TemplateComments}).
      */
     public static @Nullable Edit toggle(String text, int selStart, int selEnd, String language, @Nullable Path file) {
         if (intoHereDoc(text, selStart, selEnd, language)) {
@@ -174,7 +174,7 @@ public final class Commenter {
     }
 
     /**
-     * Toggle Comment in an HTML page or a PHP file, by what the selection is in (HTML review C3, C7): {@code /* *}{@code
+     * Toggle Comment in an HTML page or a PHP file, by what the selection is in: {@code /* *}{@code
      * /} in a {@code <style>}, {@code //} (and {@code /* *}{@code /}) in a script or a PHP block, {@code <!-- -->} in
      * the markup — where {@code <!--} in CSS is ignored, ends a classic script's line comment early and is a syntax
      * error in a module. A selection that runs from one of these into another is left alone (null: see
@@ -286,7 +286,7 @@ public final class Commenter {
 
     /**
      * Whether Toggle Comment on {@code [selStart, selEnd]} in a PHP file is refused because it starts on a line that
-     * holds only a {@code <?php} opener, or an {@code <?=} echo (HTML review 2 C109).
+     * holds only a {@code <?php} opener, or an {@code <?=} echo.
      */
     public static boolean onPhpOpener(String text, int selStart, int selEnd, String language) {
         int a = Math.min(selStart, selEnd);

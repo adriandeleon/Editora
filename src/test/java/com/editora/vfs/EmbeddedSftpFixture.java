@@ -1,25 +1,41 @@
 package com.editora.vfs;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.sshd.common.channel.RequestHandler;
+import org.apache.sshd.common.file.nativefs.NativeFileSystemFactory;
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
+import org.apache.sshd.common.session.ConnectionService;
 import org.apache.sshd.common.util.buffer.Buffer;
 import org.apache.sshd.common.util.buffer.BufferUtils;
+import org.apache.sshd.server.Environment;
+import org.apache.sshd.server.ExitCallback;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.channel.ChannelSession;
 import org.apache.sshd.server.command.Command;
+import org.apache.sshd.server.forward.AcceptAllForwardingFilter;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.apache.sshd.server.session.ServerSession;
+import org.apache.sshd.sftp.SftpModuleProperties;
 import org.apache.sshd.sftp.common.SftpConstants;
 import org.apache.sshd.sftp.server.FileHandle;
+import org.apache.sshd.sftp.server.Handle;
 import org.apache.sshd.sftp.server.SftpEventListener;
 import org.apache.sshd.sftp.server.SftpSubsystem;
 import org.apache.sshd.sftp.server.SftpSubsystemFactory;
@@ -55,17 +71,16 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
      * Every process the shell mode started. A real SSH server leaves them running when it stops, and so does
      * this one while it is up; {@link #close} ends them, so no test leaves programs behind for the next.
      */
-    private static final List<Process> STARTED = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<Process> STARTED = new CopyOnWriteArrayList<>();
 
     /** Every command line the server was asked to run (real-shell mode), in order. */
-    private final List<String> commands = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<String> commands = new CopyOnWriteArrayList<>();
 
     /** A command line containing this is never run: the connection drops as it arrives (see {@link #dropConnectionOnCommand}). */
     private final AtomicReference<String> dropOnCommand = new AtomicReference<>();
 
     /** How many of the next commands get a channel that closes before they start (see {@link #closeBeforeStart}). */
-    private final java.util.concurrent.atomic.AtomicInteger closeBeforeStart =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private final AtomicInteger closeBeforeStart = new AtomicInteger();
 
     /** What those channels print on stderr before closing, or null for nothing. */
     private volatile String closeBeforeStartSays;
@@ -73,11 +88,10 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
     /** The account's home directory on the host (real-shell mode): commands run with {@code HOME} here. */
     private final Path home;
 
-    private final java.util.concurrent.atomic.AtomicInteger logins = new java.util.concurrent.atomic.AtomicInteger();
+    private final AtomicInteger logins = new AtomicInteger();
 
     /** Keep-alive requests the server has received (each answered by the server's own handler after this count). */
-    private final java.util.concurrent.atomic.AtomicInteger keepAlives =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private final AtomicInteger keepAlives = new AtomicInteger();
 
     private EmbeddedSftpFixture(Path base, boolean realShell) throws Exception {
         serverRoot = Files.createDirectories(base.resolve("remote-root")).toRealPath();
@@ -94,8 +108,8 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
         });
         if (realShell) {
             // No chroot, so a path means the same file to SFTP and to the commands the server runs.
-            server.setFileSystemFactory(org.apache.sshd.common.file.nativefs.NativeFileSystemFactory.INSTANCE);
-            server.setForwardingFilter(org.apache.sshd.server.forward.AcceptAllForwardingFilter.INSTANCE);
+            server.setFileSystemFactory(NativeFileSystemFactory.INSTANCE);
+            server.setForwardingFilter(AcceptAllForwardingFilter.INSTANCE);
             server.setCommandFactory((channel, command) -> {
                 commands.add(command);
                 String needle = dropOnCommand.get();
@@ -115,13 +129,12 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
             server.setFileSystemFactory(new VirtualFileSystemFactory(serverRoot));
         }
         server.setSubsystemFactories(List.of(sftp));
-        List<org.apache.sshd.common.channel.RequestHandler<org.apache.sshd.common.session.ConnectionService>> global =
-                new java.util.ArrayList<>();
+        List<RequestHandler<ConnectionService>> global = new ArrayList<>();
         global.add((service, request, wantReply, buffer) -> {
             if (request.startsWith("keepalive@")) {
                 keepAlives.incrementAndGet();
             }
-            return org.apache.sshd.common.channel.RequestHandler.Result.Unsupported; // the next handler answers
+            return RequestHandler.Result.Unsupported; // the next handler answers
         });
         if (server.getGlobalRequestHandlers() != null) {
             global.addAll(server.getGlobalRequestHandlers());
@@ -217,7 +230,7 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
      * attributes and directory listings differ (numeric owners, {@code ls -l} long names).
      */
     public Path speakProtocolVersion(int version) throws Exception {
-        org.apache.sshd.sftp.SftpModuleProperties.SFTP_VERSION.set(server, version);
+        SftpModuleProperties.SFTP_VERSION.set(server, version);
         disconnect();
         return reconnect();
     }
@@ -309,10 +322,10 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
     private static final class ShellCommand implements Command {
         private final String commandLine;
         private final Path home;
-        private java.io.InputStream in;
-        private java.io.OutputStream out;
-        private java.io.OutputStream err;
-        private org.apache.sshd.server.ExitCallback exit;
+        private InputStream in;
+        private OutputStream out;
+        private OutputStream err;
+        private ExitCallback exit;
         private volatile Process process;
 
         ShellCommand(String commandLine, Path home) {
@@ -321,30 +334,29 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
         }
 
         @Override
-        public void setInputStream(java.io.InputStream in) {
+        public void setInputStream(InputStream in) {
             this.in = in;
         }
 
         @Override
-        public void setOutputStream(java.io.OutputStream out) {
+        public void setOutputStream(OutputStream out) {
             this.out = out;
         }
 
         @Override
-        public void setErrorStream(java.io.OutputStream err) {
+        public void setErrorStream(OutputStream err) {
             this.err = err;
         }
 
         @Override
-        public void setExitCallback(org.apache.sshd.server.ExitCallback callback) {
+        public void setExitCallback(ExitCallback callback) {
             this.exit = callback;
         }
 
         @Override
-        public void start(ChannelSession channel, org.apache.sshd.server.Environment env) throws IOException {
-            boolean linux = System.getProperty("os.name", "")
-                    .toLowerCase(java.util.Locale.ROOT)
-                    .contains("linux");
+        public void start(ChannelSession channel, Environment env) throws IOException {
+            boolean linux =
+                    System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux");
             List<String> argv =
                     linux ? List.of("setsid", "/bin/sh", "-c", commandLine) : List.of("/bin/sh", "-c", commandLine);
             ProcessBuilder builder = new ProcessBuilder(argv);
@@ -368,7 +380,7 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
             });
         }
 
-        private static Thread pump(java.io.InputStream from, java.io.OutputStream to, boolean closeTarget) {
+        private static Thread pump(InputStream from, OutputStream to, boolean closeTarget) {
             return Thread.ofVirtual().start(() -> {
                 byte[] buffer = new byte[8192];
                 try {
@@ -435,8 +447,7 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
     private final class FaultListener implements SftpEventListener {
 
         @Override
-        public void opening(ServerSession session, String remoteHandle, org.apache.sshd.sftp.server.Handle localHandle)
-                throws IOException {
+        public void opening(ServerSession session, String remoteHandle, Handle localHandle) throws IOException {
             if (fault.get() == Fault.CREATE
                     && localHandle instanceof FileHandle fileHandle
                     && staged(fileHandle.getFile())) {
@@ -498,8 +509,7 @@ public final class EmbeddedSftpFixture implements AutoCloseable {
         }
 
         @Override
-        public void moving(
-                ServerSession session, Path source, Path target, java.util.Collection<java.nio.file.CopyOption> options)
+        public void moving(ServerSession session, Path source, Path target, Collection<CopyOption> options)
                 throws IOException {
             if (fault.get() == Fault.MOVE && staged(source)) {
                 throw new IOException("injected remote move failure");

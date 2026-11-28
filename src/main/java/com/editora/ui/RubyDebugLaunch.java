@@ -9,6 +9,7 @@ import java.util.Map;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.ScriptLaunch;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.BlockingSites;
 import com.editora.run.RubyApps;
 import com.editora.run.RubyTests;
 import org.jspecify.annotations.Nullable;
@@ -71,7 +72,7 @@ final class RubyDebugLaunch {
         d.planOffFx(
                 "debug-ruby-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("RubyApps.plan");
+                    BlockingSites.enter("RubyApps.plan");
                     return RubyApps.plan(file, text, args, line, test, top, lookups());
                 },
                 a -> {

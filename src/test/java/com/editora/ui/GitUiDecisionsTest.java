@@ -4,8 +4,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.git.GitLog;
+import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.git.GitStatus.FileEntry;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -69,10 +72,10 @@ class GitUiDecisionsTest {
 
     @Test
     void aRemoteBranchSwitchesOnlyToTheLocalBranchThatTracksIt() {
-        List<com.editora.git.GitService.BranchInfo> local = List.of(
-                new com.editora.git.GitService.BranchInfo("main", "origin/main", 0, 0, false),
-                new com.editora.git.GitService.BranchInfo("feature/x", "", 0, 0, false),
-                new com.editora.git.GitService.BranchInfo("feature", "origin/feature", 0, 0, false));
+        List<GitService.BranchInfo> local = List.of(
+                new GitService.BranchInfo("main", "origin/main", 0, 0, false),
+                new GitService.BranchInfo("feature/x", "", 0, 0, false),
+                new GitService.BranchInfo("feature", "origin/feature", 0, 0, false));
         List<String> remotes = List.of("origin", "upstream", "team/eu");
 
         assertEquals(
@@ -108,7 +111,7 @@ class GitUiDecisionsTest {
                 new GitWindowCoordinator.RemoteCheckout(GitWindowCoordinator.RemoteCheckout.Kind.SWITCH, "my-feature"),
                 GitWindowCoordinator.remoteCheckout(
                         "origin/feature",
-                        List.of(new com.editora.git.GitService.BranchInfo("my-feature", "origin/feature", 0, 0, false)),
+                        List.of(new GitService.BranchInfo("my-feature", "origin/feature", 0, 0, false)),
                         remotes),
                 "no branch of the same name, but one that tracks it");
         assertEquals(
@@ -116,9 +119,8 @@ class GitUiDecisionsTest {
                 GitWindowCoordinator.remoteCheckout(
                         "upstream/feature",
                         List.of(
-                                new com.editora.git.GitService.BranchInfo("feature", "origin/feature", 0, 0, false),
-                                new com.editora.git.GitService.BranchInfo(
-                                        "up-feature", "upstream/feature", 0, 0, false)),
+                                new GitService.BranchInfo("feature", "origin/feature", 0, 0, false),
+                                new GitService.BranchInfo("up-feature", "upstream/feature", 0, 0, false)),
                         remotes),
                 "the same name tracks another remote, but another branch tracks this one: no question");
         assertEquals(
@@ -126,8 +128,8 @@ class GitUiDecisionsTest {
                 GitWindowCoordinator.remoteCheckout(
                         "origin/feature",
                         List.of(
-                                new com.editora.git.GitService.BranchInfo("alias", "origin/feature", 0, 0, false),
-                                new com.editora.git.GitService.BranchInfo("feature", "origin/feature", 0, 0, false)),
+                                new GitService.BranchInfo("alias", "origin/feature", 0, 0, false),
+                                new GitService.BranchInfo("feature", "origin/feature", 0, 0, false)),
                         remotes),
                 "several track it: the one of the same name wins");
     }
@@ -135,12 +137,12 @@ class GitUiDecisionsTest {
     @Test
     void theLogKeepsItsRefsFingerprintOnlyForALoadThatWorked() {
         String refs = "HEAD=refs/heads/main\nabc HEAD\n";
-        assertEquals(refs, GitWindowCoordinator.refsAfterLoad(refs, com.editora.git.GitLog.Page.EMPTY));
+        assertEquals(refs, GitWindowCoordinator.refsAfterLoad(refs, GitLog.Page.EMPTY));
         assertEquals(
                 "",
-                GitWindowCoordinator.refsAfterLoad(refs, com.editora.git.GitLog.Page.failed("fatal: bad revision")),
+                GitWindowCoordinator.refsAfterLoad(refs, GitLog.Page.failed("fatal: bad revision")),
                 "a failed page keeps no fingerprint, so the next Git command reloads it");
-        assertEquals("", GitWindowCoordinator.refsAfterLoad("", com.editora.git.GitLog.Page.EMPTY));
+        assertEquals("", GitWindowCoordinator.refsAfterLoad("", GitLog.Page.EMPTY));
     }
 
     /** R4-B1: a stage or unstage during a long log read does not restart it while the refs it read still hold. */
@@ -181,10 +183,9 @@ class GitUiDecisionsTest {
     @org.junit.jupiter.api.Test
     void theLogReloadsOnlyWhenItsRefsMoved() {
         String refs = "HEAD=refs/heads/main\nabc HEAD\nabc refs/heads/main\n";
-        org.junit.jupiter.api.Assertions.assertFalse(GitWindowCoordinator.logNeedsReload(refs, refs));
-        org.junit.jupiter.api.Assertions.assertTrue(
-                GitWindowCoordinator.logNeedsReload(refs, refs.replace("abc refs", "def refs")));
-        org.junit.jupiter.api.Assertions.assertTrue(GitWindowCoordinator.logNeedsReload("", refs));
-        org.junit.jupiter.api.Assertions.assertTrue(GitWindowCoordinator.logNeedsReload(refs, ""));
+        Assertions.assertFalse(GitWindowCoordinator.logNeedsReload(refs, refs));
+        Assertions.assertTrue(GitWindowCoordinator.logNeedsReload(refs, refs.replace("abc refs", "def refs")));
+        Assertions.assertTrue(GitWindowCoordinator.logNeedsReload("", refs));
+        Assertions.assertTrue(GitWindowCoordinator.logNeedsReload(refs, ""));
     }
 }

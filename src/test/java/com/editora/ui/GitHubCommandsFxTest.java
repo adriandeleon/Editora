@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -11,10 +12,12 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 
+import com.editora.editor.EditorBuffer;
 import com.editora.github.GitHubListQuery;
 import com.editora.github.PrListParser;
 import com.editora.github.RunListParser;
@@ -126,8 +129,7 @@ class GitHubCommandsFxTest {
         }
         if (base != null) {
             try (var paths = Files.walk(base)) {
-                for (Path path :
-                        paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                     Files.deleteIfExists(path);
                 }
             }
@@ -464,7 +466,7 @@ class GitHubCommandsFxTest {
         assertEquals(List.of("run rerun 51 --failed", "run rerun 52"), calls("run rerun"));
 
         // G12: a cancel asks first; declined, gh is not run.
-        List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Confirm.Question> asked = new CopyOnWriteArrayList<>();
         Confirm.answerWith(question -> {
             asked.add(question);
             return false;
@@ -549,8 +551,7 @@ class GitHubCommandsFxTest {
         } finally {
             FxTestSupport.runOnFx(() -> {
                 for (Tab tab : List.copyOf(w.area.tabs())) {
-                    if (tab.getUserData() instanceof com.editora.editor.EditorBuffer buffer
-                            && outside.equals(buffer.getPath())) {
+                    if (tab.getUserData() instanceof EditorBuffer buffer && outside.equals(buffer.getPath())) {
                         w.area.remove(tab);
                     }
                 }
@@ -592,8 +593,7 @@ class GitHubCommandsFxTest {
         Object panel = FxTestSupport.<BuildOutput>field(w.fx.controller, "buildOutputPanel")
                 .panel();
         Map<Object, Object> consoles = FxTestSupport.field(panel, "consoles");
-        return FxTestSupport.<javafx.scene.control.Label>field(consoles.get(github), "status")
-                .getText();
+        return FxTestSupport.<Label>field(consoles.get(github), "status").getText();
     }
 
     /** The text of the Output window's CI console ({@code ""} before the first log). FX thread. */

@@ -1,13 +1,17 @@
 package com.editora.lsp;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import com.editora.editorconfig.EditorConfig;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -79,7 +83,7 @@ class JavaProjectSettingsTest {
                 java.get("format"));
     }
 
-    /** An edited profile gets a new URL, which is what makes jdtls read it again (third review AN5). */
+    /** An edited profile gets a new URL, which is what makes jdtls read it again. */
     @Test
     void anEditedProfileIsSentUnderANewNameAndAnUnchangedOneUnderTheSame() throws Exception {
         Path profile = root.resolve("eclipse-formatter.xml");
@@ -97,7 +101,7 @@ class JavaProjectSettingsTest {
 
     /**
      * The copies are this process's own: a private folder no other user can guess or write, and a copy that does
-     * not hold what its name says is written again (fourth review DF2).
+     * not hold what its name says is written again.
      */
     @Test
     void theCopiesArePrivateAndCheckedBeforeUse() throws Exception {
@@ -108,9 +112,7 @@ class JavaProjectSettingsTest {
         assertTrue(dir.getFileName().toString().startsWith("editora-formatter-profiles-"), dir.toString());
         assertTrue(!dir.getFileName().toString().equals("editora-formatter-profiles"), "not the shared name");
         if (dir.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-            assertEquals(
-                    java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"),
-                    Files.getPosixFilePermissions(dir));
+            assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(dir));
         }
         Files.writeString(copy, "<profiles>planted</profiles>");
         assertEquals(copy, JavaProjectSettings.contentAddressed(profile));
@@ -136,7 +138,7 @@ class JavaProjectSettingsTest {
         Map<?, ?> settings =
                 (Map<?, ?>) ((Map<?, ?>) JavaProjectSettings.forRoot(root).get("format")).get("settings");
         assertEquals(JavaProjectSettings.EMPTY_NAME, settings.get("profile"));
-        String empty = Files.readString(Path.of(java.net.URI.create((String) settings.get("url"))));
+        String empty = Files.readString(Path.of(URI.create((String) settings.get("url"))));
         assertTrue(empty.contains("CodeFormatterProfile") && !empty.contains("<setting"), empty);
         assertEquals(
                 settings,
@@ -181,7 +183,7 @@ class JavaProjectSettingsTest {
     }
 
     private static void age(Path p) throws Exception {
-        Files.setLastModifiedTime(p, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000));
+        Files.setLastModifiedTime(p, FileTime.fromMillis(System.currentTimeMillis() - 60_000));
     }
 
     /** F7: the answer is kept while nothing it was read from changed, and worked out again when something did. */
@@ -201,8 +203,7 @@ class JavaProjectSettingsTest {
 
         List<Path> first = JavaProjectSettings.styleFolders(root);
         assertEquals(List.of(style), first);
-        org.junit.jupiter.api.Assertions.assertSame(
-                first, JavaProjectSettings.styleFolders(root), "nothing changed: nothing read again");
+        Assertions.assertSame(first, JavaProjectSettings.styleFolders(root), "nothing changed: nothing read again");
 
         Files.writeString(pom, "<project><eclipse><file>other/acme.xml</file></eclipse></project>");
         assertEquals(List.of(other), JavaProjectSettings.styleFolders(root), "the build names another profile");

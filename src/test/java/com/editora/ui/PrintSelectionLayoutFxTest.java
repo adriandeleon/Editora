@@ -8,8 +8,10 @@ import java.util.concurrent.TimeUnit;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.layout.HBox;
+import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 
+import com.editora.print.CodePrintLayout;
 import com.editora.print.PrintService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -79,8 +81,7 @@ class PrintSelectionLayoutFxTest {
                     assertEquals(List.of("998", "999", "1000", "1001"), gutter);
                     assertEquals(List.of("line 998", "line 999", "line 1000", "line 1001"), code);
                     Text widest = new Text("1001");
-                    widest.setFont(
-                            javafx.scene.text.Font.font("JetBrains Mono", com.editora.print.CodePrintLayout.FONT_SIZE));
+                    widest.setFont(Font.font("JetBrains Mono", CodePrintLayout.FONT_SIZE));
                     assertTrue(
                             gutterWidth >= widest.getLayoutBounds().getWidth(),
                             "four digits must fit a gutter sized for a four-line excerpt: " + gutterWidth);

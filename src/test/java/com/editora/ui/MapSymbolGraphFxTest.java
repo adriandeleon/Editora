@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Project Map's Symbol Graph card (Map code browser round 2): a declaration with its callers, callees, supertypes
+ * The Project Map's Symbol Graph card: a declaration with its callers, callees, supertypes
  * and subtypes around it, walked with Enter and Back.
  */
 @Tag("fx")

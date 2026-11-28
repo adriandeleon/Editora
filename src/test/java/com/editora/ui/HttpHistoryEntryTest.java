@@ -1,6 +1,8 @@
 package com.editora.ui;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -106,7 +108,7 @@ class HttpHistoryEntryTest {
     }
 
     @Test
-    void theSecretValuesARunReadAreMaskedInTheSavedHistory(@org.junit.jupiter.api.io.TempDir java.nio.file.Path config)
+    void theSecretValuesARunReadAreMaskedInTheSavedHistory(@org.junit.jupiter.api.io.TempDir Path config)
             throws Exception {
         String secret = "FAKE-SECRET-42";
         String spaced = "fake secret/ü"; // goes out percent-encoded in the URL
@@ -139,12 +141,12 @@ class HttpHistoryEntryTest {
                 details);
         HttpHistoryEntry e = new HttpHistoryEntry(ex, null, 0, 0, false, false, false);
         HttpResponseHistory.Response stored = e.toStored(List.of(secret, spaced, "ab"));
-        com.editora.config.HttpResponseHistory store = new com.editora.config.HttpResponseHistory(config);
-        java.nio.file.Path file = config.resolve("s.http");
+        HttpResponseHistory store = new HttpResponseHistory(config);
+        Path file = config.resolve("s.http");
         HttpResponseHistory.Stored state = new HttpResponseHistory.Stored();
         state.responses.add(stored);
         store.save(file, state);
-        String onDisk = java.nio.file.Files.readString(store.fileFor(file));
+        String onDisk = Files.readString(store.fileFor(file));
         assertFalse(onDisk.contains(secret), onDisk);
         assertFalse(onDisk.contains("fake%20secret%2F%C3%BC"), onDisk);
         assertTrue(onDisk.contains("key=" + HttpResponseHistory.MASK), onDisk);

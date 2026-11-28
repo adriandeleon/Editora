@@ -1,5 +1,6 @@
 package com.editora.text;
 
+import java.util.HashSet;
 import java.util.List;
 
 import com.editora.text.FoldRegions.Region;
@@ -423,7 +424,7 @@ class FoldRegionsTest {
         assertTrue(hasRegion(regions, 11, 13), "a self-closing tag written over lines: " + regions);
         assertTrue(hasRegion(regions, 4, 8), "the map call: " + regions);
         assertTrue(hasRegion(regions, 0, 16), "the function: " + regions);
-        assertEquals(regions.size(), new java.util.HashSet<>(regions).size(), "no region twice: " + regions);
+        assertEquals(regions.size(), new HashSet<>(regions).size(), "no region twice: " + regions);
         assertTrue(FoldRegions.detect(jsx, "javascript").containsAll(regions), "a .js file reads JSX the same way");
     }
 

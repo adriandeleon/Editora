@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -11,6 +12,7 @@ import javafx.collections.ObservableList;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -91,7 +93,7 @@ class AgentPermissionFxTest {
             CompletableFuture<String> answer = coordinator.requestPermission("Edit a file", options);
             DialogPane pane = awaitDialog();
             // A standing "never" is not something a stray key should set either: Cancel, which decides nothing.
-            assertEquals(javafx.scene.control.ButtonType.CANCEL.getText(), focusedButton(pane));
+            assertEquals(ButtonType.CANCEL.getText(), focusedButton(pane));
             press(pane, KeyCode.SPACE);
             FxTestSupport.drainFx();
             assertFalse(answer.isDone());
@@ -201,7 +203,7 @@ class AgentPermissionFxTest {
     }
 
     /** {@code task}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> task) {
+    private static <T> T onFx(Callable<T> task) {
         try {
             return FxTestSupport.callOnFx(task);
         } catch (Exception e) {

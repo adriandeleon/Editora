@@ -1,5 +1,8 @@
 package com.editora.editops;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -109,8 +112,8 @@ class TextNavTest {
     // --- subword navigation (camelCase / snake_case) ---
 
     /** Walks nextSubwordBoundary from 0, returning the pieces it steps over. */
-    private static java.util.List<String> forwardParts(String text) {
-        java.util.List<String> parts = new java.util.ArrayList<>();
+    private static List<String> forwardParts(String text) {
+        List<String> parts = new ArrayList<>();
         int i = 0;
         while (i < text.length()) {
             int next = TextNav.nextSubwordBoundary(text, i);
@@ -125,25 +128,25 @@ class TextNavTest {
 
     @Test
     void forwardSplitsCamelCase() {
-        assertEquals(java.util.List.of("get", "User", "Name"), forwardParts("getUserName"));
+        assertEquals(List.of("get", "User", "Name"), forwardParts("getUserName"));
     }
 
     @Test
     void forwardSplitsAcronyms() {
-        assertEquals(java.util.List.of("HTML", "Parser"), forwardParts("HTMLParser"));
-        assertEquals(java.util.List.of("parse", "XML", "Doc"), forwardParts("parseXMLDoc"));
+        assertEquals(List.of("HTML", "Parser"), forwardParts("HTMLParser"));
+        assertEquals(List.of("parse", "XML", "Doc"), forwardParts("parseXMLDoc"));
     }
 
     @Test
     void forwardSplitsSnakeAndKebab() {
         // separators are skipped like whitespace and consumed at the start of the next step
-        assertEquals(java.util.List.of("foo", "_bar", "_baz"), forwardParts("foo_bar_baz"));
-        assertEquals(java.util.List.of("foo", "-bar"), forwardParts("foo-bar"));
+        assertEquals(List.of("foo", "_bar", "_baz"), forwardParts("foo_bar_baz"));
+        assertEquals(List.of("foo", "-bar"), forwardParts("foo-bar"));
     }
 
     @Test
     void forwardSplitsLetterDigitTransitions() {
-        assertEquals(java.util.List.of("foo", "42", "bar"), forwardParts("foo42bar"));
+        assertEquals(List.of("foo", "42", "bar"), forwardParts("foo42bar"));
     }
 
     @Test

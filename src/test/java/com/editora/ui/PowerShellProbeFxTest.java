@@ -6,6 +6,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
@@ -13,9 +17,11 @@ import com.editora.dap.DapManager;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.InstalledAdapter;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import com.editora.text.LspDiagnostic;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -55,7 +61,7 @@ class PowerShellProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** PSES's release folder; skips without the opt-in, pwsh or PSES. */
@@ -158,12 +164,12 @@ class PowerShellProbeFxTest {
     }
 
     private static String console(DebugCoordinator debug) {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                .getText());
+        return call(
+                () -> FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
     }
 
     private static String runOutput(MainController c) {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(c.runCoordinator.panel(), "output")
+        return call(() -> FxTestSupport.<CodeArea>field(c.runCoordinator.panel(), "output")
                 .getText());
     }
 
@@ -172,13 +178,12 @@ class PowerShellProbeFxTest {
                 name + " = " + value,
                 60,
                 () -> call(() -> {
-                    javafx.scene.control.TreeView<DebugPanel.VarRow> tree =
-                            FxTestSupport.field(debug.panel(), "variables");
+                    TreeView<DebugPanel.VarRow> tree = FxTestSupport.field(debug.panel(), "variables");
                     return tree.getRoot() != null && find(tree.getRoot(), name, value);
                 }));
     }
 
-    private static boolean find(javafx.scene.control.TreeItem<DebugPanel.VarRow> item, String name, String value) {
+    private static boolean find(TreeItem<DebugPanel.VarRow> item, String name, String value) {
         DebugPanel.VarRow row = item.getValue();
         if (row != null && name.equals(row.name()) && value.equals(row.value())) {
             return true;
@@ -207,8 +212,7 @@ class PowerShellProbeFxTest {
         Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
-    private static void await(
-            String what, int seconds, BooleanSupplier condition, java.util.function.Supplier<String> why)
+    private static void await(String what, int seconds, BooleanSupplier condition, Supplier<String> why)
             throws InterruptedException {
         try {
             await(what, seconds, condition);

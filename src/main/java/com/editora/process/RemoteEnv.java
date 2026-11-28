@@ -1,8 +1,11 @@
 package com.editora.process;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
 import org.jspecify.annotations.Nullable;
 
@@ -43,7 +46,7 @@ public record RemoteEnv(
      * Exported variables that describe the login session rather than the account's setup, or that Editora
      * sets itself: never carried over to a command.
      */
-    private static final java.util.Set<String> SESSION = java.util.Set.of(
+    private static final Set<String> SESSION = Set.of(
             "PATH",
             "HOME",
             "USER",
@@ -84,8 +87,7 @@ public record RemoteEnv(
             "XDG_VTNR",
             "MOTD_SHOWN");
 
-    private static final java.util.List<String> SESSION_PREFIXES =
-            java.util.List.of("SSH_", "BASH_", "ZSH_", "HIST", "LC_", "EDITORA_");
+    private static final List<String> SESSION_PREFIXES = List.of("SSH_", "BASH_", "ZSH_", "HIST", "LC_", "EDITORA_");
 
     /** At most this many variables, each no longer than this, are carried: a command line has its limits. */
     static final int MAX_VARIABLES = 200;
@@ -157,7 +159,7 @@ public record RemoteEnv(
         if (from < 0 || to < 0) {
             return out;
         }
-        java.util.Set<String> broken = new java.util.HashSet<>();
+        Set<String> broken = new HashSet<>();
         String last = null;
         for (String line : lines.subList(from + 1, from + to)) {
             int eq = line.indexOf('=');
@@ -181,7 +183,7 @@ public record RemoteEnv(
     static Map<String, String> profile(Map<String, String> base, Map<String, String> login) {
         Map<String, String> out = new LinkedHashMap<>();
         int total = 0;
-        for (Map.Entry<String, String> e : new java.util.TreeMap<>(login).entrySet()) {
+        for (Map.Entry<String, String> e : new TreeMap<>(login).entrySet()) {
             String name = e.getKey();
             String value = e.getValue();
             if (value.equals(base.get(name))

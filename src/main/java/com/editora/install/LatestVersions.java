@@ -11,12 +11,14 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -46,7 +48,7 @@ public final class LatestVersions {
 
         /** A stable key for remembering what a lookup found. */
         public String key() {
-            return registry.name().toLowerCase(java.util.Locale.ROOT) + ":" + name;
+            return registry.name().toLowerCase(Locale.ROOT) + ":" + name;
         }
 
         /** The endpoint that answers with the latest release. */
@@ -108,7 +110,7 @@ public final class LatestVersions {
                 case GITHUB ->
                     root.path("draft").asBoolean(false)
                                     || root.path("prerelease").asBoolean(false)
-                            ? com.fasterxml.jackson.databind.node.MissingNode.getInstance()
+                            ? MissingNode.getInstance()
                             : root.path("tag_name");
             };
             String text = v.isTextual() ? v.asText().strip() : "";

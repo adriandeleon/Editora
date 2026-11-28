@@ -1,8 +1,13 @@
 package com.editora.editor.minimap;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
+import javafx.animation.Animation;
 import javafx.animation.AnimationTimer;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
@@ -22,9 +27,11 @@ import com.editora.editor.git.GitHunk;
 import com.editora.editor.todo.TodoColors;
 import com.editora.editor.todo.TodoMark;
 import com.editora.markdown.MarkdownLint;
+import com.editora.perf.AfterFirstPaint;
 import com.editora.text.LspDiagnostic;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
+import org.reactfx.Subscription;
 
 /**
  * A lightweight document overview ("minimap") drawn beside the editor. Each paragraph is rendered
@@ -98,7 +105,7 @@ public final class Minimap extends Region {
     /** When the last content render ran, for {@link MinimapPacing}; zero before the first. */
     private long lastRenderNanos;
     /** Holds an edit-driven render back until {@link MinimapPacing}'s interval has passed. */
-    private final javafx.animation.PauseTransition pacedRender = new javafx.animation.PauseTransition();
+    private final PauseTransition pacedRender = new PauseTransition();
     /** Re-entrancy guard. A render ends in {@link #drawViewport}, whose {@code firstVisibleParToAllParIndex()}
      *  can force a {@code VirtualFlow} layout that settles the editor's viewport and fires the
      *  {@code estimatedScrollYProperty} listener — re-entering {@link #redraw}/{@link #renderContent}
@@ -116,22 +123,19 @@ public final class Minimap extends Region {
      */
     private final AfterLayoutPaint afterLayout;
     /** Holds the content render back while the column is still being resized; see {@link #layoutChildren}. */
-    private final javafx.animation.PauseTransition resizeRender =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(RESIZE_SETTLE_MILLIS));
+    private final PauseTransition resizeRender = new PauseTransition(javafx.util.Duration.millis(RESIZE_SETTLE_MILLIS));
 
     private static final double RESIZE_SETTLE_MILLIS = 120;
 
     /** Content renders run by all minimaps — the test seam for "one render per tab switch / resize drag". */
-    static final java.util.concurrent.atomic.AtomicInteger RENDERS_FOR_TEST =
-            new java.util.concurrent.atomic.AtomicInteger();
+    static final AtomicInteger RENDERS_FOR_TEST = new AtomicInteger();
     /**
      * Content renders run by this minimap. A test that asserts "no render yet" reads this rather than
      * {@link #RENDERS_FOR_TEST}, which also counts minimaps other tests left alive in the same JVM.
      */
     private int rendersForTest;
     /** Renders that found the cached image already right and skipped the draw and snapshot. */
-    static final java.util.concurrent.atomic.AtomicInteger UNCHANGED_FOR_TEST =
-            new java.util.concurrent.atomic.AtomicInteger();
+    static final AtomicInteger UNCHANGED_FOR_TEST = new AtomicInteger();
     /** A content render is queued for this pulse; see {@link #renderContent}. */
     private boolean renderPending;
     /** False until the first content render has run, which is the one held back until after first paint. */
@@ -139,18 +143,18 @@ public final class Minimap extends Region {
     /** Visual width of a tab character, in columns. */
     private int tabSize = 4;
     /** LSP diagnostics drawn as colored stripes on the right edge (IntelliJ-style); never cached. */
-    private java.util.List<LspDiagnostic> diagnostics = java.util.List.of();
+    private List<LspDiagnostic> diagnostics = List.of();
     /** Gate for the diagnostic stripes: only drawn when LSP is active for this buffer. */
     private boolean diagnosticsEnabled;
     /** TODO/highlight matches drawn as colored stripes on the LEFT edge (so they never clash with the
      *  right-edge diagnostics); never cached. */
-    private java.util.List<TodoMark> todoMarks = java.util.List.of();
+    private List<TodoMark> todoMarks = List.of();
 
     private boolean todoEnabled;
 
     /** Markdown-lint warnings drawn as right-edge stripes (Markdown buffers have no LSP diagnostics, so
      *  the right edge is free); never cached. */
-    private java.util.List<MarkdownLint.Diagnostic> lintMarks = java.util.List.of();
+    private List<MarkdownLint.Diagnostic> lintMarks = List.of();
 
     private boolean lintEnabled;
 
@@ -159,7 +163,7 @@ public final class Minimap extends Region {
      * drawn as a thin stripe at the left edge. Asked for again only after {@link #gitMarksChanged()}: a
      * scroll repaint reads the array it already has.
      */
-    private java.util.function.Supplier<int[]> gitMarkSource = () -> NO_GIT_MARKS;
+    private Supplier<int[]> gitMarkSource = () -> NO_GIT_MARKS;
 
     private int[] gitMarks = NO_GIT_MARKS;
     private boolean gitMarksStale;
@@ -183,7 +187,7 @@ public final class Minimap extends Region {
     public static final Duration SETTLE = Duration.ofMillis(200);
 
     /** This minimap's own settle timer, until an owner's settled-edit dispatcher takes over. */
-    private org.reactfx.Subscription settleTimer;
+    private Subscription settleTimer;
 
     private boolean settledExternally;
 
@@ -278,7 +282,7 @@ public final class Minimap extends Region {
     }
 
     /** Sets where the Git change marks come from; they are read on the next repaint. */
-    public void setGitMarks(java.util.function.Supplier<int[]> source) {
+    public void setGitMarks(Supplier<int[]> source) {
         gitMarkSource = source == null ? () -> NO_GIT_MARKS : source;
         gitMarksChanged();
     }
@@ -366,11 +370,11 @@ public final class Minimap extends Region {
     }
 
     /** Sets the LSP diagnostics drawn as right-edge severity stripes; a cheap stripe-only repaint. */
-    public void setDiagnostics(java.util.List<LspDiagnostic> diagnostics) {
+    public void setDiagnostics(List<LspDiagnostic> diagnostics) {
         if (follower != null) {
             follower.setDiagnostics(diagnostics);
         }
-        java.util.List<LspDiagnostic> now = diagnostics == null ? java.util.List.of() : diagnostics;
+        List<LspDiagnostic> now = diagnostics == null ? List.of() : diagnostics;
         if (now.isEmpty() && this.diagnostics.isEmpty()) {
             return; // an LSP buffer clears its (already empty) list on every keystroke
         }
@@ -391,11 +395,11 @@ public final class Minimap extends Region {
     }
 
     /** Sets the TODO/highlight matches drawn as left-edge stripes; a cheap stripe-only repaint. */
-    public void setTodoMarks(java.util.List<TodoMark> marks) {
+    public void setTodoMarks(List<TodoMark> marks) {
         if (follower != null) {
             follower.setTodoMarks(marks);
         }
-        java.util.List<TodoMark> now = marks == null ? java.util.List.of() : marks;
+        List<TodoMark> now = marks == null ? List.of() : marks;
         if (now.isEmpty() && this.todoMarks.isEmpty()) {
             return;
         }
@@ -416,11 +420,11 @@ public final class Minimap extends Region {
     }
 
     /** Sets the Markdown-lint warnings drawn as right-edge stripes; a cheap stripe-only repaint. */
-    public void setLintMarks(java.util.List<MarkdownLint.Diagnostic> marks) {
+    public void setLintMarks(List<MarkdownLint.Diagnostic> marks) {
         if (follower != null) {
             follower.setLintMarks(marks);
         }
-        java.util.List<MarkdownLint.Diagnostic> now = marks == null ? java.util.List.of() : marks;
+        List<MarkdownLint.Diagnostic> now = marks == null ? List.of() : marks;
         if (now.isEmpty() && this.lintMarks.isEmpty()) {
             return;
         }
@@ -809,7 +813,7 @@ public final class Minimap extends Region {
         // while the file is read), so two of them prove nothing: the render (a snapshot the FX thread waits for)
         // landed just before the file's first frame. The launch's first-paint gate counts from that frame
         // (startup R3); outside a launch it is open and the frames count from now, as before.
-        com.editora.perf.AfterFirstPaint.run(afterTwoFrames::start);
+        AfterFirstPaint.run(afterTwoFrames::start);
     }
 
     /**
@@ -825,7 +829,7 @@ public final class Minimap extends Region {
         long wait = MinimapPacing.delayMillis(area.getParagraphs().size(), System.nanoTime() - lastRenderNanos);
         if (wait <= 0) {
             renderContent();
-        } else if (pacedRender.getStatus() != javafx.animation.Animation.Status.RUNNING) {
+        } else if (pacedRender.getStatus() != Animation.Status.RUNNING) {
             pacedRender.setDuration(javafx.util.Duration.millis(wait));
             pacedRender.playFromStart();
         }

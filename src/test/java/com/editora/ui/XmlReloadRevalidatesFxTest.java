@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A schema reloaded from disk is saved as far as lemminx can tell, so the files using it are revalidated: lemminx
- * does that only on {@code didSave}, and a reload sent only {@code didChange} (XML/pom review 4, B31).
+ * does that only on {@code didSave}, and a reload sent only {@code didChange}.
  */
 @Tag("fx")
 class XmlReloadRevalidatesFxTest {

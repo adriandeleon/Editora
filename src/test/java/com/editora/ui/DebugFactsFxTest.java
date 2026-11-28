@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,7 +35,7 @@ class DebugFactsFxTest {
     void aLookThatFailsSaysWhyAndIsNotTriedAgainForever() throws Exception {
         DebugPlanning.planner = (name, task) -> task.run();
         Looked<String, Boolean> disk = new Looked<>("test-look", key -> {
-            throw new java.io.UncheckedIOException(new java.io.IOException("host gone"));
+            throw new UncheckedIOException(new IOException("host gone"));
         });
         List<String> said = new ArrayList<>();
         int[] again = {0};

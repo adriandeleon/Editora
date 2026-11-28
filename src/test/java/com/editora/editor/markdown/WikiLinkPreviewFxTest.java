@@ -3,8 +3,10 @@ package com.editora.editor.markdown;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import javax.imageio.ImageIO;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -171,7 +173,7 @@ class WikiLinkPreviewFxTest {
 
     @Test
     void anEmbeddedPictureIsShownAndAnEmbeddedNoteIsALink(@TempDir Path dir) throws Exception {
-        javax.imageio.ImageIO.write(
+        ImageIO.write(
                 new BufferedImage(30, 10, BufferedImage.TYPE_INT_RGB),
                 "png",
                 dir.resolve("pic.png").toFile());
@@ -182,7 +184,7 @@ class WikiLinkPreviewFxTest {
                 EditorFx.checkOnFx(() -> pane.preview().column().lookupAll(".md-image").stream()
                         .anyMatch(n -> ((ImageView) n).getImage() != null)),
                 "the embedded picture never loaded",
-                java.time.Duration.ofSeconds(15));
+                Duration.ofSeconds(15));
         // The note's link is styled once the folder's notes are known (a render after the picture's): wait for it.
         Await.until(
                 EditorFx.checkOnFx(

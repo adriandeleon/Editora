@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 
 import com.editora.AppInfo;
+import com.editora.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -64,7 +65,7 @@ public final class ProblemReport {
         if (fx != null && !fx.isBlank()) {
             lines.add("JavaFX: " + fx);
         }
-        lines.add("OS: " + com.editora.Os.description());
+        lines.add("OS: " + Os.description());
         lines.add("Locale: " + Locale.getDefault().toLanguageTag());
         lines.add("Install: " + installKind(System.getProperty("jpackage.app-path"), AppInfo.isSnapshot()));
         lines.add("Plugins: " + (plugins.isEmpty() ? "none" : String.join(", ", plugins)));

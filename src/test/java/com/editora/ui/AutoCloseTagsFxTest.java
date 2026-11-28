@@ -2,6 +2,10 @@ package com.editora.ui;
 
 import java.util.List;
 
+import javafx.event.Event;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TagTyping;
 import org.fxmisc.richtext.CodeArea;
@@ -41,17 +45,7 @@ class AutoCloseTagsFxTest {
     }
 
     private static void typeKey(CodeArea area, String ch) {
-        javafx.event.Event.fireEvent(
-                area,
-                new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_TYPED,
-                        ch,
-                        ch,
-                        javafx.scene.input.KeyCode.UNDEFINED,
-                        false,
-                        false,
-                        false,
-                        false));
+        Event.fireEvent(area, new KeyEvent(KeyEvent.KEY_TYPED, ch, ch, KeyCode.UNDEFINED, false, false, false, false));
     }
 
     @Test
@@ -97,7 +91,7 @@ class AutoCloseTagsFxTest {
         assertEquals("<body>", FxTestSupport.callOnFx(b::getContent));
     }
 
-    /** With auto-close on, a habitual hand-typed close tag left {@code <from>x</</from>} (XML review B17). */
+    /** With auto-close on, a habitual hand-typed close tag left {@code <from>x</</from>}. */
     @Test
     void aCloseTagTypedByHandJoinsTheOneAutoCloseInserted() throws Exception {
         EditorBuffer b = htmlBuffer("");
@@ -208,17 +202,8 @@ class AutoCloseTagsFxTest {
 
     /** A Backspace key press, as the keyboard sends it ({@code \b} in {@link #typeAt}'s keys). */
     private static void backspace(CodeArea area) {
-        javafx.event.Event.fireEvent(
-                area,
-                new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED,
-                        "",
-                        "",
-                        javafx.scene.input.KeyCode.BACK_SPACE,
-                        false,
-                        false,
-                        false,
-                        false));
+        Event.fireEvent(
+                area, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.BACK_SPACE, false, false, false, false));
     }
 
     /**
@@ -304,7 +289,7 @@ class AutoCloseTagsFxTest {
     }
 
     /**
-     * The quote habits and the setting (HTML review 2 C104, D101, E112): {@code class='x'} typed by habit gave
+     * The quote habits and the setting: {@code class='x'} typed by habit gave
      * {@code class="'x'"}, "Quotes for completed attributes" was ignored by a typed {@code =}, a template tag in a
      * start tag got quotes, and so did code in the middle of a long inline script.
      */

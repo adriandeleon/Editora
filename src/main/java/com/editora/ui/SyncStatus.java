@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.time.Duration;
 import java.time.LocalTime;
+import java.util.Locale;
 
 import com.editora.sync.SyncReport;
 import org.jspecify.annotations.Nullable;
@@ -105,7 +106,7 @@ final class SyncStatus {
         if (GitAuthFailure.classify(gitOutput) != GitAuthFailure.Kind.NONE) {
             return true;
         }
-        String text = gitOutput == null ? "" : gitOutput.toLowerCase(java.util.Locale.ROOT);
+        String text = gitOutput == null ? "" : gitOutput.toLowerCase(Locale.ROOT);
         return text.contains("repository not found")
                 || text.contains("does not appear to be a git repository")
                 || text.contains("does not exist")

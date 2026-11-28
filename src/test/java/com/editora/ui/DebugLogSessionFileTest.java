@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
@@ -108,7 +109,7 @@ class DebugLogSessionFileTest {
     void attachingAgainClosesTheFileAttachedBefore(@TempDir Path configDir) throws Exception {
         DebugLog.clear();
         DebugLog.attachFile(configDir);
-        java.io.PrintWriter first = DebugLog.fileForTest();
+        PrintWriter first = DebugLog.fileForTest();
         DebugLog.attachFile(Files.createDirectories(configDir.resolve("again")));
         first.println("after close");
         assertTrue(first.checkError(), "a closed writer reports an error on use: the file handle was released");

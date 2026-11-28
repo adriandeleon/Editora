@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import com.editora.config.ProjectReviewFile;
@@ -78,6 +79,6 @@ final class ReviewStorage {
 
     /** TEST SEAM — waits for the queued project-file writes. */
     void awaitWritesForTest() throws Exception {
-        writer.submit(() -> {}).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        writer.submit(() -> {}).get(30, TimeUnit.SECONDS);
     }
 }

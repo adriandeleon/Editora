@@ -3,14 +3,22 @@ package com.editora.ui;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.function.BooleanSupplier;
 
 import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
+import com.editora.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
+import com.editora.i18n.Messages;
+import com.editora.terminal.RunningProgram;
 import com.editora.terminal.TerminalView;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -77,7 +85,7 @@ class TerminalFocusFxTest {
             await(() -> call(() -> terminals.panel().terminalCount() == 0), "the shell's exit");
             await(() -> call(() -> !toolWindows.isOpen(window)), "the window hiding with its last shell");
             await(
-                    () -> !(focusOwner(fx) instanceof javafx.scene.control.Button),
+                    () -> !(focusOwner(fx) instanceof Button),
                     "the editor has the keyboard, not a toolbar button: " + focusOwner(fx));
         }
     }
@@ -125,7 +133,7 @@ class TerminalFocusFxTest {
                     () -> terminals.panel().activeView().getSession().pid());
             FxTestSupport.runOnFx(
                     () -> terminals.panel().activeView().getSession().sendString(LONG_PROGRAM + ENTER));
-            await(() -> com.editora.terminal.RunningProgram.in(shell).contains(LONG_PROGRAM_NAME), "sleep running");
+            await(() -> RunningProgram.in(shell).contains(LONG_PROGRAM_NAME), "sleep running");
             // The close question asks the shell's watcher, which reads /proc off the FX thread (PERF-01).
             await(
                     () -> call(() -> {
@@ -134,18 +142,17 @@ class TerminalFocusFxTest {
                     }),
                     "the watcher saw it");
 
-            java.util.concurrent.CountDownLatch cancel =
-                    w.answer(com.editora.i18n.Messages.tr("terminal.closeWindow.header"), "Cancel");
-            FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
-                    w.stage(), new javafx.stage.WindowEvent(w.stage(), javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST)));
+            CountDownLatch cancel = w.answer(Messages.tr("terminal.closeWindow.header"), "Cancel");
+            FxTestSupport.runOnFx(
+                    () -> Event.fireEvent(w.stage(), new WindowEvent(w.stage(), WindowEvent.WINDOW_CLOSE_REQUEST)));
             w.async.await(cancel, "the busy-terminal question");
             assertTrue(FxTestSupport.callOnFx(() -> w.stage().isShowing()), "Cancel keeps the window");
-            assertTrue(com.editora.terminal.RunningProgram.in(shell).contains(LONG_PROGRAM_NAME), "and the program");
+            assertTrue(RunningProgram.in(shell).contains(LONG_PROGRAM_NAME), "and the program");
         }
     }
 
     // The shell, the key that ends a line in it, and a program that runs for a while, on this system.
-    private static final boolean WINDOWS = com.editora.Os.isWindows();
+    private static final boolean WINDOWS = Os.isWindows();
     private static final String SHELL = WINDOWS ? "cmd.exe" : "/bin/sh";
     private static final String ENTER = WINDOWS ? "\r" : "\n";
     private static final String LONG_PROGRAM = WINDOWS ? "ping -n 31 127.0.0.1 > NUL" : "sleep 30";
@@ -153,7 +160,7 @@ class TerminalFocusFxTest {
 
     private static Node focusOwner(FxWindowFixture fx) {
         try {
-            javafx.stage.Stage stage = FxTestSupport.field(fx.controller, "stage");
+            Stage stage = FxTestSupport.field(fx.controller, "stage");
             return FxTestSupport.callOnFx(() -> stage.getScene().getFocusOwner());
         } catch (Exception e) {
             return null;
@@ -168,7 +175,7 @@ class TerminalFocusFxTest {
         }
     }
 
-    private static void await(java.util.function.BooleanSupplier condition, String what) throws Exception {
+    private static void await(BooleanSupplier condition, String what) throws Exception {
         Await.until(condition, what, Duration.ofSeconds(10));
     }
 }

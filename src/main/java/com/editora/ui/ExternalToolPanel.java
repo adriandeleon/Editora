@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
@@ -72,7 +73,7 @@ public final class ExternalToolPanel extends VBox implements ToolWindowContent {
         ConsoleContextMenu.install(output); // right-click Select All / Copy
 
         // The console under the layer that paints every match of its find bar.
-        javafx.scene.Node scroll = ConsoleFindBar.withMarks(output, new VirtualizedScrollPane<>(output));
+        Node scroll = ConsoleFindBar.withMarks(output, new VirtualizedScrollPane<>(output));
         VBox.setVgrow(scroll, Priority.ALWAYS);
         // The keymap's find chord, pressed in the console, opens a find bar over it (Escape closes it).
         findBar = ConsoleFindBar.install(output);

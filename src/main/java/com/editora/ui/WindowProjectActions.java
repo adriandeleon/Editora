@@ -1,16 +1,24 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Tab;
 
+import com.editora.config.PathDisplay;
+import com.editora.config.PathKeys;
 import com.editora.config.Project;
+import com.editora.config.ProjectSettings;
+import com.editora.config.ProjectSettingsFile;
 import com.editora.config.WorkspaceState;
 import com.editora.editor.EditorBuffer;
+import com.editora.text.FoldRegions;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -48,10 +56,8 @@ final class WindowProjectActions {
         }
         EditorBuffer b = mc.activeBuffer();
         Path path = b == null ? null : b.getPath();
-        Path dir = (path != null && com.editora.vfs.Vfs.isLocal(path))
-                ? path.toAbsolutePath().getParent()
-                : null;
-        if (!com.editora.config.PathKeys.samePath(mc.projectRoot(), dir)) {
+        Path dir = (path != null && Vfs.isLocal(path)) ? path.toAbsolutePath().getParent() : null;
+        if (!PathKeys.samePath(mc.projectRoot(), dir)) {
             mc.setProjectRoot(dir); // null => placeholder (unsaved/Welcome tab); rebuilds only on change
         }
         if (mc.projectToolWindow != null) {
@@ -217,8 +223,7 @@ final class WindowProjectActions {
         if (b == null) {
             // A non-buffer tab: show an image viewer's file path; else just the app name (Welcome, etc.).
             Path img = MainController.tabPath(mc.editorArea.selectedTab());
-            mc.stage.setTitle(
-                    img != null ? com.editora.config.PathDisplay.collapseHome(img.toString()) + " — " + app : app);
+            mc.stage.setTitle(img != null ? PathDisplay.collapseHome(img.toString()) + " — " + app : app);
             return;
         }
         Path p = b.getPath();
@@ -226,7 +231,7 @@ final class WindowProjectActions {
         // templates), and concatenating that rendered a literal "null — … — Editora" title. Fall back to
         // the buffer's tab title ("untitled"), so the title bar always agrees with the tab.
         String file = p != null
-                ? com.editora.config.PathDisplay.collapseHome(p.toString())
+                ? PathDisplay.collapseHome(p.toString())
                 : b.getDisplayName() != null ? b.getDisplayName() : b.getTitle();
         // The OS title bar renders plain text only (no color/italic/weight, so the tab's amber-italic
         // dirty styling can't be mirrored here) — use a prominent leading "●" as the unsaved marker so
@@ -251,7 +256,7 @@ final class WindowProjectActions {
     void remapProjectFileLocal(Path old, Path target, boolean oldLspAlreadyClosed) {
         mc.fileWorkflows.invalidatePendingWrite(old);
         Tab tab = mc.tabForPath(old); // before the cache goes: `old` no longer exists, so it cannot be re-resolved
-        com.editora.config.PathKeys.invalidateCanonicalCache(); // stale resolutions must not survive a move (#680)
+        PathKeys.invalidateCanonicalCache(); // stale resolutions must not survive a move (#680)
         mc.indexCoordinator.onFileRenamed(old, target);
         RestorePlaceholder placeholder = RestorePlaceholder.of(tab);
         if (tab != null && placeholder != null) {
@@ -284,7 +289,7 @@ final class WindowProjectActions {
                 }
                 Path pn = p.toAbsolutePath().normalize();
                 if (unbuilt != null) {
-                    if (com.editora.config.PathKeys.isUnder(pn, oldNorm)) {
+                    if (PathKeys.isUnder(pn, oldNorm)) {
                         // Not built yet: its read, when it comes, must find the file where it now is.
                         Path moved = target.resolve(oldNorm.relativize(pn));
                         unbuilt.relocate(moved);
@@ -293,7 +298,7 @@ final class WindowProjectActions {
                     }
                     continue;
                 }
-                if (b != null && com.editora.config.PathKeys.isUnder(pn, oldNorm)) { // never on another file system
+                if (b != null && PathKeys.isUnder(pn, oldNorm)) { // never on another file system
                     Path moved = target.resolve(oldNorm.relativize(pn));
                     mc.fileWorkflows.invalidatePendingWrite(p);
                     b.setPath(moved);
@@ -340,7 +345,7 @@ final class WindowProjectActions {
         onProjectFileDeleted(path, buffer -> mc.projectDeletes != null && mc.projectDeletes.covers(buffer));
     }
 
-    void onProjectFileDeleted(Path path, java.util.function.Predicate<EditorBuffer> discardApproved) {
+    void onProjectFileDeleted(Path path, Predicate<EditorBuffer> discardApproved) {
         if (mc.windowManager != null) {
             mc.windowManager.fileDeletedAcrossWindows(path, discardApproved);
         } else {
@@ -370,8 +375,8 @@ final class WindowProjectActions {
         }
     }
 
-    void removeProjectFileLocal(Path path, java.util.function.Predicate<EditorBuffer> discardApproved) {
-        com.editora.config.PathKeys.invalidateCanonicalCache(); // (#680)
+    void removeProjectFileLocal(Path path, Predicate<EditorBuffer> discardApproved) {
+        PathKeys.invalidateCanonicalCache(); // (#680)
         mc.indexCoordinator.onFileDeleted(path);
         for (EditorBuffer buffer : mc.buffersAtOrUnderLocal(path)) {
             Tab tab = mc.tabFor(buffer);
@@ -439,13 +444,13 @@ final class WindowProjectActions {
      * A Project Map declaration's Open Narrowed: opens {@code file} and narrows it to {@code block} (0-based
      * document lines), as the Structure window's Narrow to Fold Region does for a picked symbol.
      */
-    void openNarrowedFromMap(Path file, com.editora.text.FoldRegions.Region block) {
+    void openNarrowedFromMap(Path file, FoldRegions.Region block) {
         mc.fileWorkflows.openThen(file, () -> {
             EditorBuffer buffer = mc.activeBuffer();
             Path open = buffer == null ? null : buffer.getPath();
             if (buffer != null
                     && open != null
-                    && com.editora.config.PathKeys.samePath(
+                    && PathKeys.samePath(
                             open.toAbsolutePath().normalize(),
                             file.toAbsolutePath().normalize())) {
                 mc.editing.narrowToFoldRegionAt(buffer, block.startLine(), block);
@@ -515,14 +520,14 @@ final class WindowProjectActions {
             return;
         }
         // Converted and seeded off the FX thread (PERF-01, Pauta 6.2.0); opened when that is done.
-        Path file = com.editora.config.ProjectSettings.fileFor(root);
+        Path file = ProjectSettings.fileFor(root);
         String template = tr("project.settings.template");
-        com.editora.config.ProjectSettingsFile.later(
+        ProjectSettingsFile.later(
                 () -> {
-                    com.editora.config.ProjectSettings.migrateLegacyForEditing(root);
-                    if (!java.nio.file.Files.exists(file)) {
-                        java.nio.file.Files.createDirectories(file.getParent());
-                        java.nio.file.Files.writeString(file, template);
+                    ProjectSettings.migrateLegacyForEditing(root);
+                    if (!Files.exists(file)) {
+                        Files.createDirectories(file.getParent());
+                        Files.writeString(file, template);
                     }
                 },
                 failure -> {

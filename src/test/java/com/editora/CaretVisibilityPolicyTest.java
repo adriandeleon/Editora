@@ -1,6 +1,7 @@
 package com.editora;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -42,7 +43,7 @@ class CaretVisibilityPolicyTest {
                 return !code.startsWith("//") && !code.startsWith("*") && code.contains(".setShowCaret(");
             });
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 }

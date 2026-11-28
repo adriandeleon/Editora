@@ -1,7 +1,20 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
+import javafx.application.Platform;
+import javafx.geometry.Bounds;
+import javafx.scene.Node;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
 import javafx.scene.input.Clipboard;
@@ -9,10 +22,24 @@ import javafx.scene.input.ClipboardContent;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.csv.CsvAlign;
+import com.editora.csv.CsvParser;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuChords;
+import com.editora.editor.TabContent;
+import com.editora.editor.markdown.MarkdownLintService;
 import com.editora.editor.markdown.MarkdownPreviewPane;
+import com.editora.editor.markdown.MathImages;
+import com.editora.editor.markdown.PreviewButtons;
+import com.editora.editor.markdown.PreviewImageLoader;
+import com.editora.editor.markdown.PreviewLayout;
+import com.editora.editor.markdown.PreviewPrefs;
+import com.editora.editor.markdown.PreviewScrollSync;
+import com.editora.markdown.MarkdownLint;
 import com.editora.markdown.MarkdownTable;
+import com.editora.perf.OffFx;
+import com.editora.vfs.Vfs;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -59,12 +86,12 @@ final class PreviewCoordinator {
         boolean appThemeDark();
 
         /** Adds {@code content} as a new, selected tab of the focused editor group. */
-        Tab addContentTab(com.editora.editor.TabContent content);
+        Tab addContentTab(TabContent content);
 
         /** Gives {@code tab} the tab menu, with {@code own} rows first. */
         void installContentTabMenu(Tab tab, MenuItem... own);
 
-        void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept);
+        void promptText(String title, String label, String initial, Consumer<String> onAccept);
 
         /** Opens {@code url} through the app's external-link opener (the rule documentation of a lint issue). */
         void openExternalUrl(String url);
@@ -87,8 +114,7 @@ final class PreviewCoordinator {
 
     static final int TABLE_PICKER_MAX_COLS = 8;
 
-    final com.editora.editor.markdown.MarkdownLintService markdownLintService =
-            new com.editora.editor.markdown.MarkdownLintService();
+    final MarkdownLintService markdownLintService = new MarkdownLintService();
 
     /** Acting on lint issues (fix, disable, rule help, next/previous) and the project's lint config. */
     private @Nullable MarkdownLintActions lintActions;
@@ -140,7 +166,7 @@ final class PreviewCoordinator {
     void activeBufferChanged(@Nullable EditorBuffer buffer) {
         if (!sidePreviews.isEmpty()) {
             // Not now: a tab on its way to another group is in no group for a moment.
-            javafx.application.Platform.runLater(this::sidePreviews);
+            Platform.runLater(this::sidePreviews);
         }
         for (MarkdownPreviewPane pane : sidePreviews) {
             pane.follow(buffer); // an unlocked preview tab shows whichever Markdown file is active
@@ -175,8 +201,7 @@ final class PreviewCoordinator {
     }
 
     /** Fills the Lint tool window with {@code buffer}'s diagnostics, when it is still the active buffer. */
-    private void showInLintPanel(
-            EditorBuffer buffer, java.util.List<com.editora.markdown.MarkdownLint.Diagnostic> diags) {
+    private void showInLintPanel(EditorBuffer buffer, List<MarkdownLint.Diagnostic> diags) {
         if (host.activeBuffer() == buffer) {
             lint().updateStatusBar(buffer);
         }
@@ -191,13 +216,10 @@ final class PreviewCoordinator {
      * Lints {@code buffer}'s {@code text} for its live overlay (only a newer request for the same buffer
      * supersedes it) and mirrors the result into the Lint tool window while the buffer is the active one.
      */
-    void lintMarkdown(
-            EditorBuffer buffer,
-            String text,
-            java.util.function.Consumer<java.util.List<com.editora.markdown.MarkdownLint.Diagnostic>> onResult) {
-        java.nio.file.Path path = buffer == null ? null : buffer.getPath();
+    void lintMarkdown(EditorBuffer buffer, String text, Consumer<List<MarkdownLint.Diagnostic>> onResult) {
+        Path path = buffer == null ? null : buffer.getPath();
         if (path != null
-                && com.editora.vfs.Vfs.isLocal(path)
+                && Vfs.isLocal(path)
                 && !lint().configKnown(path, () -> {
                     if (host.editorArea().tabs().stream().anyMatch(t -> host.bufferOf(t) == buffer)) {
                         buffer.setMarkdownLintEnabled(markdownLintEnabled());
@@ -228,10 +250,10 @@ final class PreviewCoordinator {
      * that config switches off. A narrowed buffer shows a fragment, so the two rules about the file's first and
      * last line are off there.
      */
-    java.util.Set<String> effectiveMarkdownLintDisabled(EditorBuffer buffer) {
-        java.util.Set<String> off = settingsDisabledRules();
-        java.nio.file.Path path = buffer == null ? null : buffer.getPath();
-        if (path != null && com.editora.vfs.Vfs.isLocal(path)) {
+    Set<String> effectiveMarkdownLintDisabled(EditorBuffer buffer) {
+        Set<String> off = settingsDisabledRules();
+        Path path = buffer == null ? null : buffer.getPath();
+        if (path != null && Vfs.isLocal(path)) {
             MarkdownLintActions.ConfigHit hit = lint().configFor(path);
             if (hit != null) {
                 off.removeAll(hit.enabled());
@@ -239,23 +261,23 @@ final class PreviewCoordinator {
             }
         }
         if (!host.config().getSettings().isMarkdownWikiLinks()) {
-            off.add(com.editora.markdown.MarkdownLint.LINK_WIKI); // "[[x]]" is ordinary text then
+            off.add(MarkdownLint.LINK_WIKI); // "[[x]]" is ordinary text then
         }
         if (buffer != null && buffer.isNarrowed()) {
-            off.addAll(java.util.List.of("MD041", "MD047"));
+            off.addAll(List.of("MD041", "MD047"));
         }
         return off;
     }
 
     /** The rules the user has off in Settings (the opt-in ones that were never switched on included). */
-    java.util.Set<String> settingsDisabledRules() {
+    Set<String> settingsDisabledRules() {
         return MarkdownLintRules.off(host.config().getSettings());
     }
 
     /** The rules the nearest markdownlint config above {@code file} (inside its project) turns off. */
-    java.util.Set<String> markdownLintConfigDisabled(java.nio.file.Path file) {
+    Set<String> markdownLintConfigDisabled(Path file) {
         MarkdownLintActions.ConfigHit hit = lint().configFor(file);
-        return hit == null ? java.util.Set.of() : hit.disabled();
+        return hit == null ? Set.of() : hit.disabled();
     }
 
     /**
@@ -279,8 +301,8 @@ final class PreviewCoordinator {
         host.editorSettings()
                 .chooseSetting(
                         "markdownLint.toggleRule",
-                        () -> com.editora.markdown.MarkdownLint.RULES.stream()
-                                .map(com.editora.markdown.MarkdownLint.Rule::code)
+                        () -> MarkdownLint.RULES.stream()
+                                .map(MarkdownLint.Rule::code)
                                 .toList(),
                         code -> {
                             boolean on = !markdownLintRuleDisabled(code);
@@ -377,20 +399,19 @@ final class PreviewCoordinator {
         Path file = buffer.getPath();
         var layouts = host.config().getWorkspaceState().getMarkdownPreviewLayouts();
         String saved = file == null ? null : layouts.get(file.toString());
-        buffer.restorePreviewLayout(
-                saved == null ? null : com.editora.editor.markdown.PreviewLayout.parse(saved), () -> {
-                    Path now = buffer.getPath();
-                    if (now == null) {
-                        return;
-                    }
-                    com.editora.editor.markdown.PreviewLayout layout = buffer.getPreviewLayout();
-                    if (layout.isDefault()) {
-                        layouts.remove(now.toString());
-                    } else {
-                        layouts.put(now.toString(), layout.text());
-                    }
-                    host.requestSave();
-                });
+        buffer.restorePreviewLayout(saved == null ? null : PreviewLayout.parse(saved), () -> {
+            Path now = buffer.getPath();
+            if (now == null) {
+                return;
+            }
+            PreviewLayout layout = buffer.getPreviewLayout();
+            if (layout.isDefault()) {
+                layouts.remove(now.toString());
+            } else {
+                layouts.put(now.toString(), layout.text());
+            }
+            host.requestSave();
+        });
     }
 
     /** Restores a Markdown/CSV/.http file's saved view mode after it is opened (and its toggle is wired). */
@@ -434,8 +455,7 @@ final class PreviewCoordinator {
 
     /** The untitled buffers already given the default view mode: it is given once, not every time a setting
      *  is applied, so the mode the user then chooses stays. */
-    private final java.util.Set<EditorBuffer> defaulted =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> defaulted = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
      * Opens an <em>untitled</em> Markdown buffer in the {@code markdownDefaultViewMode} — once, the first time
@@ -457,7 +477,7 @@ final class PreviewCoordinator {
     /** The view mode the {@code markdownDefaultViewMode} setting names ("editor", "split", "preview"; any
      *  case); the editor for anything else. Pure. */
     static EditorBuffer.MarkdownViewMode defaultViewMode(String setting) {
-        String name = setting == null ? "" : setting.strip().toUpperCase(java.util.Locale.ROOT);
+        String name = setting == null ? "" : setting.strip().toUpperCase(Locale.ROOT);
         for (EditorBuffer.MarkdownViewMode mode : EditorBuffer.MarkdownViewMode.values()) {
             if (mode.name().equals(name)) {
                 return mode;
@@ -496,7 +516,7 @@ final class PreviewCoordinator {
     }
 
     /** Runs a Markdown format action on the active buffer; reports when it isn't an editable Markdown file. */
-    void withMarkdown(java.util.function.Consumer<EditorBuffer> action) {
+    void withMarkdown(Consumer<EditorBuffer> action) {
         EditorBuffer b = editableMarkdown();
         if (b != null) {
             action.accept(b);
@@ -532,7 +552,7 @@ final class PreviewCoordinator {
      * Runs a table command that needs the caret in a table, and says why when it did nothing: the caret is
      * not on a table, or ({@code refusedKey}) the command does not apply to that row or column.
      */
-    void markdownTable(java.util.function.Predicate<EditorBuffer> command, String refusedKey) {
+    void markdownTable(Predicate<EditorBuffer> command, String refusedKey) {
         EditorBuffer b = editableMarkdown();
         if (b != null && !command.test(b)) {
             host.setStatus(tr(b.markdown().caretInTable() ? refusedKey : "status.markdown.notTable"));
@@ -572,7 +592,7 @@ final class PreviewCoordinator {
      * editor: hover and click, or arrow keys and Enter, to pick {@code R × C} (rows include the header). Max
      * {@value #TABLE_PICKER_MAX_ROWS} × {@value #TABLE_PICKER_MAX_COLS}.
      */
-    void showTableSizePicker(java.util.function.BiConsumer<Integer, Integer> onPick) {
+    void showTableSizePicker(BiConsumer<Integer, Integer> onPick) {
         TableSizePicker picker =
                 new TableSizePicker(TABLE_PICKER_MAX_ROWS, TABLE_PICKER_MAX_COLS, host.overlayHost()::hide, onPick);
         // Focus the card, or the editor keeps the keyboard under the scrim.
@@ -583,7 +603,7 @@ final class PreviewCoordinator {
      * Runs a Markdown command that can find nothing to do, and says so with {@code refusedKey} when it did
      * nothing (the buffer itself being unsuitable is reported by {@link #editableMarkdown}).
      */
-    void markdownOr(java.util.function.Predicate<EditorBuffer> command, String refusedKey) {
+    void markdownOr(Predicate<EditorBuffer> command, String refusedKey) {
         EditorBuffer b = editableMarkdown();
         if (b != null && !command.test(b)) {
             host.setStatus(tr(refusedKey));
@@ -591,9 +611,7 @@ final class PreviewCoordinator {
     }
 
     /** {@link #markdownOr} for a command whose answer lands later (worked out off the FX thread). */
-    void markdownOrLater(
-            java.util.function.BiConsumer<EditorBuffer, java.util.function.Consumer<Boolean>> command,
-            String refusedKey) {
+    void markdownOrLater(BiConsumer<EditorBuffer, Consumer<Boolean>> command, String refusedKey) {
         EditorBuffer b = editableMarkdown();
         if (b != null) {
             command.accept(b, done -> {
@@ -676,12 +694,11 @@ final class PreviewCoordinator {
     }
 
     /** Shows {@code card} as an overlay under the active editor's caret (centered when it is off screen). */
-    private void showAtCaret(javafx.scene.Node card, Runnable focus) {
+    private void showAtCaret(Node card, Runnable focus) {
         EditorBuffer b = host.activeBuffer();
-        org.fxmisc.richtext.CodeArea area = b == null ? null : b.getFocusedArea();
-        javafx.geometry.Bounds caret =
-                area == null ? null : area.getCaretBounds().orElse(null);
-        javafx.geometry.Bounds inScene = caret == null || area == null || area.getScene() == null
+        CodeArea area = b == null ? null : b.getFocusedArea();
+        Bounds caret = area == null ? null : area.getCaretBounds().orElse(null);
+        Bounds inScene = caret == null || area == null || area.getScene() == null
                 ? null
                 : area.localToScene(area.screenToLocal(caret));
         if (inScene == null) {
@@ -696,7 +713,7 @@ final class PreviewCoordinator {
     }
 
     /** Runs a Typst markup-format action on the active buffer, or reports it isn't a Typst buffer. */
-    void withTypst(java.util.function.Consumer<EditorBuffer> action) {
+    void withTypst(Consumer<EditorBuffer> action) {
         EditorBuffer b = host.activeBuffer();
         if (b == null || !b.isTypst() || !b.canFormatMarkup()) {
             host.setStatus(tr("status.typst.notTypst"));
@@ -795,10 +812,8 @@ final class PreviewCoordinator {
         switch (format) {
             case "csv" -> host.exports().exportCsvTextToFile(csv, base);
             // A Markdown table always leads with a header row (toCsv drops the ---|--- divider).
-            case "xlsx" ->
-                host.exports().csvExportSpreadsheet(com.editora.csv.CsvParser.parse(csv, ','), true, base, true);
-            case "ods" ->
-                host.exports().csvExportSpreadsheet(com.editora.csv.CsvParser.parse(csv, ','), true, base, false);
+            case "xlsx" -> host.exports().csvExportSpreadsheet(CsvParser.parse(csv, ','), true, base, true);
+            case "ods" -> host.exports().csvExportSpreadsheet(CsvParser.parse(csv, ','), true, base, false);
             default -> {}
         }
     }
@@ -852,7 +867,7 @@ final class PreviewCoordinator {
         csvReformatting = true;
         long version = b.docVersion();
         // Parsed and reformatted off the FX thread, the span that differs too (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(CSV_REFORMAT_SITE, () -> csvReformatted(text, align, version), answer -> {
+        OffFx.then(CSV_REFORMAT_SITE, () -> csvReformatted(text, align, version), answer -> {
             csvReformatting = false;
             CsvReformat worked = answer.value();
             if (worked == null || b.isDisposed()) {
@@ -882,13 +897,13 @@ final class PreviewCoordinator {
 
     /** Off the FX thread: the reformat of {@code text}, the whole document at {@code version}. */
     private static CsvReformat csvReformatted(String text, boolean align, long version) {
-        char delim = com.editora.csv.CsvParser.detectDelimiter(text);
+        char delim = CsvParser.detectDelimiter(text);
         // A quoted multi-line field means a record no longer maps to one physical line — line-based
         // align/shrink would corrupt it, so refuse (mirrors the grid's edit guard).
-        if (com.editora.csv.CsvParser.hasMultilineField(com.editora.csv.CsvParser.parse(text, delim))) {
+        if (CsvParser.hasMultilineField(CsvParser.parse(text, delim))) {
             return new CsvReformat(true, text, null);
         }
-        String out = align ? com.editora.csv.CsvAlign.align(text, delim) : com.editora.csv.CsvAlign.shrink(text, delim);
+        String out = align ? CsvAlign.align(text, delim) : CsvAlign.shrink(text, delim);
         return out.equals(text)
                 ? new CsvReformat(false, out, null)
                 : new CsvReformat(false, out, EditorBuffer.PreparedEdit.between(version, text, out));
@@ -918,13 +933,11 @@ final class PreviewCoordinator {
      */
     void applyPreviewSettings() {
         Settings s = host.config().getSettings();
-        com.editora.editor.markdown.MathImages.configure(s.isMathSupport(), host.appThemeDark());
-        com.editora.editor.markdown.PreviewImageLoader.setRemotePolicy(
-                com.editora.editor.markdown.PreviewImageLoader.RemotePolicy.of(s.getMarkdownRemoteImagePolicy()));
-        com.editora.editor.markdown.PreviewScrollSync.setEnabled(s.isMarkdownScrollSync());
-        com.editora.editor.markdown.PreviewPrefs.setWikiLinks(s.isMarkdownWikiLinks()); // builds no parser
-        com.editora.editor.markdown.PreviewPrefs.set(
-                s.getMarkdownPreviewFontSize(), s.getMarkdownPreviewWidth(), s.isMarkdownHideFrontMatter());
+        MathImages.configure(s.isMathSupport(), host.appThemeDark());
+        PreviewImageLoader.setRemotePolicy(PreviewImageLoader.RemotePolicy.of(s.getMarkdownRemoteImagePolicy()));
+        PreviewScrollSync.setEnabled(s.isMarkdownScrollSync());
+        PreviewPrefs.setWikiLinks(s.isMarkdownWikiLinks()); // builds no parser
+        PreviewPrefs.set(s.getMarkdownPreviewFontSize(), s.getMarkdownPreviewWidth(), s.isMarkdownHideFrontMatter());
         for (Tab tab : host.editorArea().tabs()) {
             EditorBuffer b = host.bufferOf(tab);
             if (b != null && b.hasPreview()) {
@@ -935,10 +948,10 @@ final class PreviewCoordinator {
     }
 
     /** The Markdown previews open in tabs of their own in this window. */
-    private final java.util.List<MarkdownPreviewPane> sidePreviews = new java.util.ArrayList<>();
+    private final List<MarkdownPreviewPane> sidePreviews = new ArrayList<>();
 
     /** The open preview tabs; one whose tab is gone (however it was closed) is let go of first. */
-    private java.util.List<MarkdownPreviewPane> sidePreviews() {
+    private List<MarkdownPreviewPane> sidePreviews() {
         sidePreviews.removeIf(pane -> {
             if (tabOf(pane) != null) {
                 return false;
@@ -1001,7 +1014,7 @@ final class PreviewCoordinator {
                     }
                 };
                 back.run();
-                javafx.application.Platform.runLater(back);
+                Platform.runLater(back);
             }
         }
     }
@@ -1016,7 +1029,7 @@ final class PreviewCoordinator {
         int target = Math.max(0, Math.min(line, source.getArea().getParagraphs().size() - 1));
         source.getArea().moveTo(target, 0);
         source.getArea().requestFollowCaret();
-        javafx.application.Platform.runLater(source.getArea()::requestFocus);
+        Platform.runLater(source.getArea()::requestFocus);
     }
 
     /**
@@ -1061,7 +1074,7 @@ final class PreviewCoordinator {
         String mode = host.config().getSettings().getMarkdownPreviewTheme();
         // Three states, so the toggle can let go again: follow the app → the other theme → the app's own,
         // pinned → follow the app.
-        String next = com.editora.editor.markdown.PreviewButtons.nextTheme(mode, host.appThemeDark());
+        String next = PreviewButtons.nextTheme(mode, host.appThemeDark());
         host.config().getSettings().setMarkdownPreviewTheme(next);
         host.requestSave();
         applyMarkdownPreviewTheme();
@@ -1135,7 +1148,7 @@ final class PreviewCoordinator {
         if (file == null) {
             return;
         }
-        java.util.Map<String, String> map = host.config().getWorkspaceState().getMarkwhenViews();
+        Map<String, String> map = host.config().getWorkspaceState().getMarkwhenViews();
         if (buffer.getMarkwhenView() == EditorBuffer.MarkwhenView.TIMELINE) {
             map.remove(file.toString());
         } else {

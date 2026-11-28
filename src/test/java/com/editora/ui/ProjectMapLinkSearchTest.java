@@ -8,7 +8,11 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
+import com.editora.i18n.Messages;
 import com.editora.search.ProjectFileList;
+import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.TypeHierarchyRegistrationOptions;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -32,7 +36,7 @@ class ProjectMapLinkSearchTest {
 
     @BeforeAll
     static void englishCatalog() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     /** A project file list of {@code files} (root-relative), or none at all. */
@@ -244,7 +248,7 @@ class ProjectMapLinkSearchTest {
 
     @Test
     void aServersCapabilitiesSayWhichQuestionsItAnswers() {
-        org.eclipse.lsp4j.ServerCapabilities xml = new org.eclipse.lsp4j.ServerCapabilities();
+        ServerCapabilities xml = new ServerCapabilities();
         xml.setDefinitionProvider(true);
         xml.setReferencesProvider(true);
         xml.setHoverProvider(true);
@@ -261,10 +265,9 @@ class ProjectMapLinkSearchTest {
                 MapCardLinks.Kind.SUPER_METHOD)) {
             assertFalse(ProjectMapLinkSearch.provides(xml, kind), kind.toString());
         }
-        org.eclipse.lsp4j.ServerCapabilities java = new org.eclipse.lsp4j.ServerCapabilities();
+        ServerCapabilities java = new ServerCapabilities();
         java.setCallHierarchyProvider(true);
-        java.setTypeHierarchyProvider(org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(
-                new org.eclipse.lsp4j.TypeHierarchyRegistrationOptions()));
+        java.setTypeHierarchyProvider(Either.forRight(new TypeHierarchyRegistrationOptions()));
         java.setImplementationProvider(true);
         assertTrue(ProjectMapLinkSearch.provides(java, MapCardLinks.Kind.CALLEES));
         assertTrue(ProjectMapLinkSearch.provides(java, MapCardLinks.Kind.SUBTYPES), "options count as yes");

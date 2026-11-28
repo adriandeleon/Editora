@@ -4,9 +4,13 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
+import com.editora.config.PluginStore;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -167,7 +171,7 @@ class PluginManagerTest {
     void consentGivenOrWithdrawnMidSessionChangesOnlyTheList(@TempDir Path pluginsDir) throws Exception {
         Path a = Files.createDirectories(pluginsDir.resolve("alpha"));
         Files.writeString(a.resolve("plugin.json"), "{ \"id\": \"alpha\", \"main\": \"x.Y\" }");
-        java.util.Set<String> on = new java.util.HashSet<>();
+        Set<String> on = new HashSet<>();
         PluginManager pm = new PluginManager(pluginsDir, on::contains);
         pm.discover();
         assertFalse(pm.launchSet().get(0).enabled());
@@ -248,7 +252,7 @@ class PluginManagerTest {
     void aStoredConsentCoversOnlyWhatWasShown(@TempDir Path pluginsDir) throws Exception {
         Path a = Files.createDirectories(pluginsDir.resolve("ghost"));
         Files.writeString(a.resolve("plugin.json"), "{ \"id\": \"ghost\" }");
-        com.editora.config.PluginStore store = new com.editora.config.PluginStore();
+        PluginStore store = new PluginStore();
         PluginManager pm = new PluginManager(pluginsDir, (PluginManager.Consent) store::allows);
         pm.discover();
         store.enable("ghost", pm.descriptors().get(0).digest());
@@ -264,13 +268,13 @@ class PluginManagerTest {
 
     @Test
     void reconcileAdoptsAnOldConsentOnceAndDropsThoseOfMissingFolders() {
-        com.editora.config.PluginStore store = new com.editora.config.PluginStore();
+        PluginStore store = new PluginStore();
         store.enabled.put("kept", true);
-        store.consent.put("kept", com.editora.config.PluginStore.ADOPT);
+        store.consent.put("kept", PluginStore.ADOPT);
         store.enabled.put("gone", true);
-        store.consent.put("gone", com.editora.config.PluginStore.ADOPT);
+        store.consent.put("gone", PluginStore.ADOPT);
         store.enabled.put("off", false);
-        java.util.Map<String, String> present = new java.util.HashMap<>();
+        Map<String, String> present = new HashMap<>();
         present.put("kept", "d1");
         present.put("off", "d2");
 
@@ -285,7 +289,7 @@ class PluginManagerTest {
 
     @Test
     void storeIsDisabledByDefaultAndTogglable() {
-        com.editora.config.PluginStore store = new com.editora.config.PluginStore();
+        PluginStore store = new PluginStore();
         assertFalse(store.isEnabled("x")); // absent = disabled
         store.setEnabled("x", true);
         assertTrue(store.isEnabled("x"));

@@ -8,7 +8,9 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.layout.HBox;
@@ -182,9 +184,9 @@ class DebugHistoryPanelFxTest {
             stopAt(panel, 6, variable("total", "12"));
             TreeView<DebugPanel.VarRow> tree = FxTestSupport.field(panel, "variables");
             tree.getSelectionModel().select(row(panel, "total"));
-            javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu();
-            FxTestSupport.call(panel, "rebuildVarsMenu", new Class<?>[] {javafx.scene.control.ContextMenu.class}, menu);
-            javafx.scene.control.MenuItem show = menu.getItems().stream()
+            ContextMenu menu = new ContextMenu();
+            FxTestSupport.call(panel, "rebuildVarsMenu", new Class<?>[] {ContextMenu.class}, menu);
+            MenuItem show = menu.getItems().stream()
                     .filter(m -> tr("debugpanel.history.valueHistory").equals(m.getText()))
                     .findFirst()
                     .orElseThrow();
@@ -202,22 +204,18 @@ class DebugHistoryPanelFxTest {
             assertEquals("10", value(panel, "total"));
             // At an earlier stop the menu only reads: copy, and the value's history.
             tree.getSelectionModel().select(row(panel, "total"));
-            FxTestSupport.call(panel, "rebuildVarsMenu", new Class<?>[] {javafx.scene.control.ContextMenu.class}, menu);
+            FxTestSupport.call(panel, "rebuildVarsMenu", new Class<?>[] {ContextMenu.class}, menu);
             assertEquals(
                     List.of(
                             tr("debugpanel.copyValue"),
                             tr("debugpanel.copyName"),
                             tr("debugpanel.history.valueHistory")),
-                    menu.getItems().stream()
-                            .map(javafx.scene.control.MenuItem::getText)
-                            .toList());
+                    menu.getItems().stream().map(MenuItem::getText).toList());
             tree.getSelectionModel().clearSelection();
-            FxTestSupport.call(panel, "rebuildVarsMenu", new Class<?>[] {javafx.scene.control.ContextMenu.class}, menu);
+            FxTestSupport.call(panel, "rebuildVarsMenu", new Class<?>[] {ContextMenu.class}, menu);
             assertEquals(
                     List.of(tr("debugpanel.history.live")),
-                    menu.getItems().stream()
-                            .map(javafx.scene.control.MenuItem::getText)
-                            .toList());
+                    menu.getItems().stream().map(MenuItem::getText).toList());
 
             pick.accept(3); // the live stop
             assertNull(panel.viewing());

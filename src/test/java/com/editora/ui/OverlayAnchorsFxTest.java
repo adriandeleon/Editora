@@ -1,11 +1,13 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.Map;
 
 import javafx.scene.Node;
 import javafx.scene.layout.AnchorPane;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.text.SearchMatches;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -56,7 +58,7 @@ class OverlayAnchorsFxTest {
             // Attached while the minimap is shown: each takes the text rectangle as it is right now.
             b.setWhitespaceVisible(true);
             FxTestSupport.call(b, "mdLintOverlay", new Class[] {});
-            b.setInlineValues(java.util.Map.of("alpha", "1"), 0);
+            b.setInlineValues(Map.of("alpha", "1"), 0);
             FxTestSupport.call(b, "todoOverlay", new Class[] {});
             for (String overlay : LAZY) {
                 assertEquals(withMinimap, rightAnchor(b, overlay), overlay + " starts where the text stops");
@@ -72,7 +74,7 @@ class OverlayAnchorsFxTest {
             }
 
             // An overlay first attached while the minimap is hidden must start on the same rectangle…
-            b.setSearchMatches(com.editora.text.SearchMatches.of(0, 5), 0);
+            b.setSearchMatches(SearchMatches.of(0, 5), 0);
             assertEquals(0d, rightAnchor(b, "searchOverlay"));
 
             // …and move with everything else when it comes back.

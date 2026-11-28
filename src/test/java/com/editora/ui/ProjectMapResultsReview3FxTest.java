@@ -9,14 +9,19 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
+import javafx.animation.PauseTransition;
 import javafx.event.Event;
+import javafx.event.EventHandler;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
+import javafx.stage.Window;
 
+import com.editora.command.KeymapManager;
+import com.editora.search.ProjectFileList;
 import com.editora.ui.ProjectMapSearchResult.Match;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -161,10 +166,7 @@ class ProjectMapResultsReview3FxTest {
             view.setQuery("hit");
             view.setSearchMatches("hit", List.of(hit), 1, true);
         });
-        String partial = tr(
-                "project.map.status.search.partial",
-                com.editora.search.ProjectFileList.MAX_FILES,
-                com.editora.search.ProjectFileList.MAX_DEPTH);
+        String partial = tr("project.map.status.search.partial", ProjectFileList.MAX_FILES, ProjectFileList.MAX_DEPTH);
         waitFor(() -> panel.mapStatusLine().text().contains(partial), "the Map window says the search was partial");
         FxTestSupport.runOnFx(() -> {
             assertTrue(strip.showsPartial(), "the strip marks a partial answer");
@@ -318,8 +320,7 @@ class ProjectMapResultsReview3FxTest {
     private static void search(ProjectPanel panel, String query) throws Exception {
         FxTestSupport.runOnFx(() -> {
             FxTestSupport.<TextField>field(panel, "mapFilterField").setText(query);
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
             FxTestSupport.invoke(panel, "searchMap");
         });
     }
@@ -328,20 +329,19 @@ class ProjectMapResultsReview3FxTest {
     private static void typeOnly(ProjectPanel panel, String query) throws Exception {
         FxTestSupport.runOnFx(() -> {
             FxTestSupport.<TextField>field(panel, "mapFilterField").setText(query);
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
         });
     }
 
     private static KeyEvent press(Node target, KeyCode code, boolean shift, boolean shortcut) throws Exception {
-        boolean mac = com.editora.command.KeymapManager.isMac();
+        boolean mac = KeymapManager.isMac();
         KeyEvent event =
                 new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, shortcut && !mac, false, shortcut && mac);
         return FxTestSupport.callOnFx(() -> {
             // A handler on the stage sees the event only if nothing consumed it on the way.
             boolean[] reachedEnd = {false};
-            javafx.event.EventHandler<KeyEvent> probe = seen -> reachedEnd[0] = true;
-            javafx.stage.Window window = target.getScene().getWindow();
+            EventHandler<KeyEvent> probe = seen -> reachedEnd[0] = true;
+            Window window = target.getScene().getWindow();
             window.addEventHandler(KeyEvent.KEY_PRESSED, probe);
             try {
                 Event.fireEvent(target, event);

@@ -2,10 +2,13 @@ package com.editora.plugin;
 
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpTimeoutException;
+import java.nio.channels.UnresolvedAddressException;
 import java.util.List;
 
 /**
@@ -100,13 +103,13 @@ public record PluginProblem(Kind kind, List<String> args, String detail) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t instanceof HttpConnectTimeoutException
                     || t instanceof HttpTimeoutException
-                    || t instanceof java.net.SocketTimeoutException) {
+                    || t instanceof SocketTimeoutException) {
                 return new PluginProblem(Kind.TIMED_OUT, List.of(host), String.valueOf(e));
             }
             if (t instanceof ConnectException
                     || t instanceof UnknownHostException
-                    || t instanceof java.nio.channels.UnresolvedAddressException
-                    || t instanceof java.net.NoRouteToHostException) {
+                    || t instanceof UnresolvedAddressException
+                    || t instanceof NoRouteToHostException) {
                 return new PluginProblem(Kind.UNREACHABLE, List.of(host), String.valueOf(e));
             }
         }

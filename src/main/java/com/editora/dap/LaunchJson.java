@@ -4,12 +4,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.Os;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -289,7 +292,7 @@ public final class LaunchJson {
     }
 
     /** VS Code's name of this operating system's part of a configuration: {@code linux}, {@code osx}, {@code windows}. */
-    public static String osKey(com.editora.Os.Kind os) {
+    public static String osKey(Os.Kind os) {
         return switch (os) {
             case WINDOWS -> "windows";
             case MAC -> "osx";
@@ -480,12 +483,12 @@ public final class LaunchJson {
 
     /** The {@code ${input:id}} ids {@code value} uses, in the order they first appear. */
     public static List<String> inputsUsed(@Nullable Object value) {
-        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> out = new LinkedHashSet<>();
         collectInputs(value, out);
         return List.copyOf(out);
     }
 
-    private static void collectInputs(@Nullable Object value, java.util.Set<String> out) {
+    private static void collectInputs(@Nullable Object value, Set<String> out) {
         if (value instanceof String s) {
             Matcher m = VARIABLE.matcher(s);
             while (m.find()) {
@@ -542,7 +545,7 @@ public final class LaunchJson {
                     line.append(' ').append(windows ? cmdQuote(a) : shellQuote(a));
                 }
                 // cmd /c drops the line's first and last quote when it starts with one ("C:\a b\t.exe" "x y"
-                // lost both); /s with the line in a pair of its own quotes drops only that pair (review B4).
+                // lost both); /s with the line in a pair of its own quotes drops only that pair.
                 return windows
                         ? List.of("cmd", "/d", "/s", "/c", "\"" + line + "\"")
                         : List.of("sh", "-c", line.toString());

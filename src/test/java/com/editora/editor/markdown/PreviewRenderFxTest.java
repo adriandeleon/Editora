@@ -1,12 +1,16 @@
 package com.editora.editor.markdown;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import javafx.collections.ObservableList;
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.Clipboard;
@@ -20,6 +24,8 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
 import com.editora.editor.EditorBuffer.MarkwhenView;
 import com.editora.editor.EditorFx;
+import com.editora.i18n.Messages;
+import com.editora.ui.OffFxInPlace;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * parse leaves the user looking at, and the preview's own menus, paging keys and zoom.
  */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(com.editora.ui.OffFxInPlace.class)
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class)
 class PreviewRenderFxTest {
 
     @BeforeAll
@@ -62,16 +68,14 @@ class PreviewRenderFxTest {
      * screen only, and this buffer is in no window: its rows are read through the list's own cell factory.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static String shownText(javafx.scene.Node holder) {
+    private static String shownText(Node holder) {
         StringBuilder text = new StringBuilder(EditorFx.textOf(holder));
-        for (javafx.scene.Node node : holder.lookupAll(".list-view")) {
-            javafx.scene.control.ListView list = (javafx.scene.control.ListView) node;
+        for (Node node : holder.lookupAll(".list-view")) {
+            ListView list = (ListView) node;
             for (Object item : list.getItems()) {
-                javafx.scene.control.ListCell cell =
-                        (javafx.scene.control.ListCell) list.getCellFactory().call(list);
+                ListCell cell = (ListCell) list.getCellFactory().call(list);
                 try {
-                    java.lang.reflect.Method update =
-                            cell.getClass().getDeclaredMethod("updateItem", Object.class, boolean.class);
+                    Method update = cell.getClass().getDeclaredMethod("updateItem", Object.class, boolean.class);
                     update.setAccessible(true);
                     update.invoke(cell, item, false);
                 } catch (ReflectiveOperationException e) {
@@ -328,7 +332,7 @@ class PreviewRenderFxTest {
             assertTrue(menu.isShowing());
             MenuItem pomView = menu.getItems().get(0);
             assertTrue(pomView.isVisible(), "a pom offers the switch to its XML tree");
-            assertEquals(com.editora.i18n.Messages.tr("pom.menu.showXml"), pomView.getText());
+            assertEquals(Messages.tr("pom.menu.showXml"), pomView.getText());
 
             // The structured-data preview owns the XML tree; while it is off the flip is refused.
             pomView.fire();
@@ -348,7 +352,7 @@ class PreviewRenderFxTest {
             assertNotNull(treeHolder(buffer).lookup(".tree-view"), "the generic XML tree is shown");
             ContextMenu menu = treeMenu(buffer);
             assertEquals(
-                    com.editora.i18n.Messages.tr("pom.menu.showSummary"),
+                    Messages.tr("pom.menu.showSummary"),
                     menu.getItems().get(0).getText(),
                     "the item names the view it switches to");
             menu.hide();
@@ -707,7 +711,7 @@ class PreviewRenderFxTest {
         return items.stream()
                 .filter(MenuItem::isVisible)
                 .map(MenuItem::getText)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .toList();
     }
 
@@ -892,6 +896,6 @@ class PreviewRenderFxTest {
     }
 
     private static String tr(String key) {
-        return com.editora.i18n.Messages.tr(key);
+        return Messages.tr(key);
     }
 }

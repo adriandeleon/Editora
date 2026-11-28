@@ -1,19 +1,23 @@
 package com.editora.editops;
 
 import java.io.ByteArrayOutputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
 /**
  * Pure: the links an HTML page makes with its {@code href}/{@code src} attributes, and where each one points
- * (HTML review B6, C8, D4, D5, C16). Go to Definition and Ctrl-click follow the one at the caret, the markup
+ *. Go to Definition and Ctrl-click follow the one at the caret, the markup
  * check reports the local ones whose file is missing, and Related File offers a page's stylesheets and scripts.
  *
  * <p>This resolution comes first, server or not; the language server's document link is asked only when it names no
@@ -58,7 +62,7 @@ public final class HtmlLinks {
 
     /**
      * The link whose value {@code offset} is in (either edge counts), or null. Walks the page only as far as
-     * {@code offset} (perf review 2026-11-23 E11), among the first {@link #MAX_LINKS} links like {@link #all}.
+     * {@code offset}, among the first {@link #MAX_LINKS} links like {@link #all}.
      */
     public static @Nullable Link at(String text, int offset) {
         Link[] hit = {null};
@@ -76,7 +80,7 @@ public final class HtmlLinks {
      * Hands {@code text}'s link values to {@code each} in document order, at most {@link #MAX_LINKS}, until it
      * answers false; the walk stops there instead of reading the rest of the page.
      */
-    private static void walk(String text, java.util.function.Predicate<Link> each) {
+    private static void walk(String text, Predicate<Link> each) {
         int[] count = {0};
         boolean[] stop = {false};
         HtmlTags.walk(text, new HtmlTags.Visitor() {
@@ -227,8 +231,8 @@ public final class HtmlLinks {
 
     private static Target fileUri(String uri, String fragment) {
         try {
-            return Target.file(Path.of(java.net.URI.create(uri)), fragment);
-        } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException e) {
+            return Target.file(Path.of(URI.create(uri)), fragment);
+        } catch (IllegalArgumentException | FileSystemNotFoundException e) {
             return Target.NONE;
         }
     }
@@ -244,7 +248,7 @@ public final class HtmlLinks {
 
     /**
      * {@code uri} (already without its fragment) without its query: the language server percent-encodes the
-     * {@code ?} of {@code site.css?v=3} into the file name, {@code site.css%3Fv=3} (HTML review 2, B103).
+     * {@code ?} of {@code site.css?v=3} into the file name, {@code site.css%3Fv=3}.
      */
     public static String withoutQuery(String uri) {
         int q = uri.indexOf('?');
@@ -320,9 +324,8 @@ public final class HtmlLinks {
                 || BUILD_PLACEHOLDER.matcher(v).find();
     }
 
-    /** A build tool's {@code %NAME%} placeholder (HTML review 2 C102). */
-    private static final java.util.regex.Pattern BUILD_PLACEHOLDER =
-            java.util.regex.Pattern.compile("%[A-Z][A-Z0-9_]{2,}%"); // not an escape: %C3%A9
+    /** A build tool's {@code %NAME%} placeholder. */
+    private static final Pattern BUILD_PLACEHOLDER = Pattern.compile("%[A-Z][A-Z0-9_]{2,}%"); // not an escape: %C3%A9
 
     /** The URI scheme of {@code v} in lower case ({@code mailto}, {@code http}), or null; a drive letter is none. */
     static @Nullable String scheme(String v) {

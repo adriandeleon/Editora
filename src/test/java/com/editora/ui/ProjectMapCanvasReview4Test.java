@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.editora.text.FoldRegions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -42,8 +43,8 @@ class ProjectMapCanvasReview4Test {
         }
         // A file past the chunk with its structure open: its row stays, so the structure column keeps its place.
         Path open = big.resolve("f0700.txt");
-        ProjectMapModel.Symbol symbol = new ProjectMapModel.Symbol(
-                open, "run()", "method", 1, 1, 1, new com.editora.text.FoldRegions.Region(1, 1), false);
+        ProjectMapModel.Symbol symbol =
+                new ProjectMapModel.Symbol(open, "run()", "method", 1, 1, 1, new FoldRegions.Region(1, 1), false);
         entries.add(ProjectMapModel.Entry.symbol(
                 open.resolve(ProjectMapStructure.SEGMENT_PREFIX + "run~0"), open, 3, symbol));
         List<ProjectMapModel.Column> columns = ProjectMapModel.columnsById(entries, Map.of(), Map.of());

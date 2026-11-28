@@ -4,6 +4,8 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 
 import com.editora.git.GitService;
+import org.fxmisc.richtext.GenericStyledArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -29,13 +31,13 @@ final class GitPermalinks {
      * The 0-based lines a selection in {@code area} covers, {@code {first, last}}: a selection that ends at the start
      * of a line leaves that line out (a whole-line selection); without a selection, the caret's line.
      */
-    static int[] selectedLines(org.fxmisc.richtext.GenericStyledArea<?, ?, ?> area) {
+    static int[] selectedLines(GenericStyledArea<?, ?, ?> area) {
         var selection = area.getSelection();
         if (selection.getLength() == 0) {
             int caret = area.getCurrentParagraph();
             return new int[] {caret, caret};
         }
-        var bias = org.fxmisc.richtext.model.TwoDimensional.Bias.Forward;
+        var bias = TwoDimensional.Bias.Forward;
         var start = area.offsetToPosition(selection.getStart(), bias);
         var end = area.offsetToPosition(selection.getEnd(), bias);
         int last = end.getMinor() == 0 && end.getMajor() > start.getMajor() ? end.getMajor() - 1 : end.getMajor();

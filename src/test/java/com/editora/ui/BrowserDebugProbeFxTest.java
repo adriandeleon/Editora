@@ -1,21 +1,29 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import javafx.scene.control.Labeled;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
+import com.editora.dap.BrowserLaunch;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.dap.LaunchJson;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
 import com.editora.web.Browsers;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -86,7 +94,7 @@ class BrowserDebugProbeFxTest {
 
     /** The Chromium browser the tests debug in, or null when there is none. */
     private static String found() {
-        return com.editora.dap.BrowserLaunch.pick(
+        return BrowserLaunch.pick(
                 Browsers.detect().stream().map(Browsers.Browser::id).toList(), null, null);
     }
 
@@ -109,13 +117,13 @@ class BrowserDebugProbeFxTest {
                     .redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .start();
-            if (browser.waitFor(FIRST_START_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (browser.waitFor(FIRST_START_SECONDS, TimeUnit.SECONDS)) {
                 outcome = "exit code " + browser.exitValue();
             } else {
                 browser.destroyForcibly();
                 outcome = "still running, ended";
             }
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             outcome = "not started: " + e.getMessage(); // the tests' own launches say what is wrong with it
         }
         System.out.printf(
@@ -141,7 +149,7 @@ class BrowserDebugProbeFxTest {
         seed.getSettings().setDebugBrowser(browser);
         assertTrue(seed.saveSettings());
         seed.shutdown();
-        List<MainController.OpenTarget> targets = java.util.Arrays.stream(open)
+        List<MainController.OpenTarget> targets = Arrays.stream(open)
                 .map(p -> new MainController.OpenTarget(p, 0, 0))
                 .toList();
         return FxWindowFixture.create(configDir, false, false, false, targets, true, c -> {});
@@ -253,7 +261,7 @@ class BrowserDebugProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
     /** A stop at {@code line} of {@code file} (the top frame's). */
@@ -281,8 +289,8 @@ class BrowserDebugProbeFxTest {
                     : debug.panel().callStack().get(0).name() + " at "
                             + debug.panel().callStack().get(0).file() + ":"
                             + (debug.panel().callStack().get(0).line() + 1));
-            String console = call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                    .getText());
+            String console = call(() ->
+                    FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
             throw new AssertionError(
                     e.getMessage() + " (" + call(dap::state) + ", " + top + ")\nstatus messages (newest first): "
                             + call(() -> status(c)) + "\noverlay: " + call(() -> overlay(c)) + "\n" + console,
@@ -302,11 +310,9 @@ class BrowserDebugProbeFxTest {
         if (!OverlayDriver.showing(c)) {
             return "none";
         }
-        List<String> texts = new java.util.ArrayList<>();
+        List<String> texts = new ArrayList<>();
         OverlayDriver.card(c).lookupAll(".label").forEach(n -> {
-            if (n instanceof javafx.scene.control.Labeled l
-                    && l.getText() != null
-                    && !l.getText().isBlank()) {
+            if (n instanceof Labeled l && l.getText() != null && !l.getText().isBlank()) {
                 texts.add(l.getText());
             }
         });

@@ -1,9 +1,14 @@
 package com.editora.process;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.Os;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -14,25 +19,23 @@ class ElevatedSaveTest {
 
     @Test
     void supportedOnLinuxAndMac() {
-        assertTrue(ElevatedSave.supportedOnOs(com.editora.Os.Kind.LINUX));
-        assertTrue(ElevatedSave.supportedOnOs(com.editora.Os.Kind.MAC));
-        assertFalse(ElevatedSave.supportedOnOs(com.editora.Os.Kind.WINDOWS));
+        assertTrue(ElevatedSave.supportedOnOs(Os.Kind.LINUX));
+        assertTrue(ElevatedSave.supportedOnOs(Os.Kind.MAC));
+        assertFalse(ElevatedSave.supportedOnOs(Os.Kind.WINDOWS));
     }
 
     @Test
     void elevatedArgvPicksTheToolPerOs() {
         assertEquals(
                 "pkexec",
-                ElevatedSave.elevatedArgv(
-                                com.editora.Os.parse("Linux"), ElevatedSave.PKEXEC, Path.of("/a"), Path.of("/b"))
+                ElevatedSave.elevatedArgv(Os.parse("Linux"), ElevatedSave.PKEXEC, Path.of("/a"), Path.of("/b"))
                         .get(0));
         assertEquals(
                 "osascript",
-                ElevatedSave.elevatedArgv(
-                                com.editora.Os.parse("Mac OS X"), ElevatedSave.PKEXEC, Path.of("/a"), Path.of("/b"))
+                ElevatedSave.elevatedArgv(Os.parse("Mac OS X"), ElevatedSave.PKEXEC, Path.of("/a"), Path.of("/b"))
                         .get(0));
-        assertNull(ElevatedSave.elevatedArgv(
-                com.editora.Os.parse("Windows 11"), ElevatedSave.PKEXEC, Path.of("/a"), Path.of("/b")));
+        assertNull(
+                ElevatedSave.elevatedArgv(Os.parse("Windows 11"), ElevatedSave.PKEXEC, Path.of("/a"), Path.of("/b")));
     }
 
     @Test
@@ -54,12 +57,11 @@ class ElevatedSaveTest {
     @Test
     void cancellationDetection() {
         // Linux: pkexec dismiss/not-authorized is exit 126.
-        assertTrue(ElevatedSave.isCancellation(com.editora.Os.parse("Linux"), 126, ""));
-        assertFalse(ElevatedSave.isCancellation(com.editora.Os.parse("Linux"), 1, "some error"));
+        assertTrue(ElevatedSave.isCancellation(Os.parse("Linux"), 126, ""));
+        assertFalse(ElevatedSave.isCancellation(Os.parse("Linux"), 1, "some error"));
         // macOS: osascript reports -128 / "User canceled" in stderr on cancel.
-        assertTrue(ElevatedSave.isCancellation(
-                com.editora.Os.parse("Mac OS X"), 1, "execution error: User canceled. (-128)"));
-        assertFalse(ElevatedSave.isCancellation(com.editora.Os.parse("Mac OS X"), 1, "some other failure"));
+        assertTrue(ElevatedSave.isCancellation(Os.parse("Mac OS X"), 1, "execution error: User canceled. (-128)"));
+        assertFalse(ElevatedSave.isCancellation(Os.parse("Mac OS X"), 1, "some other failure"));
     }
 
     @Test
@@ -109,7 +111,7 @@ class ElevatedSaveTest {
 
     @Test
     @org.junit.jupiter.api.condition.DisabledOnOs(
-            value = org.junit.jupiter.api.condition.OS.WINDOWS,
+            value = OS.WINDOWS,
             disabledReason = "pkexec and osascript paths; a quote is not a legal Windows path character")
     void bothLaunchersRunTheSameScriptWithThePathsAsArguments() {
         Path source = Path.of("/tmp/it's a $source.tmp");
@@ -151,7 +153,7 @@ class ElevatedSaveTest {
 
     /** Runs the very script root would run, unprivileged, against scratch files. */
     private static int runScript(Path source, Path target, StringBuilder stderr) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isExecutable(Path.of("/bin/sh")));
+        Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")));
         Process process = new ProcessBuilder(
                         "/bin/sh",
                         "-c",
@@ -161,63 +163,63 @@ class ElevatedSaveTest {
                         target.toString())
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .start();
-        stderr.append(new String(process.getErrorStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        stderr.append(new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8));
         return process.waitFor();
     }
 
     @Test
     void theScriptWritesTheNewBytesAndLeavesNoBackup(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        Path source = java.nio.file.Files.writeString(dir.resolve("src.tmp"), "new\n");
-        Path target = java.nio.file.Files.writeString(dir.resolve("fs tab"), "old\n");
+        Path source = Files.writeString(dir.resolve("src.tmp"), "new\n");
+        Path target = Files.writeString(dir.resolve("fs tab"), "old\n");
         StringBuilder err = new StringBuilder();
 
         assertEquals(0, runScript(source, target, err), err.toString());
 
-        assertEquals("new\n", java.nio.file.Files.readString(target));
-        assertFalse(java.nio.file.Files.exists(ElevatedSave.backupOf(target)));
+        assertEquals("new\n", Files.readString(target));
+        assertFalse(Files.exists(ElevatedSave.backupOf(target)));
     }
 
     @Test
     void aCopyThatFailsAfterTruncatingPutsThePreviousBytesBack(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
-        Path target = java.nio.file.Files.writeString(dir.resolve("fstab"), "precious\n");
+        Path target = Files.writeString(dir.resolve("fstab"), "precious\n");
         StringBuilder err = new StringBuilder();
 
         // The source is missing: the redirect has already emptied the target when cat fails.
         int exit = runScript(dir.resolve("missing.tmp"), target, err);
 
         assertEquals(ElevatedSave.Failure.RESTORED, ElevatedSave.failureOf(exit, err.toString()), err.toString());
-        assertEquals("precious\n", java.nio.file.Files.readString(target));
-        assertFalse(java.nio.file.Files.exists(ElevatedSave.backupOf(target)));
+        assertEquals("precious\n", Files.readString(target));
+        assertFalse(Files.exists(ElevatedSave.backupOf(target)));
     }
 
     @Test
     void anEarlierBackupIsNeverOverwritten(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        Path source = java.nio.file.Files.writeString(dir.resolve("src.tmp"), "new\n");
-        Path target = java.nio.file.Files.writeString(dir.resolve("fstab"), "torn");
-        java.nio.file.Files.writeString(ElevatedSave.backupOf(target), "the only good copy\n");
+        Path source = Files.writeString(dir.resolve("src.tmp"), "new\n");
+        Path target = Files.writeString(dir.resolve("fstab"), "torn");
+        Files.writeString(ElevatedSave.backupOf(target), "the only good copy\n");
         StringBuilder err = new StringBuilder();
 
         int exit = runScript(source, target, err);
 
         assertEquals(ElevatedSave.Failure.STALE_BACKUP, ElevatedSave.failureOf(exit, err.toString()));
-        assertEquals("torn", java.nio.file.Files.readString(target), "the target is not touched");
-        assertEquals("the only good copy\n", java.nio.file.Files.readString(ElevatedSave.backupOf(target)));
+        assertEquals("torn", Files.readString(target), "the target is not touched");
+        assertEquals("the only good copy\n", Files.readString(ElevatedSave.backupOf(target)));
     }
 
     @Test
     void aTargetThatCannotBeBackedUpIsNotTouched(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        Path source = java.nio.file.Files.writeString(dir.resolve("src.tmp"), "new\n");
-        Path locked = java.nio.file.Files.createDirectory(dir.resolve("locked"));
-        Path target = java.nio.file.Files.writeString(locked.resolve("fstab"), "old\n");
-        org.junit.jupiter.api.Assumptions.assumeTrue(locked.toFile().setWritable(false));
-        org.junit.jupiter.api.Assumptions.assumeFalse(java.nio.file.Files.isWritable(locked), "running as root");
+        Path source = Files.writeString(dir.resolve("src.tmp"), "new\n");
+        Path locked = Files.createDirectory(dir.resolve("locked"));
+        Path target = Files.writeString(locked.resolve("fstab"), "old\n");
+        Assumptions.assumeTrue(locked.toFile().setWritable(false));
+        Assumptions.assumeFalse(Files.isWritable(locked), "running as root");
         StringBuilder err = new StringBuilder();
         try {
             int exit = runScript(source, target, err);
 
             assertEquals(ElevatedSave.Failure.NO_BACKUP, ElevatedSave.failureOf(exit, err.toString()));
-            assertEquals("old\n", java.nio.file.Files.readString(target));
+            assertEquals("old\n", Files.readString(target));
         } finally {
             locked.toFile().setWritable(true);
         }
@@ -225,16 +227,16 @@ class ElevatedSaveTest {
 
     @Test
     void aRefusedWriteLeavesNoBackupBehind(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        Path source = java.nio.file.Files.writeString(dir.resolve("src.tmp"), "new\n");
-        Path target = java.nio.file.Files.writeString(dir.resolve("fstab"), "old\n");
-        org.junit.jupiter.api.Assumptions.assumeTrue(target.toFile().setWritable(false));
-        org.junit.jupiter.api.Assumptions.assumeFalse(java.nio.file.Files.isWritable(target), "running as root");
+        Path source = Files.writeString(dir.resolve("src.tmp"), "new\n");
+        Path target = Files.writeString(dir.resolve("fstab"), "old\n");
+        Assumptions.assumeTrue(target.toFile().setWritable(false));
+        Assumptions.assumeFalse(Files.isWritable(target), "running as root");
         StringBuilder err = new StringBuilder();
 
         int exit = runScript(source, target, err);
 
         assertEquals(ElevatedSave.Failure.OTHER, ElevatedSave.failureOf(exit, err.toString()), err.toString());
-        assertEquals("old\n", java.nio.file.Files.readString(target));
-        assertFalse(java.nio.file.Files.exists(ElevatedSave.backupOf(target)), "nothing was changed, nothing to keep");
+        assertEquals("old\n", Files.readString(target));
+        assertFalse(Files.exists(ElevatedSave.backupOf(target)), "nothing was changed, nothing to keep");
     }
 }

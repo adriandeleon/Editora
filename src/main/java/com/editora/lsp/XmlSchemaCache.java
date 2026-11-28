@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * The XML server's schema cache ({@link XmlServerSettings#cacheDir}): what it holds and emptying it, for Doctor
- * (XML review D4). lemminx downloads a grammar again the next time a file needs it, so clearing is always safe.
+ *. lemminx downloads a grammar again the next time a file needs it, so clearing is always safe.
  * Blocking I/O: call off the FX thread. Links are never followed.
  */
 public final class XmlSchemaCache {

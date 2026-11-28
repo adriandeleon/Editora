@@ -1,8 +1,10 @@
 package com.editora.ui;
 
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Labeled;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -90,11 +92,11 @@ class AgentPanelBudgetFxTest {
     }
 
     private static void collect(Node node, StringBuilder out) {
-        if (node instanceof javafx.scene.text.Text text) {
+        if (node instanceof Text text) {
             out.append(text.getText());
         } else if (node instanceof Labeled labeled) {
             out.append(labeled.getText());
-        } else if (node instanceof javafx.scene.Parent parent) {
+        } else if (node instanceof Parent parent) {
             for (Node child : parent.getChildrenUnmodifiable()) {
                 collect(child, out);
             }

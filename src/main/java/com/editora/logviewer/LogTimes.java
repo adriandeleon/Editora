@@ -1,12 +1,14 @@
 package com.editora.logviewer;
 
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Locale;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -252,12 +254,12 @@ public final class LogTimes {
 
     /** The local date of {@code millis} in the context's zone. */
     public static LocalDate dateOf(long millis, Context context) {
-        return java.time.Instant.ofEpochMilli(millis).atZone(context.zone()).toLocalDate();
+        return Instant.ofEpochMilli(millis).atZone(context.zone()).toLocalDate();
     }
 
     /** {@code millis} as the user reads it: {@code 2026-11-24 10:05:30} in the context's zone (milliseconds if any). */
     public static String format(long millis, Context context) {
-        LocalDateTime t = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(millis), context.zone());
+        LocalDateTime t = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), context.zone());
         String base = String.format(
                 Locale.ROOT,
                 "%04d-%02d-%02d %02d:%02d:%02d",
@@ -278,7 +280,7 @@ public final class LogTimes {
      * The time line {@code index} was written: its own timestamp, or that of the nearest line above it with one
      * (a stack trace was written with its record). {@link #NONE} when none is found within {@link #NEAR_SCAN}.
      */
-    public static long timeAt(java.util.function.IntFunction<String> lines, int index, Context context) {
+    public static long timeAt(IntFunction<String> lines, int index, Context context) {
         for (int i = index; i >= 0 && i > index - NEAR_SCAN; i--) {
             long t = of(lines.apply(i), context);
             if (t != NONE) {
@@ -289,8 +291,7 @@ public final class LogTimes {
     }
 
     /** The first time found from line {@code index} downwards, or {@link #NONE}. */
-    public static long firstTimeFrom(
-            java.util.function.IntFunction<String> lines, int count, int index, Context context) {
+    public static long firstTimeFrom(IntFunction<String> lines, int count, int index, Context context) {
         for (int i = Math.max(0, index); i < count && i < index + NEAR_SCAN; i++) {
             long t = of(lines.apply(i), context);
             if (t != NONE) {
@@ -304,8 +305,7 @@ public final class LogTimes {
      * The first line written at or after {@code target}, or -1. Logs are nearly in order, not strictly (threads
      * write a little out of turn), so this reads from the top rather than bisecting.
      */
-    public static int firstAtOrAfter(
-            java.util.function.IntFunction<String> lines, int count, long target, Context context) {
+    public static int firstAtOrAfter(IntFunction<String> lines, int count, long target, Context context) {
         for (int i = 0; i < count; i++) {
             long t = of(lines.apply(i), context);
             if (t != NONE && t >= target) {

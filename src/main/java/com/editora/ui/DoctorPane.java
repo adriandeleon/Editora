@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -34,6 +35,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import com.editora.AppInfo;
+import com.editora.Os;
 import com.editora.config.PathDisplay;
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorReport;
@@ -43,6 +46,7 @@ import com.editora.doctor.DoctorText;
 import com.editora.editor.ControlNames;
 import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -53,14 +57,14 @@ import static com.editora.i18n.Messages.tr;
  *
  * <p>What needs attention comes first: amber and red rows move to a "Needs attention" group at the top, a
  * section whose rows are all OK folds to one line, and tools that nothing in the window needs ("not installed")
- * fold to one line per section (review A4). Each row is a status pill (the Settings pages' pill family, review
+ * fold to one line per section. Each row is a status pill (the Settings pages' pill family, review
  * B1), the tool with its command under it, the version or path in one left-aligned column, and a fixed action
- * column: Install…, Turn on, How to install and Settings… (review B2/C5).
+ * column: Install…, Turn on, How to install and Settings….
  *
  * <p>Rows are built once per check id and updated <em>in place</em> as probe results land, so keyboard focus,
- * hover and tooltips survive a result (review C1); when a row changes group the nodes are re-parented and the
+ * hover and tooltips survive a result; when a row changes group the nodes are re-parented and the
  * focus is put back on the same row's same control. A new run keeps every row's last result, dimmed, until its
- * probe returns (review C3). Updates are coalesced to one pass per FX pulse.
+ * probe returns. Updates are coalesced to one pass per FX pulse.
  */
 final class DoctorPane extends Region implements TabContent {
 
@@ -206,7 +210,7 @@ final class DoctorPane extends Region implements TabContent {
         double scale = Math.max(0.5, zoom);
         setStyle("-fx-font-size: " + scale + "em;");
         // The column is measured in pixels while the rows are text, so its widest size scales with the font; its
-        // narrowest does not, so a zoomed-in page fits its window instead of scrolling sideways (review B4).
+        // narrowest does not, so a zoomed-in page fits its window instead of scrolling sideways.
         applyColumnWidth(scale);
         for (Node icon : List.of(refreshIcon, copyIcon)) {
             icon.setScaleX(scale);
@@ -360,7 +364,7 @@ final class DoctorPane extends Region implements TabContent {
         LinkedHashMap<String, List<DoctorCheck>> sections = new LinkedHashMap<>();
         DoctorCheck previous = null;
         for (DoctorCheck c : checks.values()) {
-            // A cache row is listed right after its server's row (XML/pom review 2, A9): with the server in "Needs
+            // A cache row is listed right after its server's row: with the server in "Needs
             // attention", its cache went on sitting among the healthy rows, between two other servers.
             DoctorCheck placed =
                     c.clearable() && previous != null && previous.sectionKey().equals(c.sectionKey()) ? previous : c;
@@ -740,8 +744,8 @@ final class DoctorPane extends Region implements TabContent {
     String reportText() {
         String home = System.getProperty("user.home", "");
         List<String> header = new ArrayList<>();
-        header.add(com.editora.AppInfo.versionLine());
-        header.add(com.editora.Os.description() + " · Java " + System.getProperty("java.version", ""));
+        header.add(AppInfo.versionLine());
+        header.add(Os.description() + " · Java " + System.getProperty("java.version", ""));
         header.add(machine.getText());
         if (remoteTarget != null) {
             header.add(remoteNote.getText());
@@ -802,7 +806,7 @@ final class DoctorPane extends Region implements TabContent {
     }
 
     static String statusWord(DoctorStatus status) {
-        return tr("doctor.status." + status.name().toLowerCase(java.util.Locale.ROOT));
+        return tr("doctor.status." + status.name().toLowerCase(Locale.ROOT));
     }
 
     private static String pillClass(DoctorStatus status) {
@@ -878,12 +882,12 @@ final class DoctorPane extends Region implements TabContent {
             }
             node.getChildren().setAll(children);
             node.getStyleClass()
-                    .setAll("doctor-row", "doctor-row-" + c.status().name().toLowerCase(java.util.Locale.ROOT));
+                    .setAll("doctor-row", "doctor-row-" + c.status().name().toLowerCase(Locale.ROOT));
             if (stale.contains(c.id())) {
                 node.getStyleClass().add("doctor-stale");
             }
             node.getProperties().put("doctor.id", c.id());
-            // Screen readers: one sentence for the row, on its pill, the first thing in it (review C6).
+            // Screen readers: one sentence for the row, on its pill, the first thing in it.
             String sentence = c.label() + ", " + statusWord(c.status())
                     + (shown[1].isEmpty() ? "" : ", " + shown[1])
                     + (tipText.isEmpty() ? "" : ". " + tipText);
@@ -960,7 +964,7 @@ final class DoctorPane extends Region implements TabContent {
                 boolean quiet = st == DoctorStatus.OK || st == DoctorStatus.OPTIONAL || st == DoctorStatus.CHECKING;
                 if (quiet) {
                     // On every row, but seen only on hover or focus where nothing is wrong: forty identical links
-                    // down the right edge were noise (review B2). Opacity, not visibility, so Tab still reaches it.
+                    // down the right edge were noise. Opacity, not visibility, so Tab still reaches it.
                     settings.opacityProperty()
                             .bind(Bindings.when(node.hoverProperty().or(settings.focusedProperty()))
                                     .then(1.0)
@@ -1050,8 +1054,7 @@ final class DoctorPane extends Region implements TabContent {
      * Whether a row's path exists: looked at by the probe that named it, off the FX thread, and answered from memory
      * when the row is shown (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.Looked<Path, Boolean> EXISTS =
-            new com.editora.perf.Looked<>("DoctorPane.pathIn", Files::exists, Boolean.TRUE);
+    private static final Looked<Path, Boolean> EXISTS = new Looked<>("DoctorPane.pathIn", Files::exists, Boolean.TRUE);
 
     private static void putOnClipboard(String text) {
         ClipboardContent cc = new ClipboardContent();
@@ -1072,7 +1075,7 @@ final class DoctorPane extends Region implements TabContent {
             label.setTextOverrun(OverrunStyle.LEADING_ELLIPSIS);
         } else if ("doctor-command".equals(styleClass) && text.length() <= WHOLE_COMMAND) {
             // a program and its flags ("… --stdio (Editora's copy)") stay whole beside a long detail, which is the one
-            // to shrink: the command column used to narrow to the title's width (HTML review 2 A110)
+            // to shrink: the command column used to narrow to the title's width
             label.setMinWidth(Region.USE_PREF_SIZE);
         }
         if (text.length() > TOOLTIP_THRESHOLD) {

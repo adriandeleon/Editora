@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -188,7 +189,7 @@ class MapHistoryTest {
         }
         assertEquals(MapHistory.LIMIT, history.places().size());
         assertEquals(MapHistory.LIMIT - 1, history.index());
-        List<Path> many = new java.util.ArrayList<>();
+        List<Path> many = new ArrayList<>();
         for (int i = 0; i < MapHistory.LIMIT + 5; i++) {
             many.add(folder.resolve("R" + i + ".java"));
         }

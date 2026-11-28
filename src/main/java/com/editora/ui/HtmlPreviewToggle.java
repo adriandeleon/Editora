@@ -12,6 +12,7 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.web.Browsers.Browser;
 
 import static com.editora.i18n.Messages.tr;
@@ -44,7 +45,7 @@ public class HtmlPreviewToggle extends Button {
         ContextMenu menu = new ContextMenu();
         List<Browser> list = browsers.get();
         if (list == null || list.isEmpty()) {
-            MenuItem none = com.editora.editor.RowReasons.placeholder(new MenuItem(tr("htmlPreview.noBrowsers")));
+            MenuItem none = RowReasons.placeholder(new MenuItem(tr("htmlPreview.noBrowsers")));
             menu.getItems().add(none);
         } else {
             for (Browser b : list) {

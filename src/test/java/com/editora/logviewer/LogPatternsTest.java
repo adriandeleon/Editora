@@ -1,5 +1,10 @@
 package com.editora.logviewer;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -166,10 +171,10 @@ class LogPatternsTest {
     void theGrammarColoursExactlyTheWordsTheModelMaps() throws Exception {
         String grammar;
         try (var in = LogPatternsTest.class.getResourceAsStream("/com/editora/grammars/log.tmLanguage.json")) {
-            grammar = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            grammar = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-        java.util.Set<String> coloured = new java.util.TreeSet<>();
-        var rule = java.util.regex.Pattern.compile(
+        Set<String> coloured = new TreeSet<>();
+        var rule = Pattern.compile(
                         "\"match\":\\s*\"\\\\\\\\b\\(\\?:([A-Z|]+)\\)\\\\\\\\b\",\\s*\"name\":\\s*\"markup\\.(\\w+)\\.log\"")
                 .matcher(grammar);
         while (rule.find()) {
@@ -184,6 +189,6 @@ class LogPatternsTest {
                         word + " is coloured as another level");
             }
         }
-        assertEquals(new java.util.TreeSet<>(LogLevel.words()), coloured);
+        assertEquals(new TreeSet<>(LogLevel.words()), coloured);
     }
 }

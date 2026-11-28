@@ -1,16 +1,25 @@
 package com.editora.ui;
 
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.concurrent.Callable;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javafx.application.Platform;
+
+import com.editora.AppInfo;
 import com.editora.io.PathContainment;
+import com.editora.perf.OffFx;
+import com.editora.web.AppDocs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -105,7 +114,7 @@ final class ExternalLinks {
     /**
      * The percent-decoded {@code #fragment} of a scheme-less link or a {@code file:} URL, or "" when it has none.
      * A language server's hover links are {@code file:} URLs naming a line ({@code …/pom.xml#L28,22}), which used to
-     * open the file at its top (review 2, E7).
+     * open the file at its top.
      */
     private static String fragmentOf(String link) {
         Matcher scheme = SCHEME.matcher(link);
@@ -170,7 +179,7 @@ final class ExternalLinks {
             }
             // file:///C:/docs/a.md → "/C:/docs/a.md": drop the slash in front of a drive letter.
             return path.matches("^/[A-Za-z]:[/\\\\].*") ? path.substring(1) : path;
-        } catch (java.net.URISyntaxException e) {
+        } catch (URISyntaxException e) {
             return null;
         }
     }
@@ -242,7 +251,7 @@ final class ExternalLinks {
         if (s.indexOf('%') < 0) {
             return s;
         }
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(s.length());
+        ByteArrayOutputStream out = new ByteArrayOutputStream(s.length());
         byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
         for (int i = 0; i < bytes.length; i++) {
             int hi = i + 2 < bytes.length ? Character.digit(bytes[i + 1], 16) : -1;
@@ -318,13 +327,10 @@ final class ExternalLinks {
      * it has none ({@code .docs-site/} was never rendered) or one for another version. Null for anything else.
      */
     private static @Nullable String docsHint(@Nullable Target target) {
-        if (!(target instanceof Browser(String url)) || !com.editora.web.AppDocs.isThisVersionsDocs(url)) {
+        if (!(target instanceof Browser(String url)) || !AppDocs.isThisVersionsDocs(url)) {
             return null;
         }
-        return docsHint(
-                com.editora.AppInfo.isSnapshot(),
-                com.editora.web.AppDocs.bundledVersion(),
-                com.editora.AppInfo.releaseVersion());
+        return docsHint(AppInfo.isSnapshot(), AppDocs.bundledVersion(), AppInfo.releaseVersion());
     }
 
     /**
@@ -343,7 +349,7 @@ final class ExternalLinks {
 
     /** A browser target into this version's docs, pointed at the bundled copy when the build has one. */
     private static @Nullable Target localDocs(@Nullable Target target) {
-        return target instanceof Browser(String url) ? new Browser(com.editora.web.AppDocs.localize(url)) : target;
+        return target instanceof Browser(String url) ? new Browser(AppDocs.localize(url)) : target;
     }
 
     private static void dispatch(
@@ -373,15 +379,15 @@ final class ExternalLinks {
      * runs on a virtual thread named {@code name} and {@code then} runs back on the FX thread (PERF-01, Pauta
      * 6.2.0); off it, both run here and now. A look that throws answers null.
      */
-    static <T> void looked(String name, java.util.concurrent.Callable<T> look, Consumer<@Nullable T> then) {
+    static <T> void looked(String name, Callable<T> look, Consumer<@Nullable T> then) {
         boolean fx;
         try {
-            fx = javafx.application.Platform.isFxApplicationThread();
+            fx = Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             fx = false;
         }
         if (fx) {
-            com.editora.perf.OffFx.then(name, look, answer -> then.accept(answer.value()));
+            OffFx.then(name, look, answer -> then.accept(answer.value()));
             return;
         }
         @Nullable T value;
@@ -411,7 +417,7 @@ final class ExternalLinks {
             @Nullable Path projectRoot,
             javafx.application.@Nullable HostServices hostServices,
             Consumer<Path> editor,
-            java.util.function.BiConsumer<Path, String> anchor,
+            BiConsumer<Path, String> anchor,
             Consumer<String> status) {
         Consumer<String> browser = hostServices == null ? null : hostServices::showDocument;
         open(link, documentFile, projectRoot, browser, editor, anchor, status);

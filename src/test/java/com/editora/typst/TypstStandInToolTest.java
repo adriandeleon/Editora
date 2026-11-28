@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -191,7 +192,7 @@ class TypstStandInToolTest {
                     pending.result().message().contains("boom"),
                     pending.result().message());
             assertEquals(List.of(), pending.targets());
-            org.junit.jupiter.api.Assertions.assertThrows(IOException.class, pending::commit);
+            Assertions.assertThrows(IOException.class, pending::commit);
         }
         assertFalse(Files.exists(dest));
 

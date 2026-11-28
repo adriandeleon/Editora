@@ -5,11 +5,13 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
@@ -104,13 +106,7 @@ class TriggeredBreakpointsProbeFxTest {
      * {@code waiting} (0-based) waits for {@code trigger}: the program stops on {@code trigger} with i 1, then on
      * {@code waiting} with i 2 and 3, and runs to its end.
      */
-    private void probe(
-            Path dir,
-            Path file,
-            int waiting,
-            int trigger,
-            String language,
-            java.util.function.Consumer<com.editora.config.Settings> settings)
+    private void probe(Path dir, Path file, int waiting, int trigger, String language, Consumer<Settings> settings)
             throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);

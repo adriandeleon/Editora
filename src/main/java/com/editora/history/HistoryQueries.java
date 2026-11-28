@@ -2,9 +2,12 @@ package com.editora.history;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import com.editora.config.HistoryRevision;
 import org.jspecify.annotations.Nullable;
@@ -78,7 +81,7 @@ public final class HistoryQueries {
      */
     public static Map<String, List<HistoryRevision>> folderRevisions(
             Map<String, List<HistoryRevision>> bucket, String folderKey) {
-        Map<String, List<HistoryRevision>> out = new java.util.LinkedHashMap<>();
+        Map<String, List<HistoryRevision>> out = new LinkedHashMap<>();
         if (bucket == null || folderKey == null || folderKey.isBlank()) {
             return out;
         }
@@ -102,7 +105,7 @@ public final class HistoryQueries {
      */
     public static Map<String, List<HistoryRevision>> mergedFolderRevisions(
             List<Map<String, List<HistoryRevision>>> buckets, String folderKey) {
-        Map<String, List<HistoryRevision>> out = new java.util.LinkedHashMap<>();
+        Map<String, List<HistoryRevision>> out = new LinkedHashMap<>();
         if (buckets == null || folderKey == null || folderKey.isBlank()) {
             return out;
         }
@@ -120,7 +123,7 @@ public final class HistoryQueries {
      */
     public static List<HistoryRevision> mergedRevisions(List<Map<String, List<HistoryRevision>>> buckets, String key) {
         List<HistoryRevision> only = null;
-        java.util.Set<HistoryRevision> all = null;
+        Set<HistoryRevision> all = null;
         for (Map<String, List<HistoryRevision>> bucket : buckets) {
             List<HistoryRevision> list = bucket.get(key);
             if (list == null || list.isEmpty()) {
@@ -131,7 +134,7 @@ public final class HistoryQueries {
                 continue;
             }
             if (all == null) {
-                all = new java.util.LinkedHashSet<>(only);
+                all = new LinkedHashSet<>(only);
             }
             all.addAll(list);
         }

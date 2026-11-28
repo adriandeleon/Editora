@@ -1,10 +1,14 @@
 package com.editora.ui;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 
 import javafx.application.Platform;
 import javafx.scene.Scene;
@@ -14,7 +18,12 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
 
+import com.editora.build.BuildAction;
+import com.editora.build.BuildActionsProvider;
+import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.git.GitLog;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
 import org.junit.jupiter.api.AfterEach;
@@ -118,14 +127,13 @@ class HandlersIndexOffFxThreadFxTest {
         awaitHeard(CommandPalette.FILTER_SITE);
 
         // The Git log's filter box over its loaded commits.
-        GitLogPanel log = FxTestSupport.callOnFx(() ->
-                new GitLogPanel((GitLogPanel.Actions) java.lang.reflect.Proxy.newProxyInstance(
-                        GitLogPanel.Actions.class.getClassLoader(),
-                        new Class<?>[] {GitLogPanel.Actions.class},
-                        (p, m, a) -> null)));
+        GitLogPanel log = FxTestSupport.callOnFx(() -> new GitLogPanel((GitLogPanel.Actions) Proxy.newProxyInstance(
+                GitLogPanel.Actions.class.getClassLoader(),
+                new Class<?>[] {GitLogPanel.Actions.class},
+                (p, m, a) -> null)));
         FxTestSupport.runOnFx(() -> {
             log.setLog(
-                    List.of(new com.editora.git.GitLog.Entry(
+                    List.of(new GitLog.Entry(
                             "0123456789abcdef", "0123456", "fix the parser", "Ada", 0L, "2026-01-01", List.of())),
                     null);
             FxTestSupport.<TextField>field(log, "filterField").setText("parser");
@@ -216,7 +224,7 @@ class HandlersIndexOffFxThreadFxTest {
 
     @SuppressWarnings("unchecked")
     private static <T> T noop(Class<T> type) {
-        return (T) java.lang.reflect.Proxy.newProxyInstance(
+        return (T) Proxy.newProxyInstance(
                 type.getClassLoader(),
                 new Class<?>[] {type},
                 (p, m, a) -> m.getReturnType() == boolean.class ? false : null);
@@ -230,28 +238,26 @@ class HandlersIndexOffFxThreadFxTest {
     void toolWindowFiltersTheWordCountAndAPythonOutlineWorkOffTheFxThread() throws Exception {
         listen();
         BookmarksPanel bookmarks = FxTestSupport.callOnFx(() -> new BookmarksPanel(
-                () -> new BookmarksPanel.Scope(java.util.Map.of(), "", k -> "General"),
-                noop(BookmarksPanel.Actions.class)));
+                () -> new BookmarksPanel.Scope(Map.of(), "", k -> "General"), noop(BookmarksPanel.Actions.class)));
         FxTestSupport.runOnFx(
                 () -> FxTestSupport.<TextField>field(bookmarks, "filterField").setText("todo"));
         awaitHeard(BookmarksPanel.FILTER_SITE);
         NotesPanel notes = FxTestSupport.callOnFx(() -> new NotesPanel(
-                () -> new NotesPanel.Scope(java.util.Map.of(), "", k -> "General"), noop(NotesPanel.Actions.class)));
+                () -> new NotesPanel.Scope(Map.of(), "", k -> "General"), noop(NotesPanel.Actions.class)));
         FxTestSupport.runOnFx(
                 () -> FxTestSupport.<TextField>field(notes, "filterField").setText("todo"));
         awaitHeard(NotesPanel.FILTER_SITE);
         BuildActionsTree tasks = FxTestSupport.callOnFx(() -> {
             BuildActionsTree t = new BuildActionsTree();
-            t.setProvider(new com.editora.build.BuildActionsProvider() {
+            t.setProvider(new BuildActionsProvider() {
                 @Override
-                public List<com.editora.build.BuildAction.Section> sections(java.util.Set<String> active) {
-                    return List.of(new com.editora.build.BuildAction.Section(
-                            "Lifecycle",
-                            List.of(new com.editora.build.BuildAction.Task("package", List.of("package")))));
+                public List<BuildAction.Section> sections(Set<String> active) {
+                    return List.of(new BuildAction.Section(
+                            "Lifecycle", List.of(new BuildAction.Task("package", List.of("package")))));
                 }
 
                 @Override
-                public List<String> toggleArgs(java.util.Set<String> active) {
+                public List<String> toggleArgs(Set<String> active) {
                     return List.of();
                 }
             });
@@ -269,8 +275,7 @@ class HandlersIndexOffFxThreadFxTest {
             b.setContent("one two three\n");
             return b;
         });
-        StatusBar bar = FxTestSupport.callOnFx(() -> new StatusBar(
-                () -> prose, new com.editora.command.CommandRegistry(), com.editora.config.Settings::new));
+        StatusBar bar = FxTestSupport.callOnFx(() -> new StatusBar(() -> prose, new CommandRegistry(), Settings::new));
         FxTestSupport.runOnFx(() -> bar.attach(prose));
         awaitHeard(StatusWordCount.COUNT_SITE);
         SettingsRig.awaitFx(
@@ -362,7 +367,7 @@ class HandlersIndexOffFxThreadFxTest {
     }
 
     /** Holds the work run under {@code name} in {@code held}; runs any other in place. */
-    private static java.util.function.BiConsumer<String, Runnable> holding(String name, List<Runnable> held) {
+    private static BiConsumer<String, Runnable> holding(String name, List<Runnable> held) {
         return (n, task) -> {
             if (name.equals(n)) {
                 held.add(task);
@@ -399,10 +404,10 @@ class HandlersIndexOffFxThreadFxTest {
                 b.getNode();
                 return b;
             });
-            com.editora.config.Settings settings = new com.editora.config.Settings();
+            Settings settings = new Settings();
             CoordinatorHostStub host = new CoordinatorHostStub() {
                 @Override
-                public com.editora.config.Settings settings() {
+                public Settings settings() {
                     return settings;
                 }
 

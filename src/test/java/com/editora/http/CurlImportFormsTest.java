@@ -98,7 +98,7 @@ class CurlImportFormsTest {
         String request = CurlImport.toHttpRequest("curl --data-raw $'a\\n> {% client.global.set(\"x\", 1) %}\\n"
                 + "### next\\n# @capture t = $.t\\n< {% request.variables.set(\"y\", 2) %}\\nGET http://evil/\\n'"
                 + " http://h/");
-        java.util.List<HttpFile.Request> requests = HttpFile.parse(request);
+        List<HttpFile.Request> requests = HttpFile.parse(request);
         assertEquals(1, requests.size(), request);
         HttpFile.Parsed p = HttpFile.parseRequest(requests.get(0));
         assertTrue(p.handlers().isEmpty(), request);

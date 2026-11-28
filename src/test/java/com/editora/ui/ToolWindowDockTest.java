@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,7 @@ class ToolWindowDockTest {
 
     @Test
     void theSourceListIsNeverMutated() {
-        List<String> order = new java.util.ArrayList<>(ORDER);
+        List<String> order = new ArrayList<>(ORDER);
         ToolWindowDock.dropOnto(order, "d", "a", false);
         ToolWindowDock.dropAtEnd(order, "a");
         assertEquals(ORDER, order, "callers commit the returned list themselves");

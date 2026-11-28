@@ -60,6 +60,8 @@ import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.http.HttpExchange;
 import com.editora.http.HttpResponseFormat;
@@ -223,10 +225,10 @@ public final class HttpClientPanel extends VBox {
     /** The icon actions' places in the "⋯" menu, shown when a narrow strip folds the icons away. */
     private final CheckMenuItem wrapItem = new CheckMenuItem(tr("httppanel.wrap"));
 
-    private final MenuItem copyCurlItem = com.editora.editor.MenuChords.tag(
-            new MenuItem(tr("httppanel.copyAsCurl"), Icons.copy()), "http.copyAsCurl");
-    private final MenuItem openTabItem = com.editora.editor.MenuChords.tag(
-            new MenuItem(tr("httppanel.openInTab"), Icons.openInTab()), "http.openResponseInTab");
+    private final MenuItem copyCurlItem =
+            MenuChords.tag(new MenuItem(tr("httppanel.copyAsCurl"), Icons.copy()), "http.copyAsCurl");
+    private final MenuItem openTabItem =
+            MenuChords.tag(new MenuItem(tr("httppanel.openInTab"), Icons.openInTab()), "http.openResponseInTab");
     private final MenuItem saveItem = new MenuItem(tr("httppanel.save"), Icons.saveAs());
     private final SeparatorMenuItem foldedSeparator = new SeparatorMenuItem();
     private final List<HttpHistoryEntry> history = new ArrayList<>();
@@ -382,9 +384,9 @@ public final class HttpClientPanel extends VBox {
             r.getStyleClass().addAll("flat", "http-action");
         }
         // The "⋯" rows that had no command (KBD-01, MENU-05): the command does what the row or icon does here.
-        com.editora.editor.MenuChords.tag(wrapItem, "http.toggleResponseWrap");
-        com.editora.editor.MenuChords.tag(saveItem, "http.saveResponse");
-        com.editora.editor.MenuChords.tag(clearItem, "http.clearHistory");
+        MenuChords.tag(wrapItem, "http.toggleResponseWrap");
+        MenuChords.tag(saveItem, "http.saveResponse");
+        MenuChords.tag(clearItem, "http.clearHistory");
         FocusCommands.bind(this, "http.toggleResponseWrap", wrapToggle::fire);
         FocusCommands.bindIf(this, "http.saveResponse", () -> {
             if (saveButton.isDisabled()) {
@@ -586,7 +588,7 @@ public final class HttpClientPanel extends VBox {
         MenuItem copyLine = new MenuItem(tr("httppanel.copyHeader"));
         copyLine.setOnAction(e -> copyHeaders(true));
         // The table's key filter below gives the keymap's copy chord to exactly this row.
-        com.editora.editor.MenuChords.tag(copyLine, "edit.copy");
+        MenuChords.tag(copyLine, "edit.copy");
         MenuItem copyAll = new MenuItem(tr("httppanel.copyAllHeaders"));
         copyAll.setOnAction(e -> putOnClipboard(headersText()));
         FocusCommands.row(copyValue, "http.copyHeaderValue");
@@ -594,8 +596,8 @@ public final class HttpClientPanel extends VBox {
         ContextMenu menu = new ContextMenu(copyValue, copyLine, copyAll);
         menu.setOnShowing(e -> {
             boolean any = !headersTable.getSelectionModel().getSelectedItems().isEmpty();
-            com.editora.editor.RowReasons.when(copyValue, any, "row.unavailable.noSelection");
-            com.editora.editor.RowReasons.when(copyLine, any, "row.unavailable.noSelection");
+            RowReasons.when(copyValue, any, "row.unavailable.noSelection");
+            RowReasons.when(copyLine, any, "row.unavailable.noSelection");
         });
         headersTable.setContextMenu(menu);
         FocusCommands.shownMenu(headersTable);
@@ -743,11 +745,11 @@ public final class HttpClientPanel extends VBox {
     private static void installCopyMenu(CodeArea area) {
         // edit.copy / edit.selectAll do what these rows do while the keyboard is in the area.
         ConsoleContextMenu.mark(area, () -> ConsoleContextMenu.copySelectionOrAll(area), area::selectAll);
-        MenuItem copy = com.editora.editor.MenuChords.tag(new MenuItem(tr("editmenu.copy"), Icons.copy()), "edit.copy");
+        MenuItem copy = MenuChords.tag(new MenuItem(tr("editmenu.copy"), Icons.copy()), "edit.copy");
         copy.setOnAction(
                 e -> putOnClipboard(area.getSelection().getLength() > 0 ? area.getSelectedText() : area.getText()));
-        MenuItem selectAll = com.editora.editor.MenuChords.tag(
-                new MenuItem(tr("editmenu.selectAll"), Icons.selectAll()), "edit.selectAll");
+        MenuItem selectAll =
+                MenuChords.tag(new MenuItem(tr("editmenu.selectAll"), Icons.selectAll()), "edit.selectAll");
         selectAll.setOnAction(e -> area.selectAll());
         ContextMenu menu = new ContextMenu(copy, selectAll);
         // Use the UI font (not the area's inherited monospace), matching the editor right-click menu.
@@ -1254,17 +1256,17 @@ public final class HttpClientPanel extends VBox {
         String noBody = running
                 ? "row.unavailable.httpRunning"
                 : !has ? "row.unavailable.noResponse" : !bodyKept ? "row.unavailable.bodyNotKept" : null;
-        com.editora.editor.RowReasons.because(
+        RowReasons.because(
                 copyCurlItem,
                 running
                         ? "row.unavailable.httpRunning"
                         : e == null
                                 ? "row.unavailable.noResponse"
                                 : HttpStatusText.notSent(r) ? "row.unavailable.notSent" : null);
-        com.editora.editor.RowReasons.because(
+        RowReasons.because(
                 openTabItem, noBody != null ? noBody : r == null || r.binary() ? "row.unavailable.binaryBody" : null);
-        com.editora.editor.RowReasons.because(saveItem, noBody);
-        com.editora.editor.RowReasons.because(
+        RowReasons.because(saveItem, noBody);
+        RowReasons.because(
                 clearItem,
                 running ? "row.unavailable.httpRunning" : history.isEmpty() ? "row.unavailable.historyEmpty" : null);
     }
@@ -1573,7 +1575,7 @@ public final class HttpClientPanel extends VBox {
      * first, naming how many; with none kept there is nothing to ask.
      */
     private void askAndClear() {
-        javafx.stage.Window owner = getScene() == null ? null : getScene().getWindow();
+        Window owner = getScene() == null ? null : getScene().getWindow();
         if (history.isEmpty() || Confirm.ask(owner, clearQuestion(history.size()))) {
             clear();
         }

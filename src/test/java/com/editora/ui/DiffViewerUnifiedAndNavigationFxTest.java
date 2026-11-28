@@ -1,16 +1,26 @@
 package com.editora.ui;
 
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
+import javafx.beans.property.DoubleProperty;
+import javafx.event.Event;
+import javafx.event.EventHandler;
+import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.IndexRange;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.input.Clipboard;
@@ -19,11 +29,14 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.diff.DiffEngine;
 import com.editora.diff.DiffModels;
+import com.editora.diff.PatchWriter;
 import com.editora.editor.ControlNames;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
@@ -86,7 +99,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
         assertNotNull(FxTestSupport.callOnFx(() -> ConsoleContextMenu.actionsAt(unified)));
         assertSame(
                 unified.getParent(),
-                FxTestSupport.callOnFx(() -> ((javafx.scene.layout.BorderPane) pane.node()).getCenter()),
+                FxTestSupport.callOnFx(() -> ((BorderPane) pane.node()).getCenter()),
                 "the unified area replaces the two panes");
         ToggleableLabels toggle = toggleLabels(pane);
         assertTrue(
@@ -98,7 +111,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
         CodeArea left = FxTestSupport.field(pane, "leftArea");
         assertNotNull(left);
         assertTrue(toggleLabels(pane).accessible().contains(tr("diff.tooltip.viewUnified")));
-        javafx.beans.property.DoubleProperty leftPaneWidth = FxTestSupport.field(pane, "leftPaneWidth");
+        DoubleProperty leftPaneWidth = FxTestSupport.field(pane, "leftPaneWidth");
         assertTrue(FxTestSupport.callOnFx(leftPaneWidth::isBound));
     }
 
@@ -380,7 +393,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
             FxTestSupport.runOnFx(
                     () -> pane.setGitHunkActions(EnumSet.of(DiffViewerPane.GitHunkAction.STAGE), requests::add));
             // The sides are built again: wait until the new right side shows its lines.
-            CodeArea rebuilt = EventuallyFx.holdsWithin(java.time.Duration.ofSeconds(4), () -> {
+            CodeArea rebuilt = EventuallyFx.holdsWithin(Duration.ofSeconds(4), () -> {
                         CodeArea now = FxTestSupport.field(pane, "rightArea");
                         return FxTestSupport.callOnFx(() -> {
                             stage.getScene().getRoot().applyCss();
@@ -420,7 +433,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
     /** A right-click on {@code paragraph} of {@code area} that, unlike {@link #requestContextMenu}, leaves the caret. */
     private static void rightClickWithoutMoving(CodeArea area, int paragraph) {
         int caret = area.getCaretPosition();
-        javafx.scene.control.IndexRange selection = area.getSelection();
+        IndexRange selection = area.getSelection();
         requestContextMenu(area, paragraph); // moves the caret first: put it back, then ask again
         OverlayTestKit.openContextMenus().forEach(ContextMenu::hide);
         if (selection.getLength() > 0) {
@@ -428,14 +441,14 @@ class DiffViewerUnifiedAndNavigationFxTest {
         } else {
             area.moveTo(caret);
         }
-        javafx.geometry.Bounds bounds = area.getParagraphBoundsOnScreen(paragraph)
+        Bounds bounds = area.getParagraphBoundsOnScreen(paragraph)
                 .map(area::screenToLocal)
                 .orElseThrow();
         double x = bounds.getMaxX() - 4;
         double y = (bounds.getMinY() + bounds.getMaxY()) / 2;
-        javafx.geometry.Point2D screen = area.localToScreen(x, y);
-        javafx.geometry.Point2D scene = area.localToScene(x, y);
-        javafx.event.Event.fireEvent(
+        Point2D screen = area.localToScreen(x, y);
+        Point2D scene = area.localToScene(x, y);
+        Event.fireEvent(
                 area,
                 new ContextMenuEvent(
                         ContextMenuEvent.CONTEXT_MENU_REQUESTED,
@@ -568,10 +581,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
             DiffViewerPane pane = pane(LEFT, RIGHT);
             List<String> applied = new ArrayList<>();
             FxTestSupport.runOnFx(() -> pane.setEditable(
-                    DiffViewerPane.EditableSide.RIGHT,
-                    (java.util.function.Consumer<String>) applied::add,
-                    () -> {},
-                    () -> {}));
+                    DiffViewerPane.EditableSide.RIGHT, (Consumer<String>) applied::add, () -> {}, () -> {}));
             Stage stage = show(pane);
             try {
                 AtomicReference<OverlayTestKit.Shown> question = new AtomicReference<>();
@@ -632,10 +642,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
         DiffViewerPane pane = pane("same\nsource one\nsource two\nsame\n", "same\ntarget one\ntarget two\nsame\n");
         List<String> applied = new ArrayList<>();
         FxTestSupport.runOnFx(() -> pane.setEditable(
-                DiffViewerPane.EditableSide.RIGHT,
-                (java.util.function.Consumer<String>) applied::add,
-                () -> {},
-                () -> {}));
+                DiffViewerPane.EditableSide.RIGHT, (Consumer<String>) applied::add, () -> {}, () -> {}));
         Stage stage = show(pane);
         try {
             CodeArea right = FxTestSupport.field(pane, "rightArea");
@@ -651,7 +658,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
             assertEquals(2, lines.size(), "one line chevron per changed row");
             assertEquals(1, chevrons.size() - lines.size(), "one hunk chevron for the one block");
 
-            FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
+            FxTestSupport.runOnFx(() -> Event.fireEvent(
                     hunk,
                     new MouseEvent(
                             MouseEvent.MOUSE_CLICKED,
@@ -675,14 +682,14 @@ class DiffViewerUnifiedAndNavigationFxTest {
             assertEquals(List.of("same\nsource one\nsource two\nsame\n"), applied);
 
             Node secondLine = lines.stream()
-                    .max(java.util.Comparator.comparingDouble(
+                    .max(Comparator.comparingDouble(
                             node -> node.localToScene(node.getBoundsInLocal()).getMinY()))
                     .orElseThrow();
             FxTestSupport.runOnFx(() -> {
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         secondLine,
                         new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.TAB, false, false, false, false));
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         secondLine,
                         new KeyEvent(KeyEvent.KEY_PRESSED, " ", " ", KeyCode.SPACE, false, false, false, false));
             });
@@ -835,11 +842,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
         List<Object> seen = new ArrayList<>();
         FxTestSupport.runOnFx(() -> {
             metadata.setGitHunkActions(EnumSet.allOf(DiffViewerPane.GitHunkAction.class), seen::add);
-            metadata.setEditable(
-                    DiffViewerPane.EditableSide.RIGHT,
-                    (java.util.function.Consumer<String>) seen::add,
-                    () -> {},
-                    () -> {});
+            metadata.setEditable(DiffViewerPane.EditableSide.RIGHT, (Consumer<String>) seen::add, () -> {}, () -> {});
             metadata.stageCurrentHunk();
             metadata.revertCurrentHunk();
             metadata.applyAllChanges();
@@ -855,11 +858,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
         List<String> applied = new ArrayList<>();
         List<DiffViewerPane.GitHunkRequest> requests = new ArrayList<>();
         FxTestSupport.runOnFx(() -> {
-            pane.setEditable(
-                    DiffViewerPane.EditableSide.RIGHT,
-                    (java.util.function.Consumer<String>) applied::add,
-                    () -> {},
-                    () -> {});
+            pane.setEditable(DiffViewerPane.EditableSide.RIGHT, (Consumer<String>) applied::add, () -> {}, () -> {});
             pane.setGitHunkActions(EnumSet.of(DiffViewerPane.GitHunkAction.REVERT), requests::add);
             pane.revertCurrentHunk();
         });
@@ -885,7 +884,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
         assertEquals("b/x.txt", request.rightLabel());
         assertEquals(LEFT, request.leftText());
         assertEquals(
-                com.editora.diff.PatchWriter.unifiedDiff("a/x.txt", "b/x.txt", LEFT, RIGHT),
+                PatchWriter.unifiedDiff("a/x.txt", "b/x.txt", LEFT, RIGHT),
                 FxTestSupport.callOnFx(() -> pane.patchText("a/x.txt", "b/x.txt")));
 
         FxTestSupport.runOnFx(() -> {
@@ -903,13 +902,13 @@ class DiffViewerUnifiedAndNavigationFxTest {
         try {
             CodeArea unified = FxTestSupport.field(pane, "unifiedArea");
             List<String> signs = FxTestSupport.callOnFx(() -> unified.lookupAll(".diff-sign").stream()
-                    .sorted(java.util.Comparator.comparingDouble(
+                    .sorted(Comparator.comparingDouble(
                             node -> node.localToScene(node.getBoundsInLocal()).getMinY()))
                     .map(node -> ((Label) node).getText())
                     .toList());
             assertEquals(List.of(" ", "-", "+"), signs);
             List<String> numbers = FxTestSupport.callOnFx(() -> unified.lookupAll(".diff-lineno").stream()
-                    .sorted(java.util.Comparator.comparingDouble(
+                    .sorted(Comparator.comparingDouble(
                             node -> node.localToScene(node.getBoundsInLocal()).getMinY()))
                     .map(node -> ((Label) node).getText())
                     .toList());
@@ -934,10 +933,10 @@ class DiffViewerUnifiedAndNavigationFxTest {
             CodeArea leftArea = FxTestSupport.field(pane, "leftArea");
             CodeArea rightArea = FxTestSupport.field(pane, "rightArea");
             FxTestSupport.runOnFx(() -> {
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         rightArea,
-                        new javafx.scene.input.ScrollEvent(
-                                javafx.scene.input.ScrollEvent.SCROLL,
+                        new ScrollEvent(
+                                ScrollEvent.SCROLL,
                                 10,
                                 10,
                                 10,
@@ -952,9 +951,9 @@ class DiffViewerUnifiedAndNavigationFxTest {
                                 -40,
                                 0,
                                 -40,
-                                javafx.scene.input.ScrollEvent.HorizontalTextScrollUnits.NONE,
+                                ScrollEvent.HorizontalTextScrollUnits.NONE,
                                 0,
-                                javafx.scene.input.ScrollEvent.VerticalTextScrollUnits.NONE,
+                                ScrollEvent.VerticalTextScrollUnits.NONE,
                                 0,
                                 0,
                                 null));
@@ -990,12 +989,12 @@ class DiffViewerUnifiedAndNavigationFxTest {
     private static boolean press(DiffViewerPane pane, KeyCode code, boolean shift) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             boolean[] consumed = new boolean[1];
-            javafx.event.EventHandler<KeyEvent> probe = event -> consumed[0] = false;
+            EventHandler<KeyEvent> probe = event -> consumed[0] = false;
             // A consumed event never reaches a handler on the same node: seeing it means "not consumed".
             consumed[0] = true;
             pane.node().addEventHandler(KeyEvent.KEY_PRESSED, probe);
             try {
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         pane.node(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, false, false, false));
             } finally {
                 pane.node().removeEventHandler(KeyEvent.KEY_PRESSED, probe);
@@ -1005,7 +1004,7 @@ class DiffViewerUnifiedAndNavigationFxTest {
     }
 
     private static void layout(DiffViewerPane pane) {
-        javafx.scene.Parent root = pane.node().getScene().getRoot();
+        Parent root = pane.node().getScene().getRoot();
         root.applyCss();
         root.layout();
     }
@@ -1031,15 +1030,15 @@ class DiffViewerUnifiedAndNavigationFxTest {
 
     private static void requestContextMenu(CodeArea area, int paragraph) {
         area.moveTo(paragraph, 0);
-        javafx.geometry.Bounds bounds = area.getParagraphBoundsOnScreen(paragraph)
+        Bounds bounds = area.getParagraphBoundsOnScreen(paragraph)
                 .map(area::screenToLocal)
                 .orElseThrow(() -> new AssertionError("paragraph " + paragraph + " is not laid out"));
         double x = bounds.getMaxX() - 4;
         double y = (bounds.getMinY() + bounds.getMaxY()) / 2;
-        javafx.geometry.Point2D screen = area.localToScreen(x, y);
+        Point2D screen = area.localToScreen(x, y);
         // An event fired without a pick result takes its x/y as scene coordinates and localises them itself.
-        javafx.geometry.Point2D scene = area.localToScene(x, y);
-        javafx.event.Event.fireEvent(
+        Point2D scene = area.localToScene(x, y);
+        Event.fireEvent(
                 area,
                 new ContextMenuEvent(
                         ContextMenuEvent.CONTEXT_MENU_REQUESTED,

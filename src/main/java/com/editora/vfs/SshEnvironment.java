@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.Os;
+
 /**
  * Where this machine's SSH setup lives: the {@code ~/.ssh} folder ({@code config}, {@code known_hosts}, the
  * default keys) and the environment an agent is found through. One value, injected into {@link
@@ -20,7 +22,7 @@ public record SshEnvironment(Path sshDir, Map<String, String> env, boolean windo
     /** This user's: {@code ~/.ssh} and the process environment. */
     public static SshEnvironment standard() {
         return new SshEnvironment(
-                Path.of(System.getProperty("user.home", "."), ".ssh"), System.getenv(), com.editora.Os.isWindows());
+                Path.of(System.getProperty("user.home", "."), ".ssh"), System.getenv(), Os.isWindows());
     }
 
     /** A folder of a test's own, with no environment. */

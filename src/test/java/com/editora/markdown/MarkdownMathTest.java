@@ -3,6 +3,7 @@ package com.editora.markdown;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.commonmark.Extension;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.BulletList;
@@ -11,6 +12,7 @@ import org.commonmark.node.CustomBlock;
 import org.commonmark.node.CustomNode;
 import org.commonmark.node.Emphasis;
 import org.commonmark.node.FencedCodeBlock;
+import org.commonmark.node.Heading;
 import org.commonmark.node.Node;
 import org.commonmark.node.Paragraph;
 import org.commonmark.parser.Parser;
@@ -25,8 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MarkdownMathTest {
 
-    private static final List<org.commonmark.Extension> EXT =
-            List.of(MarkdownMath.extension(), TablesExtension.create());
+    private static final List<Extension> EXT = List.of(MarkdownMath.extension(), TablesExtension.create());
     private static final Parser PARSER = Parser.builder().extensions(EXT).build();
 
     private static Node parse(String md) {
@@ -202,7 +203,7 @@ class MarkdownMathTest {
         int[] n = {0};
         parse(md).accept(new AbstractVisitor() {
             @Override
-            public void visit(org.commonmark.node.Heading h) {
+            public void visit(Heading h) {
                 n[0]++;
             }
         });
@@ -240,10 +241,7 @@ class MarkdownMathTest {
         assertEquals(List.of(), math("`\\(x^2\\)`"));
         assertEquals(List.of(), math("\\(\\)"));
         // What they render as is what they always did: the brackets, without the backslashes.
-        org.commonmark.renderer.text.TextContentRenderer text =
-                org.commonmark.renderer.text.TextContentRenderer.builder()
-                        .extensions(EXT)
-                        .build();
+        TextContentRenderer text = TextContentRenderer.builder().extensions(EXT).build();
         assertEquals(
                 "see (this note) and [not a link]",
                 text.render(parse("see \\(this note\\) and \\[not a link\\]")).strip());

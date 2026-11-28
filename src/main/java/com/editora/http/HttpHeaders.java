@@ -4,6 +4,7 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -59,7 +60,7 @@ public final class HttpHeaders {
 
     /** A short, user-facing reason from the JDK's rejection message. */
     private static String reason(IllegalArgumentException e) {
-        String m = e.getMessage() == null ? "" : e.getMessage().toLowerCase(java.util.Locale.ROOT);
+        String m = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
         if (m.contains("restricted header name")) {
             return tr("http.header.restricted");
         }

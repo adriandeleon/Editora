@@ -1,13 +1,36 @@
 package com.editora.ui;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ListView;
+import javafx.scene.control.skin.ComboBoxListViewSkin;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
+import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.ConfigManager;
+import com.editora.config.Project;
 import com.editora.config.RunConfiguration;
+import com.editora.i18n.Messages;
+import com.editora.toolbar.ToolbarCatalog;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -59,8 +82,8 @@ class RunConfigToolbarFxTest {
 
     private void setConfigs(List<RunConfiguration> configs) throws Exception {
         FxTestSupport.runOnFx(() -> {
-            com.editora.config.ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
-            cfg.getWorkspaceState().setRunConfigurations(new java.util.ArrayList<>(configs));
+            ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
+            cfg.getWorkspaceState().setRunConfigurations(new ArrayList<>(configs));
             FxTestSupport.invoke(FxTestSupport.field(fx.controller, "runConfigurations"), "refreshRunConfigs");
         });
     }
@@ -71,7 +94,7 @@ class RunConfigToolbarFxTest {
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {
-        java.lang.reflect.Field f = target.getClass().getDeclaredField(name);
+        Field f = target.getClass().getDeclaredField(name);
         f.setAccessible(true);
         f.set(target, value);
     }
@@ -97,8 +120,8 @@ class RunConfigToolbarFxTest {
         Runnable pageEdited = FxTestSupport.field(settings, "onRunConfigsChanged");
 
         FxTestSupport.runOnFx(() -> {
-            com.editora.config.ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
-            cfg.getWorkspaceState().setRunConfigurations(new java.util.ArrayList<>(List.of(java("demo"))));
+            ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
+            cfg.getWorkspaceState().setRunConfigurations(new ArrayList<>(List.of(java("demo"))));
             pageEdited.run(); // exactly what persistRunConfigs() does after writing the list
         });
 
@@ -109,14 +132,14 @@ class RunConfigToolbarFxTest {
     }
 
     /**
-     * Regression (r/JavaFX re-review, 2026-11-27): after a run from the gutter ▶ the selector still said "No
+     * Regression: after a run from the gutter ▶ the selector still said "No
      * configurations" and its ▶ was disabled. With nothing selected, the last run stands in: named, and ▶ reruns it.
      */
     @Test
     void withNothingSelectedTheLastRunIsNamedAndItsRunButtonWorks() throws Exception {
         setConfigs(List.of());
         Object run = FxTestSupport.field(fx.controller, "runCoordinator");
-        javafx.scene.control.Button runButton = FxTestSupport.field(fx.controller, "runConfigRunButton");
+        Button runButton = FxTestSupport.field(fx.controller, "runConfigRunButton");
         ComboBox<RunConfiguration> combo = combo();
         FxTestSupport.callOnFx(() -> {
             setField(run, "lastRunCommand", null); // another test of this window may have run something
@@ -126,7 +149,7 @@ class RunConfigToolbarFxTest {
             assertTrue(runButton.isDisable(), "nothing to run yet");
 
             setField(run, "lastRunCommand", List.of("java", "-cp", "classes", "demo.HelloApp"));
-            setField(run, "lastRunDir", java.nio.file.Path.of("."));
+            setField(run, "lastRunDir", Path.of("."));
             setField(run, "lastRunLabel", "HelloApp");
             FxTestSupport.invoke(FxTestSupport.field(fx.controller, "runConfigurations"), "updateRunConfigButtons");
             assertEquals(tr("toolbar.runConfig.lastRun", "HelloApp"), combo.getPromptText());
@@ -149,10 +172,10 @@ class RunConfigToolbarFxTest {
      */
     @Test
     void everySpecialToolbarWidgetIsMappedToANode() throws Exception {
-        java.util.Map<String, javafx.scene.Node> pool = widgetPool();
-        for (String id : com.editora.toolbar.ToolbarCatalog.SPECIAL_WIDGET_IDS) {
+        Map<String, Node> pool = widgetPool();
+        for (String id : ToolbarCatalog.SPECIAL_WIDGET_IDS) {
             assertTrue(pool.containsKey(id), id + " is in the catalog but has no widget, so a rebuild drops it");
-            org.junit.jupiter.api.Assertions.assertNotNull(pool.get(id), id + " maps to a null node");
+            Assertions.assertNotNull(pool.get(id), id + " maps to a null node");
         }
     }
 
@@ -162,21 +185,21 @@ class RunConfigToolbarFxTest {
      */
     @Test
     void everyDefaultLayoutItemResolves() throws Exception {
-        java.util.Map<String, javafx.scene.Node> pool = widgetPool();
-        for (String id : com.editora.toolbar.ToolbarCatalog.defaultLayout()) {
-            if (!com.editora.toolbar.ToolbarCatalog.isKnownId(id)) {
+        Map<String, Node> pool = widgetPool();
+        for (String id : ToolbarCatalog.defaultLayout()) {
+            if (!ToolbarCatalog.isKnownId(id)) {
                 continue; // a separator token
             }
-            var item = com.editora.toolbar.ToolbarCatalog.item(id);
+            var item = ToolbarCatalog.item(id);
             boolean resolvable = item.commandId() != null || pool.get(id) != null;
             assertTrue(resolvable, id + " is on the default toolbar but resolves to neither a command nor a widget");
         }
     }
 
     @SuppressWarnings("unchecked")
-    private java.util.Map<String, javafx.scene.Node> widgetPool() throws Exception {
-        return FxTestSupport.callOnFx(() -> (java.util.Map<String, javafx.scene.Node>)
-                FxTestSupport.call(fx.controller.toolbar, "toolbarBaseWidgets", new Class[] {}));
+    private Map<String, Node> widgetPool() throws Exception {
+        return FxTestSupport.callOnFx(() ->
+                (Map<String, Node>) FxTestSupport.call(fx.controller.toolbar, "toolbarBaseWidgets", new Class[] {}));
     }
 
     /**
@@ -194,16 +217,16 @@ class RunConfigToolbarFxTest {
     @Test
     void theControlsAreOnTheToolbarRow() throws Exception {
         ComboBox<RunConfiguration> combo = combo();
-        javafx.scene.control.Button run = FxTestSupport.field(fx.controller, "runConfigRunButton");
+        Button run = FxTestSupport.field(fx.controller, "runConfigRunButton");
 
         assertTrue(FxTestSupport.callOnFx(() -> onToolbarRow(combo)), "the selector is on the toolbar row");
         assertTrue(FxTestSupport.callOnFx(() -> onToolbarRow(run)), "and so is the Run button");
     }
 
     /** Whether {@code n} is anywhere under the toolbar row (the ToolBar or the pinned tail beside it). */
-    private boolean onToolbarRow(javafx.scene.Node n) {
-        javafx.scene.layout.HBox row = FxTestSupport.field(fx.controller, "toolbarRow");
-        for (javafx.scene.Node p = n; p != null; p = p.getParent()) {
+    private boolean onToolbarRow(Node n) {
+        HBox row = FxTestSupport.field(fx.controller, "toolbarRow");
+        for (Node p = n; p != null; p = p.getParent()) {
             if (p == row) {
                 return true;
             }
@@ -223,7 +246,7 @@ class RunConfigToolbarFxTest {
         setConfigs(List.of());
 
         ComboBox<RunConfiguration> combo = combo();
-        javafx.scene.control.Button run = FxTestSupport.field(fx.controller, "runConfigRunButton");
+        Button run = FxTestSupport.field(fx.controller, "runConfigRunButton");
         assertFalse(FxTestSupport.callOnFx(combo::isVisible), "selector hidden");
         assertFalse(FxTestSupport.callOnFx(combo::isManaged), "and takes no layout space");
         assertFalse(FxTestSupport.callOnFx(run::isVisible), "Run hidden");
@@ -239,7 +262,7 @@ class RunConfigToolbarFxTest {
         setConfigs(List.of(java("Server")));
 
         ComboBox<RunConfiguration> combo = combo();
-        javafx.scene.control.Button run = FxTestSupport.field(fx.controller, "runConfigRunButton");
+        Button run = FxTestSupport.field(fx.controller, "runConfigRunButton");
         assertTrue(FxTestSupport.callOnFx(combo::isVisible), "selector visible");
         assertTrue(FxTestSupport.callOnFx(combo::isManaged), "selector managed (takes layout space)");
         assertTrue(FxTestSupport.callOnFx(run::isVisible), "Run visible");
@@ -275,7 +298,7 @@ class RunConfigToolbarFxTest {
                     FxTestSupport.callOnFx(() -> registry.get(RunConfiguration.debugCommandIdFor("Server"))
                             .isPresent()),
                     "no debug command");
-            com.editora.config.ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
+            ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
             assertEquals(
                     1,
                     FxTestSupport.callOnFx(
@@ -295,19 +318,19 @@ class RunConfigToolbarFxTest {
      * makefile probe is synchronous, and it exercises the same {@code projectOpen} plumbing.
      */
     @Test
-    void aMakefileProjectShowsTheGroup(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    void aMakefileProjectShowsTheGroup(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         boolean projectsWereEnabled = FxTestSupport.callOnFx(() -> {
-            com.editora.config.ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
+            ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
             return cfg.getSettings().isProjectSupport();
         });
         setConfigs(List.of());
         ComboBox<RunConfiguration> combo = combo();
         assertFalse(FxTestSupport.callOnFx(combo::isVisible), "hidden to begin with");
 
-        java.nio.file.Files.writeString(dir.resolve("Makefile"), "all:\n\techo hi\n");
+        Files.writeString(dir.resolve("Makefile"), "all:\n\techo hi\n");
         try {
             setProjectsEnabled(true);
-            setProject(new com.editora.config.Project("t", "t", dir.toString()));
+            setProject(new Project("t", "t", dir.toString()));
             // The project's build files are looked at off the FX thread (PERF-01): the group shows once they are.
             SettingsRig.awaitFx("a makefile makes the project launchable", combo::isVisible);
         } finally {
@@ -323,19 +346,15 @@ class RunConfigToolbarFxTest {
      */
     private void setProjectsEnabled(boolean on) throws Exception {
         FxTestSupport.runOnFx(() -> {
-            com.editora.config.ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
+            ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
             cfg.getSettings().setProjectSupport(on);
         });
     }
 
     /** Points the window at a project (or none), the way {@code WindowManager} does when it builds one. */
-    private void setProject(com.editora.config.Project project) throws Exception {
+    private void setProject(Project project) throws Exception {
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                fx.controller,
-                "setWindowContext",
-                new Class[] {WindowManager.class, com.editora.config.Project.class},
-                null,
-                project));
+                fx.controller, "setWindowContext", new Class[] {WindowManager.class, Project.class}, null, project));
     }
 
     @Test
@@ -385,12 +404,10 @@ class RunConfigToolbarFxTest {
 
         // Substitute the action: opening the real Settings window builds every page, which timed out under
         // the full suite. The revert is the part with a failure mode; that it fires is asserted below.
-        java.util.List<String> opened = new java.util.ArrayList<>();
+        List<String> opened = new ArrayList<>();
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                fx.controller,
-                "setRunConfigEditorForTest",
-                new Class[] {java.util.function.Consumer.class},
-                (java.util.function.Consumer<String>) opened::add));
+                fx.controller, "setRunConfigEditorForTest", new Class[] {Consumer.class}, (Consumer<String>)
+                        opened::add));
         try {
             RunConfiguration row = editRow(); // hoisted: runOnFx takes a Runnable, which cannot throw
             FxTestSupport.runOnFx(() -> combo.setValue(row));
@@ -399,17 +416,14 @@ class RunConfigToolbarFxTest {
                     List.of("Client"), opened, "fired once, on the configuration that was selected — not the sentinel");
         } finally {
             FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                    fx.controller,
-                    "setRunConfigEditorForTest",
-                    new Class[] {java.util.function.Consumer.class},
-                    (java.util.function.Consumer<String>) null));
+                    fx.controller, "setRunConfigEditorForTest", new Class[] {Consumer.class}, (Consumer<String>) null));
         }
 
         assertEquals("Client", FxTestSupport.callOnFx(() -> combo.getValue().name()), "selection put back");
         assertEquals(
                 "Client",
                 FxTestSupport.callOnFx(() -> {
-                    com.editora.config.ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
+                    ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
                     return cfg.getWorkspaceState().getSelectedRunConfig();
                 }),
                 "and the sentinel was never persisted as the choice");
@@ -445,8 +459,8 @@ class RunConfigToolbarFxTest {
 
     /** The trace of {@code e}, for a failure message that says where it came from (CI only shows the message). */
     private static String stackOf(Throwable e) {
-        var out = new java.io.StringWriter();
-        e.printStackTrace(new java.io.PrintWriter(out));
+        var out = new StringWriter();
+        e.printStackTrace(new PrintWriter(out));
         return out.toString();
     }
 
@@ -468,17 +482,17 @@ class RunConfigToolbarFxTest {
         }
         assertEquals(selected, FxTestSupport.callOnFx(() -> nameOf(combo.getValue())));
 
-        java.util.List<String> opened = new java.util.ArrayList<>();
+        List<String> opened = new ArrayList<>();
         // A real window, as the editor is: showing it takes focus from the combo and hides its popup.
-        javafx.stage.Stage editor = FxTestSupport.callOnFx(javafx.stage.Stage::new);
-        FxTestSupport.runOnFx(() -> editor.setScene(new javafx.scene.Scene(new javafx.scene.layout.Pane(), 200, 100)));
-        java.util.function.Consumer<String> open = name -> {
+        Stage editor = FxTestSupport.callOnFx(Stage::new);
+        FxTestSupport.runOnFx(() -> editor.setScene(new Scene(new Pane(), 200, 100)));
+        Consumer<String> open = name -> {
             opened.add(name);
             editor.show();
         };
-        FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                fx.controller, "setRunConfigEditorForTest", new Class[] {java.util.function.Consumer.class}, open));
-        java.util.List<Throwable> uncaught = new java.util.concurrent.CopyOnWriteArrayList<>();
+        FxTestSupport.runOnFx(() ->
+                FxTestSupport.call(fx.controller, "setRunConfigEditorForTest", new Class[] {Consumer.class}, open));
+        List<Throwable> uncaught = new CopyOnWriteArrayList<>();
         Thread fxThread = FxTestSupport.callOnFx(Thread::currentThread);
         Thread.UncaughtExceptionHandler was = fxThread.getUncaughtExceptionHandler();
         fxThread.setUncaughtExceptionHandler((t, e) -> {
@@ -488,10 +502,9 @@ class RunConfigToolbarFxTest {
         });
         try {
             @SuppressWarnings("unchecked")
-            javafx.scene.control.ListView<RunConfiguration> popup = FxTestSupport.callOnFx(() -> {
+            ListView<RunConfiguration> popup = FxTestSupport.callOnFx(() -> {
                 combo.show();
-                return (javafx.scene.control.ListView<RunConfiguration>)
-                        ((javafx.scene.control.skin.ComboBoxListViewSkin<?>) combo.getSkin()).getPopupContent();
+                return (ListView<RunConfiguration>) ((ComboBoxListViewSkin<?>) combo.getSkin()).getPopupContent();
             });
             for (int pick = 1; pick <= 2; pick++) {
                 FxTestSupport.runOnFx(() -> {
@@ -510,7 +523,7 @@ class RunConfigToolbarFxTest {
                         uncaught,
                         "nothing thrown out of pick " + pick
                                 + (uncaught.isEmpty() ? "" : ": " + stackOf(uncaught.get(0))));
-                assertEquals(java.util.Collections.nCopies(pick, selected), opened, "opened on pick " + pick);
+                assertEquals(Collections.nCopies(pick, selected), opened, "opened on pick " + pick);
                 assertEquals(selected, FxTestSupport.callOnFx(() -> nameOf(combo.getValue())), "selection put back");
                 assertEquals(
                         configs.isEmpty() ? -1 : 0,
@@ -523,10 +536,8 @@ class RunConfigToolbarFxTest {
                 combo.hide();
                 editor.close();
                 FxTestSupport.call(
-                        fx.controller,
-                        "setRunConfigEditorForTest",
-                        new Class[] {java.util.function.Consumer.class},
-                        (java.util.function.Consumer<String>) null);
+                        fx.controller, "setRunConfigEditorForTest", new Class[] {Consumer.class}, (Consumer<String>)
+                                null);
             });
         }
 
@@ -540,7 +551,7 @@ class RunConfigToolbarFxTest {
     /** The sentinel is compared by identity, so a configuration named like it stays a configuration. */
     @Test
     void aConfigurationNamedLikeTheEditRowIsStillAConfiguration() throws Exception {
-        String label = com.editora.i18n.Messages.tr("toolbar.runConfig.edit");
+        String label = Messages.tr("toolbar.runConfig.edit");
         setConfigs(List.of(java(label)));
 
         ComboBox<RunConfiguration> combo = combo();
@@ -630,18 +641,17 @@ class RunConfigToolbarFxTest {
      * for, which asserting on a program that quit by itself never did.
      */
     @Test
-    void theStopButtonIsEnabledWhileAProgramIsRunning(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
+    void theStopButtonIsEnabledWhileAProgramIsRunning(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         setConfigs(List.of(java("Server")));
-        javafx.scene.control.Button stop = FxTestSupport.field(fx.controller, "runConfigStopButton");
+        Button stop = FxTestSupport.field(fx.controller, "runConfigStopButton");
         assertTrue(FxTestSupport.callOnFx(stop::isDisable), "disabled with nothing running");
 
         Object runCoordinator = FxTestSupport.field(fx.controller, "runCoordinator");
         // The JDK's source-file launcher, so the sleeper needs no build step and no PATH lookup. It is alive
         // from pb.start() — through its own compile — until killed, which is what makes the read below
         // deterministic. ProcessRegistry tracks it, so the JVM shutdown hook reaps it even if this test dies.
-        java.nio.file.Path sleeper = dir.resolve("Sleeper.java");
-        java.nio.file.Files.writeString(
+        Path sleeper = dir.resolve("Sleeper.java");
+        Files.writeString(
                 sleeper,
                 "public class Sleeper { public static void main(String[] a) throws Exception {"
                         + " new java.util.concurrent.CountDownLatch(1).await(); } }\n");
@@ -651,7 +661,7 @@ class RunConfigToolbarFxTest {
                 FxTestSupport.call(
                         runCoordinator,
                         "streamRun",
-                        new Class[] {String.class, java.nio.file.Path.class, List.class},
+                        new Class[] {String.class, Path.class, List.class},
                         "probe",
                         dir,
                         command);
@@ -665,7 +675,7 @@ class RunConfigToolbarFxTest {
                     FxTestSupport.callOnFx(() -> toolWindows.isOpen(runWindow)),
                     "precondition: the running console can be hidden");
 
-            javafx.scene.control.Button run = FxTestSupport.field(fx.controller, "runConfigRunButton");
+            Button run = FxTestSupport.field(fx.controller, "runConfigRunButton");
             FxTestSupport.runOnFx(run::fire);
             assertTrue(
                     FxTestSupport.callOnFx(() -> toolWindows.isOpen(runWindow)),
@@ -688,7 +698,7 @@ class RunConfigToolbarFxTest {
     }
 
     /** Polls the FX thread (which also drains the exit callback) until Stop goes back to disabled. */
-    private boolean awaitStopDisabled(javafx.scene.control.Button stop) throws Exception {
+    private boolean awaitStopDisabled(Button stop) throws Exception {
         return PulseChecks.holdsOnFxWithin(stop::isDisable, Duration.ofSeconds(20));
     }
 
@@ -697,8 +707,8 @@ class RunConfigToolbarFxTest {
         return ProcessHandle.current()
                 .info()
                 .command()
-                .orElseGet(() -> java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java")
-                        .toString());
+                .orElseGet(() ->
+                        Path.of(System.getProperty("java.home"), "bin", "java").toString());
     }
 
     /** Run/Debug are meaningless with nothing selected, so they are disabled rather than silently no-op. */
@@ -708,15 +718,13 @@ class RunConfigToolbarFxTest {
 
         assertTrue(
                 FxTestSupport.callOnFx(
-                        () -> ((javafx.scene.control.Button) FxTestSupport.field(fx.controller, "runConfigRunButton"))
-                                .isDisable()),
+                        () -> ((Button) FxTestSupport.field(fx.controller, "runConfigRunButton")).isDisable()),
                 "Run is disabled with no configuration");
 
         setConfigs(List.of(java("Server")));
         assertFalse(
                 FxTestSupport.callOnFx(
-                        () -> ((javafx.scene.control.Button) FxTestSupport.field(fx.controller, "runConfigRunButton"))
-                                .isDisable()),
+                        () -> ((Button) FxTestSupport.field(fx.controller, "runConfigRunButton")).isDisable()),
                 "and enabled once one is selected");
 
         setConfigs(List.of());

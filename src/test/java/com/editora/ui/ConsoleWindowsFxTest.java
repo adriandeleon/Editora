@@ -3,13 +3,18 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 
+import javafx.event.ActionEvent;
+import javafx.event.EventType;
 import javafx.geometry.Point2D;
 import javafx.scene.Cursor;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
@@ -52,7 +57,7 @@ class ConsoleWindowsFxTest {
         DebugLog.suspendCaptureForTest(false);
     }
 
-    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type, double x, double y, int clicks) {
+    private static MouseEvent mouse(EventType<MouseEvent> type, double x, double y, int clicks) {
         return new MouseEvent(
                 type,
                 x,
@@ -94,7 +99,7 @@ class ConsoleWindowsFxTest {
      * console itself what is under each point, as its mouse handlers do — in scene coordinates, which is
      * what a mouse event is delivered in. FX thread.
      */
-    private static Point2D pointOver(CodeArea output, java.util.function.IntPredicate wanted) {
+    private static Point2D pointOver(CodeArea output, IntPredicate wanted) {
         for (double y = 2; y < 80; y += 3) {
             for (double x = 2; x < output.getWidth(); x += 3) {
                 var hit = output.hit(x, y);
@@ -189,7 +194,7 @@ class ConsoleWindowsFxTest {
     @Test
     void aPlainTextConsoleJumpsFromAStackTraceLineTheSameWay() throws Exception {
         List<StackTraceLinks.Link> jumped = new ArrayList<>();
-        List<java.util.function.Consumer<StackTraceLinks.Link>> handler = new ArrayList<>();
+        List<Consumer<StackTraceLinks.Link>> handler = new ArrayList<>();
         handler.add(jumped::add);
         FxTestSupport.runOnFx(() -> {
             TextArea console = new TextArea("$ make test\n  File \"/work/tool.py\", line 7, in main\nexit 1");
@@ -256,9 +261,9 @@ class ConsoleWindowsFxTest {
         FxTestSupport.runOnFx(() -> {
             unwired.started("x");
             ((Button) FxTestSupport.field(unwired, "stopButton")).fire(); // no handler: nothing to do, no failure
-            javafx.scene.control.TextField input = FxTestSupport.field(unwired, "input");
+            TextField input = FxTestSupport.field(unwired, "input");
             input.setText("typed with nobody listening");
-            input.fireEvent(new javafx.event.ActionEvent());
+            input.fireEvent(new ActionEvent());
             assertEquals("typed with nobody listening", input.getText(), "an unsent line is not swallowed");
         });
     }

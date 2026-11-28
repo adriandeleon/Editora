@@ -4,7 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import com.editora.testkit.Await;
 import com.jediterm.core.util.TermSize;
@@ -43,8 +46,7 @@ class ProcessCwdPtyTest {
         Path target = Files.createTempDirectory("editora-terminal-cwd").toRealPath();
 
         StubDisplay display = new StubDisplay();
-        TerminalSession session =
-                new TerminalSession(display, LocalShell.start(java.util.List.of(), null, 80, 24), 80, 24, 5000);
+        TerminalSession session = new TerminalSession(display, LocalShell.start(List.of(), null, 80, 24), 80, 24, 5000);
         AtomicReference<String> reported = new AtomicReference<>();
         try {
             session.start();
@@ -72,7 +74,7 @@ class ProcessCwdPtyTest {
             // The cd has to have run, or the check below proves nothing on a slow shell.
             assertTrue(await(() -> "/".equals(ProcessCwd.of(session.pid()).orElse(null))), "the shell ran the cd");
             // two of the watcher's polls: a running one would have reported "/"
-            CwdWatcher.afterTwoTicksForTest().get(10, java.util.concurrent.TimeUnit.SECONDS);
+            CwdWatcher.afterTwoTicksForTest().get(10, TimeUnit.SECONDS);
             assertEquals(afterClose, reported.get(), "a closed watcher went on polling");
         } finally {
             session.close();
@@ -89,7 +91,7 @@ class ProcessCwdPtyTest {
         assertTrue(ProcessCwd.of(Integer.MAX_VALUE).isEmpty());
     }
 
-    private static boolean await(java.util.function.BooleanSupplier condition) throws InterruptedException {
+    private static boolean await(BooleanSupplier condition) throws InterruptedException {
         return Await.holdsWithin(condition, TIMEOUT);
     }
 
@@ -106,7 +108,7 @@ class ProcessCwdPtyTest {
 
     private static boolean awaitReady(TerminalSession session) throws InterruptedException {
         TerminalTextBuffer buffer = session.getTextBuffer();
-        java.util.function.BooleanSupplier printed = () -> {
+        BooleanSupplier printed = () -> {
             buffer.lock();
             try {
                 return !buffer.getScreenLines().isBlank();

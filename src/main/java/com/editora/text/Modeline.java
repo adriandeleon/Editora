@@ -118,14 +118,14 @@ public final class Modeline {
             ext = vim(first);
         }
         if (ext == null && ShellDialect.directiveShell(head) != null) {
-            ext = "sh"; // ShellCheck's `# shellcheck shell=bash`: a sourced library (*.inc) says so (Bash review A15)
+            ext = "sh"; // ShellCheck's `# shellcheck shell=bash`: a sourced library (*.inc) says so
         }
         if (ext == null && tail != null) {
             List<String> all = tail.lines().toList();
             ext = vim(all.subList(Math.max(0, all.size() - VIM_LINES), all.size()));
         }
         if (ext == null && startsWithXmlDeclaration(head) && !namedAsText(fileName)) {
-            ext = "xml"; // an AndroidManifest-style file with no telling extension (XML review A8)
+            ext = "xml"; // an AndroidManifest-style file with no telling extension
         }
         if (ext == null && startsWithHtml(head) && !namedAsText(fileName)) {
             ext = "html"; // a saved page, CGI output or template with no extension, as VS Code sniffs it (HTML A13)

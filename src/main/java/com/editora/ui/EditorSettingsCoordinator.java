@@ -1,20 +1,55 @@
 package com.editora.ui;
 
+import java.lang.ref.WeakReference;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
+import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.Tab;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeybindingEdits;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
+import com.editora.config.ProjectSettings;
+import com.editora.config.ProjectSettingsFile;
+import com.editora.config.RulerColumns;
 import com.editora.config.Settings;
+import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.TagTyping;
+import com.editora.editor.TypewriterMode;
+import com.editora.editor.UiZoom;
 import com.editora.editor.highlight.GrammarRegistry;
+import com.editora.editorconfig.EditorConfig;
+import com.editora.editorconfig.EditorConfigCharset;
+import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.i18n.Messages;
+import com.editora.perf.OffFx;
+import com.editora.text.LanguageNames;
 import com.editora.text.LanguageRegistry;
+import com.editora.text.ShellScripts;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -119,7 +154,7 @@ final class EditorSettingsCoordinator {
 
         void applyMainGutter(EditorBuffer buffer);
 
-        java.util.Map<String, String> invertBindings();
+        Map<String, String> invertBindings();
 
         void setStatus(String message);
 
@@ -135,8 +170,7 @@ final class EditorSettingsCoordinator {
 
         void requestSave();
 
-        void promptText(
-                String title, String label, @Nullable String initial, java.util.function.Consumer<String> onAccept);
+        void promptText(String title, String label, @Nullable String initial, Consumer<String> onAccept);
 
         void refreshSpellAllTabs();
 
@@ -149,10 +183,10 @@ final class EditorSettingsCoordinator {
     EditorSettingsCoordinator(Host host) {
         this.host = host;
         this.spell = new SpellCoordinator(host, this);
-        com.editora.editorconfig.EditorConfig.addListener(editorConfigChanged);
+        EditorConfig.addListener(editorConfigChanged);
         // A bundled family the FX thread asked for is registered off it (PERF-01, Pauta 6.2.0): apply the fonts
         // again when it lands. Held weakly, so a closed window is not kept by the font loader.
-        java.lang.ref.WeakReference<Runnable> landed = new java.lang.ref.WeakReference<>(fontsLanded);
+        WeakReference<Runnable> landed = new WeakReference<>(fontsLanded);
         Fonts.whenFamiliesLoaded(() -> {
             Runnable r = landed.get();
             if (r != null) {
@@ -177,7 +211,7 @@ final class EditorSettingsCoordinator {
      * at got its first answer): the open buffers of that file take the new rules (PERF-01, Pauta 6.2.0). Kept in a
      * field because {@link com.editora.editorconfig.EditorConfig} holds its listeners weakly.
      */
-    private final java.util.function.Consumer<Path> editorConfigChanged = this::editorConfigChanged;
+    private final Consumer<Path> editorConfigChanged = this::editorConfigChanged;
 
     private void editorConfigChanged(Path file) {
         if (host.editorArea() == null) {
@@ -221,9 +255,9 @@ final class EditorSettingsCoordinator {
         host.promptText(
                 commandTitle("editor.setRulers"),
                 tr("palette.rulers.columns"),
-                com.editora.config.RulerColumns.format(s.getRulers()),
+                RulerColumns.format(s.getRulers()),
                 v -> {
-                    java.util.List<Integer> columns = com.editora.config.RulerColumns.parse(v);
+                    List<Integer> columns = RulerColumns.parse(v);
                     if (columns == null) {
                         host.setStatus(tr("status.rulers.invalid", v.trim()));
                         return;
@@ -245,19 +279,18 @@ final class EditorSettingsCoordinator {
         }
         Settings s = host.config().getSettings();
         String language = buffer.getLanguage();
-        java.util.List<Integer> own = s.getLanguageRulers().get(language);
+        List<Integer> own = s.getLanguageRulers().get(language);
         host.promptText(
                 commandTitle("editor.setLanguageRulers"),
                 tr("palette.rulers.language", language),
-                own == null ? "" : com.editora.config.RulerColumns.format(own),
+                own == null ? "" : RulerColumns.format(own),
                 v -> {
-                    java.util.Map<String, java.util.List<Integer>> map =
-                            new java.util.LinkedHashMap<>(s.getLanguageRulers());
-                    java.util.List<Integer> columns = null;
+                    Map<String, List<Integer>> map = new LinkedHashMap<>(s.getLanguageRulers());
+                    List<Integer> columns = null;
                     if (v.isBlank()) {
                         map.remove(language);
                     } else {
-                        columns = com.editora.config.RulerColumns.parse(v);
+                        columns = RulerColumns.parse(v);
                         if (columns == null) {
                             host.setStatus(tr("status.rulers.invalid", v.trim()));
                             return;
@@ -269,7 +302,7 @@ final class EditorSettingsCoordinator {
                 });
     }
 
-    private void rulersChanged(Settings s, java.util.List<Integer> columns) {
+    private void rulersChanged(Settings s, List<Integer> columns) {
         host.requestSave();
         applyViewSettingsToAllBuffers(s);
         syncSettingsViewChecks();
@@ -277,9 +310,7 @@ final class EditorSettingsCoordinator {
             host.settingsWindow().syncAll();
         }
         host.setStatus(
-                columns.isEmpty()
-                        ? tr("status.rulers.none")
-                        : tr("status.rulers.set", com.editora.config.RulerColumns.format(columns)));
+                columns.isEmpty() ? tr("status.rulers.none") : tr("status.rulers.set", RulerColumns.format(columns)));
     }
 
     void toggleLineHighlight() {
@@ -336,11 +367,11 @@ final class EditorSettingsCoordinator {
             // The project's value governs this window: flipping the user's would change nothing on screen. The
             // file is written off the FX thread (PERF-01, Pauta 6.2.0); the window re-lays out when it is.
             Path root = scope.root();
-            com.editora.config.ProjectSettingsFile.setLater(root, "editor", field, next, failure -> {
+            ProjectSettingsFile.setLater(root, "editor", field, next, failure -> {
                 if (failure != null) {
                     host.setStatus(tr(
                             "settings.scope.writeFailed",
-                            com.editora.config.ProjectSettings.fileFor(root).toString(),
+                            ProjectSettings.fileFor(root).toString(),
                             String.valueOf(failure.getMessage())));
                     return;
                 }
@@ -503,8 +534,8 @@ final class EditorSettingsCoordinator {
         QuickOpen<String> picker = new QuickOpen<>(
                 tr("command.keymap.select"),
                 tr("palette.keymap.prompt"),
-                () -> new java.util.ArrayList<>(com.editora.command.KeymapManager.AVAILABLE.keySet()),
-                com.editora.command.KeymapManager::displayName,
+                () -> new ArrayList<>(KeymapManager.AVAILABLE.keySet()),
+                KeymapManager::displayName,
                 id -> "",
                 this::applyKeymap);
         picker.setOverlayHost(host.overlayHost());
@@ -518,12 +549,12 @@ final class EditorSettingsCoordinator {
         }
         host.config().getSettings().setKeymapChosen(true); // a choice: the Welcome page stops offering the five
         // The keymaps are parsed off the FX thread (PERF-01, Pauta 6.2.0): the switch waits for them.
-        com.editora.command.KeymapManager.whenParsed(() -> {
+        KeymapManager.whenParsed(() -> {
             KeymapLayers.switchKeymap(host.config().getSettings(), id);
             host.config().save();
             reloadKeymap();
             host.settingsWindow().syncKeymapCombo(); // keep the Settings window combo in step if it's open
-            host.setStatus(tr("status.keymap.changed", com.editora.command.KeymapManager.displayName(id)));
+            host.setStatus(tr("status.keymap.changed", KeymapManager.displayName(id)));
         });
     }
 
@@ -533,7 +564,7 @@ final class EditorSettingsCoordinator {
         if (wm != null) {
             wm.reloadSharedKeymap();
         } else {
-            com.editora.command.KeymapManager.whenParsed(() -> {
+            KeymapManager.whenParsed(() -> {
                 host.keymap().loadNamed(host.config().getSettings().getKeymap());
                 host.keymap().applyOverrides(UserKeys.overrides(host.config().getSettings()));
             });
@@ -545,8 +576,8 @@ final class EditorSettingsCoordinator {
      * Enabled plugins' keymaps are part of those defaults: left out, a rebind did not suppress a plugin's
      * chord (the command kept both) and Reset could not bring one back.
      */
-    java.util.Map<String, String> baseBindings() {
-        com.editora.command.KeymapManager base = new com.editora.command.KeymapManager();
+    Map<String, String> baseBindings() {
+        KeymapManager base = new KeymapManager();
         base.loadNamed(host.config().getSettings().getKeymap());
         WindowManager windows = host.windowManager();
         if (windows != null) {
@@ -557,13 +588,13 @@ final class EditorSettingsCoordinator {
     }
 
     /** All commands with their localized title + current effective chord, for the keybinding editor list. */
-    java.util.List<SettingsWindow.Shortcut> shortcutRows() {
-        java.util.Map<String, String> byCommand = host.invertBindings();
-        java.util.List<SettingsWindow.Shortcut> rows = new java.util.ArrayList<>();
+    List<SettingsWindow.Shortcut> shortcutRows() {
+        Map<String, String> byCommand = host.invertBindings();
+        List<SettingsWindow.Shortcut> rows = new ArrayList<>();
         for (Command c : host.registry().all()) {
             rows.add(new SettingsWindow.Shortcut(c.id(), c.title(), byCommand.get(c.id())));
         }
-        rows.sort(java.util.Comparator.comparing(SettingsWindow.Shortcut::title, String.CASE_INSENSITIVE_ORDER));
+        rows.sort(Comparator.comparing(SettingsWindow.Shortcut::title, String.CASE_INSENSITIVE_ORDER));
         return rows;
     }
 
@@ -571,20 +602,19 @@ final class EditorSettingsCoordinator {
      * Persists an edit of this system's overrides (as the user's bindings by command, the same on every
      * system: {@link UserKeys#edit}), then reloads the shared keymap live.
      */
-    void applyKeybindingOverrides(java.util.Map<String, String> overrides) {
+    void applyKeybindingOverrides(Map<String, String> overrides) {
         UserKeys.edit(host.config().getSettings(), baseBindings(), overrides);
         host.config().save();
         reloadKeymap();
     }
 
     /** The user's bindings as this system's overrides, chord to command, for the active keymap. */
-    java.util.Map<String, String> currentKeybindings() {
+    Map<String, String> currentKeybindings() {
         return UserKeys.overrides(host.config().getSettings(), baseBindings());
     }
 
     void rebindShortcut(String commandId, String chordSeq) {
-        applyKeybindingOverrides(
-                com.editora.command.KeybindingEdits.rebind(baseBindings(), currentKeybindings(), commandId, chordSeq));
+        applyKeybindingOverrides(KeybindingEdits.rebind(baseBindings(), currentKeybindings(), commandId, chordSeq));
         host.setStatus(tr("status.shortcut.bound", host.keymap().display(chordSeq), commandTitle(commandId)));
     }
 
@@ -593,10 +623,10 @@ final class EditorSettingsCoordinator {
      * had a key, Undo Last Removal binds it again.
      */
     void clearShortcut(String commandId) {
-        java.util.Map<String, String> before = currentKeybindings();
-        java.util.List<String> chords = com.editora.command.KeybindingEdits.defaultChords(
+        Map<String, String> before = currentKeybindings();
+        List<String> chords = KeybindingEdits.defaultChords(
                 host.keymap().bindings(), commandId); // what it is bound to now, the user's bindings included
-        applyKeybindingOverrides(com.editora.command.KeybindingEdits.clear(baseBindings(), before, commandId));
+        applyKeybindingOverrides(KeybindingEdits.clear(baseBindings(), before, commandId));
         String removed = tr("status.shortcut.removed", commandTitle(commandId));
         if (chords.isEmpty()) {
             host.setStatus(removed); // it had no key: nothing went
@@ -607,8 +637,8 @@ final class EditorSettingsCoordinator {
 
     /** Records how to take back a removal or a reset of {@code commandId}'s keys, and says {@code sentence}. */
     private void recordShortcutRemoval(
-            String commandId, java.util.Map<String, String> before, java.util.List<String> chords, String sentence) {
-        java.util.Map<String, String> after = currentKeybindings();
+            String commandId, Map<String, String> before, List<String> chords, String sentence) {
+        Map<String, String> after = currentKeybindings();
         String keymap = UserKeys.keymap(host.config().getSettings());
         host.removalUndo()
                 .removed(
@@ -626,14 +656,14 @@ final class EditorSettingsCoordinator {
     boolean restoreShortcut(
             String commandId,
             String keymap,
-            java.util.Map<String, String> before,
-            java.util.Map<String, String> after,
-            java.util.List<String> chords) {
+            Map<String, String> before,
+            Map<String, String> after,
+            List<String> chords) {
         if (!keymap.equals(UserKeys.keymap(host.config().getSettings()))
                 || host.registry().all().stream().noneMatch(c -> c.id().equals(commandId))) {
             return false;
         }
-        java.util.Map<String, String> restored = com.editora.command.KeybindingEdits.restored(
+        Map<String, String> restored = KeybindingEdits.restored(
                 before, after, currentKeybindings(), host.keymap().bindings(), commandId, chords);
         if (restored == null) {
             return false;
@@ -643,8 +673,8 @@ final class EditorSettingsCoordinator {
     }
 
     /** The default chords of {@code commandId} that another command's override holds now (Reset takes them back). */
-    java.util.List<com.editora.command.KeybindingEdits.Conflict> takenDefaults(String commandId) {
-        return com.editora.command.KeybindingEdits.taken(baseBindings(), currentKeybindings(), commandId);
+    List<KeybindingEdits.Conflict> takenDefaults(String commandId) {
+        return KeybindingEdits.taken(baseBindings(), currentKeybindings(), commandId);
     }
 
     /** Drops every binding of a command that no longer exists (a deleted macro), in every keymap. */
@@ -659,9 +689,8 @@ final class EditorSettingsCoordinator {
      * Removal binds it again.
      */
     void resetShortcut(String commandId) {
-        java.util.Map<String, String> before = currentKeybindings();
-        java.util.List<String> chords =
-                com.editora.command.KeybindingEdits.defaultChords(host.keymap().bindings(), commandId);
+        Map<String, String> before = currentKeybindings();
+        List<String> chords = KeybindingEdits.defaultChords(host.keymap().bindings(), commandId);
         dropShortcut(commandId);
         if (before.containsValue(commandId)) {
             recordShortcutRemoval(commandId, before, chords, tr("status.shortcut.reset", commandTitle(commandId)));
@@ -670,13 +699,12 @@ final class EditorSettingsCoordinator {
 
     /** {@link #resetShortcut} with no way back: the command itself is going (a deleted macro, which asked). */
     void dropShortcut(String commandId) {
-        applyKeybindingOverrides(
-                com.editora.command.KeybindingEdits.reset(baseBindings(), currentKeybindings(), commandId));
+        applyKeybindingOverrides(KeybindingEdits.reset(baseBindings(), currentKeybindings(), commandId));
         host.setStatus(tr("status.shortcut.reset", commandTitle(commandId)));
     }
 
     void resetAllShortcuts() {
-        applyKeybindingOverrides(new java.util.LinkedHashMap<>());
+        applyKeybindingOverrides(new LinkedHashMap<>());
         host.setStatus(tr("status.shortcut.resetAll"));
     }
 
@@ -771,13 +799,12 @@ final class EditorSettingsCoordinator {
         // does not open a second window over the editor. (The list is ~100 grammars; a ChoiceDialog's
         // combo made that unsearchable.)
         String current = names.contains(buffer.getLanguage()) ? buffer.getLanguage() : names.get(0);
-        chooseSetting(
-                "buffer.setLanguage", () -> names, com.editora.text.LanguageNames::display, () -> current, name -> {
-                    buffer.setLanguageOverride(name);
-                    host.previews().applyDefaultViewMode(buffer); // an untitled buffer just made Markdown
-                    host.statusBar().refresh();
-                    host.setStatus(tr("status.language", name));
-                });
+        chooseSetting("buffer.setLanguage", () -> names, LanguageNames::display, () -> current, name -> {
+            buffer.setLanguageOverride(name);
+            host.previews().applyDefaultViewMode(buffer); // an untitled buffer just made Markdown
+            host.statusBar().refresh();
+            host.setStatus(tr("status.language", name));
+        });
     }
 
     /** Changes the (persisted) tab width and applies it to every buffer. */
@@ -799,11 +826,7 @@ final class EditorSettingsCoordinator {
     }
 
     /** Flips a boolean setting, persists, re-applies, syncs Settings, and echoes "<title> — on/off". */
-    void toggleSetting(
-            String commandId,
-            java.util.function.BooleanSupplier get,
-            java.util.function.Consumer<Boolean> set,
-            @Nullable Runnable apply) {
+    void toggleSetting(String commandId, BooleanSupplier get, Consumer<Boolean> set, @Nullable Runnable apply) {
         boolean next = !get.getAsBoolean();
         set.accept(next);
         host.requestSave();
@@ -817,21 +840,17 @@ final class EditorSettingsCoordinator {
     }
 
     /** Prompts for a string setting (current value pre-filled), persists, re-applies, and echoes it. */
-    void promptStringSetting(
-            String commandId,
-            java.util.function.Supplier<String> get,
-            java.util.function.Consumer<String> set,
-            @Nullable Runnable apply) {
+    void promptStringSetting(String commandId, Supplier<String> get, Consumer<String> set, @Nullable Runnable apply) {
         promptStringSetting(commandId, get, set, apply, value -> null);
     }
 
     /** As above; an answer {@code refuse} gives a reason for (a translated text) is not saved, and the reason shows. */
     void promptStringSetting(
             String commandId,
-            java.util.function.Supplier<String> get,
-            java.util.function.Consumer<String> set,
+            Supplier<String> get,
+            Consumer<String> set,
             @Nullable Runnable apply,
-            java.util.function.Function<String, @Nullable String> refuse) {
+            Function<String, @Nullable String> refuse) {
         host.promptText(commandTitle(commandId), tr("palette.setting.value"), get.get(), v -> {
             String value = v.trim();
             String why = refuse.apply(value);
@@ -878,12 +897,7 @@ final class EditorSettingsCoordinator {
 
     /** Prompts for an integer setting (clamped to [min,max]); reports a parse error without changing it. */
     void promptIntSetting(
-            String commandId,
-            java.util.function.IntSupplier get,
-            int min,
-            int max,
-            java.util.function.IntConsumer set,
-            @Nullable Runnable apply) {
+            String commandId, IntSupplier get, int min, int max, IntConsumer set, @Nullable Runnable apply) {
         promptIntValue(commandId, get, min, max, clamped -> {
             set.accept(clamped);
             host.requestSave();
@@ -901,12 +915,7 @@ final class EditorSettingsCoordinator {
      * The prompt half of {@link #promptIntSetting}: asks for an integer, clamps it to [min,max] and hands it
      * to {@code onValue}, which decides what to do with it (a setting that must ask before it is changed).
      */
-    void promptIntValue(
-            String commandId,
-            java.util.function.IntSupplier get,
-            int min,
-            int max,
-            java.util.function.IntConsumer onValue) {
+    void promptIntValue(String commandId, IntSupplier get, int min, int max, IntConsumer onValue) {
         host.promptText(commandTitle(commandId), tr("palette.setting.value"), Integer.toString(get.getAsInt()), v -> {
             int parsed;
             try {
@@ -927,10 +936,10 @@ final class EditorSettingsCoordinator {
     <T> void pickSetting(
             String commandId,
             List<T> rows,
-            java.util.function.Function<T, String> label,
-            java.util.function.Function<T, String> detail,
+            Function<T, String> label,
+            Function<T, String> detail,
             @Nullable T current,
-            java.util.function.Consumer<T> onChoose) {
+            Consumer<T> onChoose) {
         QuickOpen<T> picker =
                 new QuickOpen<>(commandTitle(commandId), tr("palette.setting.pick"), () -> rows, label, detail, row -> {
                     if (row != null) {
@@ -948,16 +957,15 @@ final class EditorSettingsCoordinator {
      * Asks for a new value of the setting called {@code name}, starting from {@code initial}; a {@code secret}
      * (an API key) is typed into a field that shows dots, as its Settings row does.
      */
-    void promptSettingValue(String name, String initial, boolean secret, java.util.function.Consumer<String> onAccept) {
+    void promptSettingValue(String name, String initial, boolean secret, Consumer<String> onAccept) {
         if (!secret) {
             host.promptText(name, tr("palette.setting.value"), initial, onAccept);
             return;
         }
-        javafx.scene.control.PasswordField field = new javafx.scene.control.PasswordField();
+        PasswordField field = new PasswordField();
         field.setText(initial);
         field.setPrefColumnCount(32);
-        javafx.scene.layout.VBox body = com.editora.editor.UiZoom.spacing(
-                new javafx.scene.layout.VBox(new javafx.scene.control.Label(tr("palette.setting.value")), field), 6);
+        VBox body = UiZoom.spacing(new VBox(new Label(tr("palette.setting.value")), field), 6);
         OverlayInput.show(
                 host.overlayHost(),
                 name,
@@ -998,19 +1006,19 @@ final class EditorSettingsCoordinator {
     /** Generic single-choice picker that sets a setting to the chosen value (label fn for display). */
     void chooseSetting(
             String commandId,
-            java.util.function.Supplier<List<String>> options,
-            java.util.function.Function<String, String> label,
-            java.util.function.Consumer<String> onChoose) {
+            Supplier<List<String>> options,
+            Function<String, String> label,
+            Consumer<String> onChoose) {
         chooseSetting(commandId, options, label, null, onChoose);
     }
 
     /** As above, but opens on {@code current} — the value in force — instead of the first row. */
     void chooseSetting(
             String commandId,
-            java.util.function.Supplier<List<String>> options,
-            java.util.function.Function<String, String> label,
+            Supplier<List<String>> options,
+            Function<String, String> label,
             java.util.function.@Nullable Supplier<String> current,
-            java.util.function.Consumer<String> onChoose) {
+            Consumer<String> onChoose) {
         QuickOpen<String> picker = new QuickOpen<>(
                 commandTitle(commandId), tr("palette.setting.pick"), options::get, label::apply, id -> "", id -> {
                     if (id != null) {
@@ -1148,13 +1156,13 @@ final class EditorSettingsCoordinator {
 
     /** Picker for the UI language (Automatic + bundled locales); applies after a restart. */
     void chooseUiLanguage() {
-        List<String> ids = new java.util.ArrayList<>();
+        List<String> ids = new ArrayList<>();
         ids.add(""); // "" = Automatic (follow the system language)
-        ids.addAll(com.editora.i18n.Messages.available().keySet());
+        ids.addAll(Messages.available().keySet());
         chooseSetting(
                 "appearance.setUiLanguage",
                 () -> ids,
-                id -> id.isEmpty() ? tr("settings.language.auto") : com.editora.i18n.Messages.languageName(id),
+                id -> id.isEmpty() ? tr("settings.language.auto") : Messages.languageName(id),
                 id -> {
                     host.config().getSettings().setUiLanguage(id);
                     host.requestSave();
@@ -1204,7 +1212,7 @@ final class EditorSettingsCoordinator {
     }
 
     void applyViewSettings(EditorBuffer buffer, boolean resolvePathSettings) {
-        applyViewSettings(buffer, resolvePathSettings ? null : com.editora.editorconfig.EditorConfigProperties.EMPTY);
+        applyViewSettings(buffer, resolvePathSettings ? null : EditorConfigProperties.EMPTY);
     }
 
     /**
@@ -1219,7 +1227,7 @@ final class EditorSettingsCoordinator {
         int effectiveFont = Math.max(1, (int) Math.round(s.getFontSize() * s.getFontZoom()));
         Fonts.ensureFamily(s.getFontFamily()); // a bundled family picked after startup may still be deferred
         buffer.setFont(s.getFontFamily(), effectiveFont);
-        com.editora.editor.TypewriterMode.apply(buffer, s.isTypewriterMode());
+        TypewriterMode.apply(buffer, s.isTypewriterMode());
         buffer.markdown().setWikiResolver(target -> WikiLinks.relativePath(buffer.getPath(), target));
         // Zen/Expert (per window, "focus modes") hide distraction-free chrome without clobbering the saved
         // prefs; Simple UI mode additionally removes the whole gutter + minimap. All effective overlays.
@@ -1291,7 +1299,7 @@ final class EditorSettingsCoordinator {
                 .setChords(id -> host.keymap() == null ? null : host.keymap().displayChord(id));
         buffer.setSmartSemicolonEnabled(s.isLspSmartSemicolon()); // #746 (inert without a jdtls session)
         buffer.setAutoCloseTags(s.isAutoCloseTags()); // ">" inserts the matching closer (html/xml buffers only)
-        com.editora.editor.TagTyping.setAttributeQuotes(s.getHtmlAttributeQuotes()); // what a typed `=` brings
+        TagTyping.setAttributeQuotes(s.getHtmlAttributeQuotes()); // what a typed `=` brings
         buffer.setFillColumn(s.getFillColumn());
         buffer.setAutoFillEnabled(s.isAutoFill()); // break prose lines at the fill column as you type (prose only)
         buffer.setAbbrevs(
@@ -1318,11 +1326,11 @@ final class EditorSettingsCoordinator {
      */
     void applyEditorConfig(EditorBuffer buffer) {
         Path path = buffer.getPath();
-        if (!editorConfigEnabled() || path == null || !com.editora.vfs.Vfs.isLocal(path)) {
-            applyResolvedEditorConfig(buffer, com.editora.editorconfig.EditorConfigProperties.EMPTY);
+        if (!editorConfigEnabled() || path == null || !Vfs.isLocal(path)) {
+            applyResolvedEditorConfig(buffer, EditorConfigProperties.EMPTY);
             return; // the file keeps its own line ending; tab size already comes from global settings
         }
-        com.editora.editorconfig.EditorConfigProperties p = com.editora.editorconfig.EditorConfig.resolveFor(path);
+        EditorConfigProperties p = EditorConfig.resolveFor(path);
         applyResolvedEditorConfig(buffer, p);
     }
 
@@ -1337,14 +1345,12 @@ final class EditorSettingsCoordinator {
      */
     boolean refreshEditorConfig(EditorBuffer buffer) {
         Path path = buffer.getPath();
-        boolean applies = editorConfigEnabled() && path != null && com.editora.vfs.Vfs.isLocal(path);
+        boolean applies = editorConfigEnabled() && path != null && Vfs.isLocal(path);
         // On the FX thread this is the answer a look off the thread last gave (PERF-01, Pauta 6.2.0); the look
         // made again behind it brings a changed .editorconfig to the buffer when it lands.
-        com.editora.editorconfig.EditorConfigProperties now = !applies
-                ? com.editora.editorconfig.EditorConfigProperties.EMPTY
-                : com.editora.editorconfig.EditorConfig.resolveFor(path);
+        EditorConfigProperties now = !applies ? EditorConfigProperties.EMPTY : EditorConfig.resolveFor(path);
         if (applies) {
-            com.editora.editorconfig.EditorConfig.refresh(path);
+            EditorConfig.refresh(path);
         }
         return applyRefreshedEditorConfig(buffer, now);
     }
@@ -1355,26 +1361,25 @@ final class EditorSettingsCoordinator {
      */
     void refreshEditorConfigThen(EditorBuffer buffer, Runnable then) {
         Path path = buffer.getPath();
-        if (!editorConfigEnabled() || path == null || !com.editora.vfs.Vfs.isLocal(path)) {
-            applyRefreshedEditorConfig(buffer, com.editora.editorconfig.EditorConfigProperties.EMPTY);
+        if (!editorConfigEnabled() || path == null || !Vfs.isLocal(path)) {
+            applyRefreshedEditorConfig(buffer, EditorConfigProperties.EMPTY);
             then.run();
             return;
         }
-        com.editora.perf.OffFx.then(
-                "editorconfig-resolve", () -> com.editora.editorconfig.EditorConfig.resolveFor(path), looked -> {
-                    com.editora.editorconfig.EditorConfigProperties rules = looked.value();
-                    if (rules != null && path.equals(buffer.getPath())) {
-                        applyRefreshedEditorConfig(buffer, rules);
-                    }
-                    then.run();
-                });
+        OffFx.then("editorconfig-resolve", () -> EditorConfig.resolveFor(path), looked -> {
+            EditorConfigProperties rules = looked.value();
+            if (rules != null && path.equals(buffer.getPath())) {
+                applyRefreshedEditorConfig(buffer, rules);
+            }
+            then.run();
+        });
     }
 
     /**
      * The FX half of {@link #refreshEditorConfig}, for a caller that resolved {@code now} off the FX thread
      * (resolving walks every ancestor directory): applies it when it differs from what the buffer holds.
      */
-    boolean applyRefreshedEditorConfig(EditorBuffer buffer, com.editora.editorconfig.EditorConfigProperties now) {
+    boolean applyRefreshedEditorConfig(EditorBuffer buffer, EditorConfigProperties now) {
         if (now == null || now.equals(buffer.getEditorConfigProps())) {
             return false;
         }
@@ -1392,7 +1397,7 @@ final class EditorSettingsCoordinator {
      */
     void charsetFellBackToUtf8(EditorBuffer buffer) {
         buffer.setCharsetOverride(null);
-        buffer.setDetectedCharset(com.editora.editorconfig.EditorConfigCharset.UTF_8_BOM);
+        buffer.setDetectedCharset(EditorConfigCharset.UTF_8_BOM);
         if (buffer == host.activeBuffer() && host.statusBar() != null) {
             host.statusBar().refresh();
         }
@@ -1406,11 +1411,10 @@ final class EditorSettingsCoordinator {
     }
 
     /** Applies an already-resolved EditorConfig result without touching the filesystem. */
-    void applyResolvedEditorConfig(EditorBuffer buffer, com.editora.editorconfig.EditorConfigProperties properties) {
+    void applyResolvedEditorConfig(EditorBuffer buffer, EditorConfigProperties properties) {
         // A shell script keeps LF and no BOM whatever a broad [*] section says: bash cannot run it otherwise.
-        com.editora.editorconfig.EditorConfigProperties p = com.editora.text.ShellScripts.honoured(
-                buffer.getLanguage(),
-                properties == null ? com.editora.editorconfig.EditorConfigProperties.EMPTY : properties);
+        EditorConfigProperties p = ShellScripts.honoured(
+                buffer.getLanguage(), properties == null ? EditorConfigProperties.EMPTY : properties);
         buffer.setEditorConfigProps(p);
         applyEffectiveIndent(buffer, p);
         if (p.insertSpaces() != null || p.tabWidth() != null || p.indentSize() != null) {
@@ -1419,7 +1423,7 @@ final class EditorSettingsCoordinator {
         }
         // Unconditional, so a file that leaves an end_of_line rule behind (Save As, EditorConfig switched off)
         // goes back to its own line ending. A manual conversion lives on the buffer, not in this override.
-        buffer.setEolOverride(com.editora.editops.LineEndings.labelOf(p.endOfLine()));
+        buffer.setEolOverride(LineEndings.labelOf(p.endOfLine()));
         buffer.setRulerColumn(p.maxLineLength()); // null = default 80, OFF = hide
         buffer.setCharsetOverride(p.charset());
     }
@@ -1447,7 +1451,7 @@ final class EditorSettingsCoordinator {
      * auto-detection ({@code Indenter.detectUnit}). For {@code space}, the size falls back to the global tab size
      * when {@code .editorconfig} didn't specify {@code indent_size}.
      */
-    void applyEffectiveIndent(EditorBuffer buffer, com.editora.editorconfig.EditorConfigProperties p) {
+    void applyEffectiveIndent(EditorBuffer buffer, EditorConfigProperties p) {
         Boolean insertSpaces = p.insertSpaces();
         Integer size = p.indentSize();
         if (insertSpaces == null) {
@@ -1472,26 +1476,25 @@ final class EditorSettingsCoordinator {
     void openActiveEditorConfig() {
         EditorBuffer buffer = host.activeBuffer();
         Path path = buffer == null ? null : buffer.getPath();
-        if (path == null || !com.editora.vfs.Vfs.isLocal(path)) {
+        if (path == null || !Vfs.isLocal(path)) {
             host.setStatus(tr("status.editorConfig.none"));
             return;
         }
         // The walk up the folders reads the disk: off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
-                "editorconfig-nearest", () -> com.editora.editorconfig.EditorConfig.nearestFile(path), found -> {
-                    Path ec = found.value();
-                    if (ec == null) {
-                        host.setStatus(tr("status.editorConfig.none"));
-                    } else {
-                        host.openPath(ec);
-                    }
-                });
+        OffFx.then("editorconfig-nearest", () -> EditorConfig.nearestFile(path), found -> {
+            Path ec = found.value();
+            if (ec == null) {
+                host.setStatus(tr("status.editorConfig.none"));
+            } else {
+                host.openPath(ec);
+            }
+        });
     }
 
     /** Re-applies (or clears) {@code .editorconfig} for every open buffer — init + on settings apply. */
     void applyEditorConfigSupport() {
         if (!editorConfigEnabled()) {
-            com.editora.editorconfig.EditorConfig.clearCache();
+            EditorConfig.clearCache();
             for (Tab tab : host.editorArea().tabs()) {
                 EditorBuffer buffer = host.bufferOf(tab);
                 if (buffer != null) {
@@ -1505,26 +1508,25 @@ final class EditorSettingsCoordinator {
         }
         // Every open file's rules are looked at afresh off the FX thread (an .editorconfig was just saved, or
         // the feature switched on), then applied here (PERF-01, Pauta 6.2.0).
-        java.util.Map<EditorBuffer, Path> open = new java.util.LinkedHashMap<>();
+        Map<EditorBuffer, Path> open = new LinkedHashMap<>();
         for (Tab tab : host.editorArea().tabs()) {
             EditorBuffer buffer = host.bufferOf(tab);
             Path path = buffer == null ? null : buffer.getPath();
             if (buffer == null) {
                 continue;
             }
-            if (path == null || !com.editora.vfs.Vfs.isLocal(path)) {
+            if (path == null || !Vfs.isLocal(path)) {
                 applyEditorConfig(buffer);
             } else {
                 open.put(buffer, path);
             }
         }
         long mine = ++editorConfigSupportGen;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "editorconfig-resolve-all",
                 () -> {
-                    java.util.Map<EditorBuffer, com.editora.editorconfig.EditorConfigProperties> rules =
-                            new java.util.LinkedHashMap<>();
-                    open.forEach((b, p) -> rules.put(b, com.editora.editorconfig.EditorConfig.resolveFor(p)));
+                    Map<EditorBuffer, EditorConfigProperties> rules = new LinkedHashMap<>();
+                    open.forEach((b, p) -> rules.put(b, EditorConfig.resolveFor(p)));
                     return rules;
                 },
                 looked -> {
@@ -1533,7 +1535,7 @@ final class EditorSettingsCoordinator {
                         return; // a newer apply answers
                     }
                     rules.forEach((b, r) -> {
-                        if (!b.isDisposed() && java.util.Objects.equals(open.get(b), b.getPath())) {
+                        if (!b.isDisposed() && Objects.equals(open.get(b), b.getPath())) {
                             applyRefreshedEditorConfig(b, r);
                         }
                     });
@@ -1550,7 +1552,7 @@ final class EditorSettingsCoordinator {
         WikiLinks.enabled = settings.isMarkdownWikiLinks();
         host.applyEditorTheme(settings.getEditorTheme());
         host.debugCoordinator().refreshValueColours(); // values legible on mixed light / dark themes
-        host.runCoordinator().refreshConsoleColours(); // and the Run console's own lines (review 3, C205)
+        host.runCoordinator().refreshConsoleColours(); // and the Run console's own lines
         host.chrome().applyChromeVisibility();
         host.applyProjectSupport();
         host.git().applySupport();
@@ -1611,8 +1613,7 @@ final class EditorSettingsCoordinator {
      * Buffers whose view settings changed while their tab was not showing; {@link #applyViewSettings} brings one
      * up to date when its tab is next selected (or before it is saved). Weak: a closed buffer just drops out.
      */
-    private final java.util.Set<EditorBuffer> staleView =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> staleView = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
      * {@link #applyFontsAndPerBufferView} after a change of per-buffer view settings only (tab size, rulers,
@@ -1635,10 +1636,9 @@ final class EditorSettingsCoordinator {
         if (!staleView.add(buffer)) {
             return; // already waiting for this tab to show
         }
-        javafx.beans.value.ChangeListener<Boolean> onShown = new javafx.beans.value.ChangeListener<>() {
+        ChangeListener<Boolean> onShown = new ChangeListener<>() {
             @Override
-            public void changed(
-                    javafx.beans.value.ObservableValue<? extends Boolean> o, Boolean was, Boolean selected) {
+            public void changed(ObservableValue<? extends Boolean> o, Boolean was, Boolean selected) {
                 if (selected) {
                     tab.selectedProperty().removeListener(this);
                     applyPendingView(buffer);

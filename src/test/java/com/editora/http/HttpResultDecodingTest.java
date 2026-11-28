@@ -1,6 +1,7 @@
 package com.editora.http;
 
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ class HttpResultDecodingTest {
 
     @Test
     void aDeclaredHeaderCharsetWinsOverTheDocument() {
-        byte[] body = "<meta charset=\"windows-1252\">é".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] body = "<meta charset=\"windows-1252\">é".getBytes(StandardCharsets.UTF_8);
         assertEquals(Charset.forName("UTF-8"), HttpResult.charsetOf("text/html; charset=utf-8", body));
         assertEquals(
                 "<meta charset=\"windows-1252\">é",

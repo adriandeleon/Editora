@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -7,6 +8,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+
+import javafx.scene.Scene;
+import javafx.scene.layout.StackPane;
 
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
@@ -277,7 +281,7 @@ class LspCoordinatorDiagnosticsFxTest {
         Path linkDir = root.resolve("link");
         try {
             Files.createSymbolicLink(linkDir, realDir);
-        } catch (UnsupportedOperationException | java.io.IOException e) {
+        } catch (UnsupportedOperationException | IOException e) {
             return; // no symlink support here (e.g. Windows without privilege) — nothing to assert
         }
         Path viaLink = linkDir.resolve("A.java");
@@ -436,8 +440,7 @@ class LspCoordinatorDiagnosticsFxTest {
 
     /** Opens the Problems window: the panel only rebuilds while it is in a scene. */
     private void showProblemsWindow() throws Exception {
-        FxTestSupport.runOnFx(
-                () -> new javafx.scene.Scene(new javafx.scene.layout.StackPane(coordinator.problemsPanel()), 300, 400));
+        FxTestSupport.runOnFx(() -> new Scene(new StackPane(coordinator.problemsPanel()), 300, 400));
     }
 
     /** Ends the pacing delay between two rebuilds, so the test does not depend on how fast it runs. */

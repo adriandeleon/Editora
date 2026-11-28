@@ -1,6 +1,7 @@
 package com.editora.git;
 
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -155,7 +156,7 @@ class GitStashAndPatchDecisionsTest {
     private static final Path ROOT = Path.of("/repo").toAbsolutePath();
 
     private static BlameIgnoreRevs.Plan plan(List<BlameIgnoreRevs.Configured> configured, String... existing) {
-        Set<Path> files = new java.util.HashSet<>();
+        Set<Path> files = new HashSet<>();
         for (String name : existing) {
             files.add(ROOT.resolve(name));
         }

@@ -5,12 +5,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
 import com.editora.build.BuildTool;
+import com.editora.command.CommandRegistry;
 import com.editora.config.Project;
 import com.editora.editor.EditorBuffer;
 import com.editora.run.StackTraceLinks;
@@ -108,8 +110,7 @@ class TestNavigationCoordinatorFxTest {
     }
 
     private void closeAllTabs() throws Exception {
-        com.editora.command.CommandRegistry registry =
-                FxTestSupport.callOnFx(() -> FxTestSupport.field(fx.controller, "registry"));
+        CommandRegistry registry = FxTestSupport.callOnFx(() -> FxTestSupport.field(fx.controller, "registry"));
         FxTestSupport.runOnFx(() -> registry.run("buffer.closeAll"));
         FxTestSupport.runOnFx(() -> {});
     }
@@ -123,7 +124,7 @@ class TestNavigationCoordinatorFxTest {
     private int navigate(Runnable action, Path expected) throws Exception {
         try (AsyncTestScope async = new AsyncTestScope()) {
             CountDownLatch lookups = new CountDownLatch(1);
-            java.util.concurrent.atomic.AtomicInteger inFlight = new java.util.concurrent.atomic.AtomicInteger();
+            AtomicInteger inFlight = new AtomicInteger();
             AtomicBoolean lookedUpOnFx = new AtomicBoolean();
             FxTestSupport.runOnFx(() -> {
                 var real = nav.lookupRunner;

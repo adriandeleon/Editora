@@ -2,14 +2,19 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
+import com.editora.lsp.LspManager;
 import com.editora.text.LspDiagnostic;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The pure decisions a Java debug launch makes before it starts (review A2, A16, B3): which folder a program
+ * The pure decisions a Java debug launch makes before it starts: which folder a program
  * outside any build project belongs to, which unsaved files have to be written first, and how a build's
  * compile errors are printed in the Debug console. Pure.
  */
@@ -29,7 +34,7 @@ final class JavaLaunchPrep {
 
     /**
      * The folder a Java file belongs to for a launch: its Maven/Gradle project ({@code buildRoot}), else the
-     * window's project when the file is in it (a plain-folder project, review A16), else none.
+     * window's project when the file is in it (a plain-folder project), else none.
      */
     static @Nullable Path projectOf(Path file, @Nullable Path buildRoot, @Nullable Path windowProject) {
         if (buildRoot != null) {
@@ -43,7 +48,7 @@ final class JavaLaunchPrep {
     /**
      * Whether an unsaved buffer at {@code path} (of {@code language}) must be saved before a Java launch from
      * {@code launched}: every Java file of the same project — the launch compiles them all, and a breakpoint
-     * in an unsaved one would sit on lines the program does not have (review B3). Without a project, the
+     * in an unsaved one would sit on lines the program does not have. Without a project, the
      * launched file's own folder tree. Other file types are left alone.
      */
     static boolean saveBeforeLaunch(@Nullable Path path, String language, Path launched, @Nullable Path project) {
@@ -76,21 +81,19 @@ final class JavaLaunchPrep {
      * plain-folder project — runs jdtls's output only when that build succeeded; on errors, or with no build, javac
      * compiles it from the source root its {@code package} line declares, and only javac's own errors stop it.
      * jdtls guesses a plain folder's source roots and can nest one inside another, so a two-package folder that
-     * javac compiles was refused for "does not match the expected package" (review 3, A201). javac also compiles
+     * javac compiles was refused for "does not match the expected package". javac also compiles
      * only what the launched file reaches, so a broken unrelated file, or a JUnit test without JUnit on the class
      * path, no longer stops a {@code main} (choice 10), and jdtls's "Unresolved compilation problem" classes never
      * run (A203). Pure.
      */
-    static AfterBuild afterBuild(com.editora.lsp.LspManager.BuildOutcome outcome, boolean loose) {
-        if (outcome == com.editora.lsp.LspManager.BuildOutcome.SUCCEEDED) {
+    static AfterBuild afterBuild(LspManager.BuildOutcome outcome, boolean loose) {
+        if (outcome == LspManager.BuildOutcome.SUCCEEDED) {
             return AfterBuild.LAUNCH_BUILT;
         }
         if (loose) {
             return AfterBuild.COMPILE_WITH_JAVAC;
         }
-        return outcome == com.editora.lsp.LspManager.BuildOutcome.WITH_ERRORS
-                ? AfterBuild.REFUSE
-                : AfterBuild.LAUNCH_BUILT;
+        return outcome == LspManager.BuildOutcome.WITH_ERRORS ? AfterBuild.REFUSE : AfterBuild.LAUNCH_BUILT;
     }
 
     // --- review 2, A103/A104: the build errors a launch shows -------------------------------------------------
@@ -106,9 +109,9 @@ final class JavaLaunchPrep {
      * or Gradle project, or the window's plain-folder project), as for every build project; with neither — a
      * loose file in a window without a project — only those beside it in its own folder (its package). jdtls
      * builds the whole folder a loose file was opened from, subfolders and all, and an unrelated broken file
-     * there must not stop it (review 2, A101).
+     * there must not stop it.
      */
-    static java.util.function.Predicate<Path> errorScope(Path launched, @Nullable Path project) {
+    static Predicate<Path> errorScope(Path launched, @Nullable Path project) {
         if (project != null) {
             return file -> inside(file, project);
         }
@@ -124,16 +127,13 @@ final class JavaLaunchPrep {
      * {@code path:line: error: message} (javac's form, which the console makes links of), at most {@code limit}.
      * The path is relative to {@code shownFrom} (the window's project, where the console's links resolve) when
      * the file is inside it, else absolute: an absolute path filled the console's width, and the message after it
-     * was off screen (review 2, A104). Problems of other files — another language's, a build file's — are not this
+     * was off screen. Problems of other files — another language's, a build file's — are not this
      * launch's compile errors.
      */
     static List<String> javaErrorLines(
-            Map<Path, List<LspDiagnostic>> errors,
-            java.util.function.Predicate<Path> inScope,
-            @Nullable Path shownFrom,
-            int limit) {
+            Map<Path, List<LspDiagnostic>> errors, Predicate<Path> inScope, @Nullable Path shownFrom, int limit) {
         List<String> out = new ArrayList<>();
-        for (Map.Entry<Path, List<LspDiagnostic>> e : new java.util.TreeMap<>(errors).entrySet()) {
+        for (Map.Entry<Path, List<LspDiagnostic>> e : new TreeMap<>(errors).entrySet()) {
             Path file = e.getKey();
             if (!javaSource(file) || !inScope.test(file)) {
                 continue;
@@ -155,7 +155,7 @@ final class JavaLaunchPrep {
     }
 
     /** How many compile errors {@link #javaErrorLines} would list without a limit. */
-    static int javaErrorCount(Map<Path, List<LspDiagnostic>> errors, java.util.function.Predicate<Path> inScope) {
+    static int javaErrorCount(Map<Path, List<LspDiagnostic>> errors, Predicate<Path> inScope) {
         int n = 0;
         for (Map.Entry<Path, List<LspDiagnostic>> e : errors.entrySet()) {
             if (javaSource(e.getKey()) && inScope.test(e.getKey())) {
@@ -170,11 +170,11 @@ final class JavaLaunchPrep {
     /**
      * The errors jdtls reported against the project folder or its build file rather than a source file — a failed
      * Maven or Gradle import ("Can't use Java 27 and Gradle 9.7.1 to import Gradle project …"), each message once,
-     * in order. They used to be listed and counted as compile errors (review 2, A103).
+     * in order. They used to be listed and counted as compile errors.
      */
     static List<String> importErrors(Map<Path, List<LspDiagnostic>> errors, @Nullable Path project) {
-        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
-        for (Map.Entry<Path, List<LspDiagnostic>> e : new java.util.TreeMap<>(errors).entrySet()) {
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        for (Map.Entry<Path, List<LspDiagnostic>> e : new TreeMap<>(errors).entrySet()) {
             Path file = e.getKey();
             boolean ours = project == null
                     ? file != null && javaBuildFile(file)
@@ -207,7 +207,7 @@ final class JavaLaunchPrep {
     /**
      * The project name shown for a main class in the picker: jdtls's own name, without the hash it gives the
      * "invisible project" of a folder with no build file ({@code project_b3763c83} → {@code project}), which said
-     * nothing to the user (review 2, A107). Pure.
+     * nothing to the user. Pure.
      */
     static String projectLabel(@Nullable String jdtlsName) {
         if (jdtlsName == null) {
@@ -219,5 +219,5 @@ final class JavaLaunchPrep {
     }
 
     /** jdtls's name for an invisible project: the folder's name, {@code _}, eight hex digits of a hash. */
-    private static final java.util.regex.Pattern INVISIBLE_PROJECT = java.util.regex.Pattern.compile(".+_[0-9a-f]{8}");
+    private static final Pattern INVISIBLE_PROJECT = Pattern.compile(".+_[0-9a-f]{8}");
 }

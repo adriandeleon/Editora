@@ -1,5 +1,6 @@
 package com.editora.editor.git;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -158,7 +159,7 @@ public final class GitGutterLines implements LineMarks.Carrier {
         if (disk < 0 || hunkStarts.length == 0) {
             return null;
         }
-        int at = java.util.Arrays.binarySearch(hunkStarts, disk);
+        int at = Arrays.binarySearch(hunkStarts, disk);
         int index = at >= 0 ? at : -at - 2; // the last hunk starting at or above this line
         if (index < 0) {
             return null;
@@ -240,7 +241,7 @@ public final class GitGutterLines implements LineMarks.Carrier {
                     out[n++] = hunk.kind().ordinal();
                 }
             }
-            return n == out.length ? out : java.util.Arrays.copyOf(out, n);
+            return n == out.length ? out : Arrays.copyOf(out, n);
         }
         // Line by line only down to the furthest edit; below it every line is its disk line plus one
         // constant, so the hunks there are placed directly — an edit near the top of a long file costs a
@@ -278,12 +279,12 @@ public final class GitGutterLines implements LineMarks.Carrier {
                 out[n++] = hunk.kind().ordinal();
             }
         }
-        return n == out.length ? out : java.util.Arrays.copyOf(out, n);
+        return n == out.length ? out : Arrays.copyOf(out, n);
     }
 
     private static int[] roomForOne(int[] out, int used) {
         // More runs than hunks: an unsaved edit split one in two.
-        return used + 3 <= out.length ? out : java.util.Arrays.copyOf(out, Math.max(12, out.length * 2));
+        return used + 3 <= out.length ? out : Arrays.copyOf(out, Math.max(12, out.length * 2));
     }
 
     private void marksChanged() {

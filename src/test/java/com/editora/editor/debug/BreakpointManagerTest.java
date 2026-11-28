@@ -1,10 +1,12 @@
 package com.editora.editor.debug;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 
 import com.editora.config.Breakpoint;
+import com.editora.config.BreakpointStore;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -74,7 +76,7 @@ class BreakpointManagerTest {
         // breakpoints must survive: the map is keyed by line, so re-anchoring them both onto the same line
         // silently drops one — and restore() then persists the loss, so it never comes back.
         List<String> doc =
-                new java.util.ArrayList<>(List.of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "});", "});", "z"));
+                new ArrayList<>(List.of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "});", "});", "z"));
         doc.add(0, "// added upstream"); // everything below shifts down one: 10,11 -> 11,12
         List<Breakpoint> saved = List.of(Breakpoint.plain(10, "});"), Breakpoint.plain(11, "});"));
 
@@ -102,7 +104,7 @@ class BreakpointManagerTest {
         List<Breakpoint> prev = List.of(Breakpoint.plain(5, "five"), Breakpoint.plain(2, "two"));
         List<Breakpoint> current =
                 List.of(Breakpoint.plain(2, "two"), Breakpoint.plain(5, "five"), Breakpoint.plain(9, "nine"));
-        List<Breakpoint> merged = com.editora.config.BreakpointStore.mergePreservingOrder(prev, current);
+        List<Breakpoint> merged = BreakpointStore.mergePreservingOrder(prev, current);
         assertEquals(5, merged.get(0).line()); // prev order preserved (5 before 2)
         assertEquals(2, merged.get(1).line());
         assertEquals(9, merged.get(2).line()); // new one appended
@@ -135,6 +137,6 @@ class BreakpointManagerTest {
         List<String> doc = List.of("one", "two", "three", longLine);
         NavigableMap<Integer, Breakpoint> out =
                 BreakpointManager.reanchor(List.of(Breakpoint.plain(1, longLine)), doc.size(), doc::get, 100);
-        assertEquals(List.of(3), new java.util.ArrayList<>(out.keySet()));
+        assertEquals(List.of(3), new ArrayList<>(out.keySet()));
     }
 }

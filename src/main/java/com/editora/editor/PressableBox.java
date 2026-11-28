@@ -1,9 +1,10 @@
 package com.editora.editor;
 
 import javafx.scene.AccessibleAction;
+import javafx.scene.layout.HBox;
 
 /** {@link Pressable} as a row ({@code HBox}): a button to the keyboard and to a screen reader. */
-public class PressableBox extends javafx.scene.layout.HBox implements Pressable.Owner {
+public class PressableBox extends HBox implements Pressable.Owner {
 
     private Runnable action;
 

@@ -1,22 +1,27 @@
 package com.editora.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -43,7 +48,7 @@ class CoreDumpProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** The program lets any process trace it (Yama's ptrace_scope 1 lets only its parent), so gcore may. */
@@ -141,9 +146,7 @@ class CoreDumpProbeFxTest {
         }
     }
 
-    private static void probe(
-            Path dir, Path source, Path core, String field, java.util.function.Consumer<com.editora.config.Settings> st)
-            throws Exception {
+    private static void probe(Path dir, Path source, Path core, String field, Consumer<Settings> st) throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
@@ -178,8 +181,7 @@ class CoreDumpProbeFxTest {
             StatusBar bar = FxTestSupport.field(c, "statusBar");
             assertEquals(
                     tr("status.debug.coreCannotRun"),
-                    call(() -> FxTestSupport.<javafx.scene.control.Label>field(bar, "echo")
-                            .getText()));
+                    call(() -> FxTestSupport.<Label>field(bar, "echo").getText()));
             FxTestSupport.runOnFx(dap::stop);
             await("closed", 60, () -> !call(dap::isActive));
         } finally {
@@ -257,7 +259,7 @@ class CoreDumpProbeFxTest {
                 .directory(dir.toFile())
                 .redirectErrorStream(true)
                 .start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertTrue(p.waitFor(300, TimeUnit.SECONDS), String.join(" ", command) + " timed out");
         assertEquals(0, p.exitValue(), String.join(" ", command) + ": " + out);
     }

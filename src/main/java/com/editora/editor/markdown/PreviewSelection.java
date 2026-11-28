@@ -2,14 +2,19 @@ package com.editora.editor.markdown;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
+import javafx.application.Platform;
 import javafx.collections.ObservableList;
+import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.Control;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -19,6 +24,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.scene.shape.Path;
+import javafx.scene.shape.PathElement;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.Shape;
 import javafx.scene.text.Text;
@@ -223,7 +229,7 @@ public final class PreviewSelection {
             listening = true;
             column.getScene().addPostLayoutPulseListener(afterPulse);
         }
-        javafx.application.Platform.requestNextPulse();
+        Platform.requestNextPulse();
     }
 
     // --- leaves and order -------------------------------------------------------------------------------
@@ -434,8 +440,8 @@ public final class PreviewSelection {
     private static boolean onControl(MouseEvent e, Node stop) {
         Node n = e.getPickResult() == null ? null : e.getPickResult().getIntersectedNode();
         for (; n != null && n != stop; n = n.getParent()) {
-            if (n instanceof javafx.scene.control.ButtonBase
-                    || n instanceof javafx.scene.control.ScrollBar
+            if (n instanceof ButtonBase
+                    || n instanceof ScrollBar
                     || (n.hasProperties() && n.getProperties().containsKey(MarkdownRenderer.ENLARGE_KEY))) {
                 return true;
             }
@@ -625,7 +631,7 @@ public final class PreviewSelection {
         }
         Bounds b = p.leaf().localToScene(p.leaf().getBoundsInLocal());
         double x = p.offset() == 0 ? b.getMinX() : b.getMaxX();
-        return new javafx.geometry.BoundingBox(x, b.getMinY(), 0, b.getHeight());
+        return new BoundingBox(x, b.getMinY(), 0, b.getHeight());
     }
 
     /** The position one line above or below {@code p}, at the same place across the line. */
@@ -790,8 +796,7 @@ public final class PreviewSelection {
 
     private static @Nullable Shape shapeOf(Part part) {
         if (part.leaf() instanceof TextFlow flow) {
-            javafx.scene.shape.PathElement[] range =
-                    flow.rangeShape(toLayout(flow, part.from()), toLayout(flow, part.to()));
+            PathElement[] range = flow.rangeShape(toLayout(flow, part.from()), toLayout(flow, part.to()));
             return range.length == 0 ? null : new Path(range);
         }
         return new Rectangle(part.leaf().getWidth(), part.leaf().getHeight()); // a label: all of it
@@ -825,6 +830,6 @@ public final class PreviewSelection {
     static boolean sameTableRow(Node a, Node b) {
         return a.getParent() instanceof GridPane grid
                 && b.getParent() == grid
-                && java.util.Objects.equals(GridPane.getRowIndex(a), GridPane.getRowIndex(b));
+                && Objects.equals(GridPane.getRowIndex(a), GridPane.getRowIndex(b));
     }
 }

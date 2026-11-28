@@ -3,9 +3,13 @@ package com.editora.ui;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.application.Platform;
+
+import com.editora.perf.BlockingSites;
 import com.editora.test.ParsedSuite;
 
 /**
@@ -29,13 +33,13 @@ final class TestParseQueue {
     void parse(Supplier<List<ParsedSuite>> parse) {
         try {
             worker.execute(() -> {
-                com.editora.perf.BlockingSites.enter("TestParseQueue.parse");
+                BlockingSites.enter("TestParseQueue.parse");
                 List<ParsedSuite> found = parse.get();
                 if (!found.isEmpty()) {
-                    javafx.application.Platform.runLater(() -> results.accept(found));
+                    Platform.runLater(() -> results.accept(found));
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException closed) {
+        } catch (RejectedExecutionException closed) {
             // the run ended: a late line has nowhere to go
         }
     }
@@ -43,9 +47,9 @@ final class TestParseQueue {
     /** Runs {@code fx} on the FX thread after every parse queued so far has handed over its results, then closes. */
     void then(Runnable fx) {
         try {
-            worker.execute(() -> javafx.application.Platform.runLater(fx));
-        } catch (java.util.concurrent.RejectedExecutionException closed) {
-            javafx.application.Platform.runLater(fx);
+            worker.execute(() -> Platform.runLater(fx));
+        } catch (RejectedExecutionException closed) {
+            Platform.runLater(fx);
         }
         worker.shutdown();
     }

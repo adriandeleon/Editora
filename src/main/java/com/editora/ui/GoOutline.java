@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The TextMate grammar gives a bare {@code entity.name.type.go} to declarations and references alike, so the
  * generic outline listed the package clause, embedded fields and composite literals as types, left methods without
- * their receiver and had no fields or constants at all (Project Map review 3, C3). Go is written gofmt'd and its
+ * their receiver and had no fields or constants at all. Go is written gofmt'd and its
  * declarations are line-shaped, so a line scan over {@link BraceLines} reads them reliably. Pure: any thread.
  */
 final class GoOutline {

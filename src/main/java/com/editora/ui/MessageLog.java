@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.Iterator;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -67,7 +68,7 @@ public final class MessageLog {
             return;
         }
         boolean repeat = false;
-        for (java.util.Iterator<Entry> it = entries.descendingIterator(); it.hasNext(); ) {
+        for (Iterator<Entry> it = entries.descendingIterator(); it.hasNext(); ) {
             Entry earlier = it.next();
             if (epochMillis - earlier.epochMillis() >= REPEAT_MILLIS) {
                 break;

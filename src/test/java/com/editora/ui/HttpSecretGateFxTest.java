@@ -1,9 +1,11 @@
 package com.editora.ui;
 
 import java.net.InetSocketAddress;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -11,6 +13,7 @@ import java.util.function.Consumer;
 
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.http.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -103,8 +106,7 @@ class HttpSecretGateFxTest {
     }
 
     private void awaitIdle(EditorBuffer b) throws Exception {
-        FxTestSupport.awaitFxCondition(
-                () -> coordinator.idleForTest(b), "the run to end", java.time.Duration.ofSeconds(30));
+        FxTestSupport.awaitFxCondition(() -> coordinator.idleForTest(b), "the run to end", Duration.ofSeconds(30));
         // Anything sent has reached the server by now: the run ends when its last answer is in, and the server
         // records a request before it answers it.
         FxTestSupport.drainFx();
@@ -119,7 +121,7 @@ class HttpSecretGateFxTest {
         assertEquals(List.of(List.of("127.0.0.1:" + port)), ops.askedHosts, "the host the run contacts");
         assertNoSecretShown();
         assertTrue(host.last.contains(read), host.last);
-        com.editora.http.HttpExchange shown =
+        HttpExchange shown =
                 FxTestSupport.callOnFx(() -> coordinator.panelForTest(b).getSelectedExchange());
         StringBuilder all = new StringBuilder(shown.label() + shown.url() + shown.requestBody());
         shown.headers().forEach(h -> all.append(h[0]).append(h[1]));
@@ -221,7 +223,7 @@ class HttpSecretGateFxTest {
         assertEquals(List.of(List.of("$env PATH")), ops.askedReads);
         assertTrue(
                 // A raw "+" is a plus here (Windows' PATH has 25.0.5+8-temurin), not the form encoding's space.
-                java.net.URLDecoder.decode(hits.get(0).replace("+", "%2B"), StandardCharsets.UTF_8)
+                URLDecoder.decode(hits.get(0).replace("+", "%2B"), StandardCharsets.UTF_8)
                         .contains(SECRET),
                 "the value went out: " + hits.get(0) + " / " + SECRET);
     }

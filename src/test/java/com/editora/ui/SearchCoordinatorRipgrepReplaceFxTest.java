@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 
@@ -43,7 +44,7 @@ class SearchCoordinatorRipgrepReplaceFxTest {
 
     /** Captures each delivered result set and lets a test wait for the status line that follows it. */
     private static final class RecordingHost extends CoordinatorHostStub {
-        final List<String> statuses = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> statuses = new CopyOnWriteArrayList<>();
         private volatile CountDownLatch results;
 
         @Override

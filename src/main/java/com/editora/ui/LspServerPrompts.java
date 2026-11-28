@@ -1,11 +1,21 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 import javafx.application.Platform;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.TextInputDialog;
+import javafx.stage.Modality;
 
 import com.editora.editor.UiZoom;
+import com.editora.lsp.LspClientUi;
+import org.eclipse.lsp4j.MessageType;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -15,7 +25,7 @@ import static com.editora.i18n.Messages.tr;
  * pick) and carries out the editor actions it requests ({@link LspCoordinator}'s, apart for its size). Every method runs on the FX thread and returns at
  * once; the dialog completes the answer when the user closes it.
  */
-final class LspServerPrompts implements com.editora.lsp.LspClientUi {
+final class LspServerPrompts implements LspClientUi {
 
     /** Opens {@code file} at a 0-based line and column. */
     @FunctionalInterface
@@ -24,45 +34,41 @@ final class LspServerPrompts implements com.editora.lsp.LspClientUi {
     }
 
     private final CoordinatorHost host;
-    private final java.util.function.Function<String, String> serverLabel;
+    private final Function<String, String> serverLabel;
     private final Opener openAndGoto;
 
-    LspServerPrompts(
-            CoordinatorHost host, java.util.function.Function<String, String> serverLabel, Opener openAndGoto) {
+    LspServerPrompts(CoordinatorHost host, Function<String, String> serverLabel, Opener openAndGoto) {
         this.host = host;
         this.serverLabel = serverLabel;
         this.openAndGoto = openAndGoto;
     }
 
     @Override
-    public java.util.concurrent.CompletableFuture<String> chooseAction(
-            String serverId, org.eclipse.lsp4j.MessageType type, String message, List<String> actions) {
-        var answer = new java.util.concurrent.CompletableFuture<String>();
-        List<javafx.scene.control.ButtonType> buttons = new java.util.ArrayList<>();
+    public CompletableFuture<String> chooseAction(
+            String serverId, MessageType type, String message, List<String> actions) {
+        var answer = new CompletableFuture<String>();
+        List<ButtonType> buttons = new ArrayList<>();
         for (String action : actions) {
-            buttons.add(new javafx.scene.control.ButtonType(action, javafx.scene.control.ButtonBar.ButtonData.OTHER));
+            buttons.add(new ButtonType(action, ButtonBar.ButtonData.OTHER));
         }
-        buttons.add(javafx.scene.control.ButtonType.CLOSE);
-        javafx.scene.control.Alert alert = Dialogs.styled(new javafx.scene.control.Alert(
-                alertType(type), message, buttons.toArray(javafx.scene.control.ButtonType[]::new)));
+        buttons.add(ButtonType.CLOSE);
+        Alert alert = Dialogs.styled(new Alert(alertType(type), message, buttons.toArray(ButtonType[]::new)));
         alert.initOwner(host.window());
-        alert.initModality(javafx.stage.Modality.NONE); // the editor stays usable while it is asked
+        alert.initModality(Modality.NONE); // the editor stays usable while it is asked
         alert.setTitle(serverLabel.apply(serverId));
         alert.setHeaderText(null);
         UiZoom.minWidth(alert.getDialogPane(), 480);
         Dialogs.show(
                 alert,
-                chosen -> answer.complete(
-                        chosen == null || chosen == javafx.scene.control.ButtonType.CLOSE ? null : chosen.getText()));
+                chosen -> answer.complete(chosen == null || chosen == ButtonType.CLOSE ? null : chosen.getText()));
         return answer;
     }
 
     @Override
-    public java.util.concurrent.CompletableFuture<String> inputBox(
+    public CompletableFuture<String> inputBox(
             String serverId, @Nullable String prompt, @Nullable String value, @Nullable String placeHolder) {
-        var answer = new java.util.concurrent.CompletableFuture<String>();
-        javafx.scene.control.TextInputDialog dialog =
-                Dialogs.styled(new javafx.scene.control.TextInputDialog(value == null ? "" : value));
+        var answer = new CompletableFuture<String>();
+        TextInputDialog dialog = Dialogs.styled(new TextInputDialog(value == null ? "" : value));
         dialog.initOwner(host.window());
         dialog.setTitle(serverLabel.apply(serverId));
         dialog.setHeaderText(prompt == null || prompt.isBlank() ? null : prompt);
@@ -74,11 +80,10 @@ final class LspServerPrompts implements com.editora.lsp.LspClientUi {
     }
 
     @Override
-    public java.util.concurrent.CompletableFuture<String> quickPick(
-            String serverId, @Nullable String placeHolder, List<PickItem> items) {
-        var answer = new java.util.concurrent.CompletableFuture<String>();
+    public CompletableFuture<String> quickPick(String serverId, @Nullable String placeHolder, List<PickItem> items) {
+        var answer = new CompletableFuture<String>();
         // The question goes in the title: as the field's placeholder it hid while the field had focus, so a
-        // run of import choices asked nothing anyone could see (third review AT4).
+        // run of import choices asked nothing anyone could see.
         String question = placeHolder == null || placeHolder.isBlank() ? null : placeHolder;
         QuickOpen<PickItem> picker = new QuickOpen<>(
                 question == null ? serverLabel.apply(serverId) : question + "  ·  " + serverLabel.apply(serverId),
@@ -91,7 +96,7 @@ final class LspServerPrompts implements com.editora.lsp.LspClientUi {
         picker.setPreview(item -> {}, () -> answer.complete(null));
         picker.setOverlayHost(host.overlayHost());
         picker.show(host.window());
-        // Cancelled: the request that asked has ended, so the question goes too (fifth review DV1).
+        // Cancelled: the request that asked has ended, so the question goes too.
         answer.whenComplete((value, error) -> {
             if (answer.isCancelled()) {
                 Platform.runLater(picker::hide);
@@ -101,8 +106,7 @@ final class LspServerPrompts implements com.editora.lsp.LspClientUi {
     }
 
     @Override
-    public java.util.concurrent.CompletableFuture<String> chooseImport(
-            String serverId, String simpleName, int line, List<PickItem> items) {
+    public CompletableFuture<String> chooseImport(String serverId, String simpleName, int line, List<PickItem> items) {
         return quickPick(serverId, tr("picker.lsp.chooseImport", simpleName, line + 1), items);
     }
 
@@ -111,14 +115,14 @@ final class LspServerPrompts implements com.editora.lsp.LspClientUi {
         openAndGoto.open(file, line, column);
     }
 
-    private javafx.scene.control.Alert.AlertType alertType(org.eclipse.lsp4j.MessageType type) {
+    private Alert.AlertType alertType(MessageType type) {
         if (type == null) {
-            return javafx.scene.control.Alert.AlertType.INFORMATION;
+            return Alert.AlertType.INFORMATION;
         }
         return switch (type) {
-            case Error -> javafx.scene.control.Alert.AlertType.ERROR;
-            case Warning -> javafx.scene.control.Alert.AlertType.WARNING;
-            default -> javafx.scene.control.Alert.AlertType.INFORMATION;
+            case Error -> Alert.AlertType.ERROR;
+            case Warning -> Alert.AlertType.WARNING;
+            default -> Alert.AlertType.INFORMATION;
         };
     }
 }

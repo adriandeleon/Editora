@@ -2,14 +2,18 @@ package com.editora.plugin;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
@@ -17,6 +21,11 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 
+import javafx.application.Platform;
+
+import com.editora.perf.BlockingSites;
+import com.fasterxml.jackson.core.JsonLocation;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -110,14 +119,14 @@ public final class PluginManager {
      * Reload and a window's startup can ask at once.
      */
     public synchronized void discover() {
-        com.editora.perf.BlockingSites.enter("PluginManager.discover");
+        BlockingSites.enter("PluginManager.discover");
         boolean launch = launchSet == null;
         if (launch) {
             PluginInstaller.applyPending(pluginsDir);
         }
         List<PluginDescriptor> found = new ArrayList<>();
         Map<String, String> updates = new LinkedHashMap<>();
-        Set<String> removals = new java.util.HashSet<>();
+        Set<String> removals = new HashSet<>();
         if (Files.isDirectory(pluginsDir)) {
             List<Path> entries = new ArrayList<>();
             try (Stream<Path> s = Files.list(pluginsDir)) {
@@ -150,7 +159,7 @@ public final class PluginManager {
         }
         // Which plugins bring snippets or templates: each window asks when it applies them, and the consent
         // question when a plugin is ticked in Settings (PERF-01: answered from here, not the disk, on FX).
-        Set<Path> assetDirs = new java.util.HashSet<>();
+        Set<Path> assetDirs = new HashSet<>();
         for (PluginDescriptor d : found) {
             for (String sub : ASSET_DIRS) {
                 Path assets = d.dir().resolve(sub);
@@ -192,13 +201,13 @@ public final class PluginManager {
         if (ASSET_DIRS.contains(sub) && descriptors.contains(d)) {
             return foundAssetDirs.contains(assets) ? assets : null;
         }
-        if (javafx.application.Platform.isFxApplicationThread()) {
+        if (Platform.isFxApplicationThread()) {
             // A descriptor no scan has seen (a row of a list shown before a rescan): not looked at on the FX thread
             // (PERF-01, Pauta 6.2.0). Taken as present, so the consent question names the folder rather than leave
             // out what the plugin may bring; the launch and the next scan look at the disk.
             return assets;
         }
-        com.editora.perf.BlockingSites.enter("PluginManager.assetDir");
+        BlockingSites.enter("PluginManager.assetDir");
         return Files.isDirectory(assets) ? assets : null;
     }
 
@@ -274,7 +283,7 @@ public final class PluginManager {
     /** Remembers that plugin {@code id}'s code bound {@code chord} to {@code commandId}, for keymap rebuilds. */
     public void recordCodeBinding(String id, String chord, String commandId) {
         codeBindings
-                .computeIfAbsent(id, k -> java.util.Collections.synchronizedMap(new LinkedHashMap<>()))
+                .computeIfAbsent(id, k -> Collections.synchronizedMap(new LinkedHashMap<>()))
                 .put(chord, commandId);
     }
 
@@ -291,8 +300,8 @@ public final class PluginManager {
 
     /** A parse error without Jackson's internals ("Source: REDACTED (`StreamReadFeature…`)"), with its line. */
     static String readableError(Exception e) {
-        if (e instanceof com.fasterxml.jackson.core.JsonProcessingException j) {
-            com.fasterxml.jackson.core.JsonLocation at = j.getLocation();
+        if (e instanceof JsonProcessingException j) {
+            JsonLocation at = j.getLocation();
             return at == null || at.getLineNr() < 1
                     ? j.getOriginalMessage()
                     : j.getOriginalMessage() + " (line " + at.getLineNr() + ", column " + at.getColumnNr() + ")";
@@ -302,8 +311,8 @@ public final class PluginManager {
 
     /** What went wrong reading {@code plugin.json}, by kind (see {@link PluginDescriptor.LoadProblem}). Pure. */
     static PluginDescriptor.LoadProblem manifestProblem(Exception e) {
-        if (e instanceof com.fasterxml.jackson.core.JsonProcessingException j) {
-            com.fasterxml.jackson.core.JsonLocation at = j.getLocation();
+        if (e instanceof JsonProcessingException j) {
+            JsonLocation at = j.getLocation();
             boolean placed = at != null && at.getLineNr() >= 1;
             return new PluginDescriptor.LoadProblem(
                     PluginDescriptor.LoadProblem.Kind.MANIFEST_INVALID,
@@ -388,7 +397,7 @@ public final class PluginManager {
         for (String jar : jarNames(dir)) {
             try {
                 urls.add(dir.resolve(jar).toUri().toURL());
-            } catch (java.net.MalformedURLException e) {
+            } catch (MalformedURLException e) {
                 LOG.log(Level.WARNING, "Bad jar URL " + jar, e);
             }
         }
@@ -431,11 +440,11 @@ public final class PluginManager {
         if (m.keymaps == null) {
             m.keymaps = new LinkedHashMap<>();
         }
-        m.keymaps.values().removeIf(java.util.Objects::isNull);
+        m.keymaps.values().removeIf(Objects::isNull);
         if (m.commands == null) {
             m.commands = new ArrayList<>();
         }
-        m.commands.removeIf(java.util.Objects::isNull);
+        m.commands.removeIf(Objects::isNull);
         return m;
     }
 

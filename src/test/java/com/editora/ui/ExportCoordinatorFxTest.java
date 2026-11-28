@@ -1,15 +1,37 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+import javafx.application.Platform;
+import javafx.scene.control.Alert;
+import javafx.scene.layout.Region;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.pdf.PdfProbe;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.testkit.Await;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,7 +56,7 @@ class ExportCoordinatorFxTest {
         private final Settings settings = new Settings();
         private EditorBuffer active;
         private String status;
-        private java.util.function.Consumer<String> onStatus = message -> {};
+        private Consumer<String> onStatus = message -> {};
 
         @Override
         public Settings settings() {
@@ -57,7 +79,7 @@ class ExportCoordinatorFxTest {
     void csvPdfExportKeepsCellsLiteralAndSaysWhatItCouldNotRender() throws Exception {
         Path output = temp.resolve("table.pdf");
         Host host = new Host();
-        java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(1);
         host.onStatus = message -> {
             if (!tr("status.pdf.exporting").equals(message)) {
                 finished.countDown();
@@ -71,14 +93,14 @@ class ExportCoordinatorFxTest {
                 // U+0378 is an unassigned code point: no font on any machine has a glyph for it.
                 exports[0].csvExportPdf("name|value\n__init__|2*3*4\nmissing|\u0378\u0378\n", "table.csv");
             });
-            assertTrue(finished.await(30, java.util.concurrent.TimeUnit.SECONDS), "the export should finish");
+            assertTrue(finished.await(30, TimeUnit.SECONDS), "the export should finish");
             assertEquals(
                     tr("status.pdf.exportedUnrendered", output.toString(), 2),
                     host.status,
                     "an export with '?' substitutions must not just say \"exported\"");
             String text;
-            try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(output.toFile())) {
-                text = new org.apache.pdfbox.text.PDFTextStripper().getText(doc);
+            try (PDDocument doc = Loader.loadPDF(output.toFile())) {
+                text = new PDFTextStripper().getText(doc);
             }
             assertTrue(text.contains("name value"), text);
             assertTrue(text.contains("__init__ 2*3*4"), "cells are not re-parsed as Markdown: " + text);
@@ -91,7 +113,7 @@ class ExportCoordinatorFxTest {
     /** Runs {@code editor.exportPdf} on {@code source} with {@code host}'s settings and waits for the file. */
     private Path exportCode(Host host, String name, String source, String fileName) throws Exception {
         Path output = temp.resolve(fileName);
-        java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(1);
         host.onStatus = message -> {
             if (!tr("status.pdf.exporting").equals(message)) {
                 finished.countDown();
@@ -109,7 +131,7 @@ class ExportCoordinatorFxTest {
                         host, null, null, null, path -> fail("PDF export opens nothing"), chooser -> output.toFile());
                 exports[0].exportCodePdf();
             });
-            assertTrue(finished.await(30, java.util.concurrent.TimeUnit.SECONDS), "the export should finish");
+            assertTrue(finished.await(30, TimeUnit.SECONDS), "the export should finish");
             assertEquals(tr("status.pdf.exported", output.toString()), host.status);
         } finally {
             FxTestSupport.runOnFx(() -> {
@@ -123,10 +145,10 @@ class ExportCoordinatorFxTest {
     /** The font size, in points, of the first glyph of {@code word} in {@code pdf}. */
     private static float fontSizeOf(Path pdf, String word) throws Exception {
         float[] size = {Float.NaN};
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(pdf.toFile())) {
-            new org.apache.pdfbox.text.PDFTextStripper() {
+        try (PDDocument doc = Loader.loadPDF(pdf.toFile())) {
+            new PDFTextStripper() {
                 @Override
-                protected void writeString(String text, List<org.apache.pdfbox.text.TextPosition> positions) {
+                protected void writeString(String text, List<TextPosition> positions) {
                     int at = text.indexOf(word);
                     if (at >= 0 && Float.isNaN(size[0])) {
                         size[0] = positions.get(at).getFontSizeInPt();
@@ -152,27 +174,26 @@ class ExportCoordinatorFxTest {
         host.settings.setPdfCodeFontSize(11);
         Path pdf = exportCode(host, "Sample.java", source, "landscape.pdf");
 
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(pdf.toFile())) {
-            org.apache.pdfbox.pdmodel.common.PDRectangle box = doc.getPage(0).getMediaBox();
+        try (PDDocument doc = Loader.loadPDF(pdf.toFile())) {
+            PDRectangle box = doc.getPage(0).getMediaBox();
             assertEquals(792f, box.getWidth(), 0.01f, "Letter turned on its side");
             assertEquals(612f, box.getHeight(), 0.01f);
             assertEquals("Sample.java", doc.getDocumentInformation().getTitle());
         }
-        com.editora.pdf.PdfProbe.Glyph first =
-                com.editora.pdf.PdfProbe.glyphs(pdf).get(0);
+        PdfProbe.Glyph first = PdfProbe.glyphs(pdf).get(0);
         assertEquals("c", first.text());
         assertEquals(36f, first.x(), 0.5f, "the narrow margin");
         assertEquals(612f - 36f - 11f, first.baseline(), 0.5f, "one 11 pt line below the top margin");
         assertEquals(11f, fontSizeOf(pdf, "class"), 0.01f);
-        String footer = com.editora.pdf.PdfProbe.artifactText(pdf);
+        String footer = PdfProbe.artifactText(pdf);
         assertTrue(footer.contains("Sample.java"), footer);
         assertTrue(footer.contains(tr("pdf.footer.page", 1, 1)), footer);
-        assertTrue(com.editora.pdf.PdfProbe.text(pdf).contains("int answer = 42;"));
+        assertTrue(PdfProbe.text(pdf).contains("int answer = 42;"));
 
         host.settings.setPdfPageFooter(false);
         Path bare = exportCode(host, "Sample.java", source, "bare.pdf");
-        assertEquals("", com.editora.pdf.PdfProbe.artifactText(bare).strip(), "no page furniture at all");
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(bare.toFile())) {
+        assertEquals("", PdfProbe.artifactText(bare).strip(), "no page furniture at all");
+        try (PDDocument doc = Loader.loadPDF(bare.toFile())) {
             assertEquals("Sample.java", doc.getDocumentInformation().getTitle(), "the Title stays");
         }
 
@@ -181,11 +202,10 @@ class ExportCoordinatorFxTest {
         plain.settings.setPdfPageSize("letter");
         plain.settings.setPdfLineNumbers(false);
         Path normal = exportCode(plain, "Sample.java", source, "normal.pdf");
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(normal.toFile())) {
+        try (PDDocument doc = Loader.loadPDF(normal.toFile())) {
             assertEquals(612f, doc.getPage(0).getMediaBox().getWidth(), 0.01f, "portrait");
         }
-        com.editora.pdf.PdfProbe.Glyph normalFirst =
-                com.editora.pdf.PdfProbe.glyphs(normal).get(0);
+        PdfProbe.Glyph normalFirst = PdfProbe.glyphs(normal).get(0);
         assertEquals(40f, normalFirst.x(), 0.5f);
         assertEquals(792f - 40f - 9f, normalFirst.baseline(), 0.5f);
         assertEquals(9f, fontSizeOf(normal, "class"), 0.01f);
@@ -199,7 +219,7 @@ class ExportCoordinatorFxTest {
         host.settings.setPdfPageSize("a4");
         host.settings.setPdfOrientation("landscape");
         host.settings.setPdfMargins("wide");
-        java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(1);
         host.onStatus = message -> {
             if (!tr("status.pdf.exporting").equals(message)) {
                 finished.countDown();
@@ -212,22 +232,22 @@ class ExportCoordinatorFxTest {
                         host, null, null, null, path -> fail("PDF export opens nothing"), chooser -> output.toFile());
                 exports[0].csvExportPdf("name,value\nalpha,1\n", "table.csv");
             });
-            assertTrue(finished.await(30, java.util.concurrent.TimeUnit.SECONDS), "the export should finish");
+            assertTrue(finished.await(30, TimeUnit.SECONDS), "the export should finish");
         } finally {
             FxTestSupport.runOnFx(() -> exports[0].shutdown());
         }
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(output.toFile())) {
-            org.apache.pdfbox.pdmodel.common.PDRectangle box = doc.getPage(0).getMediaBox();
-            assertEquals(org.apache.pdfbox.pdmodel.common.PDRectangle.A4.getHeight(), box.getWidth(), 0.01f);
+        try (PDDocument doc = Loader.loadPDF(output.toFile())) {
+            PDRectangle box = doc.getPage(0).getMediaBox();
+            assertEquals(PDRectangle.A4.getHeight(), box.getWidth(), 0.01f);
             assertEquals("table.csv", doc.getDocumentInformation().getTitle());
         }
         float left = Float.MAX_VALUE;
-        for (com.editora.pdf.PdfProbe.Glyph g : com.editora.pdf.PdfProbe.glyphs(output)) {
+        for (PdfProbe.Glyph g : PdfProbe.glyphs(output)) {
             left = Math.min(left, g.x());
         }
         assertTrue(left >= 72f, "nothing left of the one-inch margin: " + left);
         assertTrue(left < 72f + 12f, "and the table starts there: " + left);
-        assertTrue(com.editora.pdf.PdfProbe.artifactText(output).contains("table.csv"));
+        assertTrue(PdfProbe.artifactText(output).contains("table.csv"));
     }
 
     /**
@@ -249,8 +269,8 @@ class ExportCoordinatorFxTest {
                             assertEquals("report.pdf", out.getFileName().toString());
                             try {
                                 Files.writeString(out, "%PDF-1.7 half a docu");
-                            } catch (java.io.IOException e) {
-                                throw new java.io.UncheckedIOException(e);
+                            } catch (IOException e) {
+                                throw new UncheckedIOException(e);
                             }
                             done.accept("failed: disk full");
                         },
@@ -264,8 +284,8 @@ class ExportCoordinatorFxTest {
                         (out, done) -> {
                             try {
                                 Files.writeString(out, "%PDF-1.7 complete");
-                            } catch (java.io.IOException e) {
-                                throw new java.io.UncheckedIOException(e);
+                            } catch (IOException e) {
+                                throw new UncheckedIOException(e);
                             }
                             done.accept("ok");
                         },
@@ -273,8 +293,8 @@ class ExportCoordinatorFxTest {
                         message -> "failed: " + message,
                         reported::add);
                 assertEquals("%PDF-1.7 complete", Files.readString(output));
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             } finally {
                 exports.shutdown();
             }
@@ -431,10 +451,10 @@ class ExportCoordinatorFxTest {
         b.setStructuredPreviewEnabled(true);
         b.setPomPreviewEnabled(true);
         if (b.isCsv()) {
-            b.setCsvPreviewNode(new javafx.scene.layout.Region());
+            b.setCsvPreviewNode(new Region());
         }
         if (b.isHttpFile()) {
-            b.setHttpPreviewNode(new javafx.scene.layout.Region());
+            b.setHttpPreviewNode(new Region());
         }
         return b;
     }
@@ -527,7 +547,7 @@ class ExportCoordinatorFxTest {
     void thePreviewCommandsExportAndPrintACsvAsItsTable() throws Exception {
         Path output = temp.resolve("data.pdf");
         Host host = new Host();
-        java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch finished = new CountDownLatch(1);
         ExportCoordinator[] exports = new ExportCoordinator[1];
         EditorBuffer[] csv = new EditorBuffer[2];
         List<String> suggested = new ArrayList<>();
@@ -556,12 +576,12 @@ class ExportCoordinatorFxTest {
                 };
                 exports[0].exportPreviewPdf();
             });
-            assertTrue(finished.await(30, java.util.concurrent.TimeUnit.SECONDS), "the export should finish");
+            assertTrue(finished.await(30, TimeUnit.SECONDS), "the export should finish");
             assertEquals(List.of("data.pdf"), suggested);
             assertEquals(tr("status.pdf.exported", output.toString()), host.status);
             String text;
-            try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(output.toFile())) {
-                text = new org.apache.pdfbox.text.PDFTextStripper().getText(doc);
+            try (PDDocument doc = Loader.loadPDF(output.toFile())) {
+                text = new PDFTextStripper().getText(doc);
             }
             // Columns, not source lines: the semicolon delimiter was detected and is not in the output.
             assertTrue(text.contains("name qty") && text.contains("alpha 2"), text);
@@ -589,10 +609,10 @@ class ExportCoordinatorFxTest {
         Path elsewhere = Files.createDirectories(temp.resolve("exports"));
         FxTestSupport.runOnFx(() -> {
             Host host = new Host();
-            List<java.io.File> initial = new ArrayList<>();
-            java.io.File[] answer = new java.io.File[1];
+            List<File> initial = new ArrayList<>();
+            File[] answer = new File[1];
             ExportCoordinator exports = new ExportCoordinator(host, null, null, null, path -> {}, chooser -> {
-                java.io.File start = chooser.getInitialDirectory();
+                File start = chooser.getInitialDirectory();
                 if (start != null && !start.isDirectory()) {
                     // what the native dialog does with a start folder that is gone (ChooserStart shows it again)
                     throw new IllegalArgumentException("Folder parameter must be a valid folder");
@@ -612,7 +632,7 @@ class ExportCoordinatorFxTest {
                 host.active = untitled;
                 exports.exportCodePdf();
                 exports.exportPreviewHtml();
-                assertEquals(java.util.Arrays.asList(null, null), initial);
+                assertEquals(Arrays.asList(null, null), initial);
 
                 host.active = saved;
                 exports.exportCodePdf();
@@ -622,7 +642,7 @@ class ExportCoordinatorFxTest {
                 exports.exportPreviewOdt();
                 exports.exportCsvTextToFile("a,b", "notes.md");
                 exports.exportMarkwhenJson(); // not a Markwhen file: no dialog
-                assertEquals(java.util.Collections.nCopies(6, docs.toFile()), initial.subList(2, initial.size()));
+                assertEquals(Collections.nCopies(6, docs.toFile()), initial.subList(2, initial.size()));
 
                 // An export that went somewhere is remembered — for a buffer with no folder of its own...
                 answer[0] = elsewhere.resolve("notes.html").toFile();
@@ -643,9 +663,9 @@ class ExportCoordinatorFxTest {
                 initial.clear();
                 host.active = untitled;
                 exports.exportCodePdf();
-                assertEquals(java.util.Arrays.asList((java.io.File) null), initial);
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                assertEquals(Arrays.asList((File) null), initial);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             } finally {
                 exports.shutdown();
                 saved.dispose();
@@ -659,11 +679,11 @@ class ExportCoordinatorFxTest {
     void theFileTheExtensionLeadsToIsLookedAtOffTheFxThread() throws Exception {
         Path typed = temp.resolve("plan");
         Path existing = Files.writeString(temp.resolve("plan.html"), "kept");
-        List<String> onFx = new java.util.concurrent.CopyOnWriteArrayList<>();
-        List<java.io.File> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
-        com.editora.perf.OffFx.runnerForTest(null); // a real thread for this one
-        com.editora.perf.BlockingSites.listenForTest((site, thread) -> {
-            if (javafx.application.Platform.isFxApplicationThread()) {
+        List<String> onFx = new CopyOnWriteArrayList<>();
+        List<File> asked = new CopyOnWriteArrayList<>();
+        OffFx.runnerForTest(null); // a real thread for this one
+        BlockingSites.listenForTest((site, thread) -> {
+            if (Platform.isFxApplicationThread()) {
                 onFx.add(site);
             }
         });
@@ -682,12 +702,12 @@ class ExportCoordinatorFxTest {
                 exports[0].exportPreviewHtml();
                 assertEquals(List.of(), asked, "not asked before the look has landed");
             });
-            com.editora.testkit.Await.holdsWithin(() -> !asked.isEmpty(), Duration.ofSeconds(5));
+            Await.holdsWithin(() -> !asked.isEmpty(), Duration.ofSeconds(5));
             assertEquals(List.of(existing.toFile()), asked);
             assertEquals("kept", Files.readString(existing));
             assertEquals(List.of(), onFx, "nothing looked at on the FX thread");
         } finally {
-            com.editora.perf.BlockingSites.listenForTest(null);
+            BlockingSites.listenForTest(null);
             FxTestSupport.runOnFx(() -> {
                 if (exports[0] != null) {
                     exports[0].shutdown();
@@ -706,24 +726,17 @@ class ExportCoordinatorFxTest {
      */
     @Test
     void aNameTypedWithoutTheExtensionGetsItAndNeverReplacesAFileUnasked() throws Exception {
-        assertEquals(
-                new java.io.File("/x/report.pdf"),
-                ExportCoordinator.withExtension(new java.io.File("/x/report"), "pdf"));
-        assertEquals(
-                new java.io.File("/x/report.PDF"),
-                ExportCoordinator.withExtension(new java.io.File("/x/report.PDF"), "pdf"));
-        assertEquals(
-                new java.io.File("/x/notes.v2.pdf"),
-                ExportCoordinator.withExtension(new java.io.File("/x/notes.v2"), "pdf"));
-        assertEquals(
-                new java.io.File("/x/.pdf.pdf"), ExportCoordinator.withExtension(new java.io.File("/x/.pdf"), "pdf"));
+        assertEquals(new File("/x/report.pdf"), ExportCoordinator.withExtension(new File("/x/report"), "pdf"));
+        assertEquals(new File("/x/report.PDF"), ExportCoordinator.withExtension(new File("/x/report.PDF"), "pdf"));
+        assertEquals(new File("/x/notes.v2.pdf"), ExportCoordinator.withExtension(new File("/x/notes.v2"), "pdf"));
+        assertEquals(new File("/x/.pdf.pdf"), ExportCoordinator.withExtension(new File("/x/.pdf"), "pdf"));
 
         Path typed = temp.resolve("report");
         Path existing = Files.writeString(temp.resolve("report.html"), "the report that was already there");
         FxTestSupport.runOnFx(() -> {
             Host host = new Host();
             List<Path> opened = new ArrayList<>();
-            List<java.io.File> asked = new ArrayList<>();
+            List<File> asked = new ArrayList<>();
             boolean[] agree = {false};
             ExportCoordinator exports =
                     new ExportCoordinator(host, null, null, null, opened::add, chooser -> typed.toFile());
@@ -755,8 +768,8 @@ class ExportCoordinatorFxTest {
                 assertEquals(List.of(), asked);
                 assertTrue(Files.exists(existing));
                 assertEquals(tr("status.html.exported", existing.toString()), host.status);
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             } finally {
                 exports.shutdown();
                 b.dispose();
@@ -783,9 +796,9 @@ class ExportCoordinatorFxTest {
             ExportCoordinator exports =
                     new ExportCoordinator(new Host(), null, null, null, path -> {}, chooser -> null);
             try {
-                javafx.scene.control.Alert alert = exports.failureAlert(
+                Alert alert = exports.failureAlert(
                         tr("dialog.print.title"), tr("dialog.print.failed"), ExportCoordinator.failureDetail(null));
-                assertEquals(javafx.scene.control.Alert.AlertType.ERROR, alert.getAlertType());
+                assertEquals(Alert.AlertType.ERROR, alert.getAlertType());
                 assertEquals(tr("dialog.print.title"), alert.getTitle());
                 assertNotEquals(tr("command.editor.print"), alert.getTitle());
                 assertEquals(tr("dialog.print.failed"), alert.getHeaderText());

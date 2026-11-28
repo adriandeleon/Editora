@@ -6,11 +6,13 @@ import java.util.List;
 import javafx.geometry.BoundingBox;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.editor.EditorFx;
 import com.editora.editor.markdown.MarkdownRenderer;
+import org.commonmark.parser.Parser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -21,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The documentation panel beside the completion list is sized to its content at its own width, up to a maximum:
- * beside a two-item list it showed two or three lines and cut the next one in half (HTML review 2 C112).
+ * beside a two-item list it showed two or three lines and cut the next one in half.
  */
 @Tag("fx")
 class CompletionDocPopupFxTest {
@@ -43,8 +45,7 @@ class CompletionDocPopupFxTest {
     }
 
     private static Node doc(String markdown) {
-        return MarkdownRenderer.renderPopup(
-                org.commonmark.parser.Parser.builder().build().parse(markdown), null);
+        return MarkdownRenderer.renderPopup(Parser.builder().build().parse(markdown), null);
     }
 
     /** The panel's card height, and the height its content needs at the panel's width. */
@@ -61,7 +62,7 @@ class CompletionDocPopupFxTest {
             StackPane card = EditorFx.field(popup, "card");
             card.applyCss();
             card.layout();
-            javafx.scene.control.ScrollPane scroll = EditorFx.field(popup, "scroll");
+            ScrollPane scroll = EditorFx.field(popup, "scroll");
             Node content = scroll.getContent();
             return new double[] {
                 card.getHeight(), content.prefHeight(scroll.getViewportBounds().getWidth())

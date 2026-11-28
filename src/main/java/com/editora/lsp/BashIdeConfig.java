@@ -1,5 +1,7 @@
 package com.editora.lsp;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,7 +31,7 @@ import org.jspecify.annotations.Nullable;
  * a {@code shfmt} object ({@code path}, {@code languageDialect}, {@code simplifyCode}, {@code binaryNextLine},
  * {@code caseIndent}, {@code funcNextLine}, {@code spaceRedirects}, {@code keepPadding},
  * {@code ignoreEditorconfig}, {@code additionalArguments}). An empty {@code shellcheckPath} or {@code shfmt.path}
- * turns that tool off, as in VS Code (Bash review A8, D7). A value of the wrong type is left out: the server
+ * turns that tool off, as in VS Code. A value of the wrong type is left out: the server
  * rejects its whole configuration over one bad key and would run on its defaults.
  *
  * <p>Two project keys name a program the server runs ({@code shellcheckPath}, {@code shfmt.path}) and one sends
@@ -78,7 +80,7 @@ public record BashIdeConfig(
     /**
      * The scripts background analysis reads (the server's {@code globPattern}): its own default, plus ksh, mksh
      * and Bats files, which Editora sends to the server as shell but whose functions were missing from Go to
-     * Symbol and cross-file completion unless the file was open (Bash review D5).
+     * Symbol and cross-file completion unless the file was open.
      */
     public static final String DEFAULT_GLOB = "**/*@(.sh|.inc|.bash|.command|.ksh|.mksh|.bats)";
 
@@ -267,7 +269,7 @@ public record BashIdeConfig(
     /**
      * The keys of a project's {@code bashIde} object that this window uses, in the server's names
      * ({@code shfmt.caseIndent}): of a usable type, and those needing trust only when {@code trusted}. For the
-     * Settings card, whose rows they override (Bash review A10).
+     * Settings card, whose rows they override.
      */
     public static List<String> overriddenKeys(Map<String, Object> project, boolean trusted) {
         if (project == null || project.isEmpty()) {
@@ -348,7 +350,7 @@ public record BashIdeConfig(
     }
 
     /**
-     * Which configuration each Bash server root gets (Bash review A1): {@code project} (the user's with the
+     * Which configuration each Bash server root gets: {@code project} (the user's with the
      * window's project laid over it) for a root inside the window's project, or holding it; {@code user}
      * everywhere else — another repository, {@code ~/bin}, the loose-scripts root. Before, the project's
      * ShellCheck arguments and shfmt style (and a trusted project's tool paths) reached every script the window
@@ -399,16 +401,16 @@ public record BashIdeConfig(
      * Whether {@code endpoint} may be given hover text: blank (off), an {@code https://} address, or plain
      * {@code http://} to this machine only. The server sends it the whole command line under the caret,
      * secrets in it included, so a plain-http server elsewhere would carry them across the network unencrypted
-     * (Bash review B10).
+     *.
      */
     public static boolean explainshellAllowed(@Nullable String endpoint) {
         if (endpoint == null || endpoint.isBlank()) {
             return true;
         }
-        java.net.URI uri;
+        URI uri;
         try {
-            uri = new java.net.URI(endpoint.strip());
-        } catch (java.net.URISyntaxException e) {
+            uri = new URI(endpoint.strip());
+        } catch (URISyntaxException e) {
             return false;
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
@@ -442,7 +444,7 @@ public record BashIdeConfig(
         Map<String, Object> section = new LinkedHashMap<>();
         section.put("shellcheckPath", effectiveShellcheck());
         // A list, not the string the server splits on single spaces: a quoted argument with a space in it
-        // ("--rcfile '/a b/rc'") reached ShellCheck in pieces (Bash review A8).
+        // ("--rcfile '/a b/rc'") reached ShellCheck in pieces.
         section.put("shellcheckArguments", tokenize(shellcheckArguments));
         section.put("explainshellEndpoint", sentExplainshellEndpoint());
         section.put("backgroundAnalysisMaxFiles", backgroundAnalysisMaxFiles);

@@ -1,7 +1,10 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -19,6 +23,7 @@ import javafx.stage.Window;
 
 import com.editora.config.HistoryRevision;
 import com.editora.config.PathKeys;
+import com.editora.editor.EditorBuffer;
 import com.editora.git.GitFormat;
 import com.editora.git.GitService;
 import com.editora.git.GitService.LeftBehind;
@@ -134,7 +139,7 @@ class GitConfirmationsSayWhatIsLostFxTest {
         boolean linked = true;
         try {
             Files.createSymbolicLink(repo.root.resolve("scratch/link"), Path.of("a.txt"));
-        } catch (java.io.IOException | UnsupportedOperationException noSymlinks) {
+        } catch (IOException | UnsupportedOperationException noSymlinks) {
             linked = false;
         }
 
@@ -355,18 +360,14 @@ class GitConfirmationsSayWhatIsLostFxTest {
     private static void open(MainController controller, Path file) throws Exception {
         FxTestSupport.runOnFx(() -> {
             try {
-                com.editora.editor.EditorBuffer buffer = new com.editora.editor.EditorBuffer();
+                EditorBuffer buffer = new EditorBuffer();
                 buffer.setPath(file);
                 buffer.setContent(Files.readString(file));
                 buffer.setDiskSnapshot(Files.getLastModifiedTime(file).toMillis(), Files.size(file));
                 FxTestSupport.call(
-                        controller,
-                        "addBuffer",
-                        new Class<?>[] {com.editora.editor.EditorBuffer.class, boolean.class},
-                        buffer,
-                        true);
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                        controller, "addBuffer", new Class<?>[] {EditorBuffer.class, boolean.class}, buffer, true);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         });
     }
@@ -395,7 +396,7 @@ class GitConfirmationsSayWhatIsLostFxTest {
      */
     private String confirmationAfter(Runnable action) throws Exception {
         List<Window> before = FxTestSupport.callOnFx(GitConfirmationsSayWhatIsLostFxTest::showingDialogs);
-        javafx.application.Platform.runLater(action);
+        Platform.runLater(action);
         return await(() -> FxTestSupport.callOnFx(() -> {
             for (Window window : showingDialogs()) {
                 if (!before.contains(window)) {
@@ -438,7 +439,7 @@ class GitConfirmationsSayWhatIsLostFxTest {
     }
 
     private static <T> T await(Callable<T> probe) throws Exception {
-        return FxTestSupport.awaitValue(probe, "a confirmation dialog", java.time.Duration.ofSeconds(20));
+        return FxTestSupport.awaitValue(probe, "a confirmation dialog", Duration.ofSeconds(20));
     }
 
     /** Lets a cancelled command finish doing nothing: Git worker, history worker and FX queue all idle. */

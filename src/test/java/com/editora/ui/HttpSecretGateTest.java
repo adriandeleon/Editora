@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -32,7 +33,7 @@ class HttpSecretGateTest {
         Path link = project.resolve("link");
         try {
             Files.createSymbolicLink(link, real);
-        } catch (UnsupportedOperationException | java.io.IOException | SecurityException noLinks) {
+        } catch (UnsupportedOperationException | IOException | SecurityException noLinks) {
             Assumptions.abort("symbolic links are not available here");
         }
         Path file = link.resolve("a.http");

@@ -1,21 +1,28 @@
 package com.editora.lsp;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import com.editora.testkit.Await;
 import com.editora.text.LspTextEdit;
+import com.google.gson.JsonParser;
+import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.DocumentLink;
 import org.eclipse.lsp4j.DocumentLinkOptions;
 import org.eclipse.lsp4j.ExecuteCommandOptions;
 import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.eclipse.lsp4j.Location;
+import org.eclipse.lsp4j.MessageType;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.Registration;
@@ -219,7 +226,7 @@ class XmlServerFxTest {
         var seen = new AtomicReference<ExecuteCommandParams>();
         fake.executeCommandHandler = params -> {
             seen.set(params);
-            return com.google.gson.JsonParser.parseString(
+            return JsonParser.parseString(
                     "{\"textDocument\":{\"version\":1,\"uri\":\""
                             + file.toUri() + "\"},\"edits\":[{\"range\":{\"start\":{\"line\":0,\"character\":21},"
                             + "\"end\":{\"line\":0,\"character\":21}},\"newText\":\"\\n<?xml-model href=\\\"note.xsd\\\"?>\"}]}");
@@ -244,32 +251,30 @@ class XmlServerFxTest {
         var asked = new CopyOnWriteArrayList<String>();
         manager.setClientUi(new LspClientUi() {
             @Override
-            public java.util.concurrent.CompletableFuture<String> chooseAction(
-                    String serverId, org.eclipse.lsp4j.MessageType type, String message, List<String> actions) {
+            public CompletableFuture<String> chooseAction(
+                    String serverId, MessageType type, String message, List<String> actions) {
                 asked.add("choose:" + String.join("|", actions));
-                return java.util.concurrent.CompletableFuture.completedFuture(actions.get(0));
+                return CompletableFuture.completedFuture(actions.get(0));
             }
 
             @Override
-            public java.util.concurrent.CompletableFuture<String> inputBox(
+            public CompletableFuture<String> inputBox(
                     String serverId, String prompt, String value, String placeHolder) {
-                return java.util.concurrent.CompletableFuture.completedFuture(null);
+                return CompletableFuture.completedFuture(null);
             }
 
             @Override
-            public java.util.concurrent.CompletableFuture<String> quickPick(
-                    String serverId, String placeHolder, List<PickItem> items) {
-                return java.util.concurrent.CompletableFuture.completedFuture(null);
+            public CompletableFuture<String> quickPick(String serverId, String placeHolder, List<PickItem> items) {
+                return CompletableFuture.completedFuture(null);
             }
 
             @Override
             public void openLocation(String serverId, Path file, int line, int column) {}
 
             @Override
-            public java.util.concurrent.CompletableFuture<Object> clientCommand(
-                    String serverId, String command, List<Object> arguments) {
+            public CompletableFuture<Object> clientCommand(String serverId, String command, List<Object> arguments) {
                 asked.add(serverId + ":" + command + ":" + arguments.size());
-                return java.util.concurrent.CompletableFuture.completedFuture(null);
+                return CompletableFuture.completedFuture(null);
             }
         });
         LanguageServerSession s = manager.sessionForTest(file);
@@ -280,10 +285,10 @@ class XmlServerFxTest {
         // An actionable notification offers a client command as a button, and the chosen one runs in the window.
         var note = new LanguageServerSession.LanguageActionableNotification();
         note.message = "Bind this document to a grammar?";
-        note.commands = List.of(new org.eclipse.lsp4j.Command(
+        note.commands = List.of(new Command(
                 "Bind…", XmlServer.BINDING_WIZARD, List.of(file.toUri().toString())));
         s.xmlActionableNotification(note);
-        com.editora.testkit.Await.holdsWithin(() -> asked.size() >= 3, java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> asked.size() >= 3, Duration.ofSeconds(10));
 
         assertEquals(
                 List.of("xml:" + XmlServer.OPEN_URI + ":1", "choose:Bind…", "xml:" + XmlServer.BINDING_WIZARD + ":1"),
@@ -371,9 +376,7 @@ class XmlServerFxTest {
         // The session is ready and its fake in-process: each notification reached it before notifyWatchedFiles
         // returned, so what it holds now is all it will get.
         assertEquals(1, fake.saved.size(), "the open schema only: not a document that is no grammar");
-        assertEquals(
-                xsd.toUri(),
-                java.net.URI.create(fake.saved.get(0).getTextDocument().getUri()));
+        assertEquals(xsd.toUri(), URI.create(fake.saved.get(0).getTextDocument().getUri()));
         assertEquals(1, fake.watchedFiles.size(), "the change itself still goes out");
     }
 }

@@ -2,6 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -9,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.editora.git.GitLog;
 import com.editora.git.GitLogQuery;
 import com.editora.git.GitService;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,9 +38,7 @@ class GitHistorySearchCancelFxTest {
      */
     @Test
     void aSupersededHistorySearchIsKilled(@TempDir Path dir) throws Exception {
-        assumeFalse(System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win"));
+        assumeFalse(System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"));
         Path started = dir.resolve("started");
         Path script = dir.resolve("fake-git");
         Files.writeString(
@@ -47,7 +49,7 @@ class GitHistorySearchCancelFxTest {
                         + "  *\" log \"*) : > '" + started + "'; exec sleep 60 ;;\n"
                         + "  *) exit 0 ;;\n"
                         + "esac\n");
-        Files.setPosixFilePermissions(script, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwxr-xr-x"));
         GitService service = new GitService();
         try {
             service.setCommand(script.toString());
@@ -56,8 +58,7 @@ class GitHistorySearchCancelFxTest {
             GitLog.Request search = new GitLog.Request(false, null, GitLogQuery.parse("content:needle"), 0, 50);
             service.logPage(dir, search, answered::set);
             // the fake git is another process: the file it writes is all there is to hear
-            com.editora.testkit.Await.until(
-                    () -> Files.exists(started), "the search to start", java.time.Duration.ofSeconds(20));
+            Await.until(() -> Files.exists(started), "the search to start", Duration.ofSeconds(20));
 
             long before = System.nanoTime();
             assertTrue(service.cancelHistoryRead(), "the running search is stopped");

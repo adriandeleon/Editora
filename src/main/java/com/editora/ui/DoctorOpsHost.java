@@ -1,6 +1,18 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
 import com.editora.build.BuildTool;
+import com.editora.diagram.DiagramService;
+import com.editora.install.InstallCatalog;
+import com.editora.mermaid.MermaidService;
+import com.editora.perf.OffFx;
+import com.editora.run.PythonInterpreters;
+import com.editora.typst.TypstService;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,17 +29,17 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
     }
 
     @Override
-    public com.editora.mermaid.MermaidService mermaidService() {
+    public MermaidService mermaidService() {
         return mc.mermaid.service();
     }
 
     @Override
-    public com.editora.diagram.DiagramService diagramService() {
+    public DiagramService diagramService() {
         return mc.diagram.service();
     }
 
     @Override
-    public com.editora.typst.TypstService typstService() {
+    public TypstService typstService() {
         return mc.typst.service();
     }
 
@@ -52,7 +64,7 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
     }
 
     @Override
-    public java.util.List<String> lspServerIds() {
+    public List<String> lspServerIds() {
         return LspServerCommands.serverIds();
     }
 
@@ -62,7 +74,7 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
     }
 
     @Override
-    public java.util.List<String> lspServerArgv(String serverId) {
+    public List<String> lspServerArgv(String serverId) {
         return mc.lspCoordinator.serverArgv(serverId);
     }
 
@@ -72,26 +84,23 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
     }
 
     @Override
-    public void installServer(String serverId, boolean update, java.util.function.Consumer<Boolean> onDone) {
+    public void installServer(String serverId, boolean update, Consumer<Boolean> onDone) {
         mc.installCoordinator.installServer(serverId, update, onDone);
     }
 
     @Override
-    public void installLang(
-            com.editora.install.InstallCatalog.Lang lang,
-            @Nullable String updateStep,
-            java.util.function.Consumer<Boolean> onDone) {
+    public void installLang(InstallCatalog.Lang lang, @Nullable String updateStep, Consumer<Boolean> onDone) {
         mc.installCoordinator.installSupport(lang, updateStep, onDone);
     }
 
     @Override
-    public void installTypstCli(java.util.function.Consumer<Boolean> onDone) {
+    public void installTypstCli(Consumer<Boolean> onDone) {
         mc.installCoordinator.installTypstCli(onDone);
     }
 
     @Override
-    public void installTool(String toolId, boolean update, java.util.function.Consumer<Boolean> onDone) {
-        mc.installCoordinator.installTools(java.util.List.of(toolId), update, onDone);
+    public void installTool(String toolId, boolean update, Consumer<Boolean> onDone) {
+        mc.installCoordinator.installTools(List.of(toolId), update, onDone);
     }
 
     @Override
@@ -140,7 +149,7 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
     }
 
     @Override
-    public java.util.function.Supplier<com.editora.run.PythonInterpreters.PythonInterpreter> pythonInterpreter() {
+    public Supplier<PythonInterpreters.PythonInterpreter> pythonInterpreter() {
         return mc.lspCoordinator.pythonInterpreterForDoctor();
     }
 
@@ -160,11 +169,11 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
     }
 
     @Override
-    public void reveal(java.nio.file.Path path) {
+    public void reveal(Path path) {
         // whether it is a folder is looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "doctor-reveal",
-                () -> java.nio.file.Files.isDirectory(path),
+                () -> Files.isDirectory(path),
                 folder -> mc.revealInFileManager(path, folder.or(false), true));
     }
 }

@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -359,7 +360,7 @@ public final class DynamicVars {
     private static @Nullable ZonedDateTime applyOffset(ZonedDateTime t, int amount, String unit) {
         try {
             return plus(t, amount, unit);
-        } catch (java.time.DateTimeException | ArithmeticException outOfRange) {
+        } catch (DateTimeException | ArithmeticException outOfRange) {
             return null;
         }
     }

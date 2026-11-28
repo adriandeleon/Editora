@@ -4,16 +4,27 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 
+import javafx.application.Platform;
+
 import com.editora.config.ConfigManager;
+import com.editora.config.migration.UserFileVersion;
+import com.editora.perf.BlockingSites;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -80,7 +91,7 @@ public final class TemplateRegistry {
     public static final int SCHEMA_VERSION = 1;
 
     /** One step for every version below {@link #SCHEMA_VERSION}: step {@code i} takes {@code i + 1} to {@code i + 2}. */
-    static final List<java.util.function.UnaryOperator<com.fasterxml.jackson.databind.JsonNode>> MIGRATIONS = List.of();
+    static final List<UnaryOperator<JsonNode>> MIGRATIONS = List.of();
 
     /** A template file that was skipped: which, why, and (for a syntax error) on which line. */
     public record Problem(Path file, ProblemKind kind, String detail, int line) {}
@@ -104,12 +115,11 @@ public final class TemplateRegistry {
      * 6.2.0): every read lists and parses the user's and the plugins' folders, so the commands and the Settings
      * page hand their work here ({@link #later}) and go on when it lands, rather than read on the FX thread.
      */
-    private static final java.util.concurrent.ExecutorService FILE_THREAD =
-            java.util.concurrent.Executors.newSingleThreadExecutor(
-                    Thread.ofPlatform().daemon().name("template-files").factory());
+    private static final ExecutorService FILE_THREAD = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("template-files").factory());
 
     /** Where file work runs (a seam: a test may run it in place). */
-    public java.util.concurrent.Executor fileWork = FILE_THREAD;
+    public Executor fileWork = FILE_THREAD;
 
     /** Template file work, which may fail. */
     @FunctionalInterface
@@ -122,7 +132,7 @@ public final class TemplateRegistry {
      * Runs {@code work} on the template thread and hands its result, or its failure, to {@code then} on the FX
      * thread (at once when it ran in place there).
      */
-    public <T> void later(Work<T> work, java.util.function.BiConsumer<@Nullable T, @Nullable IOException> then) {
+    public <T> void later(Work<T> work, BiConsumer<@Nullable T, @Nullable IOException> then) {
         fileWork.execute(() -> {
             T result = null;
             IOException failure = null;
@@ -135,10 +145,10 @@ public final class TemplateRegistry {
             }
             T value = result;
             IOException failed = failure;
-            if (javafx.application.Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread()) {
                 then.accept(value, failed);
             } else {
-                javafx.application.Platform.runLater(() -> then.accept(value, failed));
+                Platform.runLater(() -> then.accept(value, failed));
             }
         });
     }
@@ -240,7 +250,7 @@ public final class TemplateRegistry {
      * array. A blank name is written as the id, so the saved file is always one this registry loads.
      */
     public synchronized void saveUserTemplate(Template t) throws IOException {
-        com.editora.perf.BlockingSites.enter("templates write");
+        BlockingSites.enter("templates write");
         if (t == null || t.id() == null || t.id().isBlank()) {
             return;
         }
@@ -249,7 +259,7 @@ public final class TemplateRegistry {
         }
         Files.createDirectories(userDir());
         LinkedHashMap<String, Object> m = new LinkedHashMap<>();
-        m.put(com.editora.config.migration.UserFileVersion.KEY, SCHEMA_VERSION);
+        m.put(UserFileVersion.KEY, SCHEMA_VERSION);
         m.put("name", t.name() == null || t.name().isBlank() ? t.id() : t.name());
         if (t.description() != null && !t.description().isBlank()) {
             m.put("description", t.description());
@@ -258,7 +268,7 @@ public final class TemplateRegistry {
             m.put("language", t.language());
         }
         if (!t.labels().isEmpty()) {
-            m.put("labels", new java.util.TreeMap<>(t.labels()));
+            m.put("labels", new TreeMap<>(t.labels()));
         }
         if (t.isMultiFile()) {
             List<Map<String, Object>> files = new ArrayList<>();
@@ -279,11 +289,7 @@ public final class TemplateRegistry {
         Path file = userFile(t.id());
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         Files.write(tmp, bytes);
-        Files.move(
-                tmp,
-                file,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
     /** A multi-line body as an array of lines (readable to hand-edit); a one-line body as a string. */
@@ -333,7 +339,7 @@ public final class TemplateRegistry {
     }
 
     private static List<Path> jsonFiles(Path dir) {
-        com.editora.perf.BlockingSites.enter("templates list");
+        BlockingSites.enter("templates list");
         if (dir == null || !Files.isDirectory(dir)) {
             return List.of();
         }
@@ -361,12 +367,12 @@ public final class TemplateRegistry {
                 continue; // a plugin may ship its own index.json the way the bundled set does
             }
             try (InputStream in = Files.newInputStream(p)) {
-                com.fasterxml.jackson.databind.JsonNode tree = mapper.readTree(in);
+                JsonNode tree = mapper.readTree(in);
                 if (origin == Template.Origin.USER) {
-                    int stored = com.editora.config.migration.UserFileVersion.of(tree);
+                    int stored = UserFileVersion.of(tree);
                     if (stored > SCHEMA_VERSION) {
                         // A newer Editora's file: not loaded, left in place for it, a copy kept beside it.
-                        Path copy = com.editora.config.migration.UserFileVersion.keepCopyOfNewer(p, stored);
+                        Path copy = UserFileVersion.keepCopyOfNewer(p, stored);
                         problems.add(new Problem(
                                 p,
                                 ProblemKind.NEWER_VERSION,
@@ -374,7 +380,7 @@ public final class TemplateRegistry {
                                 0));
                         continue;
                     }
-                    tree = com.editora.config.migration.UserFileVersion.migrate(tree, stored, MIGRATIONS);
+                    tree = UserFileVersion.migrate(tree, stored, MIGRATIONS);
                 }
                 Template t = parse(tree, id, origin, source, p, problems);
                 if (t != null) {
@@ -410,7 +416,7 @@ public final class TemplateRegistry {
     }
 
     private @Nullable Template readBundled(String id) {
-        com.editora.perf.BlockingSites.enter("templates bundled");
+        BlockingSites.enter("templates bundled");
         try (InputStream in = TemplateRegistry.class.getResourceAsStream(DIR + id + ".json")) {
             if (in == null) {
                 return null;

@@ -9,14 +9,21 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyDoubleProperty;
 import javafx.beans.property.ReadOnlyDoubleWrapper;
 import javafx.collections.ListChangeListener;
@@ -34,6 +41,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
 import com.editora.config.Settings;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -206,7 +214,7 @@ public final class UiZoom {
     }
 
     private static void repin(SubScene subScene) {
-        String theme = javafx.application.Application.getUserAgentStylesheet();
+        String theme = Application.getUserAgentStylesheet();
         // Always its own: the window around it, and the application, have the zoomed theme.
         subScene.setUserAgentStylesheet(theme == null ? null : base(theme));
         Parent root = subScene.getRoot();
@@ -219,7 +227,7 @@ public final class UiZoom {
     }
 
     private static void repin(Scene scene) {
-        String theme = javafx.application.Application.getUserAgentStylesheet();
+        String theme = Application.getUserAgentStylesheet();
         String base = theme == null ? null : base(theme);
         // At 100% the app's own sheet serves, as it always did; a scene-level one is needed only to undo a zoom.
         scene.setUserAgentStylesheet(base == null || base.equals(theme) ? null : base);
@@ -318,9 +326,8 @@ public final class UiZoom {
     /** Sheet keys being made on {@code ui-zoom-sheets} for the FX thread. */
     private static final Set<String> MAKING = ConcurrentHashMap.newKeySet();
 
-    private static final java.util.concurrent.ExecutorService SHEETS =
-            java.util.concurrent.Executors.newSingleThreadExecutor(
-                    Thread.ofPlatform().daemon().name("ui-zoom-sheets").factory());
+    private static final ExecutorService SHEETS = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("ui-zoom-sheets").factory());
 
     private static void makeLater(String base, int atPercent) {
         if (!MAKING.add(base + "|" + atPercent)) {
@@ -332,7 +339,7 @@ public final class UiZoom {
             } finally {
                 MAKING.remove(base + "|" + atPercent);
             }
-            javafx.application.Platform.runLater(UiZoom::landed);
+            Platform.runLater(UiZoom::landed);
         });
     }
 
@@ -341,11 +348,11 @@ public final class UiZoom {
         if (!MAKING.isEmpty()) {
             return; // the last one to land re-points once for all
         }
-        String theme = javafx.application.Application.getUserAgentStylesheet();
+        String theme = Application.getUserAgentStylesheet();
         if (theme != null) {
             String wanted = sheet(base(theme), percent);
             if (!wanted.equals(theme)) {
-                javafx.application.Application.setUserAgentStylesheet(wanted);
+                Application.setUserAgentStylesheet(wanted);
                 themeChanged();
             }
         }
@@ -361,7 +368,7 @@ public final class UiZoom {
      */
     private static void warmNeighbours() {
         int now = percent;
-        List<String> bases = new ArrayList<>(new java.util.LinkedHashSet<>(BASES.values()));
+        List<String> bases = new ArrayList<>(new LinkedHashSet<>(BASES.values()));
         SHEETS.execute(() -> {
             for (int p : new int[] {now - STEP, now + STEP}) {
                 int clamped = Settings.clampUiZoom(p);
@@ -376,7 +383,7 @@ public final class UiZoom {
 
     private static boolean onFx() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
@@ -384,10 +391,10 @@ public final class UiZoom {
 
     /** TEST SEAM — waits (off the FX thread) until every copy asked for is made and has landed. */
     public static void awaitSheetsForTest() throws Exception {
-        SHEETS.submit(() -> {}).get(10, java.util.concurrent.TimeUnit.SECONDS);
-        java.util.concurrent.CountDownLatch fx = new java.util.concurrent.CountDownLatch(1);
-        javafx.application.Platform.runLater(fx::countDown);
-        fx.await(10, java.util.concurrent.TimeUnit.SECONDS);
+        SHEETS.submit(() -> {}).get(10, TimeUnit.SECONDS);
+        CountDownLatch fx = new CountDownLatch(1);
+        Platform.runLater(fx::countDown);
+        fx.await(10, TimeUnit.SECONDS);
     }
 
     /**
@@ -418,7 +425,7 @@ public final class UiZoom {
     private static final Map<String, String> TEXTS = new ConcurrentHashMap<>();
 
     private static @Nullable String build(String base, int atPercent) {
-        com.editora.perf.BlockingSites.enter("UiZoom.build");
+        BlockingSites.enter("UiZoom.build");
         try {
             URL url = base.contains(":") ? URI.create(base).toURL() : UiZoom.class.getResource(base);
             if (url == null) {

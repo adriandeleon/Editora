@@ -3,8 +3,10 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 
@@ -26,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Problems on the Project Map (Map code browser round 2): the Problems window's errors and warnings on the rows and
+ * Problems on the Project Map: the Problems window's errors and warnings on the rows and
  * added up on folders, the Problems chip, the tooltip, and Next and Previous Problem across the Map.
  */
 @Tag("fx")
@@ -59,7 +61,7 @@ class MapProblemsFxTest {
             FxTestSupport.runOnFx(() -> {
                 Region surface = FxTestSupport.field(view, "surface");
                 view.setShowing(false);
-                Map<Path, List<LspDiagnostic>> live = new java.util.HashMap<>();
+                Map<Path, List<LspDiagnostic>> live = new HashMap<>();
                 live.put(a, List.of(problem(0, LspDiagnostic.Severity.WARNING, "unused")));
                 view.setProblems(live);
                 assertTrue(
@@ -138,7 +140,7 @@ class MapProblemsFxTest {
                 ToggleButton chip = FxTestSupport.field(view, "problemsFilter");
                 chip.fire();
                 @SuppressWarnings("unchecked")
-                java.util.Set<Path> lit = (java.util.Set<Path>) FxTestSupport.field(surface, "emphasized");
+                Set<Path> lit = (Set<Path>) FxTestSupport.field(surface, "emphasized");
                 assertTrue(lit.contains(project.resolve("src")), lit.toString());
                 assertTrue(lit.contains(a), "a file in a collapsed folder still lights it");
                 assertFalse(lit.contains(project.resolve("docs")));
@@ -146,7 +148,7 @@ class MapProblemsFxTest {
                 // Problems change while the chip is on: the map follows.
                 view.setProblems(Map.of(b, List.of(problem(0, LspDiagnostic.Severity.WARNING, "raw type"))));
                 @SuppressWarnings("unchecked")
-                java.util.Set<Path> now = (java.util.Set<Path>) FxTestSupport.field(surface, "emphasized");
+                Set<Path> now = (Set<Path>) FxTestSupport.field(surface, "emphasized");
                 assertFalse(now.contains(a));
                 chip.fire();
 

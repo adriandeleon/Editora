@@ -1,5 +1,6 @@
 package com.editora.lsp;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.editops.PythonScan;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionList;
@@ -25,7 +27,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * Python quick fixes Pyright does not give (Python review 2 E102). Pyright 1.1.411 answers a code-action request on
+ * Python quick fixes Pyright does not give. Pyright 1.1.411 answers a code-action request on
  * {@code "Path" is not defined}, an unused import or a type error with nothing, so the lightbulb and Code Actions were
  * empty on every Python problem. Added here, from the diagnostics at the caret:
  *
@@ -66,7 +68,7 @@ public final class PythonCodeActions {
             List<LspManager.CodeActionItem> items,
             List<Diagnostic> context,
             @Nullable List<String> only,
-            Map<java.nio.file.Path, String> expected,
+            Map<Path, String> expected,
             long sentAt) {
         String text = s.documentSnapshot(uri);
         List<CodeAction> local = new ArrayList<>(localFixes(uri, text, context));
@@ -96,7 +98,7 @@ public final class PythonCodeActions {
                 });
     }
 
-    private static LspManager.CodeActionItem item(CodeAction a, Map<java.nio.file.Path, String> expected, long sentAt) {
+    private static LspManager.CodeActionItem item(CodeAction a, Map<Path, String> expected, long sentAt) {
         return new LspManager.CodeActionItem(
                 a.getTitle(), a.getKind(), Boolean.TRUE.equals(a.getIsPreferred()), a, expected, sentAt);
     }
@@ -274,7 +276,7 @@ public final class PythonCodeActions {
      * the imports at the top of the file (after its docstring and {@code __future__} imports when it has none).
      */
     static TextEdit importEdit(String text, @Nullable String module, String name) {
-        List<com.editora.editops.PythonScan.Line> lines = com.editora.editops.PythonScan.scan(text);
+        List<PythonScan.Line> lines = PythonScan.scan(text);
         int afterHeader = 0; // the line a first import goes on
         int afterImports = -1; // the line after the last import of the top block
         boolean seenCode = false;
@@ -283,8 +285,8 @@ public final class PythonCodeActions {
             if (!line.statement() || line.indentEnd() > line.start()) {
                 continue;
             }
-            int end = com.editora.editops.PythonScan.statementEnd(lines, i);
-            String word = com.editora.editops.PythonScan.firstWord(text, line);
+            int end = PythonScan.statementEnd(lines, i);
+            String word = PythonScan.firstWord(text, line);
             String code = text.substring(line.indentEnd(), lines.get(end).end());
             if (word.equals("import") || word.equals("from")) {
                 if (module != null
@@ -313,7 +315,7 @@ public final class PythonCodeActions {
         return new TextEdit(new Range(pos, pos), insert);
     }
 
-    private static boolean isDocstring(String text, com.editora.editops.PythonScan.Line line) {
+    private static boolean isDocstring(String text, PythonScan.Line line) {
         int i = line.indentEnd();
         while (i < line.end() && i < line.indentEnd() + 2 && Character.isLetter(text.charAt(i))) {
             i++;
@@ -321,12 +323,12 @@ public final class PythonCodeActions {
         return i < line.end() && (text.charAt(i) == '"' || text.charAt(i) == '\'');
     }
 
-    private static Position position(List<com.editora.editops.PythonScan.Line> lines, String text, int offset) {
-        int line = com.editora.editops.PythonScan.lineAt(lines, offset);
+    private static Position position(List<PythonScan.Line> lines, String text, int offset) {
+        int line = PythonScan.lineAt(lines, offset);
         return new Position(line, offset - lines.get(line).start());
     }
 
-    private static Position endPosition(List<com.editora.editops.PythonScan.Line> lines) {
+    private static Position endPosition(List<PythonScan.Line> lines) {
         var last = lines.get(lines.size() - 1);
         return new Position(lines.size() - 1, last.end() - last.start());
     }
@@ -522,7 +524,7 @@ public final class PythonCodeActions {
         if (lineText.endsWith("\r")) {
             lineText = lineText.substring(0, lineText.length() - 1);
         }
-        List<com.editora.editops.PythonScan.Line> scanned = com.editora.editops.PythonScan.scan(text);
+        List<PythonScan.Line> scanned = PythonScan.scan(text);
         if (line >= scanned.size()
                 || scanned.get(line).stringAtEnd()
                 || scanned.get(line).continued()) {

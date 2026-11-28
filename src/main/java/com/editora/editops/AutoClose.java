@@ -1,5 +1,7 @@
 package com.editora.editops;
 
+import java.util.Locale;
+
 /**
  * Pure decision logic for auto-closing brackets and quotes (no toolkit), so it is unit-tested.
  * {@link EditorBuffer} runs {@link #decide} on a typed character and performs the resulting edit.
@@ -67,7 +69,7 @@ public final class AutoClose {
             return new Decision(Action.SKIP_OVER, typed); // type over the existing closer/quote
         }
         if (isOpener(typed)) {
-            // Only where a closer can sit: typing `(` to wrap `foo` gave `()foo` (JS/TS review A110).
+            // Only where a closer can sit: typing `(` to wrap `foo` gave `()foo`.
             return pairsBefore(next) ? new Decision(Action.INSERT_PAIR, closerFor(typed)) : Decision.NONE;
         }
         if (isQuote(typed) && shouldPairQuote(prev, next, typed)) {
@@ -195,7 +197,7 @@ public final class AutoClose {
         while (start > 0 && (Character.isLetterOrDigit(before.charAt(start - 1)) || before.charAt(start - 1) == '_')) {
             start--;
         }
-        String word = before.substring(start, end).toLowerCase(java.util.Locale.ROOT);
+        String word = before.substring(start, end).toLowerCase(Locale.ROOT);
         return switch (word) {
             case "r", "u", "b", "f", "t", "br", "rb", "fr", "rf", "tr", "rt" -> true;
             default -> false;

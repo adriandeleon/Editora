@@ -10,6 +10,7 @@ import javafx.application.Platform;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.ui.OffFxInPlace;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -24,8 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * area with the fork's multi-caret manager: where the carets end up, in which order, and that typing at them
  * afterwards is one edit.
  */
-@org.junit.jupiter.api.extension.ExtendWith(
-        com.editora.ui.OffFxInPlace.class) // searched off FX in the app; here in place
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class) // searched off FX in the app; here in place
 @Tag("fx")
 class MultiCaretExtrasFxTest {
 

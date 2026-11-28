@@ -5,7 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -13,18 +15,24 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.util.Duration;
 
 import com.editora.config.PathDisplay;
+import com.editora.editops.Commenter;
 import com.editora.lsp.SymbolNode;
 import com.editora.maven.PomFiles;
 import com.editora.text.FoldRegions.Region;
+import com.editora.text.LanguageRegistry;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -108,7 +116,7 @@ final class ProjectMapStructure {
 
     private final Map<String, Boolean> supported = new HashMap<>();
     /** Buffers past {@link #DEBOUNCE_CHARS} waiting for their text to settle before they are outlined again. */
-    private final Map<Path, javafx.animation.PauseTransition> debounced = new HashMap<>();
+    private final Map<Path, PauseTransition> debounced = new HashMap<>();
     /** The text version each {@link #debounced} buffer waits with: a newer one starts the wait again. */
     private final Map<Path, Long> debouncedVersion = new HashMap<>();
     /** The project's main language was warmed for this root (see {@link #warmFor}). */
@@ -117,7 +125,7 @@ final class ProjectMapStructure {
     private final Function<Path, ProjectMapPreview.@Nullable Content> content;
     private Function<Path, @Nullable List<SymbolNode>> serverSymbols = path -> null;
     private Runnable onChanged = () -> {};
-    private java.util.function.Consumer<Path> onFileChanged = file -> {};
+    private Consumer<Path> onFileChanged = file -> {};
     private long requestSequence;
     private boolean disposed;
 
@@ -139,7 +147,7 @@ final class ProjectMapStructure {
         boolean serves(Path file);
 
         /** Asks that server for {@code file}'s outline of {@code text}; {@code found} on the FX thread, null for none. */
-        void symbols(Path file, String text, java.util.function.Consumer<@Nullable List<SymbolNode>> found);
+        void symbols(Path file, String text, Consumer<@Nullable List<SymbolNode>> found);
     }
 
     private static final ClosedFileSymbols NO_CLOSED_SYMBOLS = new ClosedFileSymbols() {
@@ -149,7 +157,7 @@ final class ProjectMapStructure {
         }
 
         @Override
-        public void symbols(Path file, String text, java.util.function.Consumer<@Nullable List<SymbolNode>> found) {
+        public void symbols(Path file, String text, Consumer<@Nullable List<SymbolNode>> found) {
             found.accept(null);
         }
     };
@@ -185,9 +193,9 @@ final class ProjectMapStructure {
 
     /**
      * Told on the FX thread, with the file, when its outline arrives or changes: what shows only that file's outline
-     * (a card's Structure column, its declaration cards) follows it alone (review 3, D8).
+     * (a card's Structure column, its declaration cards) follows it alone.
      */
-    void setOnFileChanged(java.util.function.Consumer<Path> callback) {
+    void setOnFileChanged(Consumer<Path> callback) {
         onFileChanged = callback == null ? file -> {} : callback;
     }
 
@@ -290,7 +298,7 @@ final class ProjectMapStructure {
         outlines.clear();
         requests.clear();
         autoExpand.clear();
-        debounced.values().forEach(javafx.animation.PauseTransition::stop);
+        debounced.values().forEach(PauseTransition::stop);
         debounced.clear();
         debouncedVersion.clear();
         warmed = false;
@@ -309,7 +317,7 @@ final class ProjectMapStructure {
         }
         List<Path> moved = open.stream()
                 .map(path -> ProjectMapModel.remap(path, from, to))
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .toList();
         open.clear();
         open.addAll(moved);
@@ -538,7 +546,7 @@ final class ProjectMapStructure {
         // A closed file outlined before its language's server ran is read once more for that server (position 10).
         Stamp unchangedSince = !buffer
                         && knownStamp != null
-                        && !java.util.Objects.equals(serverAsked.get(file), knownStamp)
+                        && !Objects.equals(serverAsked.get(file), knownStamp)
                         && closedServes(file)
                 ? null
                 : knownStamp;
@@ -580,7 +588,7 @@ final class ProjectMapStructure {
      * answers with nothing (position 10).
      */
     private void closedOutlineRead(Path file, long id, @Nullable ClosedRead read) {
-        if (disposed || !java.util.Objects.equals(requests.get(file), id)) {
+        if (disposed || !Objects.equals(requests.get(file), id)) {
             return;
         }
         if (read == null) {
@@ -599,8 +607,7 @@ final class ProjectMapStructure {
         serverAsked.put(file, read.outline().stamp());
         boolean[] heuristicShown = {false};
         boolean[] answered = {false};
-        javafx.animation.PauseTransition wait =
-                new javafx.animation.PauseTransition(javafx.util.Duration.millis(SERVER_WAIT_MILLIS));
+        PauseTransition wait = new PauseTransition(Duration.millis(SERVER_WAIT_MILLIS));
         wait.setOnFinished(event -> {
             if (!answered[0] && !heuristicShown[0]) {
                 heuristicShown[0] = true;
@@ -609,10 +616,10 @@ final class ProjectMapStructure {
             }
         });
         wait.play();
-        java.util.function.Consumer<@Nullable List<SymbolNode>> found = symbols -> {
+        Consumer<@Nullable List<SymbolNode>> found = symbols -> {
             answered[0] = true;
             wait.stop();
-            if (disposed || !java.util.Objects.equals(requests.get(file), id)) {
+            if (disposed || !Objects.equals(requests.get(file), id)) {
                 return;
             }
             if (symbols == null || symbols.isEmpty()) {
@@ -633,7 +640,7 @@ final class ProjectMapStructure {
                             served.problem(),
                             served.partial());
                     Platform.runLater(() -> {
-                        if (!disposed && java.util.Objects.equals(requests.get(file), id)) {
+                        if (!disposed && Objects.equals(requests.get(file), id)) {
                             serverOutlined.add(file);
                             apply(file, id, stamped);
                         }
@@ -659,7 +666,7 @@ final class ProjectMapStructure {
     /**
      * Whether a buffer of {@code length} characters waits for its text to settle before it is outlined again: a
      * 480 KB file took about a second per outline on the single outline thread, once per edit, and every other
-     * card's outline queued behind it (review 3, C16).
+     * card's outline queued behind it.
      */
     static boolean debounces(int length) {
         return length > DEBOUNCE_CHARS;
@@ -667,15 +674,14 @@ final class ProjectMapStructure {
 
     /** (Re)starts the wait of a big buffer whose text is now at {@code version}. FX thread. */
     private void debounce(Path file, long version) {
-        javafx.animation.PauseTransition pending = debounced.get(file);
-        if (pending != null && java.util.Objects.equals(debouncedVersion.get(file), version)) {
+        PauseTransition pending = debounced.get(file);
+        if (pending != null && Objects.equals(debouncedVersion.get(file), version)) {
             return; // the same text as when the wait began: let it run out
         }
         if (pending != null) {
             pending.stop();
         }
-        javafx.animation.PauseTransition wait =
-                new javafx.animation.PauseTransition(javafx.util.Duration.millis(DEBOUNCE_MILLIS));
+        PauseTransition wait = new PauseTransition(Duration.millis(DEBOUNCE_MILLIS));
         wait.setOnFinished(event -> {
             if (debounced.get(file) != wait) {
                 return;
@@ -756,7 +762,7 @@ final class ProjectMapStructure {
         for (Map.Entry<String, Integer> e : byExtension.entrySet()) {
             String sample = "x." + e.getKey();
             if (e.getValue() > most
-                    && !"markdown".equals(com.editora.text.LanguageRegistry.forFileName(sample))
+                    && !"markdown".equals(LanguageRegistry.forFileName(sample))
                     && StructureOutline.supports(sample)) {
                 best = sample;
                 most = e.getValue();
@@ -796,7 +802,7 @@ final class ProjectMapStructure {
     }
 
     private void apply(Path file, long id, @Nullable Outline outline) {
-        if (disposed || !java.util.Objects.equals(requests.get(file), id)) {
+        if (disposed || !Objects.equals(requests.get(file), id)) {
             return; // a newer request for the file is under way, or the file is no longer shown
         }
         if (outline == null) {
@@ -857,7 +863,7 @@ final class ProjectMapStructure {
         }
         List<Node> gone = before.byPath().values().stream()
                 .filter(node -> !after.byPath().containsKey(node.path()))
-                .sorted(java.util.Comparator.comparingInt(node -> node.path().getNameCount()))
+                .sorted(Comparator.comparingInt(node -> node.path().getNameCount()))
                 .toList();
         if (gone.isEmpty()) {
             return Map.of();
@@ -872,7 +878,7 @@ final class ProjectMapStructure {
             for (Node candidate : after.byPath().values()) {
                 if (before.byPath().containsKey(candidate.path())
                         || taken.contains(candidate.path())
-                        || !java.util.Objects.equals(candidate.path().getParent(), parent)
+                        || !Objects.equals(candidate.path().getParent(), parent)
                         || !name.equals(segmentStem(candidate.symbol().label()))) {
                     continue;
                 }
@@ -938,7 +944,7 @@ final class ProjectMapStructure {
         List<String> lines = List.of(text.split("\n", -1));
         String language = "";
         try {
-            language = com.editora.text.LanguageRegistry.forFileName(PathDisplay.fileName(file));
+            language = LanguageRegistry.forFileName(PathDisplay.fileName(file));
             boolean pom = "xml".equals(language)
                     && PomFiles.isPom(
                             PathDisplay.fileName(file),
@@ -968,8 +974,7 @@ final class ProjectMapStructure {
 
     private static String lineCommentOf(@Nullable String language) {
         try {
-            String token = com.editora.editops.Commenter.styleFor(language == null ? "" : language)
-                    .line();
+            String token = Commenter.styleFor(language == null ? "" : language).line();
             return token == null ? "" : token.strip();
         } catch (RuntimeException unknown) {
             return "";
@@ -1022,7 +1027,7 @@ final class ProjectMapStructure {
         String detail = node.detail() == null ? "" : node.detail().strip();
         if (callable && "go".equals(language) && !label.endsWith(")")) {
             // Go: the receiver in the name ((*Kubelet).Run, as gopls labels it) and "(…)" for the parameters — Go
-            // has no overloads, so their names only made the row too long to read (review 3, C15).
+            // has no overloads, so their names only made the row too long to read.
             if (detail.equals(GoOutline.NO_PARAMETERS) || detail.equals(GoOutline.SOME_PARAMETERS)) {
                 return label + detail;
             }
@@ -1168,7 +1173,7 @@ final class ProjectMapStructure {
             return text; // a name alone (Python, JavaScript) or a type alone
         }
         String last = words[words.length - 1];
-        StringBuilder type = new StringBuilder(String.join(" ", java.util.Arrays.copyOf(words, words.length - 1)));
+        StringBuilder type = new StringBuilder(String.join(" ", Arrays.copyOf(words, words.length - 1)));
         for (int i = 0; i < last.length() && (last.charAt(i) == '*' || last.charAt(i) == '&'); i++) {
             type.append(last.charAt(i)); // char *name → char*
         }

@@ -1,9 +1,11 @@
 package com.editora.lsp;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -20,7 +22,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * bash-language-server's quick fixes as Editora lists them (Bash review C10, B13):
+ * bash-language-server's quick fixes as Editora lists them:
  *
  * <ul>
  *   <li>Its fix is titled "Apply fix for SC2006" and nothing else, and two on one line look the same: the title
@@ -52,7 +54,7 @@ public final class BashCodeActions {
             List<Diagnostic> context,
             String uri,
             @Nullable String text,
-            Map<java.nio.file.Path, String> expected,
+            Map<Path, String> expected,
             long sentAt) {
         List<LspManager.CodeActionItem> out = new ArrayList<>(items.size() + context.size());
         Set<String> suppressed = new LinkedHashSet<>();
@@ -135,7 +137,7 @@ public final class BashCodeActions {
     static @Nullable String shellcheckCode(Diagnostic d) {
         if (d == null
                 || d.getSource() == null
-                || !d.getSource().toLowerCase(java.util.Locale.ROOT).contains("shellcheck")) {
+                || !d.getSource().toLowerCase(Locale.ROOT).contains("shellcheck")) {
             return null;
         }
         var code = d.getCode();

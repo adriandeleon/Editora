@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -362,11 +363,11 @@ class JavaLaunchSupportTest {
         Path source = dir.resolve("Main.java");
         Files.writeString(source, "class Main {}");
         String out = dir.resolve("out").toString();
-        Files.setLastModifiedTime(source, java.nio.file.attribute.FileTime.fromMillis(1_000_000));
-        Files.setLastModifiedTime(classFile, java.nio.file.attribute.FileTime.fromMillis(2_000_000));
+        Files.setLastModifiedTime(source, FileTime.fromMillis(1_000_000));
+        Files.setLastModifiedTime(classFile, FileTime.fromMillis(2_000_000));
         assertEquals(
                 JavaLaunchSupport.ClassState.CURRENT, JavaLaunchSupport.classState(List.of(out), "p.Main", source));
-        Files.setLastModifiedTime(source, java.nio.file.attribute.FileTime.fromMillis(3_000_000));
+        Files.setLastModifiedTime(source, FileTime.fromMillis(3_000_000));
         assertEquals(JavaLaunchSupport.ClassState.STALE, JavaLaunchSupport.classState(List.of(out), "p.Main", source));
         assertEquals(
                 JavaLaunchSupport.ClassState.CURRENT,

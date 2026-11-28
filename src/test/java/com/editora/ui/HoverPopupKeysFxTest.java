@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A hover that ends in a link, as every HTML and CSS hover does ("MDN Reference"): the link was the popup's focus
  * owner, so the popup opened scrolled to it at the bottom, and an Enter typed while it showed followed it instead
- * of reaching the text (HTML review B8/C9).
+ * of reaching the text.
  */
 @Tag("fx")
 @org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class) // a popup's Markdown parse (PERF-01) lands at once

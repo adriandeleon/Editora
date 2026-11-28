@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
@@ -191,7 +192,7 @@ public class GitServiceRecentChangesTest {
 
     private static Map<String, String> dated(int daysAgo, String author) {
         String date = Instant.now().minus(Duration.ofDays(daysAgo)).getEpochSecond() + " +0000";
-        String email = author.toLowerCase(java.util.Locale.ROOT).replace(' ', '.') + "@example.com";
+        String email = author.toLowerCase(Locale.ROOT).replace(' ', '.') + "@example.com";
         return Map.of(
                 "GIT_AUTHOR_DATE", date,
                 "GIT_COMMITTER_DATE", date,

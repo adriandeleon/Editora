@@ -2,6 +2,7 @@ package com.editora.run;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
 
@@ -61,14 +62,11 @@ public final class RunConfigRouting {
      * @param managed whether a path is currently open on a language server
      */
     public static @Nullable Path pick(
-            List<Path> openJavaFiles,
-            @Nullable Path activeJavaFile,
-            String workingDir,
-            java.util.function.Predicate<Path> managed) {
+            List<Path> openJavaFiles, @Nullable Path activeJavaFile, String workingDir, Predicate<Path> managed) {
         if (openJavaFiles == null || openJavaFiles.isEmpty()) {
             return activeJavaFile;
         }
-        java.util.function.Predicate<Path> isManaged = managed == null ? p -> false : managed;
+        Predicate<Path> isManaged = managed == null ? p -> false : managed;
         if (workingDir != null && !workingDir.isBlank()) {
             Path dir = normalize(Path.of(workingDir));
             // The active file wins among equally-valid candidates inside the configuration's own project.

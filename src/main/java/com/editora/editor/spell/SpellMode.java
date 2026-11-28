@@ -1,9 +1,18 @@
 package com.editora.editor.spell;
 
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.IntFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
+import com.editora.editor.highlight.TextMateHighlighter;
+import com.editora.markdown.MarkdownBlocks;
 import com.editora.text.HtmlElements;
 import com.editora.text.HtmlRegions;
 import com.editora.text.LanguageRegistry;
@@ -72,7 +81,7 @@ public enum SpellMode {
                 // Code: only comments, strings and JSX text (`<p>Welcome back</p>` is what the page says).
                 return style.contains("comment")
                         || style.contains("string")
-                        || style.contains(com.editora.editor.highlight.TextMateHighlighter.JSX_TEXT);
+                        || style.contains(TextMateHighlighter.JSX_TEXT);
             }
         }
     }
@@ -130,12 +139,12 @@ public enum SpellMode {
         for (int i = 0; i < count; i++) {
             lines[i] = lineAt.apply(i);
         }
-        com.editora.markdown.MarkdownBlocks blocks = com.editora.markdown.MarkdownBlocks.scan(lines);
+        MarkdownBlocks blocks = MarkdownBlocks.scan(lines);
         BitSet code = new BitSet();
         for (int i = 0; i < count; i++) {
             // Comments and raw HTML blocks stay checked (their text is prose; prose() blanks the tags).
             if (blocks.isCode(i)
-                    || blocks.kind(i) == com.editora.markdown.MarkdownBlocks.Kind.FRONT_MATTER
+                    || blocks.kind(i) == MarkdownBlocks.Kind.FRONT_MATTER
                     || (blocks.isText(i)
                             && REFERENCE_DEFINITION.matcher(lines[i]).lookingAt())) {
                 code.set(i);
@@ -144,11 +153,10 @@ public enum SpellMode {
         return code;
     }
 
-    private static final java.util.regex.Pattern REFERENCE_DEFINITION =
-            java.util.regex.Pattern.compile(" {0,3}\\[(?!\\^)[^\\]]+\\]:\\s*\\S");
+    private static final Pattern REFERENCE_DEFINITION = Pattern.compile(" {0,3}\\[(?!\\^)[^\\]]+\\]:\\s*\\S");
 
     /** What {@link #prose} blanks in a Markdown line; see there. */
-    private static final java.util.regex.Pattern MARKDOWN_NOT_PROSE = java.util.regex.Pattern.compile(
+    private static final Pattern MARKDOWN_NOT_PROSE = Pattern.compile(
             // a link's or image's target, "(dest "title")", behind the closing bracket of its text
             "(?<=\\])\\((?:<[^>\\n]*>|[^()\\s]*(?:\\([^()]*\\)[^()\\s]*)*)(?:\\s+(?:\"[^\"]*\"|'[^']*'))?\\s*\\)"
                     // a reference link's label, "[text][label]"
@@ -172,28 +180,27 @@ public enum SpellMode {
         if (this != MARKDOWN || (line.indexOf(']') < 0 && line.indexOf('<') < 0)) {
             return line;
         }
-        java.util.regex.Matcher m = MARKDOWN_NOT_PROSE.matcher(line);
+        Matcher m = MARKDOWN_NOT_PROSE.matcher(line);
         if (!m.find()) {
             return line;
         }
         char[] out = line.toCharArray();
         do {
-            java.util.Arrays.fill(out, m.start(), m.end(), ' ');
+            Arrays.fill(out, m.start(), m.end(), ' ');
         } while (m.find());
         return new String(out);
     }
 
-    /** The elements whose content an HTML page's spell check skips: code, not prose (HTML review C13). */
-    static final java.util.Set<String> HTML_CODE_ELEMENTS = java.util.Set.copyOf(
-            java.util.stream.Stream.concat(HtmlElements.CODE_PHRASING.stream(), java.util.stream.Stream.of("pre"))
-                    .toList());
+    /** The elements whose content an HTML page's spell check skips: code, not prose. */
+    static final Set<String> HTML_CODE_ELEMENTS = Set.copyOf(
+            Stream.concat(HtmlElements.CODE_PHRASING.stream(), Stream.of("pre")).toList());
 
-    /** The attributes whose values a visitor reads, so spell check reads them too (HTML review C13). */
-    static final java.util.Set<String> HTML_PROSE_ATTRIBUTES =
-            java.util.Set.of("alt", "title", "placeholder", "aria-label", "aria-description");
+    /** The attributes whose values a visitor reads, so spell check reads them too. */
+    static final Set<String> HTML_PROSE_ATTRIBUTES =
+            Set.of("alt", "title", "placeholder", "aria-label", "aria-description");
 
-    private static final java.util.regex.Pattern HTML_PROSE_ATTRIBUTE = java.util.regex.Pattern.compile(
-            "(?i)(?<![\\w-])(?:alt|title|placeholder|aria-label|aria-description)\\s*=\\s*([\"'])");
+    private static final Pattern HTML_PROSE_ATTRIBUTE =
+            Pattern.compile("(?i)(?<![\\w-])(?:alt|title|placeholder|aria-label|aria-description)\\s*=\\s*([\"'])");
 
     /**
      * What spell check skips and reads in a text of this mode (see {@link Skips}): for HTML, the content of
@@ -205,12 +212,12 @@ public enum SpellMode {
      */
     public Skips skips(String text) {
         if (this != HTML) {
-            return new Skips(codeLines(text), java.util.Map.of(), java.util.Map.of());
+            return new Skips(codeLines(text), Map.of(), Map.of());
         }
         int[] starts = lineStarts(text);
         BitSet lines = new BitSet();
-        java.util.Map<Integer, int[]> skip = new java.util.HashMap<>();
-        java.util.Map<Integer, int[]> read = new java.util.HashMap<>();
+        Map<Integer, int[]> skip = new HashMap<>();
+        Map<Integer, int[]> read = new HashMap<>();
         for (HtmlRegions.Region r :
                 HtmlRegions.scan(text, false, text.length(), HTML_CODE_ELEMENTS, HTML_PROSE_ATTRIBUTES)) {
             switch (r.kind()) {
@@ -246,7 +253,7 @@ public enum SpellMode {
      * {@code whole} instead, when given.
      */
     private static void addColumns(
-            java.util.Map<Integer, int[]> columns,
+            Map<Integer, int[]> columns,
             @org.jspecify.annotations.Nullable BitSet whole,
             int[] starts,
             int length,
@@ -265,7 +272,7 @@ public enum SpellMode {
                 whole.set(line);
             } else if (b > a) {
                 int[] old = columns.get(line);
-                int[] grown = old == null ? new int[2] : java.util.Arrays.copyOf(old, old.length + 2);
+                int[] grown = old == null ? new int[2] : Arrays.copyOf(old, old.length + 2);
                 grown[grown.length - 2] = a - lineStart;
                 grown[grown.length - 1] = b - lineStart;
                 columns.put(line, grown);
@@ -275,7 +282,7 @@ public enum SpellMode {
     }
 
     private static int lineOf(int[] starts, int offset) {
-        int i = java.util.Arrays.binarySearch(starts, offset);
+        int i = Arrays.binarySearch(starts, offset);
         return i >= 0 ? i : -i - 2;
     }
 
@@ -284,8 +291,8 @@ public enum SpellMode {
      * ({@code skip}), and column ranges read as prose whatever their syntax style ({@code read}: an HTML
      * {@code alt}/{@code title} value is a string). Column pairs are {@code {from, to, from, to…}}, per 0-based line.
      */
-    public record Skips(BitSet lines, java.util.Map<Integer, int[]> skip, java.util.Map<Integer, int[]> read) {
-        public static final Skips NONE = new Skips(new BitSet(), java.util.Map.of(), java.util.Map.of());
+    public record Skips(BitSet lines, Map<Integer, int[]> skip, Map<Integer, int[]> read) {
+        public static final Skips NONE = new Skips(new BitSet(), Map.of(), Map.of());
 
         /** Whether column {@code col} of line {@code line} is code, not checked. */
         public boolean skips(int line, int col) {
@@ -315,12 +322,12 @@ public enum SpellMode {
             return lines.hashCode() * 31 + skip.size() * 7 + read.size();
         }
 
-        private static boolean sameColumns(java.util.Map<Integer, int[]> a, java.util.Map<Integer, int[]> b) {
+        private static boolean sameColumns(Map<Integer, int[]> a, Map<Integer, int[]> b) {
             if (a.size() != b.size()) {
                 return false;
             }
-            for (java.util.Map.Entry<Integer, int[]> e : a.entrySet()) {
-                if (!java.util.Arrays.equals(e.getValue(), b.get(e.getKey()))) {
+            for (Map.Entry<Integer, int[]> e : a.entrySet()) {
+                if (!Arrays.equals(e.getValue(), b.get(e.getKey()))) {
                     return false;
                 }
             }
@@ -341,12 +348,12 @@ public enum SpellMode {
     }
 
     /**
-     * What an HTML line holds that is never prose, wherever it is (HTML review 2 C113): a template expression or tag
+     * What an HTML line holds that is never prose, wherever it is: a template expression or tag
      * ({@code {{ titel }}}, {@code {% if %}}, {@code <%= x %>}; not a template comment), in an {@code alt} or
      * {@code title} value as much as in the text, and a bare tag named in a comment ({@code <!-- a <pre> mention -->}).
      */
-    private static final java.util.regex.Pattern HTML_NOT_PROSE =
-            java.util.regex.Pattern.compile("\\{\\{.*?}}|\\{%.*?%}|<%(?!#).*?%>|</?[A-Za-z][\\w-]*\\s*/?>");
+    private static final Pattern HTML_NOT_PROSE =
+            Pattern.compile("\\{\\{.*?}}|\\{%.*?%}|<%(?!#).*?%>|</?[A-Za-z][\\w-]*\\s*/?>");
 
     /**
      * An HTML line with the name, {@code =} and quotes of an {@code alt}/{@code title}/… attribute blanked out, same
@@ -359,19 +366,19 @@ public enum SpellMode {
             return line;
         }
         char[] out = null;
-        java.util.regex.Matcher m = HTML_PROSE_ATTRIBUTE.matcher(line);
+        Matcher m = HTML_PROSE_ATTRIBUTE.matcher(line);
         while (attribute && m.find()) {
             out = out == null ? line.toCharArray() : out;
-            java.util.Arrays.fill(out, m.start(), m.end(), ' ');
+            Arrays.fill(out, m.start(), m.end(), ' ');
             int close = line.indexOf(m.group(1).charAt(0), m.end());
             if (close >= 0) {
                 out[close] = ' ';
             }
         }
-        java.util.regex.Matcher t = HTML_NOT_PROSE.matcher(line);
+        Matcher t = HTML_NOT_PROSE.matcher(line);
         while (t.find()) {
             out = out == null ? line.toCharArray() : out;
-            java.util.Arrays.fill(out, t.start(), t.end(), ' ');
+            Arrays.fill(out, t.start(), t.end(), ' ');
         }
         return out == null ? line : new String(out);
     }

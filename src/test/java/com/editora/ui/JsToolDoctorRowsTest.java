@@ -16,7 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Doctor's ESLint, Prettier and Biome rows for a project (JS review F). */
+/** Doctor's ESLint, Prettier and Biome rows for a project. */
 class JsToolDoctorRowsTest {
 
     @TempDir

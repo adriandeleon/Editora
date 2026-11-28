@@ -2,6 +2,7 @@ package com.editora.http;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
@@ -138,7 +139,7 @@ class HttpSecretPreviewTest {
     @Test
     void pathologicalBracesAreScannedInLinearTime() {
         String text = "GET http://h.test/\nContent-Type: text/plain\n\nx {{" + " ".repeat(200_000) + "\n";
-        assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> preview(text));
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> preview(text));
     }
 
     @Test

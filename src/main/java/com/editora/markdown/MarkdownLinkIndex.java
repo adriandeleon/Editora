@@ -3,6 +3,7 @@ package com.editora.markdown;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -149,12 +150,12 @@ public final class MarkdownLinkIndex {
 
     /** The indexed documents, in the order they were added. */
     public Set<Path> documents() {
-        return java.util.Collections.unmodifiableSet(docs.keySet());
+        return Collections.unmodifiableSet(docs.keySet());
     }
 
     /** The files a wiki link may name. */
     public Set<Path> files() {
-        return java.util.Collections.unmodifiableSet(files);
+        return Collections.unmodifiableSet(files);
     }
 
     /** The wiki-name resolver over the files as they are now. */

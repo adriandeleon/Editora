@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -91,9 +93,7 @@ class MappedFolderWatchFxTest {
         // The poll reports what is newer than its stamp, which it takes as it starts: dated a minute ahead, the change
         // is newer than the stamp whenever the stamp was taken.
         Path changed = Files.writeString(folder.resolve("src/New.java"), "class New {}\n");
-        Files.setLastModifiedTime(
-                changed,
-                java.nio.file.attribute.FileTime.from(java.time.Instant.now().plusSeconds(60)));
+        Files.setLastModifiedTime(changed, FileTime.from(Instant.now().plusSeconds(60)));
 
         awaitChange(folder.resolve("src/New.java"));
         assertTrue(

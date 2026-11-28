@@ -1,5 +1,6 @@
 package com.editora.lsp;
 
+import org.eclipse.lsp4j.FormattingOptions;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Two facts about the document ride along for formatters that take them as settings rather than request
  * options — the HTML server wraps at its {@code html.format.wrapLineLength} and keeps the final newline only for
- * {@code html.format.endWithNewline} (HTML review A3, D6): the EditorConfig {@code max_line_length} and whether the
+ * {@code html.format.endWithNewline}: the EditorConfig {@code max_line_length} and whether the
  * text ends with a line break. {@link #options} never sends them.
  *
  * @param tabSize the indent width in columns (for a tab-indented file: the width a tab is shown with)
@@ -74,8 +75,8 @@ public record FormattingIndent(
     }
 
     /** The request's {@code FormattingOptions}: the indentation, plus each save rule the file sets. */
-    public org.eclipse.lsp4j.FormattingOptions options() {
-        org.eclipse.lsp4j.FormattingOptions options = new org.eclipse.lsp4j.FormattingOptions(tabSize, insertSpaces);
+    public FormattingOptions options() {
+        FormattingOptions options = new FormattingOptions(tabSize, insertSpaces);
         if (trimTrailingWhitespace != null) {
             options.setTrimTrailingWhitespace(trimTrailingWhitespace);
         }

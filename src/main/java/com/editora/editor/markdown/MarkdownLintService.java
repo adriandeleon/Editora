@@ -3,6 +3,7 @@ package com.editora.editor.markdown;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -12,6 +13,7 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 
 import com.editora.markdown.MarkdownLint;
+import com.editora.markdown.MarkdownLintOptions;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -39,12 +41,11 @@ public final class MarkdownLintService {
 
     /** Lints {@code source} off-thread; delivers diagnostics on the FX thread (latest request wins). */
     public void validate(String source, Consumer<List<MarkdownLint.Diagnostic>> onResult) {
-        validate(source, java.util.Set.of(), onResult);
+        validate(source, Set.of(), onResult);
     }
 
     /** As {@link #validate(String, Consumer)} but with a set of rule codes to suppress. */
-    public void validate(
-            String source, java.util.Set<String> disabled, Consumer<List<MarkdownLint.Diagnostic>> onResult) {
+    public void validate(String source, Set<String> disabled, Consumer<List<MarkdownLint.Diagnostic>> onResult) {
         validate(this, source, disabled, onResult);
     }
 
@@ -53,19 +54,16 @@ public final class MarkdownLintService {
      * asked again since. Requests from different requesters never cancel one another.
      */
     public void validate(
-            Object requester,
-            String source,
-            java.util.Set<String> disabled,
-            Consumer<List<MarkdownLint.Diagnostic>> onResult) {
-        validate(requester, source, disabled, com.editora.markdown.MarkdownLintOptions.DEFAULT, onResult);
+            Object requester, String source, Set<String> disabled, Consumer<List<MarkdownLint.Diagnostic>> onResult) {
+        validate(requester, source, disabled, MarkdownLintOptions.DEFAULT, onResult);
     }
 
     /** As above, with the project's rule {@code options} (see {@link com.editora.markdown.MarkdownLintOptions}). */
     public void validate(
             Object requester,
             String source,
-            java.util.Set<String> disabled,
-            com.editora.markdown.MarkdownLintOptions options,
+            Set<String> disabled,
+            MarkdownLintOptions options,
             Consumer<List<MarkdownLint.Diagnostic>> onResult) {
         validate(requester, source, disabled, options, null, onResult);
     }
@@ -77,14 +75,14 @@ public final class MarkdownLintService {
     public void validate(
             Object requester,
             String source,
-            java.util.Set<String> disabled,
-            com.editora.markdown.MarkdownLintOptions options,
+            Set<String> disabled,
+            MarkdownLintOptions options,
             MarkdownLint.@Nullable LinkTargets targets,
             Consumer<List<MarkdownLint.Diagnostic>> onResult) {
         Object key = requester == null ? this : requester;
         long mine = gen.incrementAndGet();
         latest.put(key, mine);
-        java.util.Set<String> off = disabled == null ? java.util.Set.of() : java.util.Set.copyOf(disabled);
+        Set<String> off = disabled == null ? Set.of() : Set.copyOf(disabled);
         exec.submit(() -> {
             if (!isLatest(key, mine)) {
                 return; // superseded while queued: skip the scan as well as the delivery

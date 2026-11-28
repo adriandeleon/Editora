@@ -10,6 +10,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryMoves;
@@ -120,7 +121,7 @@ class HistoryEngineFixesTest {
         AtomicReference<Boolean> one = new AtomicReference<>();
         assertEquals(null, answers.superseded(1, one::set));
         assertTrue(answers.finished(1, true).isEmpty(), "only publications taken before it are answered by it");
-        List<java.util.function.Consumer<Boolean>> due = answers.finished(2, false);
+        List<Consumer<Boolean>> due = answers.finished(2, false);
         assertEquals(1, due.size());
         due.forEach(answer -> answer.accept(false));
         assertEquals(Boolean.FALSE, one.get(), "the replacing write failed");

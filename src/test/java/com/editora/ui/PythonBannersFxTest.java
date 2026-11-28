@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The banners on a Python file in a real window: with language servers off (the default) the first Python
- * file offers to turn them on (Python review B15); a configured server command that is missing leads to
+ * file offers to turn them on; a configured server command that is missing leads to
  * Settings instead of offering to install Pyright, which would leave that setting broken (B8).
  */
 @Tag("fx")
@@ -84,7 +84,7 @@ class PythonBannersFxTest {
     }
 
     /** "Enable Python (Pyright)" off: turning language servers on would start nothing for Python, so the first
-     *  Python file does not offer it (Python review 2, C108). */
+     *  Python file does not offer it. */
     @Test
     void aSwitchedOffPythonServerIsNotOfferedToBeTurnedOn() throws Exception {
         FxTestSupport.bootToolkit();

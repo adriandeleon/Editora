@@ -3,21 +3,28 @@ package com.editora.dap;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import javafx.application.Platform;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import org.eclipse.lsp4j.ExecuteCommandParams;
+import org.eclipse.lsp4j.debug.EvaluateResponse;
+import org.eclipse.lsp4j.debug.Variable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +49,7 @@ class JavaDebugEngineFxTest {
 
     @BeforeAll
     static void bootToolkit() throws Exception {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
         FxToolkit.registerPrimaryStage();
     }
 
@@ -55,7 +62,7 @@ class JavaDebugEngineFxTest {
     private List<FakeLanguageServer> fakes;
     private final List<String> events = new ArrayList<>();
     private final List<ExecuteCommandParams> commands = new CopyOnWriteArrayList<>();
-    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new java.util.HashMap<>();
+    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new HashMap<>();
     private final List<Process> spawned = new CopyOnWriteArrayList<>();
     private Path file;
     private Path root;
@@ -186,7 +193,7 @@ class JavaDebugEngineFxTest {
         }
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> action) throws Exception {
+    private static <T> T onFx(Callable<T> action) throws Exception {
         Object[] result = new Object[1];
         onFx(() -> {
             try {
@@ -355,7 +362,7 @@ class JavaDebugEngineFxTest {
         FakeDebugAdapter.Session session = launch();
         session.stop(1, "breakpoint");
         awaitEvent("stopped:1");
-        CompletableFuture<org.eclipse.lsp4j.debug.EvaluateResponse> slow = new CompletableFuture<>();
+        CompletableFuture<EvaluateResponse> slow = new CompletableFuture<>();
         adapter.evaluateGate = slow;
         List<String> results = new CopyOnWriteArrayList<>();
         onFx(() -> dap.evaluate("slow()", 1, "repl", r -> results.add(r.text())));
@@ -370,7 +377,7 @@ class JavaDebugEngineFxTest {
         assertFalse(session.requests.contains("continue"));
         assertTrue(events().stream().anyMatch(e -> e.startsWith("status:")), events().toString());
 
-        org.eclipse.lsp4j.debug.EvaluateResponse done = new org.eclipse.lsp4j.debug.EvaluateResponse();
+        EvaluateResponse done = new EvaluateResponse();
         done.setResult("1");
         slow.complete(done);
         await("the evaluation answered", () -> !results.isEmpty());
@@ -380,8 +387,7 @@ class JavaDebugEngineFxTest {
 
     @Test
     void aTimeoutSaysTheExpressionIsStillRunningNotAJavaClassName() {
-        String text = DapManager.msg(
-                new java.util.concurrent.CompletionException(new java.util.concurrent.TimeoutException()));
+        String text = DapManager.msg(new CompletionException(new TimeoutException()));
         assertFalse(text.contains("TimeoutException"), text);
         assertTrue(text.contains(String.valueOf(DapClient.requestTimeoutSeconds())), text);
         assertFalse(DapManager.stillEvaluating().contains("Exception"));
@@ -389,8 +395,8 @@ class JavaDebugEngineFxTest {
 
     // --- follow-up 4: java-debug's garbled emoji are repaired from the JVM's own bytes ----------------------
 
-    private static org.eclipse.lsp4j.debug.Variable typed(String name, String value, String type, int ref) {
-        org.eclipse.lsp4j.debug.Variable v = FakeDebugAdapter.Session.variable(name, value, ref);
+    private static Variable typed(String name, String value, String type, int ref) {
+        Variable v = FakeDebugAdapter.Session.variable(name, value, ref);
         v.setType(type);
         return v;
     }
@@ -402,7 +408,7 @@ class JavaDebugEngineFxTest {
                 List.of(
                         typed("coder", "1", "byte", 0),
                         typed("value", "byte[" + text.length() * 2 + "]", "byte[]", valueRef)));
-        List<org.eclipse.lsp4j.debug.Variable> bytes = new ArrayList<>();
+        List<Variable> bytes = new ArrayList<>();
         int i = 0;
         for (char ch : text.toCharArray()) {
             bytes.add(typed(String.valueOf(i++), String.valueOf((byte) ch), "byte", 0));
@@ -448,7 +454,7 @@ class JavaDebugEngineFxTest {
         session.stop(1, "breakpoint");
         awaitEvent("stopped:1");
         stringFields(session, 30, 31, "x\uD83D\uDE00");
-        org.eclipse.lsp4j.debug.EvaluateResponse answer = new org.eclipse.lsp4j.debug.EvaluateResponse();
+        EvaluateResponse answer = new EvaluateResponse();
         answer.setResult("\"x\u07d8\u0080\"");
         answer.setType("String");
         answer.setVariablesReference(30);

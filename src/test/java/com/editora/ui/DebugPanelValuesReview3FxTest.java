@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.event.ActionEvent;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
@@ -208,9 +209,9 @@ class DebugPanelValuesReview3FxTest {
         TextField eval = FxTestSupport.field(panel, "evalInput");
         FxTestSupport.runOnFx(() -> {
             eval.setText("cnt.inc()");
-            eval.fireEvent(new javafx.event.ActionEvent());
+            eval.fireEvent(new ActionEvent());
             eval.setText("boom()");
-            eval.fireEvent(new javafx.event.ActionEvent());
+            eval.fireEvent(new ActionEvent());
         });
         FxTestSupport.drainFx();
         assertEquals(List.of("evaluate cnt.inc()", "refresh", "evaluate boom()"), calls, "a failure changed nothing");

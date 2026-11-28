@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The Project Map window's own status line, under the Map (Project Map review 3 A2). Everything the Map has to
+ * The Project Map window's own status line, under the Map. Everything the Map has to
  * say lands here — a folder it cannot read, the row limit, a search that did not reach the whole project — in the
  * window the user is looking at, not in the editor window's status bar behind it.
  *

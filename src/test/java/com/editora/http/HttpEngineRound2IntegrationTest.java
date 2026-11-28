@@ -3,22 +3,28 @@ package com.editora.http;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
 
+import javafx.application.Platform;
+
 import com.editora.i18n.Messages;
+import com.editora.testkit.Await;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -51,18 +57,18 @@ class HttpEngineRound2IntegrationTest {
     @BeforeAll
     static void boot() {
         try {
-            javafx.application.Platform.startup(() -> {});
+            Platform.startup(() -> {});
         } catch (IllegalStateException alreadyRunning) {
             // another test booted it
         }
-        javafx.application.Platform.setImplicitExit(false);
+        Platform.setImplicitExit(false);
         Messages.init("en");
     }
 
     @BeforeEach
     void start() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -179,7 +185,7 @@ class HttpEngineRound2IntegrationTest {
                     svc.run(request(text), Map.of(), dir, new CapturedResponses(), SecretGate.UNCHECKED, f::complete);
             assertTrue(uploadStarted.await(10, TimeUnit.SECONDS));
             // the client opens the file when it starts sending the body; only the process's open files show it
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         try {
                             return openHandles(file) != 0;
@@ -187,7 +193,7 @@ class HttpEngineRound2IntegrationTest {
                             throw new IllegalStateException(e);
                         }
                     },
-                    java.time.Duration.ofSeconds(10));
+                    Duration.ofSeconds(10));
             assertEquals(1, openHandles(file), "the upload is reading the file");
             h.cancel();
             assertEquals(
@@ -207,9 +213,8 @@ class HttpEngineRound2IntegrationTest {
         CompletableFuture<HttpExchange> f = new CompletableFuture<>();
         HttpClientService.Handle again =
                 svc.run(request(login), Map.of(), dir, session, SecretGate.UNCHECKED, f::complete);
-        com.editora.testkit.Await.holdsWithin(
-                () -> !(received.stream().filter(s -> s.startsWith("/login")).count() < 2),
-                java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(
+                () -> !(received.stream().filter(s -> s.startsWith("/login")).count() < 2), Duration.ofSeconds(10));
         again.cancel();
         assertEquals(
                 HttpClientService.CANCELLED,
@@ -220,8 +225,8 @@ class HttpEngineRound2IntegrationTest {
 
     @Test
     void jdkFailuresAreToldInPlainWords() throws Exception {
-        try (ServerSocket banner = new ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"));
-                ServerSocket hangUp = new ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))) {
+        try (ServerSocket banner = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+                ServerSocket hangUp = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))) {
             Thread b = new Thread(() -> serve(banner, "SSH-2.0-OpenSSH_9.6\r\n"));
             Thread c = new Thread(() -> serve(hangUp, null));
             b.setDaemon(true);

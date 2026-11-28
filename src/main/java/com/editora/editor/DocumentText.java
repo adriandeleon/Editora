@@ -1,5 +1,6 @@
 package com.editora.editor;
 
+import java.util.Objects;
 import java.util.function.Supplier;
 
 import org.fxmisc.richtext.GenericStyledArea;
@@ -65,8 +66,8 @@ public interface DocumentText {
         public synchronized String text() {
             String t = text;
             if (t == null) {
-                Supplier<String> s = java.util.Objects.requireNonNull(source);
-                t = java.util.Objects.requireNonNull(s.get());
+                Supplier<String> s = Objects.requireNonNull(source);
+                t = Objects.requireNonNull(s.get());
                 text = t;
                 source = null; // the document version is no longer needed once its text is
                 Runnable built = onBuilt;

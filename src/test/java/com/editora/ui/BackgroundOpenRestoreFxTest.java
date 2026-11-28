@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -86,7 +88,7 @@ class BackgroundOpenRestoreFxTest {
         Await.holdsWithin(
                 () -> onFx(() -> List.copyOf(bg.getBreakpointManager().lines()).equals(List.of(2, 3))
                         && List.copyOf(bg.getBookmarkManager().lines()).equals(List.of(4))),
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         assertEquals(
                 List.of(2, 3),
                 FxTestSupport.callOnFx(
@@ -112,7 +114,7 @@ class BackgroundOpenRestoreFxTest {
         Path helper = Files.writeString(work.resolve("Pinned.java"), SOURCE.replace("Helper", "Pinned"));
         EditorBuffer opened = markAndKeepOpen(helper);
         FxTestSupport.runOnFx(() -> registry.run("view.toggleReadOnly"));
-        Await.holdsWithin(() -> onFx(opened::isViewMode), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> onFx(opened::isViewMode), Duration.ofSeconds(10));
         assertTrue(FxTestSupport.callOnFx(opened::isViewMode), "pinned through the real command");
         closeTab(helper);
 
@@ -125,7 +127,7 @@ class BackgroundOpenRestoreFxTest {
         };
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
                 c, "openBackgroundBufferAsync", new Class<?>[] {Path.class, Consumer.class}, helper, done));
-        Await.until(() -> landed.get() != null, "background open never completed", java.time.Duration.ofSeconds(15));
+        Await.until(() -> landed.get() != null, "background open never completed", Duration.ofSeconds(15));
         FxTestSupport.drainFx();
         EditorBuffer bg = landed.get();
 
@@ -156,7 +158,7 @@ class BackgroundOpenRestoreFxTest {
         Consumer<EditorBuffer> done = landed::set;
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
                 c, "openBackgroundBufferAsync", new Class<?>[] {Path.class, Consumer.class}, file, done));
-        Await.until(() -> landed.get() != null, "background open never completed", java.time.Duration.ofSeconds(15));
+        Await.until(() -> landed.get() != null, "background open never completed", Duration.ofSeconds(15));
         FxTestSupport.drainFx();
         EditorBuffer bg = landed.get();
         assertEquals(
@@ -182,7 +184,7 @@ class BackgroundOpenRestoreFxTest {
                     return b != null && workflows.loadingBuffers.isEmpty() && !b.isLoading();
                 }),
                 "load never finished",
-                java.time.Duration.ofSeconds(15));
+                Duration.ofSeconds(15));
         settle();
         EditorBuffer b = FxTestSupport.callOnFx(() -> bufferFor(file));
         caret(b, 2);
@@ -262,7 +264,7 @@ class BackgroundOpenRestoreFxTest {
                         throw new IllegalStateException(e);
                     }
                 },
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
     }
 
     /** Lets queued FX work run and every load finish. */
@@ -273,7 +275,7 @@ class BackgroundOpenRestoreFxTest {
     }
 
     /** {@code task}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> task) {
+    private static <T> T onFx(Callable<T> task) {
         try {
             return FxTestSupport.callOnFx(task);
         } catch (Exception e) {

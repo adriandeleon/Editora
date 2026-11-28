@@ -15,6 +15,7 @@ import com.editora.editor.markdown.MathImages;
 import com.editora.markdown.MarkdownMath;
 import com.editora.office.DocxWriter;
 import com.editora.office.OdtWriter;
+import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.apache.poi.xwpf.usermodel.XWPFRun;
@@ -191,7 +192,7 @@ class ExportMathAgreementTest {
             DocxWriter.write(c.markdown(), dir, null, docx);
             try (InputStream in = Files.newInputStream(docx);
                     XWPFDocument doc = new XWPFDocument(in);
-                    var text = new org.apache.poi.xwpf.extractor.XWPFWordExtractor(doc)) {
+                    var text = new XWPFWordExtractor(doc)) {
                 assertEquals(c.formulas(), pictures(doc), "docx, " + c.name());
                 for (String kept : c.kept()) {
                     assertTrue(text.getText().contains(kept), "docx, " + c.name() + ": " + text.getText());

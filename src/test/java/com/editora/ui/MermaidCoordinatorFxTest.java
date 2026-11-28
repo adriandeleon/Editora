@@ -12,6 +12,7 @@ import javafx.stage.Window;
 
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -190,6 +191,6 @@ class MermaidCoordinatorFxTest {
     }
 
     private static String tr(String key) {
-        return com.editora.i18n.Messages.tr(key);
+        return Messages.tr(key);
     }
 }

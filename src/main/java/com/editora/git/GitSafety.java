@@ -1,12 +1,18 @@
 package com.editora.git;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -63,7 +69,7 @@ public final class GitSafety {
     private static final Pattern VERSION = Pattern.compile("(\\d+)\\.(\\d+)");
 
     /** {@code -c} overrides for the current platform; see the class comment. */
-    static final List<String> BACKGROUND_CONFIG = backgroundConfig(com.editora.Os.isWindows());
+    static final List<String> BACKGROUND_CONFIG = backgroundConfig(Os.isWindows());
 
     /**
      * The variables that bind a git process to one particular repository — what
@@ -108,12 +114,12 @@ public final class GitSafety {
     static final Map<String, String> BACKGROUND_ENV = backgroundEnv();
 
     private static Map<String, String> backgroundEnv() {
-        Map<String, String> env = withoutRepoLocalEnv(new java.util.LinkedHashMap<>());
+        Map<String, String> env = withoutRepoLocalEnv(new LinkedHashMap<>());
         env.put("GIT_OPTIONAL_LOCKS", "0");
         env.put("GIT_TERMINAL_PROMPT", "0");
         env.put("GIT_PAGER", "cat");
         env.put("GIT_NO_LAZY_FETCH", "1");
-        return java.util.Collections.unmodifiableMap(env);
+        return Collections.unmodifiableMap(env);
     }
 
     /**
@@ -130,7 +136,7 @@ public final class GitSafety {
      * <p>Git's repository-binding variables are removed as for a background read ({@link #REPO_LOCAL_ENV}).
      */
     static Map<String, String> userEnv(Map<String, String> inherited) {
-        Map<String, String> env = withoutRepoLocalEnv(new java.util.LinkedHashMap<>());
+        Map<String, String> env = withoutRepoLocalEnv(new LinkedHashMap<>());
         env.put("GIT_OPTIONAL_LOCKS", "0");
         env.put("GIT_TERMINAL_PROMPT", "0");
         env.put("COLUMNS", "1000");
@@ -152,7 +158,7 @@ public final class GitSafety {
             env.put("LC_ALL", "");
             env.put("LC_CTYPE", all);
         }
-        return java.util.Collections.unmodifiableMap(env);
+        return Collections.unmodifiableMap(env);
     }
 
     /**
@@ -180,7 +186,7 @@ public final class GitSafety {
      */
     static Map<String, String> autoFetchEnv(
             Map<String, String> inherited, boolean userSshCommand, @Nullable String batchSsh) {
-        Map<String, String> env = new java.util.LinkedHashMap<>(BACKGROUND_ENV);
+        Map<String, String> env = new LinkedHashMap<>(BACKGROUND_ENV);
         env.put("GIT_ASKPASS", "");
         env.put("SSH_ASKPASS", "");
         env.put("SSH_ASKPASS_REQUIRE", "never");
@@ -188,7 +194,7 @@ public final class GitSafety {
         if (batchSsh != null && !userSsh(inherited, userSshCommand)) {
             env.put("GIT_SSH_COMMAND", batchSsh);
         }
-        return java.util.Collections.unmodifiableMap(env);
+        return Collections.unmodifiableMap(env);
     }
 
     /** {@link #autoFetchEnv(Map, boolean, String)} with {@link #BATCH_SSH}. Pure. */
@@ -222,13 +228,13 @@ public final class GitSafety {
             boolean userSshCommand,
             @Nullable String batchSsh,
             boolean linux) {
-        Map<String, String> env = new java.util.LinkedHashMap<>(userEnv);
+        Map<String, String> env = new LinkedHashMap<>(userEnv);
         if (guiAskpassUsable(inherited, linux)) {
             env.put("SSH_ASKPASS_REQUIRE", "force");
         } else if (batchSsh != null && !userSsh(inherited, userSshCommand)) {
             env.put("GIT_SSH_COMMAND", batchSsh);
         }
-        return java.util.Collections.unmodifiableMap(env);
+        return Collections.unmodifiableMap(env);
     }
 
     /** {@link #userNetworkEnv(Map, Map, boolean, String, boolean)} with {@link #BATCH_SSH} on Linux. Pure. */
@@ -262,8 +268,7 @@ public final class GitSafety {
      * cannot be found, null: ssh is left as git would run it, and {@code GIT_TERMINAL_PROMPT=0} with no
      * console is relied on. Pure; {@code isFile} answers whether a path is a file.
      */
-    static @Nullable String batchSshCommand(
-            boolean windows, @Nullable String gitExecPath, java.util.function.Predicate<String> isFile) {
+    static @Nullable String batchSshCommand(boolean windows, @Nullable String gitExecPath, Predicate<String> isFile) {
         if (!windows) {
             return BATCH_SSH;
         }
@@ -307,7 +312,7 @@ public final class GitSafety {
      * {@code -c} pairs that empty the commands of filter drivers {@code names}: Git runs no clean, smudge or process
      * command that is empty, and {@code required=false} keeps it from failing for the lack of one. Pure.
      */
-    static List<String> filterOverrides(java.util.Collection<String> names) {
+    static List<String> filterOverrides(Collection<String> names) {
         List<String> out = new ArrayList<>();
         for (String name : names) {
             for (String key : List.of("clean", "smudge", "process")) {
@@ -325,8 +330,8 @@ public final class GitSafety {
      * the repository's own config defines (scope {@code local} or {@code worktree}). A name may hold dots: it is
      * what lies between {@code filter.} and the last dot. Pure.
      */
-    static java.util.Set<String> localFilterNames(String output) {
-        java.util.Set<String> names = new java.util.TreeSet<>();
+    static Set<String> localFilterNames(String output) {
+        Set<String> names = new TreeSet<>();
         for (String line : output.split("\\R")) {
             int tab = line.indexOf('\t');
             String scope = tab < 0 ? "" : line.substring(0, tab);

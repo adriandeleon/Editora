@@ -6,6 +6,7 @@ import com.editora.http.HttpClientService;
 import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import com.editora.http.HttpTests;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -22,13 +23,13 @@ class HttpFailureKindTest {
 
     @BeforeAll
     static void english() {
-        before = com.editora.i18n.Messages.current();
-        com.editora.i18n.Messages.init("en");
+        before = Messages.current();
+        Messages.init("en");
     }
 
     @AfterAll
     static void restore() {
-        com.editora.i18n.Messages.init(before);
+        Messages.init(before);
     }
 
     /** {@code key}'s message with {@code args}, and the URL the engine appends. */
@@ -103,11 +104,11 @@ class HttpFailureKindTest {
     @Test
     void itReadsTheUiLanguage() {
         try {
-            com.editora.i18n.Messages.init("de");
+            Messages.init("de");
             assertEquals(HttpFailureKind.REFUSED, kind("status.http.error.refused", "127.0.0.1:1"));
             assertEquals("Verbindung abgelehnt", HttpFailureKind.REFUSED.title());
         } finally {
-            com.editora.i18n.Messages.init("en");
+            Messages.init("en");
         }
     }
 }

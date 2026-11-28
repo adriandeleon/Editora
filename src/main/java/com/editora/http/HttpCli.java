@@ -4,15 +4,20 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
+import com.editora.config.ConfigManager;
+import com.editora.i18n.Messages;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -68,8 +73,8 @@ public final class HttpCli {
 
     /** Runs the command for {@code args} (the arguments after {@code http}) and returns the exit status. */
     public static int main(List<String> args) {
-        System.setProperty(com.editora.process.ProcessRunner.HEADLESS_PROPERTY, "true");
-        com.editora.i18n.Messages.init("en"); // the engine's messages (errors, warnings); this command speaks English
+        System.setProperty(ProcessRunner.HEADLESS_PROPERTY, "true");
+        Messages.init("en"); // the engine's messages (errors, warnings); this command speaks English
         return run(args, System.out, System.err);
     }
 
@@ -199,7 +204,7 @@ public final class HttpCli {
     }
 
     /** Options that take a value, as the next argument or after {@code =}. */
-    private static final java.util.Set<String> VALUED = java.util.Set.of(
+    private static final Set<String> VALUED = Set.of(
             "-e",
             "--env",
             "--env-file",
@@ -213,7 +218,7 @@ public final class HttpCli {
             "--node");
 
     /** Options that take none. ({@code --report} takes one only as {@code --report=DIR}.) */
-    private static final java.util.Set<String> FLAGS = java.util.Set.of("--", "-h", "--help", "-r", "--no-scripts");
+    private static final Set<String> FLAGS = Set.of("--", "-h", "--help", "-r", "--no-scripts");
 
     private static void pair(String nameValue, Map<String, String> into, @Nullable List<String> secrets) {
         int eq = nameValue.indexOf('=');
@@ -295,7 +300,7 @@ public final class HttpCli {
     }
 
     private static String describe(Exception e) {
-        return e instanceof java.nio.file.NoSuchFileException ? "no such file" : String.valueOf(e.getMessage());
+        return e instanceof NoSuchFileException ? "no such file" : String.valueOf(e.getMessage());
     }
 
     // ----------------------------------------------------------------------------------------------------------- send
@@ -330,9 +335,7 @@ public final class HttpCli {
                 return true;
             }
         };
-        Path shims = com.editora.config.ConfigManager.configDirFor(null, false)
-                .resolve("cache")
-                .resolve("http-scripts");
+        Path shims = ConfigManager.configDirFor(null, false).resolve("cache").resolve("http-scripts");
         return new NodeResponseScripts(
                 new NodeResponseScripts.Settings(
                         true, o.node(), NodeResponseScripts.DEFAULT_TIMEOUT, shims, null, "", folder),

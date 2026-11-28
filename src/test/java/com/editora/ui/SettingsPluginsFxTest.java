@@ -4,11 +4,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
+import javafx.event.ActionEvent;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import atlantafx.base.theme.Styles;
+import com.editora.config.SharedConfig;
 import com.editora.editor.ControlNames;
 import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterEach;
@@ -55,7 +61,7 @@ class SettingsPluginsFxTest {
         return showPlugins(shared -> {});
     }
 
-    SettingsWindow showPlugins(java.util.function.Consumer<com.editora.config.SharedConfig> before) throws Exception {
+    SettingsWindow showPlugins(Consumer<SharedConfig> before) throws Exception {
         fx = FxWindowFixture.create(configWithPlugins(), before);
         SettingsWindow w = fx.controller.settingsWindow;
         FxTestSupport.runOnFx(() -> w.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
@@ -98,15 +104,15 @@ class SettingsPluginsFxTest {
     void aRegistryThatIsNotAnHttpsAddressIsRefusedWithTheReason() throws Exception {
         SettingsWindow w = showPlugins();
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.TextField reg = SettingsRig.control(w, "pluginRegistryField");
+            TextField reg = SettingsRig.control(w, "pluginRegistryField");
             reg.setText("http://registry.example.invalid/index.json");
-            reg.fireEvent(new javafx.event.ActionEvent());
+            reg.fireEvent(new ActionEvent());
             assertEquals("", fx.shared.getSettings().getPluginRegistryUrlRaw(), "the built-in registry stays");
-            assertTrue(reg.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+            assertTrue(reg.getPseudoClassStates().contains(Styles.STATE_DANGER));
             assertEquals(Messages.tr("settings.plugins.registryNotHttps"), ControlNames.tipText(reg));
             reg.setText("https://registry.example.invalid/index.json");
-            reg.fireEvent(new javafx.event.ActionEvent());
-            assertFalse(reg.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+            reg.fireEvent(new ActionEvent());
+            assertFalse(reg.getPseudoClassStates().contains(Styles.STATE_DANGER));
             assertEquals(
                     "https://registry.example.invalid/index.json",
                     fx.shared.getSettings().getPluginRegistryUrlRaw());
@@ -126,7 +132,7 @@ class SettingsPluginsFxTest {
         FxTestSupport.runOnFx(() -> {
             VBox list = SettingsRig.control(w, "pluginListBox");
             assertTrue(
-                    SettingsRemoteSitesFxTest.all(list, javafx.scene.control.Label.class, new ArrayList<>()).stream()
+                    SettingsRemoteSitesFxTest.all(list, Label.class, new ArrayList<>()).stream()
                             .noneMatch(l ->
                                     Messages.tr("settings.plugins.restartPill").equals(l.getText())),
                     "it runs as it is set: nothing to restart for");
@@ -140,15 +146,14 @@ class SettingsPluginsFxTest {
         FxTestSupport.runOnFx(() -> {
             VBox list = SettingsRig.control(w, "pluginListBox");
             // E12: the row is compared with what this session runs (the launch set), so it says so.
-            assertTrue(SettingsRemoteSitesFxTest.all(list, javafx.scene.control.Label.class, new ArrayList<>()).stream()
+            assertTrue(SettingsRemoteSitesFxTest.all(list, Label.class, new ArrayList<>()).stream()
                     .anyMatch(l -> l.isVisible()
                             && Messages.tr("settings.plugins.restartPill").equals(l.getText())));
-            String error =
-                    SettingsRemoteSitesFxTest.all(list, javafx.scene.control.Label.class, new ArrayList<>()).stream()
-                            .map(javafx.scene.control.Label::getText)
-                            .filter(t -> t != null && t.contains("plugin.json"))
-                            .findFirst()
-                            .orElseThrow();
+            String error = SettingsRemoteSitesFxTest.all(list, Label.class, new ArrayList<>()).stream()
+                    .map(Label::getText)
+                    .filter(t -> t != null && t.contains("plugin.json"))
+                    .findFirst()
+                    .orElseThrow();
             // S3: said in the user's language, with where the file stops being valid.
             assertEquals(Messages.tr("settings.plugins.error.manifestInvalidAt", "1", "3"), error);
         });

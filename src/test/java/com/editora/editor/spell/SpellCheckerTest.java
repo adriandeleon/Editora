@@ -1,5 +1,6 @@
 package com.editora.editor.spell;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -326,15 +327,14 @@ class SpellCheckerTest {
     @Test
     void ignoringAWordWithATypographicApostropheStopsFlaggingIt() {
         assumeTrue(SpellDictionaries.buildBlocking("en_US").isPresent(), "en_US dictionary should build");
-        SpellChecker c = new SpellChecker("en_US", new java.util.HashSet<>(), new java.util.HashSet<>());
+        SpellChecker c = new SpellChecker("en_US", new HashSet<>(), new HashSet<>());
         assertTrue(c.isMisspelled("zzq’abc"));
         assertTrue(c.ignore("zzq’abc"));
         assertFalse(c.isMisspelled("zzq’abc"), "the ignore set stores the form the lookup uses");
         assertFalse(c.isMisspelled("zzq'abc"));
         assertFalse(c.ignore("ZZQ'abc"), "already ignored");
         // …and so does the user dictionary, once the word is stored in that form.
-        SpellChecker d =
-                new SpellChecker("en_US", Set.of(SpellChecker.canonical("qqz’def")), new java.util.HashSet<>());
+        SpellChecker d = new SpellChecker("en_US", Set.of(SpellChecker.canonical("qqz’def")), new HashSet<>());
         assertFalse(d.isMisspelled("qqz’def"));
     }
 
@@ -351,7 +351,7 @@ class SpellCheckerTest {
     @Test
     void possessivesAndPluralsOfKnownWordsAreAccepted() {
         assumeTrue(SpellDictionaries.buildBlocking("en_US").isPresent(), "en_US dictionary should build");
-        SpellChecker c = new SpellChecker("en_US", Set.of("adrianx"), new java.util.HashSet<>());
+        SpellChecker c = new SpellChecker("en_US", Set.of("adrianx"), new HashSet<>());
         assertFalse(c.isMisspelled("adrianx's"));
         assertFalse(c.isMisspelled("adrianx’s"));
         assertFalse(c.isMisspelled("adrianxs"));
@@ -372,7 +372,7 @@ class SpellCheckerTest {
     @Test
     void textInAScriptTheDictionaryDoesNotCoverIsNotFlagged() {
         assumeTrue(SpellDictionaries.buildBlocking("en_US").isPresent(), "en_US dictionary should build");
-        SpellChecker c = new SpellChecker("en_US", Set.of(), new java.util.HashSet<>());
+        SpellChecker c = new SpellChecker("en_US", Set.of(), new HashSet<>());
         for (String foreign : List.of("这是一个测试", "Привет", "こんにちは", "Ελληνικά", "مرحبا")) {
             assertTrue(SpellChecker.foreignScript(foreign), foreign);
             assertFalse(c.isMisspelled(foreign), foreign + " is another language, not a misspelling");
@@ -385,7 +385,7 @@ class SpellCheckerTest {
     @Test
     void accentedLoanWordsAndDecomposedAccentsAreHandled() {
         assumeTrue(SpellDictionaries.buildBlocking("en_US").isPresent(), "en_US dictionary should build");
-        SpellChecker en = new SpellChecker("en_US", Set.of(), new java.util.HashSet<>());
+        SpellChecker en = new SpellChecker("en_US", Set.of(), new HashSet<>());
         for (String loan : List.of("café", "résumé", "naïve")) {
             assertFalse(en.isMisspelled(loan), loan + " is English with its accent kept");
         }
@@ -396,7 +396,7 @@ class SpellCheckerTest {
         String nfd = "un café solo y un cafeé";
         assertEquals(List.of("un", "café", "solo", "y", "un", "cafeé"), checkable(nfd));
         assumeTrue(SpellDictionaries.buildBlocking("es").isPresent(), "es dictionary should build");
-        SpellChecker es = new SpellChecker("es", Set.of(), new java.util.HashSet<>());
+        SpellChecker es = new SpellChecker("es", Set.of(), new HashSet<>());
         assertFalse(es.isMisspelled("café"));
         assertTrue(es.isMisspelled("cafeé"), "a decomposed word is checked, where it used to be skipped");
     }
@@ -427,7 +427,7 @@ class SpellCheckerTest {
     @Test
     void realSuggestionsHaveNoSplitJunk() {
         assumeTrue(SpellDictionaries.buildBlocking("en_US").isPresent(), "en_US dictionary should build");
-        SpellChecker c = new SpellChecker("en_US", Set.of(), new java.util.HashSet<>());
+        SpellChecker c = new SpellChecker("en_US", Set.of(), new HashSet<>());
         assertFalse(c.suggest("untill").contains("until l"), c.suggest("untill").toString());
         assertFalse(
                 c.suggest("occured").contains("occur ed"), c.suggest("occured").toString());

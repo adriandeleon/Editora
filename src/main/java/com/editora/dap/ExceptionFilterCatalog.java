@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.util.List;
 
+import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -53,6 +54,6 @@ public final class ExceptionFilterCatalog {
             case "All Exceptions" -> "debug.exceptionFilter.all"; // Dart's adapters
             default -> null;
         };
-        return key == null ? label : com.editora.i18n.Messages.tr(key);
+        return key == null ? label : Messages.tr(key);
     }
 }

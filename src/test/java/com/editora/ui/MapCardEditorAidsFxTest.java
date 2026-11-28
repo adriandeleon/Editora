@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -17,6 +19,14 @@ import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import com.editora.search.ProjectFileList;
 import com.editora.text.SemanticToken;
+import org.eclipse.lsp4j.InlayHint;
+import org.eclipse.lsp4j.InlayHintKind;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.SemanticTokens;
+import org.eclipse.lsp4j.SemanticTokensLegend;
+import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions;
+import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -28,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The editor's reading aids in the Project Map's code cards (Map code browser round 2): the server's semantic
+ * The editor's reading aids in the Project Map's code cards: the server's semantic
  * highlighting and inlay hints, and the pinned scope headers, as the editor's settings say.
  */
 // A card's lines are counted off the FX thread (PERF-01): here in place, so the aids land as they are asked for.
@@ -172,34 +182,31 @@ class MapCardEditorAidsFxTest {
         Path file = Files.writeString(root.resolve("A.java"), SOURCE);
         Path loose = Files.writeString(root.resolve("B.java"), "class B {}\n");
         ProjectMapLinkSearch none = new ProjectMapLinkSearch(null, noFiles(), Runnable::run, Runnable::run, () -> 0L);
-        List<Object> got = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Object> got = new CopyOnWriteArrayList<>();
         none.semanticTokens(file, 7, 0, got::add);
         none.inlayHints(file, 0, 6, 7, 0, got::add);
         assertEquals(List.of(List.of(), List.of()), got, "no servers: nothing");
 
         LspManager manager = new LspManager((f, d) -> {}, (t, m) -> {});
         try {
-            org.eclipse.lsp4j.ServerCapabilities capabilities = new org.eclipse.lsp4j.ServerCapabilities();
-            org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions semantic =
-                    new org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions(
-                            new org.eclipse.lsp4j.SemanticTokensLegend(List.of("variable"), List.of()));
+            ServerCapabilities capabilities = new ServerCapabilities();
+            SemanticTokensWithRegistrationOptions semantic =
+                    new SemanticTokensWithRegistrationOptions(new SemanticTokensLegend(List.of("variable"), List.of()));
             semantic.setFull(true);
             capabilities.setSemanticTokensProvider(semantic);
             capabilities.setInlayHintProvider(true);
             List<FakeLanguageServer> fakes = LspTestHooks.useFakeSessions(manager, capabilities);
-            manager.configure(true, java.util.Map.of("java", "jdtls"));
+            manager.configure(true, Map.of("java", "jdtls"));
             FxTestSupport.runOnFx(() -> manager.openDocument(file, root, "java", SOURCE));
             FakeLanguageServer fake = fakes.getFirst();
-            fake.semanticTokensResponse = new org.eclipse.lsp4j.SemanticTokens(List.of(2, 12, 5, 0, 0));
-            org.eclipse.lsp4j.InlayHint hint = new org.eclipse.lsp4j.InlayHint(
-                    new org.eclipse.lsp4j.Position(3, 11),
-                    org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft("amount:"));
-            hint.setKind(org.eclipse.lsp4j.InlayHintKind.Parameter);
+            fake.semanticTokensResponse = new SemanticTokens(List.of(2, 12, 5, 0, 0));
+            InlayHint hint = new InlayHint(new Position(3, 11), Either.forLeft("amount:"));
+            hint.setKind(InlayHintKind.Parameter);
             fake.inlayHintResponse = List.of(hint);
             ProjectMapLinkSearch search =
                     new ProjectMapLinkSearch(manager, noFiles(), Runnable::run, Runnable::run, () -> 0L);
-            List<List<SemanticToken>> tokens = new java.util.concurrent.CopyOnWriteArrayList<>();
-            List<List<LspManager.InlayHintSpan>> hints = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<List<SemanticToken>> tokens = new CopyOnWriteArrayList<>();
+            List<List<LspManager.InlayHintSpan>> hints = new CopyOnWriteArrayList<>();
             FxTestSupport.runOnFx(() -> {
                 search.semanticTokens(file, 7, 0, tokens::add);
                 search.inlayHints(file, 0, 6, 7, 0, hints::add);
@@ -222,12 +229,7 @@ class MapCardEditorAidsFxTest {
         return new ProjectIndex() {
             @Override
             public ProjectMapSearchResult search(
-                    Path at,
-                    String query,
-                    Kinds kinds,
-                    int max,
-                    Freshness freshness,
-                    java.util.function.BooleanSupplier cancelled) {
+                    Path at, String query, Kinds kinds, int max, Freshness freshness, BooleanSupplier cancelled) {
                 return ProjectMapSearchResult.EMPTY;
             }
 

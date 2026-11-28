@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The Structure window's XML outline, with and without lemminx (XML review C4, B13/C11). */
+/** The Structure window's XML outline, with and without lemminx. */
 class XmlOutlineTest {
 
     private static final String XSD = """
@@ -100,7 +100,7 @@ class XmlOutlineTest {
         String many = "<r>\n" + "<e/>\n".repeat(XmlOutline.MAX_NODES + 50) + "</r>\n";
         List<StructureNode> roots = XmlOutline.build(many);
         assertEquals(XmlOutline.MAX_NODES - 1, roots.get(0).children().size());
-        // Settings → LSP → XML's "Structure element limit" caps the outline without the server too (XML review 2 C9).
+        // Settings → LSP → XML's "Structure element limit" caps the outline without the server too.
         assertEquals(9, XmlOutline.build(many, 10).get(0).children().size());
         try {
             XmlOutline.setLimit(20);

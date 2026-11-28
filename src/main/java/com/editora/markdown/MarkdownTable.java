@@ -1,7 +1,11 @@
 package com.editora.markdown;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -124,8 +128,7 @@ public final class MarkdownTable {
      * Runs {@code op} on {@code block} without its container prefix and puts the prefix back on the result:
      * the first line keeps its own (it may carry the list marker), every other line gets the second line's.
      */
-    private static @Nullable Nav framed(
-            String block, int caret, java.util.function.BiFunction<String, Integer, Nav> op) {
+    private static @Nullable Nav framed(String block, int caret, BiFunction<String, Integer, Nav> op) {
         String[] lines = block.split("\n", -1);
         String head = lines[0].substring(0, frameLength(lines[0], true));
         String rest = lines.length > 1 ? lines[1].substring(0, frameLength(lines[1], false)) : head;
@@ -390,7 +393,7 @@ public final class MarkdownTable {
     }
 
     /** {@link #generate(int, int)} with the header text of column {@code n} (1-based) supplied by {@code header}. */
-    public static Nav generate(int rowsTotal, int cols, java.util.function.IntFunction<String> header) {
+    public static Nav generate(int rowsTotal, int cols, IntFunction<String> header) {
         int c = Math.max(1, cols);
         int body = Math.max(0, rowsTotal - 1);
         List<List<String>> grid = new ArrayList<>();
@@ -618,7 +621,7 @@ public final class MarkdownTable {
             }
             int ci = cellIndexAt(lines[li], caret - lineStartOffset(b, li));
             List<List<String>> rows = rowsOf(b);
-            java.util.Collections.swap(rows, li, other);
+            Collections.swap(rows, li, other);
             String out = reflowRows(joinRows(rows));
             return new Nav(out, cellContentOffset(out, other, ci));
         });
@@ -643,7 +646,7 @@ public final class MarkdownTable {
             }
             List<List<String>> rows = squared(b, lines, delim);
             for (List<String> r : rows) {
-                java.util.Collections.swap(r, ci, other);
+                Collections.swap(r, ci, other);
             }
             String out = reflowRows(joinRows(rows));
             return new Nav(out, cellContentOffset(out, li, other));
@@ -667,7 +670,7 @@ public final class MarkdownTable {
             int ci = cellIndexAt(lines[li], caret - lineStartOffset(b, li));
             List<List<String>> rows = squared(b, lines, delim);
             List<List<String>> body = new ArrayList<>(rows.subList(delim + 1, rows.size()));
-            java.util.Comparator<List<String>> order = (x, y) -> compareCells(x.get(ci), y.get(ci), ascending);
+            Comparator<List<String>> order = (x, y) -> compareCells(x.get(ci), y.get(ci), ascending);
             body.sort(order);
             List<List<String>> sorted = new ArrayList<>(rows.subList(0, delim + 1));
             sorted.addAll(body);

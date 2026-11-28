@@ -1,24 +1,35 @@
 package com.editora.web;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.lang.management.ManagementFactory;
+import java.lang.reflect.Field;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 import com.editora.testkit.Await;
+import com.sun.management.HotSpotDiagnosticMXBean;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -191,7 +202,7 @@ class LivePreviewServerTest {
         try {
             Files.createSymbolicLink(root.resolve("escape.txt"), outside);
         } catch (UnsupportedOperationException | IOException e) {
-            org.junit.jupiter.api.Assumptions.abort("symlinks not creatable on this platform");
+            Assumptions.abort("symlinks not creatable on this platform");
         }
         assertNull(LivePreviewServer.safeResolve(root, "escape.txt"), "a symlink escaping the root is rejected");
         Files.writeString(root.resolve("index.html"), "<html></html>");
@@ -358,7 +369,7 @@ class LivePreviewServerTest {
 
     @Test
     void aFileOverTwoGigabytesIsStreamed(@TempDir Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(
+        Assumptions.assumeFalse(
                 System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"),
                 "a sparse 3 GB file would be zero-filled on NTFS");
         Path html = Files.writeString(dir.resolve("index.html"), "<body></body>");
@@ -689,7 +700,7 @@ class LivePreviewServerTest {
         Path html = Files.writeString(dir.resolve("index.html"), "<body>" + "x".repeat(10_000) + "</body>");
         server.start();
         String url = server.serve(dir, html);
-        java.util.concurrent.Semaphore permits = permits();
+        Semaphore permits = permits();
         permits.acquire(LivePreviewServer.MAX_BUFFERED);
         var pending =
                 client.sendAsync(HttpRequest.newBuilder(URI.create(url)).build(), HttpResponse.BodyHandlers.ofString());
@@ -700,7 +711,7 @@ class LivePreviewServerTest {
         } finally {
             permits.release(LivePreviewServer.MAX_BUFFERED);
         }
-        HttpResponse<String> r = pending.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        HttpResponse<String> r = pending.get(10, TimeUnit.SECONDS);
         assertEquals(200, r.statusCode());
         assertTrue(r.body().contains("__editora_livereload") && r.body().contains("x".repeat(10_000)));
         // the handler releases its permit after the body is written, which the client may see first
@@ -715,7 +726,7 @@ class LivePreviewServerTest {
     @Test
     void clientsThatStopReadingCannotStallEveryPage(@TempDir Path dir) throws Exception {
         byte[] body = new byte[12 * 1024 * 1024]; // well past any loopback socket buffer, under the 20 MB cap
-        java.util.Arrays.fill(body, (byte) 'x');
+        Arrays.fill(body, (byte) 'x');
         Files.write(dir.resolve("big.html"), body);
         Path page = Files.writeString(dir.resolve("index.html"), "<body>small</body>");
         Files.writeString(dir.resolve("app.js"), "let a = 1;");
@@ -724,13 +735,13 @@ class LivePreviewServerTest {
         String url = server.serve(dir, page);
         URI uri = URI.create(url);
         String bigPath = uri.getRawPath().replace("index.html", "big.html");
-        java.util.concurrent.Semaphore permits = permits();
+        Semaphore permits = permits();
         List<Socket> held = new ArrayList<>();
         try {
             for (int i = 0; i < LivePreviewServer.MAX_BUFFERED; i++) {
                 Socket s = new Socket();
                 s.setReceiveBufferSize(4096);
-                s.connect(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), uri.getPort()), 5000);
+                s.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), uri.getPort()), 5000);
                 OutputStream out = s.getOutputStream();
                 out.write(("GET " + bigPath + " HTTP/1.1\r\nHost: 127.0.0.1:" + uri.getPort() + "\r\n\r\n")
                         .getBytes(StandardCharsets.US_ASCII));
@@ -742,7 +753,7 @@ class LivePreviewServerTest {
             Await.until(
                     () -> permits.availablePermits() == 0,
                     "the stalled clients hold every permit",
-                    java.time.Duration.ofSeconds(10));
+                    Duration.ofSeconds(10));
             long t0 = System.nanoTime();
             HttpResponse<String> busy = getOrDumpThreads(url, permits);
             long waited = (System.nanoTime() - t0) / 1_000_000;
@@ -758,7 +769,7 @@ class LivePreviewServerTest {
         Await.until(
                 () -> permits.availablePermits() >= LivePreviewServer.MAX_BUFFERED,
                 "the permits come back once those clients are gone",
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         HttpResponse<String> again = get(url);
         assertEquals(200, again.statusCode());
         assertTrue(again.body().contains("small"));
@@ -830,10 +841,10 @@ class LivePreviewServerTest {
         assertThrows(IOException.class, () -> get(urls.get(1)), "its listener is closed");
     }
 
-    private java.util.concurrent.Semaphore permits() throws Exception {
-        java.lang.reflect.Field f = LivePreviewServer.class.getDeclaredField("buffered");
+    private Semaphore permits() throws Exception {
+        Field f = LivePreviewServer.class.getDeclaredField("buffered");
         f.setAccessible(true);
-        return (java.util.concurrent.Semaphore) f.get(server);
+        return (Semaphore) f.get(server);
     }
 
     /** Sends one raw HTTP/1.x GET (so the Host header is ours to choose) and returns the response status. */
@@ -867,8 +878,8 @@ class LivePreviewServerTest {
             OutputStream out = socket.getOutputStream();
             out.write(req.toString().getBytes(StandardCharsets.US_ASCII));
             out.flush();
-            java.io.BufferedReader reader = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+            BufferedReader reader =
+                    new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
             List<String> lines = new ArrayList<>();
             for (String line = reader.readLine(); line != null && !line.isEmpty(); line = reader.readLine()) {
                 lines.add(line);
@@ -883,15 +894,14 @@ class LivePreviewServerTest {
      * {@link #clientsThatStopReadingCannotStallEveryPage} sometimes got no answer at all (three tries in one fork,
      * then fine on a fresh runner) and nothing here reproduces it: the dump says where the request's handler was.
      */
-    private HttpResponse<String> getOrDumpThreads(String url, java.util.concurrent.Semaphore permits) throws Exception {
+    private HttpResponse<String> getOrDumpThreads(String url, Semaphore permits) throws Exception {
         try {
             return get(url);
-        } catch (java.net.http.HttpTimeoutException timedOut) {
+        } catch (HttpTimeoutException timedOut) {
             Path dump = Files.createTempFile("live-preview-threads", ".txt");
             Files.delete(dump); // dumpThreads makes the file itself
-            java.lang.management.ManagementFactory.getPlatformMXBean(com.sun.management.HotSpotDiagnosticMXBean.class)
-                    .dumpThreads(
-                            dump.toString(), com.sun.management.HotSpotDiagnosticMXBean.ThreadDumpFormat.TEXT_PLAIN);
+            ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class)
+                    .dumpThreads(dump.toString(), HotSpotDiagnosticMXBean.ThreadDumpFormat.TEXT_PLAIN);
             System.err.println("LivePreviewServerTest: no answer in 5 s with " + permits.availablePermits()
                     + " permits free, " + Runtime.getRuntime().availableProcessors() + " CPUs; threads:\n"
                     + Files.readString(dump));

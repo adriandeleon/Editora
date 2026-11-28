@@ -23,11 +23,13 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import com.editora.config.PathDisplay;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.git.BlameParser;
 import com.editora.git.GitFormat;
 import com.editora.git.LineHistory;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -194,16 +196,11 @@ final class ProjectMapHistoryCard extends MapFloatingCard {
         history = null;
         blamed = null;
         String heading = name.isBlank()
-                ? tr("project.map.history.titleFile", com.editora.config.PathDisplay.fileName(file))
+                ? tr("project.map.history.titleFile", PathDisplay.fileName(file))
                 : tr("project.map.history.title", name);
         title.setText(heading);
         ControlNames.tip(
-                title,
-                tr(
-                        "project.map.history.titleTip",
-                        com.editora.config.PathDisplay.fileName(file),
-                        startLine + 1,
-                        endLine + 1));
+                title, tr("project.map.history.titleTip", PathDisplay.fileName(file), startLine + 1, endLine + 1));
         setAccessibleText(heading);
         summary.setText(tr("project.map.history.reading"));
         commits.getItems().clear();
@@ -225,7 +222,7 @@ final class ProjectMapHistoryCard extends MapFloatingCard {
         }
         int first = startLine;
         int last = endLine;
-        com.editora.perf.OffFx.then(LINES_SITE, () -> declarationLines(text, first, last), a -> {
+        OffFx.then(LINES_SITE, () -> declarationLines(text, first, last), a -> {
             if (ask == shown && a.value() != null) {
                 lines = a.value();
                 fillBlame();

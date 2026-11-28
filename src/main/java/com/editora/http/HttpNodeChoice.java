@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * Which Node.js runs the HTTP Client's scripts: the HTTP page's own "Node.js for HTTP scripts" when it is set,
  * else the Node.js every other Node feature uses ({@link NodeRuntimes}: the Node.js setting, a {@code .nvmrc} or
  * {@code .node-version} nvm has, then {@code node} on PATH). Before, a blank HTTP field meant "node on PATH"
- * whatever the Node.js setting said, so HTTP scripts and the debugger could run two different Nodes (review E6).
+ * whatever the Node.js setting said, so HTTP scripts and the debugger could run two different Nodes.
  */
 public final class HttpNodeChoice {
 

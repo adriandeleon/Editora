@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
@@ -23,7 +24,7 @@ class JavaEditingCostProbeTest {
         try {
             new JavaEditingCostProbeTest().largeDocumentCosts();
         } finally {
-            javafx.application.Platform.exit();
+            Platform.exit();
         }
     }
 

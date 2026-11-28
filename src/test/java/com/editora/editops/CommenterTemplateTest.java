@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Toggle Comment on template lines writes the engine's own comment, which stops the code, where {@code <!-- -->}
- * only hid its output; and a {@code <?php} line is PHP (HTML review 2 C109).
+ * only hid its output; and a {@code <?php} line is PHP.
  */
 class CommenterTemplateTest {
 

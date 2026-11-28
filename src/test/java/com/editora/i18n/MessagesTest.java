@@ -4,14 +4,22 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.MessageFormat;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.config.BookmarkMnemonics;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -241,16 +249,16 @@ class MessagesTest {
         // A REAL MessageFormat placeholder is `{n}` or `{n,…}` — digits then a comma or close brace. This
         // must NOT match a snippet help string's `${1:default}` (the `{1:` isn't a placeholder, and that key
         // is shown via tr(key) with no args, so MessageFormat never touches it).
-        java.util.regex.Pattern placeholder = java.util.regex.Pattern.compile("\\{(\\d+)\\s*[,}]");
+        Pattern placeholder = Pattern.compile("\\{(\\d+)\\s*[,}]");
 
         // Each catalog is read once: read again for every key, they took this test a minute.
-        Map<String, Properties> catalogs = new java.util.LinkedHashMap<>();
+        Map<String, Properties> catalogs = new LinkedHashMap<>();
         catalogs.put("", base);
         LOCALES.forEach(l -> catalogs.put("_" + l, loadProps("/com/editora/i18n/messages_" + l + ".properties")));
 
         Set<String> problems = new TreeSet<>();
         for (String key : base.stringPropertyNames()) {
-            java.util.regex.Matcher m = placeholder.matcher(base.getProperty(key));
+            Matcher m = placeholder.matcher(base.getProperty(key));
             Set<Integer> indices = new TreeSet<>();
             while (m.find()) {
                 indices.add(Integer.parseInt(m.group(1)));
@@ -272,7 +280,7 @@ class MessagesTest {
                 }
                 String out;
                 try {
-                    out = new java.text.MessageFormat(value).format(args);
+                    out = new MessageFormat(value).format(args);
                 } catch (IllegalArgumentException bad) {
                     problems.add((suffix.isEmpty() ? "en" : suffix.substring(1)) + " / " + key
                             + " → MessageFormat rejected it: " + value);
@@ -364,8 +372,7 @@ class MessagesTest {
                 String value = props.getProperty(key);
                 for (String limb : choiceLimbs(value)) {
                     int want = limb.indexOf('{') >= 0 ? 4 : 2;
-                    java.util.regex.Matcher run =
-                            java.util.regex.Pattern.compile("'+").matcher(limb);
+                    Matcher run = Pattern.compile("'+").matcher(limb);
                     while (run.find()) {
                         if (run.group().length() != want) {
                             problems.add(name(lang) + " / " + key + ": "
@@ -381,9 +388,8 @@ class MessagesTest {
 
     /** The text of each limb of every {@code {n,choice,…}} in {@code value}, after its {@code 1#} or {@code 1<}. */
     private static List<String> choiceLimbs(String value) {
-        List<String> limbs = new java.util.ArrayList<>();
-        java.util.regex.Matcher open =
-                java.util.regex.Pattern.compile("\\{\\d+,choice,").matcher(value);
+        List<String> limbs = new ArrayList<>();
+        Matcher open = Pattern.compile("\\{\\d+,choice,").matcher(value);
         int from = 0;
         while (open.find(from)) {
             int depth = 1;
@@ -416,7 +422,7 @@ class MessagesTest {
     @Test
     void everyGoToMnemonicCommandHasATitleAndADescription() {
         Properties base = catalog("");
-        for (char digit : com.editora.config.BookmarkMnemonics.DIGITS.toCharArray()) {
+        for (char digit : BookmarkMnemonics.DIGITS.toCharArray()) {
             String key = "command.bookmarks.gotoMnemonic" + digit;
             assertTrue(base.getProperty(key, "").endsWith(" " + digit), key);
             assertTrue(base.getProperty(key + ".desc", "").contains(String.valueOf(digit)), key + ".desc");
@@ -604,7 +610,7 @@ class MessagesTest {
         Set<String> problems = new TreeSet<>();
         for (String lang : ALL_CATALOGS) {
             Properties props = catalog(lang);
-            java.util.Locale locale = java.util.Locale.forLanguageTag(name(lang));
+            Locale locale = Locale.forLanguageTag(name(lang));
             IDENTIFIER_ARGUMENTS.forEach((key, indices) -> {
                 String value = props.getProperty(key);
                 if (value == null) {
@@ -619,7 +625,7 @@ class MessagesTest {
                 for (int index : indices) {
                     args[index] = 1234567 + index;
                 }
-                String out = new java.text.MessageFormat(value, locale).format(args);
+                String out = new MessageFormat(value, locale).format(args);
                 for (int index : indices) {
                     if (!out.contains(String.valueOf(1234567 + index))) {
                         problems.add(name(lang) + " / " + key + " groups {" + index + "}: " + out);
@@ -660,10 +666,10 @@ class MessagesTest {
     void aCountPicksTheSingularOrThePluralInEveryLanguage() {
         for (String lang : ALL_CATALOGS) {
             Properties props = catalog(lang);
-            java.util.Locale locale = java.util.Locale.forLanguageTag(name(lang));
+            Locale locale = Locale.forLanguageTag(name(lang));
             for (String key :
                     List.of("search.replaced", "status.markdown.imageDropped", "markdown.links.update.item")) {
-                java.text.MessageFormat format = new java.text.MessageFormat(props.getProperty(key), locale);
+                MessageFormat format = new MessageFormat(props.getProperty(key), locale);
                 String one = format.format(new Object[] {1, 1});
                 String two = format.format(new Object[] {2, 2});
                 String none = format.format(new Object[] {0, 0});
@@ -717,17 +723,17 @@ class MessagesTest {
      */
     @Test
     void everyLiteralKeyUsedInTheSourcesExists() throws IOException {
-        java.nio.file.Path sourceRoot = java.nio.file.Path.of("src/main/java");
-        assertTrue(java.nio.file.Files.isDirectory(sourceRoot), "Run from the Maven project root");
+        Path sourceRoot = Path.of("src/main/java");
+        assertTrue(Files.isDirectory(sourceRoot), "Run from the Maven project root");
         Set<String> known = catalog("").stringPropertyNames();
         Set<String> missing = new TreeSet<>();
         int[] found = {0};
-        try (var files = java.nio.file.Files.walk(sourceRoot)) {
-            for (java.nio.file.Path file :
+        try (var files = Files.walk(sourceRoot)) {
+            for (Path file :
                     files.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
-                String source = java.nio.file.Files.readString(file);
+                String source = Files.readString(file);
                 for (Pattern pattern : List.of(LITERAL_KEY, TERNARY_KEYS)) {
-                    java.util.regex.Matcher m = pattern.matcher(source);
+                    Matcher m = pattern.matcher(source);
                     while (m.find()) {
                         for (int g = 1; g <= m.groupCount(); g++) {
                             found[0]++;

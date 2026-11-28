@@ -1,10 +1,19 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.Predicate;
 
+import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -13,6 +22,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
@@ -20,8 +30,12 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
+import com.editora.command.ChordQuery;
+import com.editora.command.KeybindingEdits;
+import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
 import com.editora.editor.UiZoom;
+import com.editora.perf.BlockingSites;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import com.editora.ui.SettingsWindow.Shortcut;
@@ -48,12 +62,12 @@ final class SettingsKeymapsPage {
     @Initializer
     void buildControls() {
         keymapCombo = new ComboBox<>();
-        keymapCombo.getItems().addAll(com.editora.command.KeymapManager.AVAILABLE.keySet());
+        keymapCombo.getItems().addAll(KeymapManager.AVAILABLE.keySet());
         UiZoom.prefWidth(keymapCombo, 220);
         keymapCombo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String id) {
-                return id == null ? "" : com.editora.command.KeymapManager.displayName(id);
+                return id == null ? "" : KeymapManager.displayName(id);
             }
 
             @Override
@@ -80,7 +94,7 @@ final class SettingsKeymapsPage {
     ComboBox<String> keymapCombo;
 
     /** Command id -> its row's chord chip, filled in once shortcutActions arrives. */
-    private final Map<String, Label> chordChips = new java.util.LinkedHashMap<>();
+    private final Map<String, Label> chordChips = new LinkedHashMap<>();
 
     TextField shortcutFilter; // filters the shortcut list
     /**
@@ -94,8 +108,7 @@ final class SettingsKeymapsPage {
     private @Nullable String selectedShortcutId; // command id of the selected row (shows its Record/Reset), or null
     private final Map<String, HBox> shortcutRowsById = new HashMap<>(); // the rows on screen, by command id
     /** The list's cells, as many as fit on screen (weakly held: a cell the list lets go of is forgotten). */
-    private final java.util.Set<ShortcutCell> shortcutCells =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<ShortcutCell> shortcutCells = Collections.newSetFromMap(new WeakHashMap<>());
 
     /** How many rows have been built since the page was: a filter keystroke builds the rows on screen only. */
     int shortcutRowsBuilt;
@@ -142,7 +155,7 @@ final class SettingsKeymapsPage {
         // The list takes the height the window has (a fixed 320 px showed ~13 of ~900 rows above empty space).
         shortcutList
                 .prefHeightProperty()
-                .bind(javafx.beans.binding.Bindings.max(
+                .bind(Bindings.max(
                         UiZoom.factorProperty().multiply(320),
                         w.stage
                                 .heightProperty()
@@ -174,9 +187,8 @@ final class SettingsKeymapsPage {
     private boolean confirmResetAllShortcuts() {
         return Confirm.ask(
                 w.stage,
-                resetAllQuestion(
-                        com.editora.command.KeymapManager.displayName(com.editora.command.KeymapManager.resolveName(
-                                config.getSettings().getKeymap()))),
+                resetAllQuestion(KeymapManager.displayName(
+                        KeymapManager.resolveName(config.getSettings().getKeymap()))),
                 460);
     }
 
@@ -253,14 +265,14 @@ final class SettingsKeymapsPage {
             showShortcuts(list, rows, focusId); // nothing to match: every row
             return;
         }
-        String typedChord = com.editora.command.ChordQuery.parse(q);
+        String typedChord = ChordQuery.parse(q);
         String chordShown = typedChord == null ? null : w.shortcutActions.display(typedChord);
         // Matched off the FX thread (PERF-01, Pauta 6.2.0): a row per command, several hundred; the rows shown stay
         // until the latest filter's answer lands.
         filterSearch.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(FILTER_SITE);
-                    List<Shortcut> shown = new java.util.ArrayList<>();
+                    BlockingSites.enter(FILTER_SITE);
+                    List<Shortcut> shown = new ArrayList<>();
                     for (Shortcut s : rows) {
                         if (shortcutMatches(s, q, chordShown)) {
                             shown.add(s);
@@ -296,7 +308,7 @@ final class SettingsKeymapsPage {
         }
         if (focusId != null && at >= 0) {
             revealShortcut(at);
-            javafx.application.Platform.runLater(list::requestFocus);
+            Platform.runLater(list::requestFocus);
         }
     }
 
@@ -321,7 +333,7 @@ final class SettingsKeymapsPage {
         if (list == null) {
             return;
         }
-        if (list.lookup(".virtual-flow") instanceof javafx.scene.control.skin.VirtualFlow<?> flow) {
+        if (list.lookup(".virtual-flow") instanceof VirtualFlow<?> flow) {
             flow.scrollTo(index);
         } else {
             list.scrollTo(index); // not laid out yet: the list opens on the row
@@ -459,7 +471,7 @@ final class SettingsKeymapsPage {
     private HBox shortcutRow(Shortcut s, ShortcutActions actions) {
         shortcutRowsBuilt++;
         HBox row = UiZoom.spacing(new HBox(), 8);
-        row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        row.setAlignment(Pos.CENTER_LEFT);
         row.getStyleClass().add("shortcut-row");
         Label title = new Label(s.title());
         title.setMaxWidth(Double.MAX_VALUE);
@@ -484,7 +496,7 @@ final class SettingsKeymapsPage {
                 refreshShortcuts(s.id());
             });
             row.getChildren().addAll(title, capture, save, cancel);
-            javafx.application.Platform.runLater(capture::requestFocus);
+            Platform.runLater(capture::requestFocus);
         } else {
             String chordText = s.chord() == null ? tr("settings.shortcuts.unbound") : s.chord();
             Label chord = new Label(chordText);
@@ -530,9 +542,9 @@ final class SettingsKeymapsPage {
 
     /** Resets a command to its keymap default, asking first when that takes a chord back from another command. */
     private void resetShortcut(ShortcutActions actions, String commandId) {
-        List<com.editora.command.KeybindingEdits.Conflict> taken = actions.takenDefaults(commandId);
+        List<KeybindingEdits.Conflict> taken = actions.takenDefaults(commandId);
         if (!taken.isEmpty()) {
-            List<String> lines = new java.util.ArrayList<>();
+            List<String> lines = new ArrayList<>();
             for (var c : taken) {
                 lines.add(conflictLine(actions.display(c.chord()), titleOf(actions, c.commandId())));
             }
@@ -561,14 +573,14 @@ final class SettingsKeymapsPage {
         if (seq.isEmpty()) {
             return false;
         }
-        if (com.editora.command.KeybindingEdits.typesText(seq)) {
+        if (KeybindingEdits.typesText(seq)) {
             // Bound, the key would run the command instead of typing its character, everywhere.
             macroWarn(tr("settings.shortcuts.typesText", w.shortcutActions.display(seq.split(" ")[0])));
             return false;
         }
-        List<com.editora.command.KeybindingEdits.Conflict> conflicts = w.shortcutActions.conflicts(seq, commandId);
+        List<KeybindingEdits.Conflict> conflicts = w.shortcutActions.conflicts(seq, commandId);
         if (!conflicts.isEmpty()) {
-            List<String> taken = new java.util.ArrayList<>();
+            List<String> taken = new ArrayList<>();
             for (var c : conflicts) {
                 taken.add(
                         conflictLine(w.shortcutActions.display(c.chord()), titleOf(w.shortcutActions, c.commandId())));
@@ -712,7 +724,7 @@ final class SettingsKeymapsPage {
      * {@link #shortcutMatches(String)} over a copy of the rows as they are now: taken on the FX thread, asked on any
      * (the Settings search asks it off the FX thread).
      */
-    java.util.function.Predicate<String> shortcutMatcher() {
+    Predicate<String> shortcutMatcher() {
         List<Shortcut> rows = w.shortcutActions == null ? List.of() : List.copyOf(w.shortcutActions.rows());
         return query -> {
             String q = query.toLowerCase(Locale.ROOT);

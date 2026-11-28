@@ -1,6 +1,7 @@
 package com.editora.completion;
 
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 
@@ -20,7 +21,7 @@ public interface CompletionSource {
     }
 
     /** {@code source}, naming its server through {@code name} (asked each time: a file's server can change). */
-    static CompletionSource named(java.util.function.Supplier<@Nullable String> name, CompletionSource source) {
+    static CompletionSource named(Supplier<@Nullable String> name, CompletionSource source) {
         return new CompletionSource() {
             @Override
             public Runnable request(

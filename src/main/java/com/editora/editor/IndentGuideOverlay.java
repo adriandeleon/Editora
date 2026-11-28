@@ -1,5 +1,8 @@
 package com.editora.editor;
 
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntSupplier;
 
 import javafx.geometry.Bounds;
@@ -36,8 +39,7 @@ final class IndentGuideOverlay extends Region implements SecondaryPane.Followed,
     private static final int LOOKAROUND = 200;
 
     /** Redraws that painted, app-wide: a test seam for the per-edit budget. */
-    static final java.util.concurrent.atomic.AtomicInteger REDRAWS_FOR_TEST =
-            new java.util.concurrent.atomic.AtomicInteger();
+    static final AtomicInteger REDRAWS_FOR_TEST = new AtomicInteger();
 
     /** Test seam: when set, the guides of the last frame painted are recorded here as {@code {x, top, bottom}}. */
     static java.util.@Nullable List<double[]> guidesForTest;
@@ -261,7 +263,7 @@ final class IndentGuideOverlay extends Region implements SecondaryPane.Followed,
             // Each guide column is stroked once per run of consecutive lines that carry it, not once per line.
             double[] runTop = new double[deepest];
             double[] runBottom = new double[deepest];
-            java.util.Arrays.fill(runTop, Double.NaN);
+            Arrays.fill(runTop, Double.NaN);
             for (int p = first; p <= last; p++) {
                 int guides = IndentLevels.guides(widths[p - first], unit);
                 Bounds box = guides == 0 || area.isFolded(p)
@@ -328,7 +330,7 @@ final class IndentGuideOverlay extends Region implements SecondaryPane.Followed,
         key = 31 * key + Double.hashCode(column);
         key = 31 * key + first;
         key = 31 * key + last;
-        key = 31 * key + java.util.Arrays.hashCode(widths);
+        key = 31 * key + Arrays.hashCode(widths);
         key = 31 * key + unit;
         key = 31 * key + Double.hashCode(area.getEstimatedScrollX());
         key = 31 * key + Double.hashCode(area.getEstimatedScrollY());
@@ -336,7 +338,7 @@ final class IndentGuideOverlay extends Region implements SecondaryPane.Followed,
         key = 31 * key + Double.hashCode(w);
         key = 31 * key + Double.hashCode(h);
         key = 31 * key + color.hashCode();
-        key = 31 * key + java.util.Objects.hash(fontFamily, fontSize, area.isWrapText());
+        key = 31 * key + Objects.hash(fontFamily, fontSize, area.isWrapText());
         for (int p = first; p <= last; p++) {
             key = 31 * key + (area.isFolded(p) ? 1 : 0);
             if (area.isWrapText()) {

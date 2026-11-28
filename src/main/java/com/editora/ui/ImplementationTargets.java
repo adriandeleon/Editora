@@ -33,7 +33,7 @@ final class ImplementationTargets {
                     : file.toString();
             return where + ":" + (t.line() + 1);
         }
-        // the line tells apart the classes one file holds: AbstractList's SubList, its iterators (third review BN4)
+        // the line tells apart the classes one file holds: AbstractList's SubList, its iterators
         String pkg = libraryPackage(t);
         String line = tr("structure.line", t.line() + 1);
         return pkg.isEmpty() ? line : pkg + "  ·  " + line;

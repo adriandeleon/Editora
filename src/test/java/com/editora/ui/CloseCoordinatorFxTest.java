@@ -2,9 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 
 import javafx.scene.Node;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 
@@ -231,8 +233,7 @@ class CloseCoordinatorFxTest {
     @Test
     void theUnsavedQuestionOfATabIsAnsweredWithNoDialog() throws Exception {
         try (WindowRig w = new WindowRig();
-                DialogAnswers answers =
-                        DialogAnswers.pressing(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE)) {
+                DialogAnswers answers = DialogAnswers.pressing(ButtonBar.ButtonData.CANCEL_CLOSE)) {
             CloseCoordinator closes = w.controller.closes;
             Confirm.Choice words = CloseCoordinator.unsavedQuestion("Request 1", "dialog.close");
 
@@ -242,16 +243,10 @@ class CloseCoordinatorFxTest {
             assertEquals(words.title(), asked.title());
             assertEquals(words.header(), asked.header());
             assertEquals(
-                    java.util.List.of(
-                            new Dialogs.Answer(
-                                    words.answer(0), javafx.scene.control.ButtonBar.ButtonData.OTHER, true, false),
-                            new Dialogs.Answer(
-                                    words.answer(1), javafx.scene.control.ButtonBar.ButtonData.OTHER, false, true),
-                            new Dialogs.Answer(
-                                    words.cancel(),
-                                    javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE,
-                                    false,
-                                    false)),
+                    List.of(
+                            new Dialogs.Answer(words.answer(0), ButtonBar.ButtonData.OTHER, true, false),
+                            new Dialogs.Answer(words.answer(1), ButtonBar.ButtonData.OTHER, false, true),
+                            new Dialogs.Answer(words.cancel(), ButtonBar.ButtonData.CANCEL_CLOSE, false, false)),
                     asked.answers(),
                     "the save action is the default; Discard is red and never the default");
             assertEquals(0, cancelled.saves);
@@ -279,8 +274,7 @@ class CloseCoordinatorFxTest {
     void theUnsavedQuestionOfAFileAndTheQuitQuestionAreAnsweredWithNoDialog(@TempDir Path dir) throws Exception {
         Path file = Files.writeString(dir.resolve("draft.txt"), "saved text\n");
         try (WindowRig w = new WindowRig();
-                DialogAnswers answers =
-                        DialogAnswers.pressing(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE)) {
+                DialogAnswers answers = DialogAnswers.pressing(ButtonBar.ButtonData.CANCEL_CLOSE)) {
             EditorBuffer buffer = w.open(file);
             FxTestSupport.runOnFx(() -> buffer.getArea().appendText("unsaved"));
             CloseCoordinator closes = w.controller.closes;
@@ -289,7 +283,7 @@ class CloseCoordinatorFxTest {
             assertFalse(FxTestSupport.callOnFx(() -> closes.confirmCloseIfDirty(buffer)), "Cancel keeps the tab");
             assertEquals(words.header(), answers.only().header());
             assertEquals(
-                    java.util.List.of(words.answer(0), words.answer(1), words.cancel()),
+                    List.of(words.answer(0), words.answer(1), words.cancel()),
                     answers.only().answers().stream().map(Dialogs.Answer::label).toList());
             answers.nowClosing();
             assertFalse(FxTestSupport.callOnFx(() -> closes.confirmCloseIfDirty(buffer)), "so does closing it");
@@ -305,8 +299,8 @@ class CloseCoordinatorFxTest {
 
             // Quit, naming the terminals it ends.
             answers.clear();
-            answers.nowPressing(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
-            java.util.List<String> busy = java.util.List.of("Terminal 1 (vim)");
+            answers.nowPressing(ButtonBar.ButtonData.CANCEL_CLOSE);
+            List<String> busy = List.of("Terminal 1 (vim)");
             Confirm.Choice quit = CloseCoordinator.quitQuestion(busy);
             assertFalse(FxTestSupport.callOnFx(() -> closes.confirmQuit(busy)), "Cancel does not quit");
             Dialogs.Asked asked = answers.only();
@@ -315,14 +309,9 @@ class CloseCoordinatorFxTest {
             assertEquals(quit.message(), asked.content());
             assertTrue(asked.content().contains("Terminal 1 (vim)"));
             assertEquals(
-                    java.util.List.of(
-                            new Dialogs.Answer(
-                                    quit.answer(0), javafx.scene.control.ButtonBar.ButtonData.OTHER, false, true),
-                            new Dialogs.Answer(
-                                    quit.cancel(),
-                                    javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE,
-                                    true,
-                                    false)),
+                    List.of(
+                            new Dialogs.Answer(quit.answer(0), ButtonBar.ButtonData.OTHER, false, true),
+                            new Dialogs.Answer(quit.cancel(), ButtonBar.ButtonData.CANCEL_CLOSE, true, false)),
                     asked.answers(),
                     "Quit is red and never the default; Cancel is");
             answers.nowClosing();

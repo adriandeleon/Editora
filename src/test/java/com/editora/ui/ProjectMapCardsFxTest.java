@@ -1,10 +1,13 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,11 +19,14 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import javafx.event.Event;
+import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.image.Image;
 import javafx.scene.image.PixelReader;
@@ -36,6 +42,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
+import javafx.stage.Stage;
 
 import com.editora.config.FileIdentity;
 import com.editora.config.NoteScope;
@@ -108,8 +115,7 @@ class ProjectMapCardsFxTest {
                 AtomicReference<ProjectMapOutput> job = new AtomicReference<>();
                 map.view.setOutputActions(job::set, ignored -> {});
                 FxTestSupport.call(map.view, "setOutputEnabled", new Class<?>[] {boolean.class}, true);
-                FxTestSupport.<javafx.scene.control.MenuItem>field(map.view, "printButton")
-                        .fire();
+                FxTestSupport.<MenuItem>field(map.view, "printButton").fire();
                 // A page large enough for the whole map: one image, at one point per map pixel.
                 ProjectMapOutput.Rendered rendered = job.get().render(20_000, 20_000);
 
@@ -167,8 +173,7 @@ class ProjectMapCardsFxTest {
             ProjectMapOutput.Rendered without = FxTestSupport.callOnFx(() -> {
                 map.view.setOutputActions(ignored -> {}, job::set);
                 FxTestSupport.call(map.view, "setOutputEnabled", new Class<?>[] {boolean.class}, true);
-                FxTestSupport.<javafx.scene.control.MenuItem>field(map.view, "exportPdfButton")
-                        .fire();
+                FxTestSupport.<MenuItem>field(map.view, "exportPdfButton").fire();
                 return job.get().render(20_000, 20_000);
             });
             FxTestSupport.runOnFx(() -> openPreview(map, file));
@@ -184,7 +189,7 @@ class ProjectMapCardsFxTest {
                 // The card stands well clear of the columns, right of the map: only it and its connector are there.
                 card.relocate(offsetX + (mapRight + 300) * zoom, card.getLayoutY());
                 map.view.layout();
-                javafx.geometry.Bounds drawn = card.getBoundsInParent();
+                Bounds drawn = card.getBoundsInParent();
 
                 ProjectMapOutput.Rendered with = job.get().render(20_000, 20_000);
 
@@ -232,8 +237,7 @@ class ProjectMapCardsFxTest {
                 AtomicReference<ProjectMapOutput> job = new AtomicReference<>();
                 map.view.setOutputActions(ignored -> {}, job::set);
                 FxTestSupport.call(map.view, "setOutputEnabled", new Class<?>[] {boolean.class}, true);
-                FxTestSupport.<javafx.scene.control.MenuItem>field(map.view, "exportPdfButton")
-                        .fire();
+                FxTestSupport.<MenuItem>field(map.view, "exportPdfButton").fire();
                 assertFalse(job.get().landscape(), "one tall column belongs on a portrait page");
                 ProjectMapOutput.Rendered rendered = job.get().render(540, 720);
 
@@ -281,7 +285,7 @@ class ProjectMapCardsFxTest {
                 statuses.add(message);
             }
         };
-        AtomicReference<java.io.File> destination = new AtomicReference<>();
+        AtomicReference<File> destination = new AtomicReference<>();
         AtomicInteger renders = new AtomicInteger();
         ExportCoordinator[] exports = new ExportCoordinator[1];
         try {
@@ -293,8 +297,7 @@ class ProjectMapCardsFxTest {
                 AtomicReference<ProjectMapOutput> job = new AtomicReference<>();
                 map.view.setOutputActions(ignored -> {}, job::set);
                 FxTestSupport.call(map.view, "setOutputEnabled", new Class<?>[] {boolean.class}, true);
-                FxTestSupport.<javafx.scene.control.MenuItem>field(map.view, "exportPdfButton")
-                        .fire();
+                FxTestSupport.<MenuItem>field(map.view, "exportPdfButton").fire();
                 ProjectMapOutput counting = new ProjectMapOutput() {
                     @Override
                     public boolean landscape() {
@@ -785,8 +788,8 @@ class ProjectMapCardsFxTest {
                 }
 
                 // A sheet saves an edit as a note card does, and a blank one comes back.
-                TextArea editor = (TextArea)
-                        ((javafx.scene.layout.VBox) sheets.get(1)).getChildren().getLast();
+                TextArea editor =
+                        (TextArea) ((VBox) sheets.get(1)).getChildren().getLast();
                 assertEquals("on line seven", editor.getText());
                 editor.setText("revised");
                 saveWithShortcut(editor);
@@ -796,12 +799,10 @@ class ProjectMapCardsFxTest {
                 assertEquals("revised", editor.getText());
                 assertEquals(List.of(tr("status.projectMap.noteBlankRestored")), statuses);
 
-                FxTestSupport.<javafx.scene.control.CheckMenuItem>field(map.view, "hideOpenNotes")
-                        .setSelected(true);
+                FxTestSupport.<CheckMenuItem>field(map.view, "hideOpenNotes").setSelected(true);
                 assertTrue(sheets.stream().noneMatch(Region::isVisible), "Hide all open Personal Notes hides them too");
                 assertTrue(card.noteSpans().isEmpty(), "and their marks");
-                FxTestSupport.<javafx.scene.control.CheckMenuItem>field(map.view, "hideOpenNotes")
-                        .setSelected(false);
+                FxTestSupport.<CheckMenuItem>field(map.view, "hideOpenNotes").setSelected(false);
                 assertTrue(sheets.stream().allMatch(Region::isVisible));
                 assertEquals(2, card.noteSpans().size());
 
@@ -820,8 +821,7 @@ class ProjectMapCardsFxTest {
 
                 // A sheet's × closes that one note on the card; the note stays in the store.
                 List<Region> three = stickies(map);
-                javafx.scene.control.Button close =
-                        (javafx.scene.control.Button) three.get(0).lookup(".project-map-sticky-note-close");
+                Button close = (Button) three.get(0).lookup(".project-map-sticky-note-close");
                 assertNotNull(close, "each sheet has a ×");
                 assertEquals(tr("project.map.sticky.closeHelp"), close.getAccessibleText());
                 assertEquals(close.getAccessibleText(), ControlNames.tipText(close), "one name for both");
@@ -832,7 +832,7 @@ class ProjectMapCardsFxTest {
                 map.view.refreshStates(); // a refresh from the store does not bring it back
                 assertEquals(2, stickies(map).size());
                 for (Region sheet : List.copyOf(stickies(map))) {
-                    ((javafx.scene.control.Button) sheet.lookup(".project-map-sticky-note-close")).fire();
+                    ((Button) sheet.lookup(".project-map-sticky-note-close")).fire();
                 }
                 assertTrue(stickies(map).isEmpty(), "the last one closed takes them all off");
                 assertFalse(card.notesShown(), "and turns the Notes button off");
@@ -982,7 +982,7 @@ class ProjectMapCardsFxTest {
             Region surface = FxTestSupport.callOnFx(() -> FxTestSupport.field(mapView, "surface"));
             FxTestSupport.runOnFx(() -> {
                 panel.openMapWindow(false);
-                javafx.stage.Stage window = panel.mapWindow().stage();
+                Stage window = panel.mapWindow().stage();
                 window.getScene().getStylesheets().add(stylesheet());
                 window.setWidth(1_200);
                 window.setHeight(800);
@@ -1017,8 +1017,7 @@ class ProjectMapCardsFxTest {
     // --- Helpers -----------------------------------------------------------------------------------------
 
     /** A Project Map in a scene of its own, listing {@link #root} from disk. */
-    private record MapFixture(
-            ProjectMapView view, Scene scene, Region surface, StackPane host, javafx.stage.Stage[] stage) {
+    private record MapFixture(ProjectMapView view, Scene scene, Region surface, StackPane host, Stage[] stage) {
         void close() throws Exception {
             FxTestSupport.runOnFx(() -> {
                 view.dispose();
@@ -1031,7 +1030,7 @@ class ProjectMapCardsFxTest {
 
     /** Puts a map's scene in a shown window, for the tests that need a focus owner. */
     private static void showWindow(MapFixture map) {
-        javafx.stage.Stage stage = new javafx.stage.Stage();
+        Stage stage = new Stage();
         stage.setScene(map.scene);
         stage.show();
         map.stage[0] = stage;
@@ -1059,7 +1058,7 @@ class ProjectMapCardsFxTest {
             }
             Region surface = FxTestSupport.field(view, "surface");
             return new MapFixture(
-                    view, scene, surface, (StackPane) view.getChildren().getLast(), new javafx.stage.Stage[1]);
+                    view, scene, surface, (StackPane) view.getChildren().getLast(), new Stage[1]);
         });
     }
 
@@ -1113,13 +1112,13 @@ class ProjectMapCardsFxTest {
         return map.host.getChildren().stream()
                 .filter(node -> node.getStyleClass().contains("project-map-sticky-note"))
                 .map(Region.class::cast)
-                .sorted(java.util.Comparator.comparingDouble(Region::getLayoutY))
+                .sorted(Comparator.comparingDouble(Region::getLayoutY))
                 .toList();
     }
 
     private static TextArea noteEditor(MapFixture map, Path path) {
         VBox notes = FxTestSupport.field(noteCards(map).get(path), "notes");
-        return (TextArea) notes.getChildren().stream() // after its heading (review C14)
+        return (TextArea) notes.getChildren().stream() // after its heading
                 .filter(TextArea.class::isInstance)
                 .findFirst()
                 .orElseThrow();
@@ -1186,7 +1185,7 @@ class ProjectMapCardsFxTest {
 
     private static void setField(Object target, String name, double value) {
         try {
-            java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+            Field field = target.getClass().getDeclaredField(name);
             field.setAccessible(true);
             field.setDouble(target, value);
         } catch (ReflectiveOperationException e) {

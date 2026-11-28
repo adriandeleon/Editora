@@ -1,5 +1,6 @@
 package com.editora.editor;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -162,7 +163,7 @@ class PythonGrammarTest {
     void thePatchedGrammarSaysWhereItCameFromAndWhatChanged() throws Exception {
         // Review 2 D111: a refresh of the bundled grammars must not silently drop the local patch.
         try (var in = GrammarRegistry.class.getResourceAsStream("/com/editora/grammars/python.tmLanguage.json")) {
-            String json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            String json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             assertTrue(json.contains("\"information_for_contributors\""), "a provenance header");
             for (String change : List.of("PEP 695", "PEP 750", "strftime", "match/case", "PEP 614")) {
                 assertTrue(json.contains(change), "the header lists " + change);

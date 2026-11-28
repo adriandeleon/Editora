@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.nio.file.Path;
 import java.util.Map;
 
+import com.google.gson.Gson;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.jsonrpc.json.MessageJsonHandler;
 
@@ -33,7 +34,7 @@ public final class LemminxPayloads {
                 + " \"ignoreIfExists\": true}, \"kind\": \"create\"}, {\"textDocument\": {\"version\": 0, \"uri\":"
                 + " \"DIR/nogrammar.dtd\"}, \"edits\": [{\"range\": {\"start\": {\"line\": 0, \"character\": 0},"
                 + " \"end\": {\"line\": 0, \"character\": 0}}, \"newText\": "
-                + new com.google.gson.Gson().toJson(NOGRAMMAR_DTD)
+                + new Gson().toJson(NOGRAMMAR_DTD)
                 + "}]}, {\"textDocument\": {\"version\": 1, \"uri\": \"DIR/nogrammar.xml\"}, \"edits\": [{\"range\":"
                 + " {\"start\": {\"line\": 1, \"character\": 0}, \"end\": {\"line\": 1, \"character\": 0}},"
                 + " \"newText\": \"<!DOCTYPE config SYSTEM \\\"nogrammar.dtd\\\">\\n\"}]}]}";

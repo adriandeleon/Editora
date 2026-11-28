@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -189,7 +190,7 @@ class TabHeaderDropFxTest {
     /** Delivers a drop of {@code dragged} on {@code target}'s header: its right half when {@code after}. */
     private void drop(Tab dragged, Tab target, boolean after) {
         try {
-            java.lang.reflect.Field inFlight = TabHeaders.class.getDeclaredField("draggedTab");
+            Field inFlight = TabHeaders.class.getDeclaredField("draggedTab");
             inFlight.setAccessible(true);
             inFlight.set(FxTestSupport.field(fx.controller, "tabHeaders"), dragged);
             Node header = target.getGraphic();

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A preview's parse error names its line and column and jumps there (XML review C15). */
+/** A preview's parse error names its line and column and jumps there. */
 @Tag("fx")
 class ParseErrorViewFxTest {
 

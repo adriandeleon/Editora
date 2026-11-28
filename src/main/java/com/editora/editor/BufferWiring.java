@@ -22,6 +22,7 @@ import com.editora.editor.markdown.PreviewSurfaces;
 import com.editora.editor.minimap.Minimap;
 import com.editora.editor.spell.SpellCheckOverlay;
 import com.editora.editor.undo.UndoMerge;
+import com.editora.perf.OffFx;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.TwoDimensional.Bias;
 
@@ -393,23 +394,22 @@ final class BufferWiring {
                     a.moveTo(off);
                     a.requestFocus();
                     Runnable go = b.lspGotoDefinitionAction;
-                    javafx.application.Platform.runLater(go::run);
+                    Platform.runLater(go::run);
                     e.consume();
                 } else if (HtmlLinks.isHtml(b.language)) {
                     // An HTML link without a server (B6): the page is parsed whole, so the link is looked for off
-                    // the FX thread (perf review 2026-11-23 E11) and followed when it lands, if nothing was typed.
+                    // the FX thread and followed when it lands, if nothing was typed.
                     long version = b.docVersion;
                     DocumentText page = DocumentText.of(a);
-                    com.editora.perf.OffFx.then(
-                            EditorBuffer.HTML_LINK_CLICK_SITE, () -> HtmlLinks.at(page.text(), off), found -> {
-                                if (b.docVersion != version || b.isDisposed() || !found.ok() || found.value() == null) {
-                                    return;
-                                }
-                                a.moveTo(off);
-                                a.requestFocus();
-                                Runnable go = b.lspGotoDefinitionAction;
-                                javafx.application.Platform.runLater(go::run);
-                            });
+                    OffFx.then(EditorBuffer.HTML_LINK_CLICK_SITE, () -> HtmlLinks.at(page.text(), off), found -> {
+                        if (b.docVersion != version || b.isDisposed() || !found.ok() || found.value() == null) {
+                            return;
+                        }
+                        a.moveTo(off);
+                        a.requestFocus();
+                        Runnable go = b.lspGotoDefinitionAction;
+                        Platform.runLater(go::run);
+                    });
                 }
             } catch (RuntimeException ignored) {
                 // hit-test off the text — ignore
@@ -420,10 +420,10 @@ final class BufferWiring {
     void installOverlays() {
         b.columnRuler.heightProperty().bind(b.root.heightProperty());
         // A bottom tool window opening (Problems, Run) shrinks the editor from below and the caret line could
-        // drop out of view; keep it in view when it was in view before (Java review A20).
+        // drop out of view; keep it in view when it was in view before.
         b.area.heightProperty().addListener((obs, old, now) -> {
             if (now.doubleValue() < old.doubleValue() && JumpReveal.caretParagraphVisible(b.area)) {
-                javafx.application.Platform.runLater(b.area::requestFollowCaret);
+                Platform.runLater(b.area::requestFollowCaret);
             }
         });
         // Re-measure the ruler whenever the rendered text moves: horizontal scroll, and any layout

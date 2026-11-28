@@ -1,12 +1,18 @@
 package com.editora.editor.http;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.editora.completion.Completion;
 import com.editora.editor.markdown.MarkdownCompletions;
+import com.editora.http.HttpEnv;
 import com.editora.http.HttpVariableIndex;
 import com.editora.i18n.Messages;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -79,8 +85,7 @@ class HttpCompletionsTest {
             users.append(i == 0 ? "" : ",").append("{\"id\":").append(i).append(",\"address\":{\"city\":\"c\"}}");
         }
         String env = "{\"dev\":{\"host\":\"http://h\",\"users\":" + users + "]}}";
-        HttpVariableIndex.Context ctx =
-                new HttpVariableIndex.Context(com.editora.http.HttpEnv.merged(env, null, "dev"), null);
+        HttpVariableIndex.Context ctx = new HttpVariableIndex.Context(HttpEnv.merged(env, null, "dev"), null);
         String doc = "# @name login\nPOST {{host}}/login\n\n###\nGET {{host}}/x?u=\n";
         List<String> rows = inserts(HttpCompletions.offer(doc, 4, "GET {{host}}/x?u={{", "", ctx));
         assertTrue(rows.contains("login.response."), rows.toString());
@@ -93,11 +98,10 @@ class HttpCompletionsTest {
     }
 
     @Test
-    void theDotenvKeysComeFromTheContextNotFromAFileRead(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Files.writeString(dir.resolve(".env"), "API_KEY=x\n");
+    void theDotenvKeysComeFromTheContextNotFromAFileRead(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve(".env"), "API_KEY=x\n");
         HttpVariableIndex.Context ctx = new HttpVariableIndex.Context(Map.of(), dir);
-        java.nio.file.Files.delete(dir.resolve(".env")); // the popup must not go back to the disk (FX thread)
+        Files.delete(dir.resolve(".env")); // the popup must not go back to the disk (FX thread)
         List<String> rows = inserts(HttpCompletions.offer("GET {{\n", 0, "GET {{$dot", "", ctx));
         assertEquals(List.of("$dotenv API_KEY}}"), rows);
     }
@@ -109,18 +113,17 @@ class HttpCompletionsTest {
     }
 
     @Test
-    void aDotenvLinkedOutOfTheFolderListsNoKeys(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tmp)
-            throws Exception {
-        java.nio.file.Path outside = java.nio.file.Files.createDirectories(tmp.resolve("home"));
-        java.nio.file.Files.writeString(outside.resolve("credentials"), "AWS_SECRET_ACCESS_KEY=fake\n");
-        java.nio.file.Path repo = java.nio.file.Files.createDirectories(tmp.resolve("repo"));
+    void aDotenvLinkedOutOfTheFolderListsNoKeys(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+        Path outside = Files.createDirectories(tmp.resolve("home"));
+        Files.writeString(outside.resolve("credentials"), "AWS_SECRET_ACCESS_KEY=fake\n");
+        Path repo = Files.createDirectories(tmp.resolve("repo"));
         try {
-            java.nio.file.Files.createSymbolicLink(repo.resolve(".env"), outside.resolve("credentials"));
-        } catch (UnsupportedOperationException | java.io.IOException noLinks) {
-            org.junit.jupiter.api.Assumptions.abort("no symbolic links here");
+            Files.createSymbolicLink(repo.resolve(".env"), outside.resolve("credentials"));
+        } catch (UnsupportedOperationException | IOException noLinks) {
+            Assumptions.abort("no symbolic links here");
         }
         HttpVariableIndex.Context ctx = new HttpVariableIndex.Context(Map.of(), repo);
-        assertEquals(java.util.Set.of(), ctx.dotenvKeys());
+        assertEquals(Set.of(), ctx.dotenvKeys());
         assertNull(HttpCompletions.offer("GET {{\n", 0, "GET {{$dotenv", "", ctx));
     }
 }

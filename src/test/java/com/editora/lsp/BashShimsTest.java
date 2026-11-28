@@ -7,12 +7,17 @@ import java.util.Map;
 
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.Command;
+import org.eclipse.lsp4j.CreateFile;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.ResourceOperation;
+import org.eclipse.lsp4j.SnippetTextEdit;
+import org.eclipse.lsp4j.TextDocumentEdit;
 import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.Test;
@@ -22,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The pure halves of the Bash server workarounds (Bash review B2, B7, C4). */
+/** The pure halves of the Bash server workarounds. */
 class BashShimsTest {
 
     private static Range range(int l1, int c1, int l2, int c2) {
@@ -150,21 +155,19 @@ class BashShimsTest {
         diagnostics.add(null);
         diagnostics.add(shellcheck(range(0, 10, 0, 12)));
         fix.setDiagnostics(diagnostics);
-        List<Either<TextEdit, org.eclipse.lsp4j.SnippetTextEdit>> mine = new ArrayList<>();
+        List<Either<TextEdit, SnippetTextEdit>> mine = new ArrayList<>();
         mine.add(Either.forLeft(new TextEdit(range(0, 10, 0, 10), "\"")));
         mine.add(null);
-        var here = new org.eclipse.lsp4j.TextDocumentEdit(
-                new org.eclipse.lsp4j.VersionedTextDocumentIdentifier(uri, 1), mine);
-        var elsewhere = new org.eclipse.lsp4j.TextDocumentEdit(
-                new org.eclipse.lsp4j.VersionedTextDocumentIdentifier("file:///p/other.sh", 1),
+        var here = new TextDocumentEdit(new VersionedTextDocumentIdentifier(uri, 1), mine);
+        var elsewhere = new TextDocumentEdit(
+                new VersionedTextDocumentIdentifier("file:///p/other.sh", 1),
                 List.of(Either.forLeft(new TextEdit(range(0, 10, 0, 10), "\""))));
-        var noDocument = new org.eclipse.lsp4j.TextDocumentEdit();
-        List<Either<org.eclipse.lsp4j.TextDocumentEdit, org.eclipse.lsp4j.ResourceOperation>> changes =
-                new ArrayList<>();
+        var noDocument = new TextDocumentEdit();
+        List<Either<TextDocumentEdit, ResourceOperation>> changes = new ArrayList<>();
         changes.add(Either.forLeft(here));
         changes.add(Either.forLeft(elsewhere));
         changes.add(Either.forLeft(noDocument));
-        changes.add(Either.forRight(new org.eclipse.lsp4j.CreateFile("file:///p/new.sh")));
+        changes.add(Either.forRight(new CreateFile("file:///p/new.sh")));
         changes.add(null);
         WorkspaceEdit edit = new WorkspaceEdit();
         edit.setDocumentChanges(changes);

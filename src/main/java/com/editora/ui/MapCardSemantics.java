@@ -10,7 +10,7 @@ import org.fxmisc.richtext.model.StyleSpans;
 import org.fxmisc.richtext.model.StyleSpansBuilder;
 
 /**
- * A code card's colours with the language server's semantic tokens laid over them (Map code browser round 2), as the
+ * A code card's colours with the language server's semantic tokens laid over them, as the
  * editor lays them over its TextMate colours: a token's classes win where it stands. The tokens are the file's; the
  * card shows the file from its line {@code firstLine} (a declaration card) or from its first. Pure.
  */

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.function.DoubleSupplier;
 
 import javafx.animation.PauseTransition;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.AccessibleAttribute;
 import javafx.scene.AccessibleRole;
@@ -261,9 +262,7 @@ final class PrefixKeyHint {
         grid.getChildren().setAll(cells);
         if (card.getParent() instanceof StackPane stack) {
             StackPane.setMargin(
-                    card,
-                    new javafx.geometry.Insets(
-                            0, UiZoom.px(16), bottomInset.getAsDouble() + UiZoom.px(6), UiZoom.px(16)));
+                    card, new Insets(0, UiZoom.px(16), bottomInset.getAsDouble() + UiZoom.px(6), UiZoom.px(16)));
             card.applyCss();
             double cellWidth = 0;
             double cellHeight = 0;

@@ -1,5 +1,7 @@
 package com.editora.ai;
 
+import java.util.List;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
@@ -16,8 +18,8 @@ class AiRequestsTest {
     void lmStudioUsesOpenAiRequestsIncludingPingAndCompletion() {
         assertEquals(AiProvider.LMSTUDIO, AiProvider.from(" LMSTUDIO "));
         assertTrue(!AiProvider.LMSTUDIO.requiresApiKey());
-        ObjectNode request = AiRequests.requestFor(
-                m, AiProvider.LMSTUDIO, "local/model", "system", "user", 128, java.util.List.of("\n"));
+        ObjectNode request =
+                AiRequests.requestFor(m, AiProvider.LMSTUDIO, "local/model", "system", "user", 128, List.of("\n"));
         assertEquals("local/model", request.path("model").asText());
         assertEquals("system", request.path("messages").get(0).path("role").asText());
         assertTrue(!request.has("system"));
@@ -70,7 +72,7 @@ class AiRequestsTest {
     @Test
     void completionRequestCarriesStopSequencesAndCap() {
         ObjectNode r = AiRequests.streamingRequest(
-                m, "claude-haiku-4-5", "sys", "u", AiRequests.COMPLETION_MAX_TOKENS, java.util.List.of("\n"));
+                m, "claude-haiku-4-5", "sys", "u", AiRequests.COMPLETION_MAX_TOKENS, List.of("\n"));
         assertEquals(AiRequests.COMPLETION_MAX_TOKENS, r.get("max_tokens").asInt());
         assertEquals("\n", r.get("stop_sequences").get(0).asText());
         // the 4-arg form omits stop_sequences entirely

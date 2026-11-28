@@ -1,5 +1,6 @@
 package com.editora.template;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -305,7 +306,7 @@ public final class TemplateEngine {
         Path resolved;
         try {
             resolved = base.resolve(rel).normalize();
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return null;
         }
         if (!resolved.startsWith(base) || resolved.equals(base)) {

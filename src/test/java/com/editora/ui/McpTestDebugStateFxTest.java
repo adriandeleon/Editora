@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.List;
@@ -58,7 +59,7 @@ class McpTestDebugStateFxTest {
         bad.setStatus(TestStatus.FAILED);
         bad.setFailureMessage("expected 1 but was 2");
         bad.setStackTrace("x".repeat(WindowMcpBridge.TEST_TEXT_LIMIT + 10));
-        java.lang.reflect.Field current = TestRunCoordinator.class.getDeclaredField("currentRun");
+        Field current = TestRunCoordinator.class.getDeclaredField("currentRun");
         current.setAccessible(true);
         FxTestSupport.runOnFx(() -> {
             try {

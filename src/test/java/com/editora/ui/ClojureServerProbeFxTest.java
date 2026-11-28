@@ -3,9 +3,11 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.install.InstallCatalog;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
@@ -42,12 +44,12 @@ class ClojureServerProbeFxTest {
                 var s = fx.shared.getSettings();
                 s.setLspSupport(true);
                 s.setClojureLspEnabled(true);
-                s.setClojureLspCommand(com.editora.install.InstallCatalog.quoteCommandPath(server));
+                s.setClojureLspCommand(InstallCatalog.quoteCommandPath(server));
             });
             FxTestSupport.runOnFx(() -> c.openAndNavigate(core, 1));
             LspCoordinator lsp = FxTestSupport.field(c, "lspCoordinator");
             FxTestSupport.runOnFx(() -> FxTestSupport.call(lsp, "applySupport", new Class<?>[] {}));
-            List<List<LspDiagnostic>> last = new java.util.ArrayList<>(List.of(List.of()));
+            List<List<LspDiagnostic>> last = new ArrayList<>(List.of(List.of()));
             boolean found = EventuallyFx.holdsWithin(Duration.ofSeconds(120), () -> {
                 Map<Path, List<LspDiagnostic>> problems =
                         FxTestSupport.callOnFx(() -> FxTestSupport.field(lsp, "problems"));

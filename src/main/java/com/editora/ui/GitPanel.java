@@ -1,20 +1,25 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
@@ -33,6 +38,7 @@ import javafx.scene.layout.VBox;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.git.CommitMessages;
 import com.editora.git.GitConflicts;
@@ -86,13 +92,13 @@ public final class GitPanel extends VBox implements ToolWindowContent {
          * Commits the index with {@code message}. {@code onDone} must be called once, on the FX thread, with
          * whether a commit was made — until then the panel treats the commit as running.
          */
-        void commit(String message, java.util.function.Consumer<Boolean> onDone);
+        void commit(String message, Consumer<Boolean> onDone);
 
         /**
          * Commits with the options of the Commit window: amend, sign-off, and a push afterwards. The default
          * is the plain {@link #commit(String, java.util.function.Consumer)}.
          */
-        default void commit(CommitRequest request, java.util.function.Consumer<Boolean> onDone) {
+        default void commit(CommitRequest request, Consumer<Boolean> onDone) {
             commit(request.message(), onDone);
         }
 
@@ -103,7 +109,7 @@ public final class GitPanel extends VBox implements ToolWindowContent {
          * Amend was switched on: answers with the commit that would be amended, or {@code null} (having said
          * why) when there is none to amend — a branch with no commits, an operation in progress.
          */
-        default void amendTarget(java.util.function.Consumer<GitService.HeadCommit> onResult) {
+        default void amendTarget(Consumer<GitService.HeadCommit> onResult) {
             onResult.accept(null);
         }
 
@@ -284,7 +290,7 @@ public final class GitPanel extends VBox implements ToolWindowContent {
     /** A commit is running (hooks can take minutes): no second one may start until it reports back. */
     private boolean committing;
     /** Groups the user collapsed; a status update rebuilds the rows but must not reopen them. */
-    private final java.util.EnumSet<Group> collapsed = java.util.EnumSet.noneOf(Group.class);
+    private final EnumSet<Group> collapsed = EnumSet.noneOf(Group.class);
 
     private final StackPane placeholderPane;
     private final Label placeholder = new Label(tr("gitpanel.placeholder"));
@@ -304,7 +310,7 @@ public final class GitPanel extends VBox implements ToolWindowContent {
         HBox.setHgrow(branchLabel, Priority.ALWAYS);
         // The branch name keeps a readable minimum; its full text is in the tooltip.
         UiZoom.minWidth(branchLabel, BRANCH_MIN_WIDTH);
-        branchLabel.setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+        branchLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
         Tooltip branchTip = ControlNames.tooltip();
         branchTip.textProperty().bind(branchLabel.textProperty());
         branchLabel.setTooltip(branchTip);
@@ -393,7 +399,7 @@ public final class GitPanel extends VBox implements ToolWindowContent {
             TreeItem<Row> focused =
                     tree.getFocusModel() == null ? null : tree.getFocusModel().getFocusedItem();
             if (focused != null && focused.getValue() != null) {
-                javafx.geometry.Point2D at = RowContextMenu.menuPoint(tree, tree.getRow(focused), e);
+                Point2D at = RowContextMenu.menuPoint(tree, tree.getRow(focused), e);
                 showMenu(tree, focused, at.getX(), at.getY());
                 e.consume();
             }
@@ -469,7 +475,7 @@ public final class GitPanel extends VBox implements ToolWindowContent {
         operationBanner.getStyleClass().add("git-operation-banner");
         operationLabel.getStyleClass().add("git-operation-label");
         operationLabel.setWrapText(true);
-        operationLabel.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE); // wrap, never clip a line
+        operationLabel.setMinHeight(Region.USE_PREF_SIZE); // wrap, never clip a line
         continueButton.getStyleClass().add("git-operation-continue");
         continueButton.setOnAction(e -> actions.continueOperation());
         skipButton.getStyleClass().add("git-operation-skip");
@@ -495,12 +501,12 @@ public final class GitPanel extends VBox implements ToolWindowContent {
     }
 
     /** A compact, legible icon button for the panel toolbar (graphic + tooltip, no truncated text). */
-    private static Button iconButton(javafx.scene.Node icon, String tip, Runnable action) {
+    private static Button iconButton(Node icon, String tip, Runnable action) {
         return Icons.toolbarButton(icon, tip, action, "flat", "git-toolbar-button"); // tooltip + accessible name
     }
 
     /** A toolbar button that runs {@code commandId}: named after the command, with its live chord. */
-    private static Button commandButton(javafx.scene.Node icon, String commandId, Runnable action) {
+    private static Button commandButton(Node icon, String commandId, Runnable action) {
         return CommandTips.name(iconButton(icon, CommandTips.title(commandId), action), commandId);
     }
 
@@ -798,7 +804,7 @@ public final class GitPanel extends VBox implements ToolWindowContent {
     private void fillHistoryMenu() {
         List<String> history = actions.messageHistory();
         if (history.isEmpty()) {
-            MenuItem none = com.editora.editor.RowReasons.placeholder(new MenuItem(tr("gitpanel.historyEmpty")));
+            MenuItem none = RowReasons.placeholder(new MenuItem(tr("gitpanel.historyEmpty")));
             historyButton.getItems().setAll(none);
             return;
         }
@@ -951,8 +957,8 @@ public final class GitPanel extends VBox implements ToolWindowContent {
             updateBanner();
             updateCommitEnabled();
             reviewButton.setDisable(true);
-            com.editora.editor.RowReasons.because(reviewWorkingItem, "row.unavailable.noRepository");
-            com.editora.editor.RowReasons.because(reviewStagedItem, "row.unavailable.noRepository");
+            RowReasons.because(reviewWorkingItem, "row.unavailable.noRepository");
+            RowReasons.because(reviewStagedItem, "row.unavailable.noRepository");
             getChildren().setAll(placeholderPane);
             return;
         }
@@ -969,8 +975,8 @@ public final class GitPanel extends VBox implements ToolWindowContent {
         conflicts = GitConflicts.unmerged(status).size();
         updateBanner();
         boolean hasWorking = status.files().stream().anyMatch(file -> file.unstaged() || file.untracked());
-        com.editora.editor.RowReasons.when(reviewStagedItem, hasStaged, "row.unavailable.nothingStaged");
-        com.editora.editor.RowReasons.when(reviewWorkingItem, hasWorking, "row.unavailable.nothingUnstaged");
+        RowReasons.when(reviewStagedItem, hasStaged, "row.unavailable.nothingStaged");
+        RowReasons.when(reviewWorkingItem, hasWorking, "row.unavailable.nothingUnstaged");
         reviewButton.setDisable(!hasStaged && !hasWorking);
         signOffCheck.setSelected(actions.signOff());
         if (amendCheck.isSelected() && (operation.inProgress() || conflicts > 0)) {
@@ -1754,7 +1760,7 @@ public final class GitPanel extends VBox implements ToolWindowContent {
             fileRow.setMouseTransparent(true);
             pathLabel.setMinWidth(0);
             pathLabel.setMaxWidth(Double.MAX_VALUE);
-            pathLabel.setTextOverrun(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS);
+            pathLabel.setTextOverrun(OverrunStyle.LEADING_ELLIPSIS);
             // The path is drawn in the cell's own colour — status tint, selection — like the text it replaces.
             pathLabel.textFillProperty().bind(textFillProperty());
             HBox.setHgrow(pathLabel, Priority.ALWAYS);
@@ -1771,7 +1777,7 @@ public final class GitPanel extends VBox implements ToolWindowContent {
             // Cells are recycled: a group row or an empty one must not keep the path of the file row this
             // cell showed before.
             setTooltip(null);
-            setContentDisplay(javafx.scene.control.ContentDisplay.LEFT);
+            setContentDisplay(ContentDisplay.LEFT);
             if (empty || item == null) {
                 setText(null);
                 setGraphic(null);
@@ -1781,14 +1787,14 @@ public final class GitPanel extends VBox implements ToolWindowContent {
                 setText(tr(g.group().key) + " (" + g.count() + ")");
                 getStyleClass().add("git-group-row");
                 setGraphic(null);
-                setTextOverrun(javafx.scene.control.OverrunStyle.ELLIPSIS);
+                setTextOverrun(OverrunStyle.ELLIPSIS);
             } else if (item instanceof FileRow f) {
                 FileEntry e = f.entry();
                 // The cell keeps the path as its text (what assistive technology reads), but draws the row
                 // itself: the status letter can be bold on its own, and the line counts sit at the right edge.
                 setText(e.path());
-                setTextOverrun(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS);
-                setContentDisplay(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY);
+                setTextOverrun(OverrunStyle.LEADING_ELLIPSIS);
+                setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
                 // Elide the leading directories, so the file name — the part that identifies the row —
                 // stays visible; the tooltip below has the whole path.
                 pathLabel.setText(e.path());

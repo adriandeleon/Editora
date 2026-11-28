@@ -1,8 +1,10 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import javafx.event.Event;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
@@ -38,7 +40,7 @@ class ProjectPanelFilterEnterFxTest {
             FxTestSupport.runOnFx(() -> r.filter.setText("helper"));
             r.await("the search result", () -> r.item(r.helper) != null);
 
-            FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(r.filter, key(KeyCode.ENTER)));
+            FxTestSupport.runOnFx(() -> Event.fireEvent(r.filter, key(KeyCode.ENTER)));
 
             FxTestSupport.runOnFx(() -> {
                 assertEquals(List.of(r.helper), r.opened, "filter, Enter: the match opens");
@@ -56,9 +58,9 @@ class ProjectPanelFilterEnterFxTest {
             FxTestSupport.runOnFx(() -> {
                 assertTrue(r.rows().size() >= 3, "several matches: " + r.rows());
                 assertEquals(r.tree.getTreeItem(1).getValue(), r.selected(), "the first match, not the root row");
-                javafx.event.Event.fireEvent(r.filter, key(KeyCode.DOWN));
+                Event.fireEvent(r.filter, key(KeyCode.DOWN));
                 assertEquals(r.tree.getTreeItem(2).getValue(), r.selected());
-                javafx.event.Event.fireEvent(r.filter, key(KeyCode.ENTER));
+                Event.fireEvent(r.filter, key(KeyCode.ENTER));
                 assertEquals(List.of(r.tree.getTreeItem(2).getValue()), r.opened);
             });
         }
@@ -74,7 +76,7 @@ class ProjectPanelFilterEnterFxTest {
 
             FxTestSupport.runOnFx(() -> {
                 assertNull(r.selected(), "the highlight of the previous result is gone with it");
-                javafx.event.Event.fireEvent(r.filter, key(KeyCode.ENTER));
+                Event.fireEvent(r.filter, key(KeyCode.ENTER));
                 assertTrue(r.opened.isEmpty());
             });
         }
@@ -92,8 +94,8 @@ class ProjectPanelFilterEnterFxTest {
             for (int level = 0; level < 30; level++) {
                 deep = deep.resolve("d" + level);
             }
-            java.nio.file.Files.createDirectories(deep);
-            Path bottom = java.nio.file.Files.writeString(deep.resolve("Bottom.java"), "class Bottom {}");
+            Files.createDirectories(deep);
+            Path bottom = Files.writeString(deep.resolve("Bottom.java"), "class Bottom {}");
             FxTestSupport.runOnFx(() -> r.filter.setText("Bottom"));
             r.await("the deep file", () -> r.item(bottom) != null);
             ProjectIndex index = FxTestSupport.callOnFx(r.panel::projectIndex);
@@ -103,7 +105,7 @@ class ProjectPanelFilterEnterFxTest {
                             .contains(bottom),
                     "the filter listed the index's list");
 
-            Path added = java.nio.file.Files.writeString(r.root.resolve("Added.java"), "class Added {}");
+            Path added = Files.writeString(r.root.resolve("Added.java"), "class Added {}");
             FxTestSupport.runOnFx(() -> r.panel.noteLocalWrite(added)); // what a first save tells the panel
             FxTestSupport.runOnFx(() -> r.filter.setText("Added"));
             r.await("the saved file", () -> r.item(added) != null);

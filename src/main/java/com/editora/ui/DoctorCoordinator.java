@@ -1,34 +1,92 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
+import javafx.application.Platform;
+
+import com.editora.AppInfo;
+import com.editora.Os;
 import com.editora.agent.AcpAgentRegistry;
+import com.editora.ai.AiProvider;
+import com.editora.build.BuildTool;
 import com.editora.config.Settings;
+import com.editora.container.ContainerEngine;
+import com.editora.crypto.Gpg;
+import com.editora.crypto.Pinentry;
+import com.editora.dap.DapManager;
 import com.editora.dap.DapServerRegistry;
 import com.editora.dap.DebugAdapterLocator;
+import com.editora.dap.DebugLanguages;
+import com.editora.dap.JsAdapterNode;
 import com.editora.diagram.DiagramKind;
+import com.editora.diagram.DiagramService;
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorNeeds;
 import com.editora.doctor.DoctorProbes;
 import com.editora.doctor.DoctorRules;
 import com.editora.doctor.DoctorService;
+import com.editora.doctor.DoctorStatus;
+import com.editora.doctor.NodeRuntimeRow;
+import com.editora.format.PythonFormatter;
 import com.editora.git.GitService;
+import com.editora.github.GhVersion;
 import com.editora.github.GitHubService;
+import com.editora.http.HttpNodeChoice;
+import com.editora.http.HttpScripts;
+import com.editora.http.NodeResponseScripts;
 import com.editora.install.InstallCatalog;
 import com.editora.install.LatestVersions;
+import com.editora.install.MavenServerInstall;
+import com.editora.install.NpmServerBins;
 import com.editora.install.PinnedVersions;
+import com.editora.install.TypeScriptServerInstall;
+import com.editora.install.VersionFloor;
+import com.editora.install.Versions;
+import com.editora.install.WebServerInstall;
+import com.editora.install.XmlServerInstall;
+import com.editora.io.WatchServices;
+import com.editora.lsp.JavaRuntimes;
+import com.editora.lsp.LemminxMavenGuard;
+import com.editora.lsp.LspManager;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.TypeScriptServer;
+import com.editora.lsp.XmlSchemaCache;
+import com.editora.lsp.XmlServerSettings;
+import com.editora.maven.MavenPluginGoals;
+import com.editora.mermaid.MaidLocator;
+import com.editora.mermaid.MermaidService;
+import com.editora.perf.OffFx;
+import com.editora.plugin.PluginDescriptor;
+import com.editora.plugin.PluginManager;
+import com.editora.process.ConfiguredCommand;
 import com.editora.process.ElevatedSave;
+import com.editora.process.ExecTarget;
+import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRunner;
+import com.editora.run.JdkToolchain;
+import com.editora.run.NodeRuntimes;
+import com.editora.run.PythonInterpreters;
+import com.editora.run.PythonLaunch;
 import com.editora.run.RunService;
 import com.editora.search.Ripgrep;
+import com.editora.toolchain.JkitCli;
+import com.editora.typst.TypstService;
+import com.editora.vfs.Vfs;
 import com.editora.web.Browsers;
 import org.jspecify.annotations.Nullable;
 
@@ -51,11 +109,11 @@ final class DoctorCoordinator {
 
     /** Window reach beyond {@link CoordinatorHost}: per-feature services, LSP registry reads, fixes. */
     interface Ops {
-        com.editora.mermaid.MermaidService mermaidService();
+        MermaidService mermaidService();
 
-        com.editora.diagram.DiagramService diagramService();
+        DiagramService diagramService();
 
-        com.editora.typst.TypstService typstService();
+        TypstService typstService();
 
         /** The effective Git feature state ({@code gitEnabled()}: setting + Simple-mode folded). */
         boolean gitFeatureEnabled();
@@ -81,8 +139,8 @@ final class DoctorCoordinator {
         List<String> lspServerArgv(String serverId);
 
         /**
-         * Why the server was given up on — it failed its requests (Maven review C2), or it exits before it is ready
-         * at every start (XML review A4) — or null while it is not.
+         * Why the server was given up on — it failed its requests, or it exits before it is ready
+         * at every start — or null while it is not.
          */
         default LspCoordinator.@Nullable ServerTrouble lspServerFailure(String serverId) {
             return null;
@@ -125,13 +183,13 @@ final class DoctorCoordinator {
             return null;
         }
 
-        /** Where {@code tool}'s build file was detected for the active module, or null (review B32). */
-        default java.nio.file.@Nullable Path buildRoot(com.editora.build.BuildTool tool) {
+        /** Where {@code tool}'s build file was detected for the active module, or null. */
+        default java.nio.file.@Nullable Path buildRoot(BuildTool tool) {
             return null;
         }
 
         /** What a build from the detected root runs as ("./mvnw (trusted)", "mvn on PATH"), or null. */
-        default @Nullable String buildExecutableSummary(com.editora.build.BuildTool tool) {
+        default @Nullable String buildExecutableSummary(BuildTool tool) {
             return null;
         }
 
@@ -144,8 +202,7 @@ final class DoctorCoordinator {
          * Resolves the window's Python interpreter — what Pyright is told and the formatter is looked for beside
          * — or null when the window cannot say. Called on the FX thread; the returned supplier runs off it.
          */
-        default java.util.function.@Nullable Supplier<com.editora.run.PythonInterpreters.PythonInterpreter>
-                pythonInterpreter() {
+        default java.util.function.@Nullable Supplier<PythonInterpreters.PythonInterpreter> pythonInterpreter() {
             return null;
         }
 
@@ -240,7 +297,7 @@ final class DoctorCoordinator {
 
             @Override
             public void restartServers() {
-                ops.runCommand("lsp.restartServers"); // a given-up server gets a fresh start (Bash review A7)
+                ops.runCommand("lsp.restartServers"); // a given-up server gets a fresh start
                 runChecks();
             }
         });
@@ -248,7 +305,7 @@ final class DoctorCoordinator {
 
     /**
      * Builds the catalog for the current state and (re)runs every probe. Rows keep their last result, marked as
-     * being checked again, until the new one lands (review C3), and the pane learns when the run is done.
+     * being checked again, until the new one lands, and the pane learns when the run is done.
      */
     void runChecks() {
         // What the catalog asks of the disk (whether a server's program is Editora's copy, the project's
@@ -261,7 +318,7 @@ final class DoctorCoordinator {
         Path config = host.configDir();
         Path project = ops.projectRoot();
         long gen = ++lookGen;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "doctor-look",
                 () -> {
                     for (List<String> argv : argvs) {
@@ -305,7 +362,7 @@ final class DoctorCoordinator {
      * Reveal and Clear answer from memory when they show it (PERF-01, Pauta 6.2.0).
      */
     private static DoctorService.CheckSpec lookingAtItsPath(DoctorService.CheckSpec spec) {
-        java.util.function.Supplier<DoctorCheck> probe = spec.probe();
+        Supplier<DoctorCheck> probe = spec.probe();
         if (probe == null) {
             return spec;
         }
@@ -322,7 +379,7 @@ final class DoctorCoordinator {
             int failed = newerReport;
             newerReport = null;
             long found = pane().currentChecks().stream()
-                    .filter(c -> c.status() == com.editora.doctor.DoctorStatus.OK && c.update())
+                    .filter(c -> c.status() == DoctorStatus.OK && c.update())
                     .count();
             host.setStatus(
                     found > 0
@@ -338,14 +395,14 @@ final class DoctorCoordinator {
      * Newer Versions found it. Kept for the window's life, so a Refresh still shows what is newer without asking
      * the network again.
      */
-    private final Map<String, String> latestKnown = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, String> latestKnown = new ConcurrentHashMap<>();
 
     /** Set while a check's re-run is going: how many sources could not be asked, for the status line after it. */
     private @Nullable Integer newerReport;
 
     /** Test seam: the lookup Check for Newer Versions makes (the network, unless a test answers). */
     Function<List<LatestVersions.Source>, LatestVersions.Found> latestLookupForTest =
-            sources -> LatestVersions.fetch(sources, "Editora/" + com.editora.AppInfo.VERSION);
+            sources -> LatestVersions.fetch(sources, "Editora/" + AppInfo.VERSION);
 
     /**
      * Check for Newer Versions: asks where each working server or tool that Editora installs at its latest release is
@@ -356,7 +413,7 @@ final class DoctorCoordinator {
         List<LatestVersions.Source> sources = new ArrayList<>();
         for (DoctorCheck c : pane().currentChecks()) {
             LatestVersions.Source source = latestSourceFor(c.id());
-            if (source != null && c.status() == com.editora.doctor.DoctorStatus.OK) {
+            if (source != null && c.status() == DoctorStatus.OK) {
                 sources.add(source);
             }
         }
@@ -368,7 +425,7 @@ final class DoctorCoordinator {
         host.setStatus(tr("status.doctor.newerChecking"));
         Thread.ofVirtual().name("doctor-newer-versions").start(() -> {
             LatestVersions.Found found = latestLookupForTest.apply(sources);
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 latestKnown.putAll(found.latest());
                 pane().checkingNewer(false);
                 newerReport = found.failed();
@@ -395,7 +452,7 @@ final class DoctorCoordinator {
 
     /**
      * The machine this window's project runs its tools on, when that is not this one (an SSH host, WSL, a
-     * container) — the header then says the rows describe this computer (review D2) — else null.
+     * container) — the header then says the rows describe this computer — else null.
      */
     private @Nullable String remoteTarget() {
         Path root = ops.projectRoot();
@@ -403,7 +460,7 @@ final class DoctorCoordinator {
             return null;
         }
         try {
-            com.editora.process.ExecTarget target = com.editora.process.ExecTargets.forPath(root);
+            ExecTarget target = ExecTargets.forPath(root);
             return target.isLocal() ? null : target.id();
         } catch (RuntimeException e) {
             return null;
@@ -498,7 +555,7 @@ final class DoctorCoordinator {
      * What this window needs, read on the FX thread when the catalog is built: the language servers its open
      * files use, whether a shell file is open, and — lazily, on the probe pool — the file names in the
      * project root (a local root only; a remote one is not listed). A tool nothing here needs is neutral when
-     * absent rather than red (review A1/A2).
+     * absent rather than red.
      */
     record Needs(Set<String> openServers, boolean shellOpen, Supplier<List<String>> rootFiles) {
 
@@ -516,30 +573,29 @@ final class DoctorCoordinator {
         Set<String> servers = new HashSet<>();
         boolean[] shell = new boolean[1];
         host.forEachBuffer(b -> {
-            String id = com.editora.lsp.LspServerRegistry.serverIdFor(b.getLanguage());
+            String id = LspServerRegistry.serverIdFor(b.getLanguage());
             if (id != null) {
                 servers.add(id);
             }
             Path p = b.getPath();
             if (p != null
                     && p.getFileName() != null
-                    && com.editora.lsp.LspServerRegistry.isPomFile(
-                            p.getFileName().toString())) {
-                servers.add(com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID);
+                    && LspServerRegistry.isPomFile(p.getFileName().toString())) {
+                servers.add(LspServerRegistry.MAVEN_POM_SERVER_ID);
             }
             shell[0] |= b.isShell();
         });
         Path root = ops.projectRoot();
-        boolean localRoot = root != null && root.getFileSystem() == java.nio.file.FileSystems.getDefault();
+        boolean localRoot = root != null && root.getFileSystem() == FileSystems.getDefault();
         Supplier<List<String>> files = memoize(() -> localRoot ? rootFileNames(root) : List.of());
         return new Needs(Set.copyOf(servers), shell[0], files);
     }
 
     /** The names of the files directly in {@code root} (its markers); empty when it cannot be listed. Blocking. */
     static List<String> rootFileNames(@Nullable Path root) {
-        try (var stream = java.nio.file.Files.list(root)) {
+        try (var stream = Files.list(root)) {
             return stream.limit(2_000).map(p -> p.getFileName().toString()).toList();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return List.of();
         }
     }
@@ -613,23 +669,22 @@ final class DoctorCoordinator {
         DoctorCheck gpg =
                 DoctorCheck.checking("gpg", "security", "GnuPG", gpgLabel).withSettings("encryption");
         specs.add(probe(gpg, base -> {
-            String exe = com.editora.crypto.Gpg.resolve(gpgConfigured);
-            String version = new com.editora.crypto.Gpg(exe, java.util.Map.of()).version();
+            String exe = Gpg.resolve(gpgConfigured);
+            String version = new Gpg(exe, Map.of()).version();
             return version != null ? base.ok(version) : base.optional("doctor.tip.gpgOptional");
         }));
-        boolean editoraAsks =
-                com.editora.config.Settings.PASSPHRASE_PROMPT_EDITORA.equals(s.getEncryptionPassphrasePrompt());
+        boolean editoraAsks = Settings.PASSPHRASE_PROMPT_EDITORA.equals(s.getEncryptionPassphrasePrompt());
         DoctorCheck pinentry = DoctorCheck.checking("pinentry", "security", tr("doctor.label.pinentry"), "gpgconf")
                 .withSettings("encryption");
         specs.add(probe(pinentry, base -> {
             if (editoraAsks) {
                 return base.ok(tr("doctor.detail.pinentryEditora"));
             }
-            String exe = com.editora.crypto.Gpg.resolve(gpgConfigured);
-            if (new com.editora.crypto.Gpg(exe, java.util.Map.of()).version() == null) {
+            String exe = Gpg.resolve(gpgConfigured);
+            if (new Gpg(exe, Map.of()).version() == null) {
                 return base.optional("doctor.tip.gpgOptional");
             }
-            com.editora.crypto.Pinentry.Verdict v = com.editora.crypto.Pinentry.check(exe, java.util.Map.of());
+            Pinentry.Verdict v = Pinentry.check(exe, Map.of());
             if (!v.found()) {
                 return base.warn(tr("doctor.detail.pinentryMissing"), "doctor.tip.pinentryMissing");
             }
@@ -650,9 +705,9 @@ final class DoctorCoordinator {
         if (s.isMermaidSupport()) {
             specs.add(versionedTool(mmdc, mmdcCmd, "mmdc", "--version", latestFor(mmdc.id())));
             // The linter is optional: without it diagrams still render, only live linting is off.
-            com.editora.mermaid.MermaidService mermaidService = ops.mermaidService();
+            MermaidService mermaidService = ops.mermaidService();
             specs.add(probe(maid, base -> {
-                if (com.editora.mermaid.MaidLocator.isDefault(maidCmd)) {
+                if (MaidLocator.isDefault(maidCmd)) {
                     // Never run the default `npx -y @probelabs/maid` to ask: npx would look it up on the npm
                     // registry, and download it when it is missing, on every Doctor refresh. Its files decide.
                     return mermaidService
@@ -666,7 +721,7 @@ final class DoctorCoordinator {
                         : base.optional("doctor.tip.maidOptional");
             }));
         } else {
-            // One row for the feature, named for it and listing its tools (review A6).
+            // One row for the feature, named for it and listing its tools.
             specs.add(terminal(offRow(
                     DoctorCheck.checking("mermaid", "preview", tr("doctor.label.mermaidOff"), "")
                             .withSettings("mermaid"),
@@ -679,7 +734,7 @@ final class DoctorCoordinator {
         DoctorCheck puml = DoctorCheck.checking("plantuml", "preview", "PlantUML", String.join(" ", pumlCmd))
                 .withSettings("diagrams");
         if (s.isDiagramSupport()) {
-            // Both reject --version: dot prints its version only for -V, PlantUML for -version (review D3).
+            // Both reject --version: dot prints its version only for -V, PlantUML for -version.
             specs.add(versionedTool(dot, dotCmd, "dot", "-V", null));
             specs.add(versionedTool(puml, pumlCmd, "plantuml", "-version", null));
         } else {
@@ -710,11 +765,11 @@ final class DoctorCoordinator {
                 Path configDir = host.configDir();
                 // The schema cache under the lemminx that uses it: XML's, else the pom server's (A9); the pom
                 // server's own artifact store under it (D14). Each follows its server's row wherever it is shown.
-                boolean pomServer = com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId);
+                boolean pomServer = LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId);
                 if (configDir != null
-                        && (com.editora.lsp.XmlServerSettings.SERVER_ID.equals(serverId)
-                                || (pomServer && !ops.lspServerEnabled(com.editora.lsp.XmlServerSettings.SERVER_ID)))) {
-                    specs.add(xmlCacheRow(com.editora.lsp.XmlServerSettings.cacheDir(configDir)));
+                        && (XmlServerSettings.SERVER_ID.equals(serverId)
+                                || (pomServer && !ops.lspServerEnabled(XmlServerSettings.SERVER_ID)))) {
+                    specs.add(xmlCacheRow(XmlServerSettings.cacheDir(configDir)));
                 }
                 if (pomServer) {
                     specs.add(mavenStoreRow(DoctorCoordinator::mavenStoreDir));
@@ -748,14 +803,14 @@ final class DoctorCoordinator {
             boolean fromServer = ops.javaDebugFromServer();
             if (!lspOn) {
                 // Java debugging runs through the Java language server: the fix is turning LSP on, not
-                // installing anything (review A3), and with LSP off nothing else here matters.
+                // installing anything, and with LSP off nothing else here matters.
                 specs.add(terminal(javaDebug
                         .missing("doctor.tip.needsLsp")
                         .withoutInstall()
                         .withEnable("lsp")
                         .withSettings("lsp:java")));
             } else {
-                // A jdtls that ships java-debug has no jar to find (review A7).
+                // A jdtls that ships java-debug has no jar to find.
                 specs.add(probe(
                         javaDebug,
                         base -> DebugAdapterLocator.locate(javaPluginPath, home)
@@ -787,7 +842,7 @@ final class DoctorCoordinator {
                     if (blocker.isEmpty()) {
                         return base.ok(dir != null ? dir.toString() : "import debugpy");
                     }
-                    // debugpy is a module the interpreter imports, not a program on PATH (review A3).
+                    // debugpy is a module the interpreter imports, not a program on PATH.
                     return "debugpy".equals(blocker)
                             ? base.missing("doctor.tip.debugpy", String.join(" ", py))
                             : base.missing("doctor.tip.missing", blocker);
@@ -807,18 +862,17 @@ final class DoctorCoordinator {
                         return base.missing("doctor.tip.missingInstallable", "js-debug");
                     }
                     // The Node.js that runs js-debug: the Node.js setting's, else node on PATH (as a launch does);
-                    // one too old is replaced by the newest nvm Node.js or PATH's, as a launch does (review D101).
-                    String node = com.editora.run.NodeRuntimes.resolveLocal(null, null, "", nodeSetting)
+                    // one too old is replaced by the newest nvm Node.js or PATH's, as a launch does.
+                    String node = NodeRuntimes.resolveLocal(null, null, "", nodeSetting)
                             .executable();
                     DoctorProbes.Presence nodeP = DoctorProbes.version(List.of(node));
                     if (!nodeP.present()) {
                         return base.missing("doctor.tip.missing", node);
                     }
-                    String runner = com.editora.dap.JsAdapterNode.choose(
-                            node, nodeP.version(), com.editora.dap.JsAdapterNode.localFallbacks(), c -> {
-                                DoctorProbes.Presence p = DoctorProbes.version(List.of(c));
-                                return p.present() ? p.version() : null;
-                            });
+                    String runner = JsAdapterNode.choose(node, nodeP.version(), JsAdapterNode.localFallbacks(), c -> {
+                        DoctorProbes.Presence p = DoctorProbes.version(List.of(c));
+                        return p.present() ? p.version() : null;
+                    });
                     String runnerVersion = node.equals(runner)
                             ? nodeP.version()
                             : runner == null
@@ -841,7 +895,7 @@ final class DoctorCoordinator {
                                     server.get().toString(),
                                     "doctor.tip.jsDebugOldNode",
                                     nodeP.version(),
-                                    com.editora.install.VersionFloor.NODE_JS_DEBUG.minimum());
+                                    VersionFloor.NODE_JS_DEBUG.minimum());
                 }));
             }
             if (s.isGoDebugEnabled()) {
@@ -850,7 +904,7 @@ final class DoctorCoordinator {
                 DoctorCheck delve = DoctorCheck.checking("debug.go", "debug", tr("doctor.label.delve"), "")
                         .withSettings("debug:go");
                 specs.add(probe(delve, base -> {
-                    String dlv = com.editora.dap.DapManager.locateExternal(com.editora.dap.DebugLanguages.GO, dlvPath);
+                    String dlv = DapManager.locateExternal(DebugLanguages.GO, dlvPath);
                     return dlv != null ? base.ok(dlv) : base.missing("doctor.tip.missing", "dlv");
                 }));
             }
@@ -860,8 +914,7 @@ final class DoctorCoordinator {
                 DoctorCheck codelldb = DoctorCheck.checking("debug.rust", "debug", tr("doctor.label.codelldb"), "")
                         .withSettings("debug:rust");
                 specs.add(probe(codelldb, base -> {
-                    String found = com.editora.dap.DapManager.locateExternal(
-                            com.editora.dap.DebugLanguages.RUST, codelldbPath);
+                    String found = DapManager.locateExternal(DebugLanguages.RUST, codelldbPath);
                     return found != null ? base.ok(found) : base.missing("doctor.tip.missing", "codelldb");
                 }));
             }
@@ -871,8 +924,7 @@ final class DoctorCoordinator {
                 DoctorCheck check = DoctorCheck.checking("debug.csharp", "debug", tr("doctor.label.netcoredbg"), "")
                         .withSettings("debug:csharp");
                 specs.add(probe(check, base -> {
-                    String found = com.editora.dap.DapManager.locateExternal(
-                            com.editora.dap.DebugLanguages.CSHARP, configured);
+                    String found = DapManager.locateExternal(DebugLanguages.CSHARP, configured);
                     return found != null ? base.ok(found) : base.missing("doctor.tip.missing", "netcoredbg");
                 }));
             }
@@ -881,8 +933,7 @@ final class DoctorCoordinator {
                 DoctorCheck check = DoctorCheck.checking("debug.ruby", "debug", tr("doctor.label.rdbg"), "")
                         .withSettings("debug:ruby");
                 specs.add(probe(check, base -> {
-                    String found =
-                            com.editora.dap.DapManager.locateExternal(com.editora.dap.DebugLanguages.RUBY, configured);
+                    String found = DapManager.locateExternal(DebugLanguages.RUBY, configured);
                     return found != null ? base.ok(found) : base.missing("doctor.tip.missing", "rdbg");
                 }));
             }
@@ -891,7 +942,7 @@ final class DoctorCoordinator {
                 DoctorCheck check = DoctorCheck.checking("debug.dart", "debug", tr("doctor.label.dartDebug"), "")
                         .withSettings("debug:dart");
                 specs.add(probe(check, base -> {
-                    String found = com.editora.dap.DapManager.locateExternal(com.editora.dap.DebugLanguages.DART, dart);
+                    String found = DapManager.locateExternal(DebugLanguages.DART, dart);
                     return found != null ? base.ok(found) : base.missing("doctor.tip.missing", "dart");
                 }));
                 // Flutter's adapter is wanted only for a Flutter app: without it, Dart debugs on.
@@ -900,8 +951,7 @@ final class DoctorCoordinator {
                                 "debug.flutter", "debug", tr("doctor.label.flutterDebug"), "")
                         .withSettings("debug:dart");
                 specs.add(probe(flutterCheck, base -> {
-                    String found =
-                            com.editora.dap.DapManager.locateExternal(com.editora.dap.DebugLanguages.FLUTTER, flutter);
+                    String found = DapManager.locateExternal(DebugLanguages.FLUTTER, flutter);
                     return found != null ? base.ok(found) : base.optional("doctor.tip.flutterOptional");
                 }));
             }
@@ -910,8 +960,7 @@ final class DoctorCoordinator {
                 DoctorCheck check = DoctorCheck.checking("debug.bash", "debug", tr("doctor.label.bashDebug"), "")
                         .withSettings("debug:bash");
                 specs.add(probe(check, base -> {
-                    String found =
-                            com.editora.dap.DapManager.locateExternal(com.editora.dap.DebugLanguages.BASH, configured);
+                    String found = DapManager.locateExternal(DebugLanguages.BASH, configured);
                     return found != null ? base.ok(found) : base.missing("doctor.tip.missing", "bash-debug");
                 }));
             }
@@ -920,8 +969,7 @@ final class DoctorCoordinator {
                 DoctorCheck check = DoctorCheck.checking("debug.lua", "debug", tr("doctor.label.luaDebug"), "")
                         .withSettings("debug:lua");
                 specs.add(probe(check, base -> {
-                    String found =
-                            com.editora.dap.DapManager.locateExternal(com.editora.dap.DebugLanguages.LUA, configured);
+                    String found = DapManager.locateExternal(DebugLanguages.LUA, configured);
                     return found != null ? base.ok(found) : base.missing("doctor.tip.missing", "lua-debug");
                 }));
             }
@@ -930,8 +978,7 @@ final class DoctorCoordinator {
                 DoctorCheck check = DoctorCheck.checking("debug.firefox", "debug", tr("doctor.label.firefoxDebug"), "")
                         .withSettings("debug:firefox");
                 specs.add(probe(check, base -> {
-                    String found = com.editora.dap.DapManager.locateExternal(
-                            com.editora.dap.DebugLanguages.FIREFOX, configured);
+                    String found = DapManager.locateExternal(DebugLanguages.FIREFOX, configured);
                     return found != null ? base.ok(found) : base.missing("doctor.tip.missing", "firefox-debug");
                 }));
             }
@@ -940,8 +987,7 @@ final class DoctorCoordinator {
                 DoctorCheck check = DoctorCheck.checking("debug.elixir", "debug", tr("doctor.label.elixirDebug"), "")
                         .withSettings("debug:elixir");
                 specs.add(probe(check, base -> {
-                    String found = com.editora.dap.DapManager.locateExternal(
-                            com.editora.dap.DebugLanguages.ELIXIR, configured);
+                    String found = DapManager.locateExternal(DebugLanguages.ELIXIR, configured);
                     return found != null ? base.ok(found) : base.missing("doctor.tip.missing", "ElixirLS");
                 }));
             }
@@ -951,8 +997,7 @@ final class DoctorCoordinator {
                                 "debug.powershell", "debug", tr("doctor.label.powershellDebug"), "")
                         .withSettings("debug:powershell");
                 specs.add(probe(check, base -> {
-                    String found = com.editora.dap.DapManager.locateExternal(
-                            com.editora.dap.DebugLanguages.POWERSHELL, configured);
+                    String found = DapManager.locateExternal(DebugLanguages.POWERSHELL, configured);
                     return found != null
                             ? base.ok(found)
                             : base.missing("doctor.tip.missing", "PowerShell Editor Services");
@@ -963,8 +1008,7 @@ final class DoctorCoordinator {
                 DoctorCheck check = DoctorCheck.checking("debug.php", "debug", tr("doctor.label.phpDebug"), "")
                         .withSettings("debug:php");
                 specs.add(probe(check, base -> {
-                    String found =
-                            com.editora.dap.DapManager.locateExternal(com.editora.dap.DebugLanguages.PHP, configured);
+                    String found = DapManager.locateExternal(DebugLanguages.PHP, configured);
                     return found != null ? base.ok(found) : base.missing("doctor.tip.missing", "php-debug");
                 }));
             }
@@ -977,8 +1021,7 @@ final class DoctorCoordinator {
 
         // Run ------------------------------------------------------------------------------------
         // Standalone Java/Python/Make runs work without LSP; Bash Run no longer depends on it either.
-        String selectedJava =
-                com.editora.run.JdkToolchain.javaExecutable(host.projectScope().jdkHome(s));
+        String selectedJava = JdkToolchain.javaExecutable(host.projectScope().jdkHome(s));
         String javaExecutable = selectedJava.isBlank() ? "java" : selectedJava;
         // The JDK is the Build Tools page's Maven JDK, so that is where "Settings…" leads.
         DoctorCheck java = DoctorCheck.checking("run.java", "run", tr("doctor.label.jdk"), javaExecutable)
@@ -993,7 +1036,7 @@ final class DoctorCoordinator {
                             DoctorRules.firstLine(out, ""),
                             "doctor.tip.javaOld",
                             String.valueOf(major),
-                            com.editora.install.VersionFloor.JAVA_RUN.minimum());
+                            VersionFloor.JAVA_RUN.minimum());
                 default -> base.missing("doctor.tip.missing", javaExecutable);
             };
         }));
@@ -1004,32 +1047,32 @@ final class DoctorCoordinator {
 
         // HTTP Client: its JavaScript response handlers run on the user's Node.js ------------------
         if (s.isHttpClientSupport() && !simple) {
-            // A blank HTTP field runs the shared Node.js, as the run itself does (review E6).
+            // A blank HTTP field runs the shared Node.js, as the run itself does.
             String httpNode = s.getHttpNodePath();
             String sharedNode = s.getNodePath();
-            java.nio.file.Path httpRoot = ops.projectRoot();
-            String nodeSetting = com.editora.http.HttpNodeChoice.displayed(httpNode, sharedNode);
+            Path httpRoot = ops.projectRoot();
+            String nodeSetting = HttpNodeChoice.displayed(httpNode, sharedNode);
             DoctorCheck handlers = DoctorCheck.checking(
                             "http.scripts", "http", tr("doctor.label.httpScripts"), nodeSetting)
                     .withSettings("web");
             if (s.isHttpScriptsEnabled()) {
                 specs.add(probe(handlers, base -> {
-                    String command = com.editora.vfs.Vfs.isRemote(httpRoot)
+                    String command = Vfs.isRemote(httpRoot)
                             ? nodeSetting
-                            : com.editora.http.HttpNodeChoice.resolveLocal(httpNode, sharedNode, null, httpRoot);
-                    String exe = com.editora.process.ProcessRunner.resolveExecutable(List.of(command))
-                            .get(0);
-                    int[] v = com.editora.http.NodeResponseScripts.version(exe);
+                            : HttpNodeChoice.resolveLocal(httpNode, sharedNode, null, httpRoot);
+                    String exe =
+                            ProcessRunner.resolveExecutable(List.of(command)).get(0);
+                    int[] v = NodeResponseScripts.version(exe);
                     if (v == null) {
                         return base.missing("doctor.tip.httpNode", nodeSetting);
                     }
                     String version = "v" + v[0] + "." + v[1] + "." + v[2];
-                    return com.editora.http.HttpScripts.guardFor(v) == com.editora.http.HttpScripts.Guard.NONE
+                    return HttpScripts.guardFor(v) == HttpScripts.Guard.NONE
                             ? base.warn(
                                     version,
                                     "doctor.tip.httpNodeOld",
                                     version,
-                                    com.editora.install.VersionFloor.NODE_HTTP_SCRIPTS.minimum())
+                                    VersionFloor.NODE_HTTP_SCRIPTS.minimum())
                             : base.ok(tr("doctor.detail.httpScripts", version));
                 }));
             } else {
@@ -1039,10 +1082,10 @@ final class DoctorCoordinator {
 
         // Build tools (the tool windows self-gate on project markers) ------------------------------
         if (!simple) {
-            for (com.editora.build.BuildTool tool : com.editora.build.BuildTool.values()) {
+            for (BuildTool tool : BuildTool.values()) {
                 specs.add(buildTool(tool, s, needs));
             }
-            com.editora.toolchain.JkitCli.useProgram(s.getJkitPath());
+            JkitCli.useProgram(s.getJkitPath());
             specs.add(jkitRow(ops.projectRoot()));
         }
 
@@ -1071,10 +1114,9 @@ final class DoctorCoordinator {
             }
         }
 
-        // Remote & containers: the engines that open a project somewhere else (review D4) ----------
+        // Remote & containers: the engines that open a project somewhere else ----------
         if (!simple) {
-            List<String> engine = com.editora.container.ContainerEngine.of(s.getContainerEngine())
-                    .command();
+            List<String> engine = ContainerEngine.of(s.getContainerEngine()).command();
             DoctorCheck containers = DoctorCheck.checking(
                             "containers", "remote", tr("doctor.label.containerEngine"), String.join(" ", engine))
                     .withSettings("remote");
@@ -1098,12 +1140,12 @@ final class DoctorCoordinator {
             List<String> found = new ArrayList<>();
             List<String> missing = new ArrayList<>();
             List<String> fromSettings = new ArrayList<>(); // the Settings Node.js and npm beside it: Install uses them
-            boolean npmThere = com.editora.install.NpmServerBins.settingsNpm(installNode) != null;
+            boolean npmThere = NpmServerBins.settingsNpm(installNode) != null;
             settingsPrereq(found, missing, fromSettings, "npm", npmThere);
             prereq(found, missing, "python", List.of("python3"), List.of("python"));
             prereq(found, missing, "tar", List.of("tar"), null);
             settingsPrereq(found, missing, fromSettings, "node", nodeChosen(installNode));
-            if (!fromSettings.isEmpty()) { // named as such (HTML review 3, A206)
+            if (!fromSettings.isEmpty()) { // named as such
                 found.add(tr("doctor.prereqs.fromSettingsNode", String.join(", ", fromSettings)));
             }
             String detail = String.join(", ", found);
@@ -1115,8 +1157,8 @@ final class DoctorCoordinator {
         // (Linux: the user's inotify instances used up) folders are polled, which the user should hear about.
         DoctorCheck watch = DoctorCheck.checking("fileWatch", "system", tr("doctor.label.fileWatch"), "");
         specs.add(probe(watch, base -> {
-            String why = com.editora.io.WatchServices.probe();
-            why = why != null ? why : com.editora.io.WatchServices.fallbackReason();
+            String why = WatchServices.probe();
+            why = why != null ? why : WatchServices.fallbackReason();
             return why == null ? base.ok(tr("doctor.fileWatch.native")) : base.warn(why, "doctor.tip.fileWatchPolling");
         }));
         // JavaFX drawing on the CPU because its GPU pipeline could not start: the whole window lags, and says nothing.
@@ -1125,15 +1167,15 @@ final class DoctorCoordinator {
                 RenderPipeline.softwareFallback()
                         ? rendering.warn(tr("doctor.rendering.software"), "doctor.tip.renderingSoftware")
                         : rendering.ok(tr("doctor.rendering.hardware"))));
-        com.editora.Os.Kind os = com.editora.Os.current();
+        Os.Kind os = Os.current();
         if (s.isAdminSave() && ElevatedSave.supportedOnOs(os)) {
             DoctorCheck admin = DoctorCheck.checking(
                             "adminSave",
                             "system",
                             tr("doctor.label.adminSave"),
-                            os == com.editora.Os.Kind.MAC ? ElevatedSave.OSASCRIPT : ElevatedSave.PKEXEC)
+                            os == Os.Kind.MAC ? ElevatedSave.OSASCRIPT : ElevatedSave.PKEXEC)
                     .withSettings("editor");
-            if (os == com.editora.Os.Kind.MAC) {
+            if (os == Os.Kind.MAC) {
                 specs.add(terminal(admin.ok(""))); // osascript ships with macOS
             } else {
                 specs.add(probe(admin, base -> {
@@ -1173,7 +1215,7 @@ final class DoctorCoordinator {
         }
         DoctorCheck summary = DoctorCheck.checking("plugins", "plugins", tr("doctor.label.plugins"), "")
                 .withSettings("plugins");
-        if (com.editora.plugin.PluginManager.disabledForSession()) {
+        if (PluginManager.disabledForSession()) {
             rows.add(terminal(summary.warn(tr("doctor.plugins.disabledForSession"), "")));
             return rows;
         }
@@ -1186,8 +1228,8 @@ final class DoctorCoordinator {
                 .count();
         rows.add(terminal(summary.ok(
                 tr("doctor.plugins.summary", running, plugins.descriptors().size()))));
-        for (com.editora.plugin.PluginDescriptor d : plugins.descriptors()) {
-            com.editora.plugin.PluginDescriptor.LoadProblem runtime = plugins.runtimeProblem(d.id());
+        for (PluginDescriptor d : plugins.descriptors()) {
+            PluginDescriptor.LoadProblem runtime = plugins.runtimeProblem(d.id());
             String problem = d.loadError() != null
                     ? PluginLoadProblems.text(d)
                     : runtime != null ? PluginLoadProblems.text(runtime) : null;
@@ -1198,7 +1240,7 @@ final class DoctorCoordinator {
                     .withSettings("plugins");
             boolean slow = d.loadError() == null
                     && runtime != null
-                    && runtime.kind() == com.editora.plugin.PluginDescriptor.LoadProblem.Kind.SLOW_START;
+                    && runtime.kind() == PluginDescriptor.LoadProblem.Kind.SLOW_START;
             rows.add(terminal(slow ? row.warn(problem, "") : row.missing("doctor.tip.pluginProblem", problem)));
         }
         return rows;
@@ -1215,16 +1257,15 @@ final class DoctorCoordinator {
     /**
      * The TypeScript / JavaScript server's row once its command is found: OK with the TypeScript it runs, or a
      * warning when there is no TypeScript with a tsserver beside it (TypeScript 7 has none), in which case the
-     * server does not start outside a trusted folder that has its own (Node review B1, E4); or when that TypeScript
-     * is 6 or newer, which leaves out an installed {@code @types/node} (JS review B101). Update installs Editora's own
+     * server does not start outside a trusted folder that has its own; or when that TypeScript
+     * is 6 or newer, which leaves out an installed {@code @types/node}. Update installs Editora's own
      * TypeScript 5.9, which the server then prefers; a row that offers no Update ({@code ownCommand}) says to use
      * Install on the Settings card instead (B113).
      */
     static DoctorCheck typeScriptServerRow(
             DoctorCheck base, List<String> argv, String path, @Nullable Path config, boolean ownCommand) {
-        Path exe = com.editora.lsp.LspManager.typeScriptServerExecutable(argv);
-        com.editora.lsp.TypeScriptServer.Sdk sdk = com.editora.lsp.TypeScriptServer.sdk(
-                exe, com.editora.install.TypeScriptServerInstall.ownTsserver(config));
+        Path exe = LspManager.typeScriptServerExecutable(argv);
+        TypeScriptServer.Sdk sdk = TypeScriptServer.sdk(exe, TypeScriptServerInstall.ownTsserver(config));
         Path tsserver = sdk.tsserver();
         String suffix = ownCommand ? "Own" : "";
         if (tsserver == null) {
@@ -1257,52 +1298,46 @@ final class DoctorCoordinator {
             @Nullable String defaultJdk,
             @Nullable String launcherPath,
             java.nio.file.@Nullable Path projectRoot) {
-        if (row.status() != com.editora.doctor.DoctorStatus.OK
-                && row.status() != com.editora.doctor.DoctorStatus.WARN) {
-            return row; // an outdated (WARN) install runs on a Java too, and says which (fifth review CV5)
+        if (row.status() != DoctorStatus.OK && row.status() != DoctorStatus.WARN) {
+            return row; // an outdated (WARN) install runs on a Java too, and says which
         }
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         if (!windows && DoctorProbes.resolvedPath(List.of("python3")).isEmpty()) {
             return row.warn(row.detail(), "doctor.tip.jdtlsNeedsPython");
         }
-        int min = com.editora.lsp.JavaRuntimes.serverMinMajor(launcherPath);
-        Path launcherJava = com.editora.lsp.JavaRuntimes.launcherJava();
-        int launcher = launcherJava == null ? 0 : com.editora.lsp.JavaRuntimes.javaMajor(launcherJava);
-        var java = com.editora.lsp.JavaRuntimes.serverJava(
-                launcher,
-                com.editora.lsp.JavaRuntimes.discover(),
-                com.editora.lsp.JavaRuntimes.preferredHomeHere(defaultJdk),
-                min);
+        int min = JavaRuntimes.serverMinMajor(launcherPath);
+        Path launcherJava = JavaRuntimes.launcherJava();
+        int launcher = launcherJava == null ? 0 : JavaRuntimes.javaMajor(launcherJava);
+        var java = JavaRuntimes.serverJava(
+                launcher, JavaRuntimes.discover(), JavaRuntimes.preferredHomeHere(defaultJdk), min);
         if (java.missing()) {
-            // the floor the installed jdtls states, not a fixed 21: 1.63 needs 25 (sixth review DS1)
+            // the floor the installed jdtls states, not a fixed 21: 1.63 needs 25
             return row.warn(row.detail(), "doctor.tip.jdtlsNoJava", String.valueOf(min));
         }
-        // the java that runs, links resolved, and its version in every case (sixth review CV5)
+        // the java that runs, links resolved, and its version in every case
         Path runs = java.executable() != null ? Path.of(java.executable()) : launcherJava;
         if (runs == null) {
             return row;
         }
         try {
             runs = runs.toRealPath();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             // shown as named
         }
-        int major = com.editora.lsp.JavaRuntimes.javaMajor(runs);
+        int major = JavaRuntimes.javaMajor(runs);
         String shown = major > 0 ? runs + " (Java " + major + ")" : runs.toString();
         DoctorCheck named = row.withDetail(row.detail() + " · " + tr("doctor.detail.jdtlsRunsOn", shown));
-        // the project's JDK with no sources: parameters read arg0, and how to fix it is said here (sixth review DF1)
-        // only the JDKs this window's project gets, each named (eighth review DQ4)
-        var bare = com.editora.lsp.JavaRuntimes.withoutSourcesFor(
-                com.editora.lsp.JavaRuntimes.discover(),
-                com.editora.lsp.JavaRuntimes.preferredHomeHere(defaultJdk),
-                projectRoot);
-        if (bare.isEmpty() || named.status() != com.editora.doctor.DoctorStatus.OK) {
+        // the project's JDK with no sources: parameters read arg0, and how to fix it is said here
+        // only the JDKs this window's project gets, each named
+        var bare = JavaRuntimes.withoutSourcesFor(
+                JavaRuntimes.discover(), JavaRuntimes.preferredHomeHere(defaultJdk), projectRoot);
+        if (bare.isEmpty() || named.status() != DoctorStatus.OK) {
             return named;
         }
         String majors = String.join(
                 ", ", bare.stream().map(j -> String.valueOf(j.major())).toList());
-        String paths = String.join(
-                ", ", bare.stream().map(com.editora.lsp.JavaRuntimes.Jdk::path).toList());
+        String paths =
+                String.join(", ", bare.stream().map(JavaRuntimes.Jdk::path).toList());
         return named.warn(named.detail(), "doctor.tip.jdkNoSources", majors, paths);
     }
 
@@ -1312,7 +1347,7 @@ final class DoctorCoordinator {
 
     /**
      * One language server: its resolved path (and Pyright's npm version) when found. Missing, it is a problem
-     * only when something in this window needs it (review A1); otherwise it is "not installed", Install… kept.
+     * only when something in this window needs it; otherwise it is "not installed", Install… kept.
      */
     private DoctorService.CheckSpec serverRow(String serverId, Needs needs) {
         List<String> argv = ops.lspServerArgv(serverId);
@@ -1321,10 +1356,10 @@ final class DoctorCoordinator {
                         "lsp." + serverId, "lsp", serverLabel(serverId), shownCommand(argv, config))
                 .withSettings("lsp:" + serverId); // the page's Language picker on this server's card
         DoctorCheck.Install install = installKindFor(serverId);
-        // a command other than the default (the default text is not the user's own, HTML review 2 A106)
+        // a command other than the default (the default text is not the user's own)
         boolean configured = ops.lspServerCommandSet(serverId);
         // The user's own command (not one Editora's install wrote, inside the config dir): Install changes nothing it
-        // runs, so the row offers Settings… only (HTML review A10).
+        // runs, so the row offers Settings… only.
         boolean ownCommand = configured && !PinnedVersions.anyInside(argv, config);
         if (install != DoctorCheck.Install.NONE && !ownCommand) {
             row = row.withInstall(install, installArgFor(serverId));
@@ -1338,14 +1373,13 @@ final class DoctorCoordinator {
         Path projectRoot = ops.projectRoot();
         return probe(row, base -> {
             if (argv.isEmpty()) {
-                // No command at all (an uninstalled maven-pom): say that, not "not found on PATH" (review A3).
+                // No command at all (an uninstalled maven-pom): say that, not "not found on PATH".
                 boolean needed =
                         DoctorNeeds.serverNeeded(serverId, needs.openServers(), needs.rootServers(), configured);
                 return needed ? base.missing("doctor.tip.notConfigured") : base.optional("doctor.tip.notConfigured");
             }
-            // an npm -g server may be in the Settings Node.js's own folder, off PATH (HTML review 3, A203)
-            String path =
-                    DoctorProbes.resolvedPath(com.editora.install.NpmServerBins.resolve(serverId, argv, nodeSetting));
+            // an npm -g server may be in the Settings Node.js's own folder, off PATH
+            String path = DoctorProbes.resolvedPath(NpmServerBins.resolve(serverId, argv, nodeSetting));
             if (path.isEmpty()) {
                 boolean needed =
                         DoctorNeeds.serverNeeded(serverId, needs.openServers(), needs.rootServers(), configured);
@@ -1360,26 +1394,25 @@ final class DoctorCoordinator {
             }
             String node = DoctorRules.launcherNode(Path.of(path));
             if (node != null && DoctorProbes.resolvedPath(List.of(node)).isEmpty() && !nodeChosen(nodeSetting)) {
-                // an npm launcher (#!/usr/bin/env node) with no Node.js: it can only die at start (Bash review A3)
+                // an npm launcher (#!/usr/bin/env node) with no Node.js: it can only die at start
                 return base.warn(path, "doctor.tip.serverNeedsNode");
             }
-            if (com.editora.lsp.TypeScriptServer.SERVER_ID.equals(serverId)) {
+            if (TypeScriptServer.SERVER_ID.equals(serverId)) {
                 // found is not enough: it needs a tsserver (E4)
                 return withNewer(
                         typeScriptServerRow(base, argv, path, config, ownCommand), serverId, argv, path, latest);
             }
-            if (com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)) {
+            if (LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)) {
                 // `java` found is not enough either: the command loads a folder of jars, and an emptied folder or
-                // the upstream bundle without the jars it leaves out looked installed (Maven review C1/C3).
-                List<String> missingJars = com.editora.install.MavenServerInstall.missingJars(argv);
+                // the upstream bundle without the jars it leaves out looked installed.
+                List<String> missingJars = MavenServerInstall.missingJars(argv);
                 if (!missingJars.isEmpty()) {
                     return base.missing("doctor.tip.mavenIncomplete", String.join(", ", missingJars));
                 }
             }
             if ("xml".equals(serverId)
-                    && ((failing != null && failing.refused())
-                            || com.editora.lsp.LemminxMavenGuard.loadsLemminxMaven(argv, true))) {
-                // Editora does not start an XML command that loads lemminx-maven: not "OK" (review 4, A32)
+                    && ((failing != null && failing.refused()) || LemminxMavenGuard.loadsLemminxMaven(argv, true))) {
+                // Editora does not start an XML command that loads lemminx-maven: not "OK"
                 return base.missing("doctor.tip.xmlLoadsMaven").withDetail(path);
             }
             if (failing != null && failing.crashed() && failing.detail().isEmpty()) {
@@ -1390,24 +1423,21 @@ final class DoctorCoordinator {
                 // it starts, then fails every request (C2); or it exits before it is ready, saying why (XML A4)
                 return base.warn(failing.detail(), troubleTip(serverId, failing.crashed(), base.install()));
             }
-            String javaFallback = "xml".equals(serverId)
-                    ? com.editora.install.XmlServerInstall.javaFallbackVersion(argv, config)
-                    : null;
+            String javaFallback = "xml".equals(serverId) ? XmlServerInstall.javaFallbackVersion(argv, config) : null;
             if (javaFallback != null) {
-                // the pom bundle's lemminx, not the pinned native build: named as such (review 4, A32)
+                // the pom bundle's lemminx, not the pinned native build: named as such
                 return base.ok(tr("lsp.xml.javaFallback", javaFallback) + " — " + path);
             }
             if (pin != null) {
                 // Which release, and whether it is older than the one Editora installs and is tested with (D8).
                 List<String> locations = new ArrayList<>(argv);
                 locations.add(path);
-                Path own = com.editora.lsp.LspServerRegistry.JAVA_SERVER_ID.equals(serverId) ? Path.of(path) : null;
+                Path own = LspServerRegistry.JAVA_SERVER_ID.equals(serverId) ? Path.of(path) : null;
                 Supplier<String> printed = InstallCatalog.CLOJURE_LSP_ID.equals(pin.stepId())
                         ? () -> DoctorProbes.output(withArgs(argv, "--version"))
                         : npmPackage != null ? () -> DoctorRules.npmPackageVersion(Path.of(path)) : null;
                 DoctorCheck pinned = pinnedRow(base, pin, config, locations, own, printed, path, true);
-                if ("html".equals(serverId)
-                        && com.editora.install.WebServerInstall.typeScriptLibsMissing(Path.of(path))) {
+                if ("html".equals(serverId) && WebServerInstall.typeScriptLibsMissing(Path.of(path))) {
                     // its <script> has no DOM or standard library: the server logs "Unable to load library" (A2)
                     return ownCommand
                             ? base.warn(pinned.detail(), "doctor.tip.htmlNoTsLibsOwn")
@@ -1420,7 +1450,7 @@ final class DoctorCoordinator {
             String version = npmPackage != null ? DoctorRules.npmPackageVersion(Path.of(path)) : "";
             String detail = version.isEmpty() ? path : version + " — " + path;
             String tested = "bash".equals(serverId) ? DoctorRules.versionOf(version, npmPackage) : null;
-            if (tested != null && !com.editora.install.VersionFloor.BASH_LANGUAGE_SERVER.metBy(tested)) {
+            if (tested != null && !VersionFloor.BASH_LANGUAGE_SERVER.metBy(tested)) {
                 // older than the release Editora's shell support is checked against: Update installs the pin (D4)
                 return base.outdated(detail, "doctor.tip.bashServerOld", tested, InstallCatalog.BASH_LS_VERSION);
             }
@@ -1431,7 +1461,7 @@ final class DoctorCoordinator {
     /**
      * A server row's command line as its subtitle: a program inside Editora's config folder is named by its file name,
      * "(Editora's copy)", since the subtitle is elided from the left and the long private path left only "...stdio"
-     * (HTML review 2 A110); the row's detail keeps the full path. Other commands are shown whole. Pure.
+     *; the row's detail keeps the full path. Other commands are shown whole. Pure.
      */
     static String shownCommand(List<String> argv, @Nullable Path config) {
         String whole = String.join(" ", argv);
@@ -1453,7 +1483,7 @@ final class DoctorCoordinator {
     /**
      * The tip of a server given up on: it crashes at start or fails its requests. Install… is offered when it can help;
      * for the user's own command ({@code install} NONE) the tip says to fix it there instead, and only the XML tip
-     * mentions lemminx's Java fallback (HTML review A10). Pure.
+     * mentions lemminx's Java fallback. Pure.
      */
     static String troubleTip(String serverId, boolean crashed, DoctorCheck.Install install) {
         if (install == DoctorCheck.Install.NONE) {
@@ -1468,15 +1498,14 @@ final class DoctorCoordinator {
     /**
      * Whether the Node.js chosen in Settings ({@code setting}, blank = none) is a program that exists: the language
      * servers that are Node.js scripts get its folder on their PATH, so a missing {@code node} on PATH does not stop
-     * them (HTML review A8). File reads only.
+     * them. File reads only.
      */
     static boolean nodeChosen(@Nullable String setting) {
         if (setting == null || setting.isBlank()) {
             return false;
         }
-        var bin = com.editora.run.NodeRuntimes.resolveLocal(null, null, "", setting)
-                .binDir();
-        return bin.isPresent() && java.nio.file.Files.isDirectory(bin.get());
+        var bin = NodeRuntimes.resolveLocal(null, null, "", setting).binDir();
+        return bin.isPresent() && Files.isDirectory(bin.get());
     }
 
     /**
@@ -1488,7 +1517,7 @@ final class DoctorCoordinator {
     private static DoctorCheck withNewer(
             DoctorCheck ok, String serverId, List<String> argv, String path, @Nullable String latest) {
         LatestVersions.Source source = LatestVersions.forServer(serverId).orElse(null);
-        if (latest == null || source == null || ok.status() != com.editora.doctor.DoctorStatus.OK) {
+        if (latest == null || source == null || ok.status() != DoctorStatus.OK) {
             return ok;
         }
         String installed = switch (source.registry()) {
@@ -1498,12 +1527,8 @@ final class DoctorCoordinator {
                         ? named.substring(source.name().length() + 1)
                         : null;
             }
-            case GO ->
-                com.editora.install.Versions.firstNumber(
-                        DoctorProbes.output(withArgs(List.of(argv.get(0)), "version")));
-            default ->
-                com.editora.install.Versions.firstNumber(
-                        DoctorProbes.output(withArgs(List.of(argv.get(0)), "--version")));
+            case GO -> Versions.firstNumber(DoctorProbes.output(withArgs(List.of(argv.get(0)), "version")));
+            default -> Versions.firstNumber(DoctorProbes.output(withArgs(List.of(argv.get(0)), "--version")));
         };
         return installed != null && LatestVersions.isNewer(latest, installed)
                 ? ok.newer(ok.detail(), installed, latest)
@@ -1583,7 +1608,7 @@ final class DoctorCoordinator {
                                 || PinnedVersions.anyInside(
                                         List.of(command), config == null ? null : config.resolve(pin.destSubpath())));
             }
-            // ShellCheck's absence costs the problems, shfmt's the formatting: one tip each (Bash review A14)
+            // ShellCheck's absence costs the problems, shfmt's the formatting: one tip each
             String tip = "shellcheck".equals(toolId) ? "doctor.tip.shellcheckMissing" : "doctor.tip.shfmtMissing";
             return needed ? base.missing(tip, command) : base.optional(tip, command);
         });
@@ -1597,10 +1622,10 @@ final class DoctorCoordinator {
                 .withHelp(RUFF_INSTALL_URL);
         return probe(row, base -> {
             Path venv = resolver == null ? null : resolver.get().venv();
-            if (venv != null && venv.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+            if (venv != null && venv.getFileSystem() != FileSystems.getDefault()) {
                 venv = null; // Ruff/Black run on this machine: a remote environment's tools cannot
             }
-            var found = com.editora.format.PythonFormatter.findLocal(venv);
+            var found = PythonFormatter.findLocal(venv);
             if (found.isEmpty()) {
                 return formatterAbsent(base, formatOnSave);
             }
@@ -1628,11 +1653,11 @@ final class DoctorCoordinator {
      * is installed. No network call — whether the endpoint answers is the AI page's Test button's job.
      */
     private DoctorService.CheckSpec aiProviderRow(Settings s) {
-        com.editora.ai.AiProvider provider = com.editora.ai.AiProvider.from(s.getAiProvider());
+        AiProvider provider = AiProvider.from(s.getAiProvider());
         String name = tr("settings.ai.provider." + provider.id());
         DoctorCheck row = DoctorCheck.checking("ai.provider", "ai", tr("doctor.label.aiProvider"), name)
                 .withSettings("ai");
-        if (provider == com.editora.ai.AiProvider.CODEX) {
+        if (provider == AiProvider.CODEX) {
             List<String> codex = AcpAgentRegistry.commandFor("codex", agentOverrides(s));
             return probe(row, base -> {
                 String path = DoctorProbes.resolvedPath(codex);
@@ -1659,24 +1684,23 @@ final class DoctorCoordinator {
         DoctorCheck row = DoctorCheck.checking("build.jkit", "build", "jkit", "jkit doctor")
                 .withSettings("buildTools");
         return probe(row, base -> {
-            String jkit = com.editora.toolchain.JkitCli.locate();
+            String jkit = JkitCli.locate();
             if (jkit == null) {
                 return base.optional("doctor.tip.jkitOptional");
             }
-            String version = com.editora.toolchain.JkitCli.version(jkit);
+            String version = JkitCli.version(jkit);
             String detail = (version == null ? "" : version + " — ") + jkit;
-            Path dir =
-                    projectRoot != null && com.editora.process.ExecTargets.runsHere(projectRoot) ? projectRoot : null;
-            List<com.editora.toolchain.JkitCli.DoctorCheck> checks = com.editora.toolchain.JkitCli.parseDoctor(
-                    com.editora.toolchain.JkitCli.doctor(jkit, dir, false).doc());
+            Path dir = projectRoot != null && ExecTargets.runsHere(projectRoot) ? projectRoot : null;
+            List<JkitCli.DoctorCheck> checks =
+                    JkitCli.parseDoctor(JkitCli.doctor(jkit, dir, false).doc());
             String failed = jkitFailure(checks);
             return failed == null ? base.ok(detail) : base.warn(detail, "doctor.tip.jkitProblem", failed);
         });
     }
 
     /** The first failed {@code jkit doctor} check, with its fix, or null when none failed. Pure. */
-    static @Nullable String jkitFailure(List<com.editora.toolchain.JkitCli.DoctorCheck> checks) {
-        for (com.editora.toolchain.JkitCli.DoctorCheck c : checks) {
+    static @Nullable String jkitFailure(List<JkitCli.DoctorCheck> checks) {
+        for (JkitCli.DoctorCheck c : checks) {
             if ("fail".equals(c.level())) {
                 return c.fix() == null ? c.message() : c.message() + " — " + c.fix();
             }
@@ -1686,17 +1710,17 @@ final class DoctorCoordinator {
 
     /**
      * A build tool: the command its tool window runs — the setting, the project's wrapper, else the bare name
-     * (review D1). Missing, it is amber when the project has its marker file, else "not installed".
+     *. Missing, it is amber when the project has its marker file, else "not installed".
      */
-    private DoctorService.CheckSpec buildTool(com.editora.build.BuildTool tool, Settings s, Needs needs) {
+    private DoctorService.CheckSpec buildTool(BuildTool tool, Settings s, Needs needs) {
         String override = host.projectScope().buildCommand(tool, s); // a trusted project's command, else the user's
-        List<String> configured = com.editora.process.ConfiguredCommand.tokens(override, tool.commandExample());
+        List<String> configured = ConfiguredCommand.tokens(override, tool.commandExample());
         String label = "go".equals(tool.id()) ? tr("doctor.label.goToolchain") : tool.displayName();
         DoctorCheck row = DoctorCheck.checking("build." + tool.id(), "build", label, String.join(" ", configured))
                 .withSettings("buildTools");
         Path projectRoot = ops.projectRoot();
         // The build file the active module runs with — a module's wrapper sits at the project root above it —
-        // rather than the project root's: Doctor said "mvn on PATH" while every build ran ./mvnw (review B32).
+        // rather than the project root's: Doctor said "mvn on PATH" while every build ran ./mvnw.
         Path detected = ops.buildRoot(tool);
         Path root = detected != null ? detected : projectRoot;
         String summary = ops.buildExecutableSummary(tool);
@@ -1732,12 +1756,12 @@ final class DoctorCoordinator {
     }
 
     /** Whether a build tool has a project wrapper (Maven's mvnw, Gradle's gradlew) that makes it optional. */
-    private static boolean hasWrapper(com.editora.build.BuildTool tool) {
-        return tool == com.editora.build.BuildTool.MAVEN || tool == com.editora.build.BuildTool.GRADLE;
+    private static boolean hasWrapper(BuildTool tool) {
+        return tool == BuildTool.MAVEN || tool == BuildTool.GRADLE;
     }
 
     private static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     // --- helpers -----------------------------------------------------------------------------------
@@ -1759,7 +1783,7 @@ final class DoctorCoordinator {
             }
             // A found tool that printed no version still says where it is, so no green row has an empty column.
             DoctorCheck ok = base.ok(p.version().isBlank() ? DoctorProbes.resolvedPath(cmd) : p.version());
-            String installed = com.editora.install.Versions.firstNumber(p.version());
+            String installed = Versions.firstNumber(p.version());
             return latest != null && installed != null && LatestVersions.isNewer(latest, installed)
                     ? ok.newer(ok.detail(), installed, latest)
                     : ok;
@@ -1772,7 +1796,7 @@ final class DoctorCoordinator {
      * and its version, rather than whether a {@code python3} happens to be on PATH.
      */
     private DoctorService.CheckSpec pythonRun(Settings s) {
-        java.nio.file.Path root = ops.projectRoot();
+        Path root = ops.projectRoot();
         String choice = ops.pythonInterpreterChoice();
         String setting = host.projectScope().debugTool("python", s.getPythonDebugCommand());
         // The window's resolver when it has one: the active Python file's interpreter (its venv, the picked one,
@@ -1782,14 +1806,14 @@ final class DoctorCoordinator {
         DoctorCheck row = DoctorCheck.checking("run.python", "run", tr("doctor.label.pythonInterpreter"), "python")
                 .withSettings("lsp:python"); // the LSP page's Python card, editable with debugging off (Python 2, C101)
         return probe(row, base -> {
-            com.editora.run.PythonInterpreters.PythonInterpreter py = resolver != null
+            PythonInterpreters.PythonInterpreter py = resolver != null
                     ? resolver.get()
-                    : com.editora.run.PythonInterpreters.resolveLocal(null, root, "", choice, setting);
+                    : PythonInterpreters.resolveLocal(null, root, "", choice, setting);
             String what = String.join(" ", py.command()) + " (" + PythonInterpreterView.reason(py) + ")";
             if (elsewhere) {
                 return base.ok(what); // it runs on that machine, not here: named, not probed
             }
-            List<String> argv = new ArrayList<>(com.editora.run.PythonLaunch.withoutEnvPrefix(py.command()));
+            List<String> argv = new ArrayList<>(PythonLaunch.withoutEnvPrefix(py.command()));
             argv.add("--version");
             String version = DoctorRules.firstLine(DoctorProbes.output(argv).strip(), "");
             if (!version.startsWith("Python")) {
@@ -1800,19 +1824,19 @@ final class DoctorCoordinator {
     }
 
     /**
-     * The one Node.js row (review E6): the Node.js {@link com.editora.run.NodeRuntimes} picks for this project —
+     * The one Node.js row: the Node.js {@link com.editora.run.NodeRuntimes} picks for this project —
      * what Run, Debug, npm scripts, the TypeScript server and the HTTP Client share — with its version and why.
      * Red only when the project needs Node (a {@code package.json}, or a JavaScript/TypeScript file open).
      */
     private DoctorService.CheckSpec nodeRun(Settings s, Needs needs) {
-        java.nio.file.Path root = ops.projectRoot();
+        Path root = ops.projectRoot();
         String setting = s.getNodePath();
         DoctorCheck row = DoctorCheck.checking(
                         "run.node", "run", tr("doctor.label.node"), setting.isBlank() ? "node" : setting)
-                .withSettings("buildTools"); // the Node.js card on Build Tools (review E102)
+                .withSettings("buildTools"); // the Node.js card on Build Tools
         return probe(row, base -> {
-            boolean local = com.editora.vfs.Vfs.isLocal(root);
-            com.editora.run.NodeRuntimes.NodeRuntime node = com.editora.run.NodeRuntimes.resolveLocal(
+            boolean local = Vfs.isLocal(root);
+            NodeRuntimes.NodeRuntime node = NodeRuntimes.resolveLocal(
                     local && root != null ? root.resolve("package.json") : null, local ? root : null, "", setting);
             base = base.withCommand(String.join(" ", node.command()));
             List<String> argv = new ArrayList<>(node.command());
@@ -1823,8 +1847,8 @@ final class DoctorCoordinator {
             // an open file's server that is a Node.js script (HTML, CSS, JSON, YAML, Bash…) needs it too (HTML A8)
             String servers = nodeServers(needs.openServers());
             boolean needed = forScripts || !servers.isEmpty();
-            return switch (com.editora.doctor.NodeRuntimeRow.status(version, needed)) {
-                case OK -> base.ok(com.editora.doctor.NodeRuntimeRow.detail(version, node));
+            return switch (NodeRuntimeRow.status(version, needed)) {
+                case OK -> base.ok(NodeRuntimeRow.detail(version, node));
                 case MISSING ->
                     forScripts
                             ? base.missing("doctor.tip.nodeMissing", node.executable())
@@ -1840,11 +1864,11 @@ final class DoctorCoordinator {
      */
     static String nodeServers(Set<String> openServers) {
         return openServers.stream()
-                .filter(id -> !com.editora.lsp.TypeScriptServer.SERVER_ID.equals(id))
+                .filter(id -> !TypeScriptServer.SERVER_ID.equals(id))
                 .filter(id -> InstallCatalog.npmPackage(id) != null)
                 .sorted()
                 .map(DoctorCoordinator::serverLabel)
-                .collect(java.util.stream.Collectors.joining(", "));
+                .collect(Collectors.joining(", "));
     }
 
     /** The Node.js row's tip for {@link #nodeServers}: one server, or several ("…servers need it"). Pure (A109). */
@@ -1867,7 +1891,7 @@ final class DoctorCoordinator {
 
     /**
      * As {@link #prereq} for {@code name} on PATH, else from the Node.js chosen in Settings when {@code inSettings}
-     * (its own, or npm beside it), which then goes to {@code fromSettings} (HTML review 3, A206).
+     * (its own, or npm beside it), which then goes to {@code fromSettings}.
      */
     private static void settingsPrereq(
             List<String> found, List<String> missing, List<String> fromSettings, String name, boolean inSettings) {
@@ -1908,7 +1932,7 @@ final class DoctorCoordinator {
         };
     }
 
-    private static final java.time.Duration GH_PROBE_TIMEOUT = java.time.Duration.ofSeconds(20);
+    private static final Duration GH_PROBE_TIMEOUT = Duration.ofSeconds(20);
 
     /**
      * The gh row for a probe result ({@code null} = gh did not answer in time). The same probe the GitHub
@@ -1925,7 +1949,7 @@ final class DoctorCoordinator {
             case SIGNED_IN ->
                 a.supportsChecks()
                         ? base.ok(a.version())
-                        : base.warn(a.version(), "doctor.tip.ghOld", com.editora.github.GhVersion.MINIMUM);
+                        : base.warn(a.version(), "doctor.tip.ghOld", GhVersion.MINIMUM);
         };
     }
 
@@ -1955,25 +1979,25 @@ final class DoctorCoordinator {
      */
     static DoctorService.CheckSpec xmlCacheRow(Path dir) {
         DoctorCheck row = DoctorCheck.checking(XML_CACHE_ID, "lsp", tr("doctor.label.xmlCache"), "")
-                .withSettings("lsp:" + com.editora.lsp.XmlServerSettings.SERVER_ID);
+                .withSettings("lsp:" + XmlServerSettings.SERVER_ID);
         return probe(row, base -> {
-            long size = com.editora.lsp.XmlSchemaCache.size(dir);
+            long size = XmlSchemaCache.size(dir);
             return size == 0
                     ? base.ok(tr("doctor.xmlCache.empty"))
                     : base.ok(StatusBar.formatSize(size) + " — " + dir.toAbsolutePath());
         });
     }
 
-    /** The row id of lemminx-maven's artifact store ({@code ~/.m2/.lemminx-maven}, review D14). */
+    /** The row id of lemminx-maven's artifact store ({@code ~/.m2/.lemminx-maven}). */
     static final String MAVEN_STORE_ID = DoctorCheck.CACHE_PREFIX + "lemminx-maven";
 
     /**
      * Where lemminx-maven keeps what it resolves: {@code .lemminx-maven} beside the local repository — settings.xml's
      * {@code <localRepository>}, else {@code ~/.m2/repository} — under the home Editora runs with (the server is
      * started with that {@code user.home}). lemminx-maven's {@code LocalRepositoryUtils} puts it in the local
-     * repository's parent folder, so a moved repository moves the store too (XML/pom review 3, A22/D21). The server is
+     * repository's parent folder, so a moved repository moves the store too. The server is
      * sent this same absolute repository ({@code xml.maven.repo.local}), so {@code ${env.…}} and relative values
-     * cannot make the two disagree (review 4, A34). Reads settings.xml: call it off the FX thread.
+     * cannot make the two disagree. Reads settings.xml: call it off the FX thread.
      */
     static Path mavenStoreDir() {
         return mavenStoreDir(Path.of(System.getProperty("user.home", "")));
@@ -1981,24 +2005,22 @@ final class DoctorCoordinator {
 
     /** {@link #mavenStoreDir()} for the home {@code userHome}. */
     static Path mavenStoreDir(Path userHome) {
-        Path repo = com.editora.maven.MavenPluginGoals.localRepository(userHome)
-                .toAbsolutePath()
-                .normalize();
+        Path repo = MavenPluginGoals.localRepository(userHome).toAbsolutePath().normalize();
         Path parent = repo.getParent();
         return (parent == null ? repo : parent).resolve(".lemminx-maven");
     }
 
     /**
-     * lemminx-maven's artifact store: how much it holds and where, with Clear and Reveal (review D14). It piled up in
+     * lemminx-maven's artifact store: how much it holds and where, with Clear and Reveal. It piled up in
      * the passwd home's {@code ~/.m2}, which no Editora screen showed. {@code dir} is asked for in the probe, off the
      * FX thread (it reads settings.xml).
      */
-    static DoctorService.CheckSpec mavenStoreRow(java.util.function.Supplier<Path> where) {
+    static DoctorService.CheckSpec mavenStoreRow(Supplier<Path> where) {
         DoctorCheck row = DoctorCheck.checking(MAVEN_STORE_ID, "lsp", tr("doctor.label.mavenStore"), "")
-                .withSettings("lsp:" + com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID);
+                .withSettings("lsp:" + LspServerRegistry.MAVEN_POM_SERVER_ID);
         return probe(row, base -> {
             Path dir = where.get();
-            long size = com.editora.lsp.XmlSchemaCache.size(dir);
+            long size = XmlSchemaCache.size(dir);
             return size == 0
                     ? base.ok(tr("doctor.xmlCache.empty"))
                     : base.ok(StatusBar.formatSize(size) + " — " + dir.toAbsolutePath());
@@ -2011,7 +2033,7 @@ final class DoctorCoordinator {
         @Nullable Path dir;
         String said;
         if (XML_CACHE_ID.equals(check.id()) && config != null) {
-            dir = com.editora.lsp.XmlServerSettings.cacheDir(config);
+            dir = XmlServerSettings.cacheDir(config);
             said = "doctor.xmlCache.cleared";
         } else if (MAVEN_STORE_ID.equals(check.id())) {
             dir = null; // read off the FX thread below: it reads settings.xml
@@ -2020,8 +2042,8 @@ final class DoctorCoordinator {
             return;
         }
         Thread.ofVirtual().name("doctor-clear-cache").start(() -> {
-            long freed = com.editora.lsp.XmlSchemaCache.clear(dir == null ? mavenStoreDir() : dir);
-            javafx.application.Platform.runLater(() -> {
+            long freed = XmlSchemaCache.clear(dir == null ? mavenStoreDir() : dir);
+            Platform.runLater(() -> {
                 host.setStatus(tr(said, StatusBar.formatSize(freed)));
                 runChecks();
             });

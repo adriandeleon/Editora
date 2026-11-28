@@ -1,7 +1,23 @@
 package com.editora.lsp;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javafx.application.Platform;
+
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.WorkspaceEdit;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -59,7 +75,7 @@ public final class JdtlsPaste {
 
     /**
      * As above, with {@code copiedUri}: the Java file the text was copied from, whose imports jdtls then resolves its
-     * names by, so an ambiguous {@code Duration} is the copied file's (eleventh review A11).
+     * names by, so an ambiguous {@code Duration} is the copied file's.
      */
     public static String paramsJson(
             String uri,
@@ -98,11 +114,11 @@ public final class JdtlsPaste {
 
     /**
      * Whether every text edit in {@code edit} ends at or before {@code (line, character)}: the imports a paste needs,
-     * above the pasted text, whatever was typed after it (twelfth review AL2). False for an edit with none, or with a
+     * above the pasted text, whatever was typed after it. False for an edit with none, or with a
      * file operation.
      */
-    public static boolean above(org.eclipse.lsp4j.WorkspaceEdit edit, int line, int character) {
-        java.util.List<org.eclipse.lsp4j.Range> ranges = new java.util.ArrayList<>();
+    public static boolean above(WorkspaceEdit edit, int line, int character) {
+        List<Range> ranges = new ArrayList<>();
         if (edit.getChanges() != null) {
             edit.getChanges().values().forEach(edits -> edits.forEach(e -> ranges.add(e.getRange())));
         }
@@ -129,7 +145,7 @@ public final class JdtlsPaste {
     private static final int COPIES = 60;
 
     /** The texts recently copied or cut from a Java file, oldest first, each with that file. */
-    private static final java.util.Map<String, java.nio.file.Path> copies = new java.util.LinkedHashMap<>();
+    private static final Map<String, Path> copies = new LinkedHashMap<>();
 
     /** Records that {@code text} was copied or cut from {@code file} (any file; only a Java one is kept). */
     public static void copied(String text, java.nio.file.@Nullable Path file) {
@@ -147,10 +163,10 @@ public final class JdtlsPaste {
 
     /**
      * The Java file {@code pasted} was copied from, when it is a text recently copied in Editora and the file is still
-     * there; else null: jdtls answers nothing for a copied file that was deleted or moved (twelfth review AL3).
+     * there; else null: jdtls answers nothing for a copied file that was deleted or moved.
      */
     public static java.nio.file.@Nullable Path copiedFrom(String pasted) {
-        java.nio.file.Path file;
+        Path file;
         synchronized (copies) {
             file = copies.get(pasted.replace("\r\n", "\n"));
         }
@@ -162,12 +178,12 @@ public final class JdtlsPaste {
             // and handlePasteEvent then asks again without it (AL3), as when this check said it was gone.
             return file;
         }
-        return java.nio.file.Files.isRegularFile(file) ? file : null;
+        return Files.isRegularFile(file) ? file : null;
     }
 
     private static boolean onFx() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
@@ -186,14 +202,14 @@ public final class JdtlsPaste {
         return edit == null || edit.isJsonNull() || !edit.isJsonObject() ? null : edit;
     }
 
-    private static final java.util.regex.Pattern IMPORT =
-            java.util.regex.Pattern.compile("^\\s*import\\s+(?:static\\s+)?[\\w.$]+\\.([\\w$]+|\\*)\\s*;\\s*$");
-    private static final java.util.regex.Pattern IDENTIFIER = java.util.regex.Pattern.compile("[A-Za-z_$][\\w$]*");
+    private static final Pattern IMPORT =
+            Pattern.compile("^\\s*import\\s+(?:static\\s+)?[\\w.$]+\\.([\\w$]+|\\*)\\s*;\\s*$");
+    private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_$][\\w$]*");
 
     /**
      * {@code edit} (an {@link #additionalEdit}) keeping only the imports of names the pasted text uses. jdtls
      * resolves every missing import of the whole file, so pasting {@code int z = 1;} into a file with an
-     * unresolved {@code LocalDate} elsewhere imported it (Java review A11). Only insertions are narrowed — an
+     * unresolved {@code LocalDate} elsewhere imported it. Only insertions are narrowed — an
      * edit that replaces text is left whole, since dropping a line of it could delete an existing import — and
      * an insertion left with nothing but blank lines is dropped. Null when nothing remains.
      */
@@ -201,8 +217,8 @@ public final class JdtlsPaste {
         if (edit == null || !edit.isJsonObject()) {
             return edit;
         }
-        java.util.Set<String> names = new java.util.HashSet<>();
-        java.util.regex.Matcher m = IDENTIFIER.matcher(pastedText == null ? "" : pastedText);
+        Set<String> names = new HashSet<>();
+        Matcher m = IDENTIFIER.matcher(pastedText == null ? "" : pastedText);
         while (m.find()) {
             names.add(m.group());
         }
@@ -226,11 +242,11 @@ public final class JdtlsPaste {
     }
 
     /** Narrows the insertions in {@code edits} (a JSON array of TextEdits) in place; returns how many remain. */
-    private static int narrow(JsonElement edits, java.util.Set<String> names) {
+    private static int narrow(JsonElement edits, Set<String> names) {
         if (!edits.isJsonArray()) {
             return 0;
         }
-        com.google.gson.JsonArray array = edits.getAsJsonArray();
+        JsonArray array = edits.getAsJsonArray();
         for (int i = array.size() - 1; i >= 0; i--) {
             JsonElement e = array.get(i);
             if (!e.isJsonObject() || !e.getAsJsonObject().has("newText") || !isInsertion(e.getAsJsonObject())) {
@@ -239,7 +255,7 @@ public final class JdtlsPaste {
             String text = e.getAsJsonObject().get("newText").getAsString();
             StringBuilder keep = new StringBuilder();
             for (String line : text.split("\n", -1)) {
-                java.util.regex.Matcher im = IMPORT.matcher(line);
+                Matcher im = IMPORT.matcher(line);
                 if (im.matches() && !im.group(1).equals("*") && !names.contains(im.group(1))) {
                     continue;
                 }

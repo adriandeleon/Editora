@@ -7,17 +7,22 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
+import javafx.geometry.Pos;
 import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.util.Callback;
 
@@ -45,7 +50,7 @@ public class FileBreadcrumb extends StackPane {
 
     private final Consumer<Path> onOpenFile;
     /** The window's open project root (null when none): a file inside it is shown from that folder down. */
-    private final java.util.function.Supplier<Path> projectRoot;
+    private final Supplier<Path> projectRoot;
     /** Injected by MainController: reveal a crumb in the OS file manager. Args: (path, isDirectory). */
     private @Nullable BiConsumer<Path, Boolean> onReveal;
     /** Injected by MainController: open a terminal at a crumb's folder. Args: (path, isDirectory). */
@@ -62,7 +67,7 @@ public class FileBreadcrumb extends StackPane {
      * height it is given — so all of the bar's slack collected below the text, leaving the row visibly
      * bottom-heavy. A centring holder splits that slack evenly instead.
      */
-    private final StackPane crumbHolder = new StackPane(new javafx.scene.layout.HBox(breadcrumbs, headingCrumbs));
+    private final StackPane crumbHolder = new StackPane(new HBox(breadcrumbs, headingCrumbs));
 
     private final ScrollPane scroll = new ScrollPane(crumbHolder);
 
@@ -104,7 +109,7 @@ public class FileBreadcrumb extends StackPane {
         this(onOpenFile, () -> null);
     }
 
-    public FileBreadcrumb(Consumer<Path> onOpenFile, java.util.function.Supplier<Path> projectRoot) {
+    public FileBreadcrumb(Consumer<Path> onOpenFile, Supplier<Path> projectRoot) {
         this.onOpenFile = onOpenFile;
         this.projectRoot = projectRoot;
         getStyleClass().add("file-breadcrumb");
@@ -114,7 +119,7 @@ public class FileBreadcrumb extends StackPane {
         // The skin overrides each crumb button's onAction (to fire this event), so catch clicks here.
         breadcrumbs.setOnCrumbAction(this::onCrumbAction);
 
-        crumbHolder.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        crumbHolder.setAlignment(Pos.CENTER_LEFT);
         crumbHolder.getStyleClass().add("file-breadcrumb-holder");
         breadcrumbs.setAccessibleText(tr("breadcrumb.name"));
         scroll.setFitToHeight(true);
@@ -251,7 +256,7 @@ public class FileBreadcrumb extends StackPane {
      */
     private void showCrumbMenu(Path crumbPath, Node anchor) {
         long generation = ++menuGeneration;
-        java.util.function.BiFunction<Path, Boolean, DirectoryListing> reader = directoryReader;
+        BiFunction<Path, Boolean, DirectoryListing> reader = directoryReader;
         Thread.ofVirtual().name("breadcrumb-list").start(() -> {
             boolean isDir = Files.isDirectory(crumbPath);
             Path dir = isDir ? crumbPath : crumbPath.getParent();
@@ -267,7 +272,7 @@ public class FileBreadcrumb extends StackPane {
     private long menuGeneration;
 
     /** Reads a directory off the FX thread; replaceable so a test can hold or count the read. */
-    volatile java.util.function.BiFunction<Path, Boolean, DirectoryListing> directoryReader = DirectoryListing::read;
+    volatile BiFunction<Path, Boolean, DirectoryListing> directoryReader = DirectoryListing::read;
 
     /** The menu most recently shown, for tests. */
     @Nullable
@@ -304,7 +309,7 @@ public class FileBreadcrumb extends StackPane {
             }
         } else {
             for (int[] page : pages) {
-                javafx.scene.control.Menu sub = new javafx.scene.control.Menu(BreadcrumbPages.label(
+                Menu sub = new Menu(BreadcrumbPages.label(
                         entries.get(page[0]).getFileName().toString(),
                         entries.get(page[1] - 1).getFileName().toString()));
                 // A page's rows (an item and an icon each) are built when the page is opened. Built up

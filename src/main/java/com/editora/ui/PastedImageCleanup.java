@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -147,7 +148,7 @@ final class PastedImageCleanup {
                 if (cancelled.getAsBoolean()) {
                     return null;
                 }
-                String n = f.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+                String n = f.getFileName().toString().toLowerCase(Locale.ROOT);
                 boolean document =
                         n.endsWith(".md") || n.endsWith(".markdown") || n.endsWith(".typ") || n.endsWith(".mdx");
                 if (!document || f.equals(self) || !Files.isRegularFile(f)) {

@@ -3,18 +3,26 @@ package com.editora.editor.markdown;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import javax.imageio.ImageIO;
 
+import javafx.application.Platform;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
@@ -24,6 +32,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
 import com.editora.editor.EditorFx;
 import com.editora.i18n.Messages;
+import com.editora.perf.BlockingSites;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -68,7 +77,7 @@ class ExternalRenderFxTest {
                 System.getProperty("os.name", "").toLowerCase().contains("win"), "the stand-in tools are sh scripts");
         EditorFx.boot();
         Path png = tools.resolve("image.png");
-        javax.imageio.ImageIO.write(new BufferedImage(80, 40, BufferedImage.TYPE_INT_ARGB), "png", png.toFile());
+        ImageIO.write(new BufferedImage(80, 40, BufferedImage.TYPE_INT_ARGB), "png", png.toFile());
         mmdcLog = tools.resolve("mmdc.log");
         mmdc = script("mmdc", """
                 echo "$@" >> "%s"
@@ -194,7 +203,7 @@ class ExternalRenderFxTest {
         EditorFx.awaitUntil(host::getChildren, () -> !rendering(host));
     }
 
-    private static StackPane render(java.util.function.Supplier<Node> node) throws Exception {
+    private static StackPane render(Supplier<Node> node) throws Exception {
         StackPane host = (StackPane) EditorFx.callFx(node::get);
         awaitRendered(host);
         return host;
@@ -314,11 +323,11 @@ class ExternalRenderFxTest {
 
     /** The Mermaid hosts under a rendered Markdown node. */
     private static List<StackPane> mermaidHosts(Node node) {
-        List<StackPane> out = new java.util.ArrayList<>();
+        List<StackPane> out = new ArrayList<>();
         if (node instanceof StackPane pane && pane.getStyleClass().contains("md-mermaid")) {
             out.add(pane);
         }
-        if (node instanceof javafx.scene.Parent parent) {
+        if (node instanceof Parent parent) {
             for (Node child : parent.getChildrenUnmodifiable()) {
                 out.addAll(mermaidHosts(child));
             }
@@ -338,7 +347,7 @@ class ExternalRenderFxTest {
     }
 
     /**
-     * A Mermaid fence in a Markdown preview or an agent reply is keyed by its line (perf review P1): typing in it
+     * A Mermaid fence in a Markdown preview or an agent reply is keyed by its line: typing in it
      * or streaming it queues one render, the newest, not one {@code mmdc} run for every version.
      */
     @Test
@@ -347,7 +356,7 @@ class ExternalRenderFxTest {
         ExecutorService pool = EditorFx.staticField(MermaidImages.class, "EXEC");
         Runnable release = EditorFx.holdPool(pool, 2);
         String surface = "md-fence-" + System.nanoTime() + ":";
-        List<StackPane> hosts = new java.util.ArrayList<>();
+        List<StackPane> hosts = new ArrayList<>();
         try {
             EditorFx.onFx(() -> {
                 for (int i = 0; i < 5; i++) {
@@ -380,7 +389,7 @@ class ExternalRenderFxTest {
             EditorFx.onFx(() -> {
                 hosts[0] = (StackPane) MermaidImages.node(unique("graph TD; Shown-->A"), width -> width, surface);
                 stage[0] = new Stage();
-                stage[0].setScene(new javafx.scene.Scene(new VBox(hosts[0]), 200, 200));
+                stage[0].setScene(new Scene(new VBox(hosts[0]), 200, 200));
                 stage[0].show();
                 hosts[1] = (StackPane) MermaidImages.node(unique("graph TD; Other-->B"), width -> width, surface);
             });
@@ -398,7 +407,7 @@ class ExternalRenderFxTest {
         }
     }
 
-    /** A Mermaid fence still streaming is shown as its source, not handed to {@code mmdc} (perf review P1). */
+    /** A Mermaid fence still streaming is shown as its source, not handed to {@code mmdc}. */
     @Test
     void anOpenMermaidFenceInAStreamIsNotRendered() throws Exception {
         useMermaid(false, false);
@@ -441,9 +450,9 @@ class ExternalRenderFxTest {
     void theCacheKeyIsWorkedOutOffTheFxThreadAndAnUnchangedDiagramIsShownAtOnce() throws Exception {
         useMermaid(false, false);
         String source = unique("graph TD; Off-->Fx");
-        List<String> onFx = new java.util.concurrent.CopyOnWriteArrayList<>();
-        com.editora.perf.BlockingSites.listenForTest((site, thread) -> {
-            if (javafx.application.Platform.isFxApplicationThread() && site.equals("SourceKeys.hash")) {
+        List<String> onFx = new CopyOnWriteArrayList<>();
+        BlockingSites.listenForTest((site, thread) -> {
+            if (Platform.isFxApplicationThread() && site.equals("SourceKeys.hash")) {
                 onFx.add(site);
             }
         });
@@ -455,7 +464,7 @@ class ExternalRenderFxTest {
             EditorFx.onFx(() -> assertInstanceOf(
                     ImageView.class, again.getChildren().get(0), "unchanged: shown from the cache at once"));
         } finally {
-            com.editora.perf.BlockingSites.listenForTest(null);
+            BlockingSites.listenForTest(null);
         }
         assertEquals(List.of(), onFx, "no source hashed on the FX thread");
     }
@@ -835,7 +844,7 @@ class ExternalRenderFxTest {
         EditorBuffer[] ref = new EditorBuffer[1];
         StackPane[] host = new StackPane[1];
         Stage[] stage = new Stage[1];
-        List<String> ran = new java.util.ArrayList<>();
+        List<String> ran = new ArrayList<>();
         EditorFx.onFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             buffer.setLanguageOverride("typst");
@@ -899,8 +908,7 @@ class ExternalRenderFxTest {
         EditorFx.awaitUntil(host[0]::getChildren, () -> !(host[0].getChildren().get(0) instanceof Label));
         StackPane[] broken = new StackPane[1];
         EditorFx.onFx(() -> {
-            javafx.scene.layout.Region canvas =
-                    (javafx.scene.layout.Region) host[0].getChildren().get(0);
+            Region canvas = (Region) host[0].getChildren().get(0);
             assertEquals(200, canvas.getPrefWidth(), 0.01, "drawn at its declared size");
             assertEquals(50, canvas.getPrefHeight(), 0.01);
 
@@ -910,7 +918,7 @@ class ExternalRenderFxTest {
         });
         EditorFx.awaitUntil(broken[0]::getChildren, () -> broken[0].lookup(".svg-error") != null);
         EditorFx.onFx(() -> {
-            // the failure leads, then the parser's message, under the position it gave (XML review C15)
+            // the failure leads, then the parser's message, under the position it gave
             String said = ((Label) broken[0].lookup(".svg-error")).getText();
             assertTrue(said.startsWith(Messages.tr("svg.renderFailed")), said);
             assertNotNull(broken[0].lookup(".preview-error-position"), "where the source stops parsing");

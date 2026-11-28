@@ -1,22 +1,42 @@
 package com.editora.container;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
+import javafx.application.Platform;
+
+import com.editora.dap.DapManager;
+import com.editora.dap.DapModels;
+import com.editora.lsp.LspManager;
 import com.editora.process.ExecSpec;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.process.RemoteProcess;
+import com.editora.process.TargetCache;
+import com.editora.process.TerminalChannel;
+import com.editora.process.TerminalSpec;
 import com.editora.run.RunService;
+import com.editora.terminal.PtyChannel;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -59,10 +79,10 @@ class ContainerProbeFxTest {
     private String name;
     private Path folder;
     private ContainerExecTarget target;
-    private com.editora.process.ExecTargets.Resolver resolver;
+    private ExecTargets.Resolver resolver;
 
     private ProcessRunner.Result engine(String... args) {
-        List<String> argv = new java.util.ArrayList<>(engine.command());
+        List<String> argv = new ArrayList<>(engine.command());
         argv.addAll(List.of(args));
         return ProcessRunner.run(null, Duration.ofSeconds(120), argv);
     }
@@ -89,7 +109,7 @@ class ContainerProbeFxTest {
         Files.writeString(folder.resolve("a.txt"), "hola\n");
         loose = Files.createDirectories(dir.toRealPath().resolve("loose"));
         name = "editora-probe-" + Long.toHexString(System.nanoTime());
-        List<String> run = new java.util.ArrayList<>(List.of(
+        List<String> run = new ArrayList<>(List.of(
                 "run",
                 "-d",
                 "--name",
@@ -142,7 +162,7 @@ class ContainerProbeFxTest {
 
     private static void onFx(Runnable task) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             try {
                 task.run();
             } finally {
@@ -159,17 +179,16 @@ class ContainerProbeFxTest {
 
     @Test
     void aTerminalForTheFolderIsALoginShellInTheContainerAndClosingItEndsIt() throws Exception {
-        com.editora.process.TerminalChannel shell =
-                ExecTargets.forPath(folder).startTerminal(new com.editora.process.TerminalSpec(folder, 100, 30));
+        TerminalChannel shell = ExecTargets.forPath(folder).startTerminal(new TerminalSpec(folder, 100, 30));
         StringBuffer seen = new StringBuffer();
         Thread.ofVirtual().start(() -> {
             byte[] buf = new byte[4096];
             try {
                 int n;
                 while ((n = shell.output().read(buf)) > 0) {
-                    seen.append(new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8));
+                    seen.append(new String(buf, 0, n, StandardCharsets.UTF_8));
                 }
-            } catch (java.io.IOException ended) {
+            } catch (IOException ended) {
                 // closed
             }
         });
@@ -184,7 +203,7 @@ class ContainerProbeFxTest {
             assertTrue(seen.toString().contains("/dev/pts/"), "a tty in the container: " + seen);
 
             assertFalse(seen.toString().contains("EDITORA"), "the pid line is the transport's: " + seen);
-            assertTrue(((com.editora.terminal.PtyChannel) shell).pid() > 0, "the shell's pid in the container");
+            assertTrue(((PtyChannel) shell).pid() > 0, "the shell's pid in the container");
 
             shell.resize(120, 40);
             // The engine applies a resize on its own time: an stty right after it can still see 30 100.
@@ -192,7 +211,7 @@ class ContainerProbeFxTest {
             while (System.nanoTime() < deadline && !seen.toString().contains("40 120")) {
                 type(shell, "stty size\n");
                 // each try waits up to half a second for the new size, then asks again
-                Await.holdsWithin(() -> seen.toString().contains("40 120"), java.time.Duration.ofMillis(500));
+                Await.holdsWithin(() -> seen.toString().contains("40 120"), Duration.ofMillis(500));
             }
             awaitOutput(seen, "40 120");
 
@@ -205,20 +224,19 @@ class ContainerProbeFxTest {
         awaitTrue("the sleep gone from the container", () -> !processes().contains("sleep 6009"));
     }
 
-    private static void type(com.editora.process.TerminalChannel shell, String text) throws java.io.IOException {
-        shell.input().write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    private static void type(TerminalChannel shell, String text) throws IOException {
+        shell.input().write(text.getBytes(StandardCharsets.UTF_8));
         shell.input().flush();
     }
 
     private static void awaitOutput(StringBuffer seen, String needle) throws InterruptedException {
-        Await.holdsWithin(() -> seen.toString().contains(needle), java.time.Duration.ofSeconds(30));
+        Await.holdsWithin(() -> seen.toString().contains(needle), Duration.ofSeconds(30));
         assertTrue(
                 seen.toString().contains(needle), () -> "\"" + needle + "\" in the terminal's output: [" + seen + "]");
     }
 
-    private static void awaitTrue(String what, java.util.function.BooleanSupplier condition)
-            throws InterruptedException {
-        Await.holdsWithin(condition, java.time.Duration.ofSeconds(30));
+    private static void awaitTrue(String what, BooleanSupplier condition) throws InterruptedException {
+        Await.holdsWithin(condition, Duration.ofSeconds(30));
         assertTrue(condition.getAsBoolean(), "timed out: " + what);
     }
 
@@ -240,7 +258,7 @@ class ContainerProbeFxTest {
 
     @Test
     void editorasWorkingFolderIsInTheContainersHome() throws Exception {
-        com.editora.process.TargetCache cache = target.cache();
+        TargetCache cache = target.cache();
         String home = target.env().home();
         Path jar = Files.writeString(dir.resolve("debug-0.53.jar"), "jar bytes");
 
@@ -290,40 +308,37 @@ class ContainerProbeFxTest {
         // Still there after the client ended; the reap with the wrong start time below asks the engine again.
         assertTrue(processes().stream().anyMatch(a -> a.startsWith("sleep 30")), "left running: " + processes());
 
-        List<String> other = new java.util.ArrayList<>(fields);
+        List<String> other = new ArrayList<>(fields);
         other.set(3, fields.get(3) + "1");
         assertFalse(ContainerExecTarget.reapOrphan(other), "another start time: not that program");
         assertTrue(processes().stream().anyMatch(a -> a.startsWith("sleep 30")));
 
         assertTrue(ContainerExecTarget.reapOrphan(fields));
-        Await.holdsWithin(
-                () -> processes().stream().noneMatch(a -> a.startsWith("sleep 30")), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> processes().stream().noneMatch(a -> a.startsWith("sleep 30")), Duration.ofSeconds(10));
         List<String> left = processes();
         assertFalse(left.stream().anyMatch(a -> a.startsWith("sleep 30")), "stopped with its group: " + left);
         assertFalse(ContainerExecTarget.reapOrphan(fields), "gone: nothing left to stop");
     }
 
-    private static void await(String what, int seconds, java.util.function.BooleanSupplier done)
-            throws InterruptedException {
-        Await.until(done, "timed out: " + what, java.time.Duration.ofSeconds(seconds));
+    private static void await(String what, int seconds, BooleanSupplier done) throws InterruptedException {
+        Await.until(done, "timed out: " + what, Duration.ofSeconds(seconds));
     }
 
     /** Debugs {@code file} to a breakpoint on {@code line}, then lets it finish; what happened, for the report. */
-    private static String debugToBreakpoint(
-            com.editora.dap.DapManager dap, Path file, Path projectRoot, int line, String javaDebug) throws Exception {
-        List<List<com.editora.dap.DapModels.StackFrameInfo>> stops = new CopyOnWriteArrayList<>();
+    private static String debugToBreakpoint(DapManager dap, Path file, Path projectRoot, int line, String javaDebug)
+            throws Exception {
+        List<List<DapModels.StackFrameInfo>> stops = new CopyOnWriteArrayList<>();
         List<String> output = new CopyOnWriteArrayList<>();
         List<String> errors = new CopyOnWriteArrayList<>();
         onFx(() -> {
             dap.configure(true, javaDebug);
             dap.setProgramConsole(true);
-            dap.setListener(new com.editora.dap.DapManager.Listener() {
+            dap.setListener(new DapManager.Listener() {
                 @Override
-                public void onState(com.editora.dap.DapManager.State state) {}
+                public void onState(DapManager.State state) {}
 
                 @Override
-                public void onStopped(
-                        int threadId, String reason, List<com.editora.dap.DapModels.StackFrameInfo> frames) {
+                public void onStopped(int threadId, String reason, List<DapModels.StackFrameInfo> frames) {
                     stops.add(frames);
                 }
 
@@ -337,13 +352,13 @@ class ContainerProbeFxTest {
                     errors.add(message);
                 }
             });
-            dap.setBreakpointsSupplier(() -> List.of(new com.editora.dap.DapModels.FileBreakpoints(
-                    file, List.of(new com.editora.dap.DapModels.LineBreakpoint(line, null, null)))));
+            dap.setBreakpointsSupplier(() -> List.of(
+                    new DapModels.FileBreakpoints(file, List.of(new DapModels.LineBreakpoint(line, null, null)))));
             dap.startLaunch(file, "java", (options, chosen) -> chosen.accept(options.get(0)), "", projectRoot);
         });
         await("stopped at the breakpoint (errors " + errors + ")", 180, () -> !stops.isEmpty() || !errors.isEmpty());
         assertEquals(List.of(), errors);
-        com.editora.dap.DapModels.StackFrameInfo top = stops.get(0).get(0);
+        DapModels.StackFrameInfo top = stops.get(0).get(0);
         assertEquals(file, top.file(), "the frame is this machine's file");
         assertEquals(line, top.line(), "on the breakpoint's line");
         onFx(dap::resume);
@@ -358,7 +373,7 @@ class ContainerProbeFxTest {
     void aJavaProgramIsDebuggedInTheContainerByItsJdtls() throws Exception {
         String jdtls = System.getProperty("container.probe.jdtls");
         String javaDebug = System.getProperty("container.probe.javaDebug");
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 jdtls != null && javaDebug != null, "container.probe.jdtls / container.probe.javaDebug not given");
         ExecTargets.setRemoteTools((id, tool) -> "lsp.java".equals(tool) ? "/opt/editora-probe/jdtls" : null);
         Path src = Files.createDirectories(folder.resolve("src/main/java/demo"));
@@ -377,16 +392,16 @@ class ContainerProbeFxTest {
         assertTrue(javac.ok(), "javac in the container: " + javac.message());
 
         List<String> ready = new CopyOnWriteArrayList<>();
-        java.util.Set<Path> built = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        com.editora.lsp.LspManager lsp = new com.editora.lsp.LspManager((f, d) -> built.add(f), (t, m) -> {
+        Set<Path> built = ConcurrentHashMap.newKeySet();
+        LspManager lsp = new LspManager((f, d) -> built.add(f), (t, m) -> {
             if ("ServiceReady".equals(t)) {
                 ready.add(t);
             }
         });
         lsp.configure(true, Map.of());
         lsp.setDebugBundles(List.of(javaDebug));
-        com.editora.dap.DapManager dap = new com.editora.dap.DapManager(lsp);
-        List<String> report = new java.util.ArrayList<>();
+        DapManager dap = new DapManager(lsp);
+        List<String> report = new ArrayList<>();
         try {
             onFx(() -> lsp.openDocument(main, folder, "java", text));
             await("jdtls ready in the container", 300, () -> !ready.isEmpty());
@@ -420,7 +435,7 @@ class ContainerProbeFxTest {
                                     .out()
                                     .strip())
                             .equals("0"),
-                    java.time.Duration.ofSeconds(20));
+                    Duration.ofSeconds(20));
             String count = counted[0];
             assertEquals("0", count, "the debug classes are removed in the container");
             System.out.println("CONTAINER JAVA DEBUG: " + String.join(" | ", report));
@@ -449,14 +464,13 @@ class ContainerProbeFxTest {
                         ExecSpec.Locale.PARSE_STABLE)
                 .withLongLived(true));
         assertTrue(p instanceof RemoteProcess);
-        Await.holdsWithin(() -> processes().contains("sleep 301"), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> processes().contains("sleep 301"), Duration.ofSeconds(10));
         assertTrue(processes().contains("sleep 300"), processes().toString());
 
         ProcessRegistry.killTree(p);
 
         assertTrue(p.waitFor(20, TimeUnit.SECONDS), "the program did not end");
-        Await.holdsWithin(
-                () -> processes().stream().noneMatch(l -> l.startsWith("sleep 30")), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> processes().stream().noneMatch(l -> l.startsWith("sleep 30")), Duration.ofSeconds(10));
         assertFalse(processes().stream().anyMatch(l -> l.startsWith("sleep 30")), "left running: " + processes());
     }
 
@@ -489,7 +503,7 @@ class ContainerProbeFxTest {
         };
         onFx(() -> run.runInDir(
                 folder, List.of("sh", "-c", "read name; echo \"hello $name\"; exit 3"), Map.of(), listener));
-        Await.holdsWithin(() -> run.pid() > 0, java.time.Duration.ofSeconds(5));
+        Await.holdsWithin(() -> run.pid() > 0, Duration.ofSeconds(5));
         onFx(() -> run.sendInput("Ñandú"));
 
         assertTrue(done.await(60, TimeUnit.SECONDS));
@@ -550,15 +564,13 @@ class ContainerProbeFxTest {
                 target.start(ExecSpec.of(List.of("java", "Hello.java"), folder, Map.of(), ExecSpec.Locale.PARSE_STABLE)
                         .withLongLived(true));
         try {
-            String portLine =
-                    new java.io.BufferedReader(new java.io.InputStreamReader(server.getInputStream())).readLine();
+            String portLine = new BufferedReader(new InputStreamReader(server.getInputStream())).readLine();
             int port = Integer.parseInt(portLine.strip());
             try (var forward = target.forwardLocal("127.0.0.1", port);
-                    var socket = new java.net.Socket(java.net.InetAddress.getLoopbackAddress(), forward.localPort())) {
+                    var socket = new Socket(InetAddress.getLoopbackAddress(), forward.localPort())) {
                 socket.getOutputStream().write("Ana\n".getBytes());
                 socket.getOutputStream().flush();
-                String reply =
-                        new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream())).readLine();
+                String reply = new BufferedReader(new InputStreamReader(socket.getInputStream())).readLine();
                 assertEquals("hello from the container, Ana", reply);
             }
         } finally {

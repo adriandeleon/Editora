@@ -5,16 +5,20 @@ import java.util.Base64;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.css.Styleable;
 import javafx.scene.Cursor;
 import javafx.scene.Scene;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeView;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
 import com.editora.dap.DapModels;
+import com.editora.editor.RowReasons;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -90,7 +94,7 @@ class DebugValuePopupThemeFxTest {
                 // The window's ink, not the editor theme's: StyleContrastTest holds that ink on the overlay ground
                 // reads (popupInkReadsOnTheOverlayGround), so no ratio is computed here (ICON-14, Pauta 6.2.0).
                 assertEquals(Color.web("#e8eaf3"), header.getTextFill(), "the dark window's -color-fg-default");
-                for (javafx.css.Styleable s = header; s != null; s = s.getStyleableParent()) {
+                for (Styleable s = header; s != null; s = s.getStyleableParent()) {
                     assertFalse(
                             s.getStyleClass().contains("editor-area"),
                             "the editor's own rules must not reach the popup");
@@ -135,21 +139,19 @@ class DebugValuePopupThemeFxTest {
         try {
             FxTestSupport.runOnFx(() -> {
                 popup.show(area, "msg", stage.getX() + 20, stage.getY() + 40, true);
-                javafx.scene.control.ContextMenu tree = FxTestSupport.field(popup, "menu");
-                tree.getOnShowing().handle(new javafx.stage.WindowEvent(tree, javafx.stage.WindowEvent.WINDOW_SHOWING));
+                ContextMenu tree = FxTestSupport.field(popup, "menu");
+                tree.getOnShowing().handle(new WindowEvent(tree, WindowEvent.WINDOW_SHOWING));
                 assertEquals(
                         tr("row.unavailable.noSelection"),
-                        com.editora.editor.RowReasons.reasonOf(tree.getItems().get(1)),
+                        RowReasons.reasonOf(tree.getItems().get(1)),
                         "Add to Watches with no row selected");
                 assertEquals(
                         tr("row.unavailable.noSelection"),
-                        com.editora.editor.RowReasons.reasonOf(tree.getItems().get(2)));
+                        RowReasons.reasonOf(tree.getItems().get(2)));
                 Label line = FxTestSupport.field(popup, "line");
-                javafx.scene.control.ContextMenu lineMenu = line.getContextMenu();
-                lineMenu.getOnShowing()
-                        .handle(new javafx.stage.WindowEvent(lineMenu, javafx.stage.WindowEvent.WINDOW_SHOWING));
-                String pin = com.editora.editor.RowReasons.reasonOf(
-                        lineMenu.getItems().get(1));
+                ContextMenu lineMenu = line.getContextMenu();
+                lineMenu.getOnShowing().handle(new WindowEvent(lineMenu, WindowEvent.WINDOW_SHOWING));
+                String pin = RowReasons.reasonOf(lineMenu.getItems().get(1));
                 assertEquals(lineMenu.getItems().get(1).isDisable(), pin != null, "grayed exactly when it says why");
             });
         } finally {

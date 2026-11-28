@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -13,6 +14,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -91,17 +93,17 @@ public final class ImageViewerPane implements TabContent {
         holder.getStyleClass().add("image-viewer-holder");
         UiZoom.padding(holder, 12);
         holder.minWidthProperty()
-                .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                .bind(Bindings.createDoubleBinding(
                         () -> scroll.getViewportBounds().getWidth(), scroll.viewportBoundsProperty()));
         holder.minHeightProperty()
-                .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                .bind(Bindings.createDoubleBinding(
                         () -> scroll.getViewportBounds().getHeight(), scroll.viewportBoundsProperty()));
         scroll.setContent(holder);
         scroll.setPannable(true);
         // Re-fit when the viewport resizes (window resize / tab first shown) while in fit mode.
         scroll.viewportBoundsProperty().addListener((o, w, n) -> relayout());
         // Ctrl+wheel zooms (like the editor); a plain wheel scrolls the pane as usual.
-        scroll.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, e -> {
+        scroll.addEventFilter(ScrollEvent.SCROLL, e -> {
             if (e.isShortcutDown() || e.isControlDown()) {
                 setZoom(e.getDeltaY() >= 0 ? zoom * ZOOM_STEP : zoom / ZOOM_STEP);
                 e.consume();

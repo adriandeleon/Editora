@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -8,6 +9,8 @@ import java.util.Map;
 
 import com.editora.config.PathKeys;
 import com.editora.config.WorkspaceState;
+import com.editora.io.CaseOnlyRename;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,14 +35,14 @@ final class RenamedFileState {
      * Renames the file {@code old} to {@code target}, off the FX thread: false, with nothing moved, when another file
      * has that name already (a case-only rename on a case-blind volume is the same file and goes through).
      */
-    static boolean move(Path old, Path target) throws java.io.IOException {
-        com.editora.perf.BlockingSites.enter("RenamedFileState.move");
-        boolean caseOnly = com.editora.io.CaseOnlyRename.isAlias(old, target); // README.md on a case-blind volume
+    static boolean move(Path old, Path target) throws IOException {
+        BlockingSites.enter("RenamedFileState.move");
+        boolean caseOnly = CaseOnlyRename.isAlias(old, target); // README.md on a case-blind volume
         if (!caseOnly && Files.exists(target)) {
             return false;
         }
         if (caseOnly) {
-            com.editora.io.CaseOnlyRename.move(old, target);
+            CaseOnlyRename.move(old, target);
         } else {
             Files.move(old, target);
         }

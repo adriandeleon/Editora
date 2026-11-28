@@ -1,9 +1,12 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
@@ -11,10 +14,12 @@ import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.test.TestNode;
 import com.editora.test.TestRun;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -40,7 +45,7 @@ class CppTestsProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     @Test
@@ -212,15 +217,15 @@ class CppTestsProbeFxTest {
     }
 
     /** The lines with a test's ▶. FX thread. */
-    private static java.util.Set<Integer> glyphs(EditorBuffer b) {
-        java.util.Map<Integer, ?> lines = FxTestSupport.field(FxTestSupport.field(b, "runGutter"), "testLines");
+    private static Set<Integer> glyphs(EditorBuffer b) {
+        Map<Integer, ?> lines = FxTestSupport.field(FxTestSupport.field(b, "runGutter"), "testLines");
         return lines.keySet();
     }
 
     private static String read(Path p) {
         try {
             return Files.readString(p);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return "";
         }
     }
@@ -266,9 +271,8 @@ class CppTestsProbeFxTest {
                 return null;
             });
         }
-        String console =
-                call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(c.runCoordinator.panel(), "output")
-                        .getText());
+        String console = call(() -> FxTestSupport.<CodeArea>field(c.runCoordinator.panel(), "output")
+                .getText());
         return "Test Results:\n" + tree + "Run console:\n" + console + "\nstatus: " + status;
     }
 

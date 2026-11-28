@@ -1,5 +1,6 @@
 package com.editora.config;
 
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -115,9 +116,7 @@ class MapTrailsTest {
         assertEquals(MapTrails.fileFor(project, "Start here"), moved);
         assertFalse(Files.exists(MapTrails.fileFor(project, "first")));
         assertEquals("Start here", MapTrails.read(moved).label());
-        assertThrows(
-                java.nio.file.FileAlreadyExistsException.class,
-                () -> MapTrails.rename(project, "Start-here", "second", trail));
+        assertThrows(FileAlreadyExistsException.class, () -> MapTrails.rename(project, "Start-here", "second", trail));
     }
 
     @Test

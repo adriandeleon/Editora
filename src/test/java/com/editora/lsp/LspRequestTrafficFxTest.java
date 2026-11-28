@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -11,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 
 import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticRegistrationOptions;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
@@ -60,7 +62,7 @@ class LspRequestTrafficFxTest {
     /** A server offering each of the repeated requests; semantic tokens whole-document or by range. */
     private static ServerCapabilities everything(boolean semanticRange) {
         var caps = new ServerCapabilities();
-        caps.setDiagnosticProvider(new org.eclipse.lsp4j.DiagnosticRegistrationOptions());
+        caps.setDiagnosticProvider(new DiagnosticRegistrationOptions());
         caps.setDocumentSymbolProvider(true);
         caps.setFoldingRangeProvider(true);
         caps.setInlayHintProvider(true);
@@ -183,7 +185,7 @@ class LspRequestTrafficFxTest {
         manager.latestDocumentSymbols(file, symbols -> delivered.add("second"));
         manager.latestDocumentSymbols(file, symbols -> delivered.add("third")); // same version: joins
         @SuppressWarnings("unchecked")
-        var running = (java.util.concurrent.CompletableFuture<Object>) fake.held.get(1);
+        var running = (CompletableFuture<Object>) fake.held.get(1);
         running.complete(List.of());
         drainFx();
 
@@ -220,7 +222,7 @@ class LspRequestTrafficFxTest {
         assertEquals(1, fake.highlights.size());
     }
 
-    /** A refresh of one kind is answered by asking that kind again, so it must not drop the others (review 3, B21). */
+    /** A refresh of one kind is answered by asking that kind again, so it must not drop the others. */
     @Test
     void aRefreshOfOneKindLeavesTheOthersRunning() {
         FakeLanguageServer fake = open();

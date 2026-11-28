@@ -5,16 +5,19 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -139,12 +142,7 @@ class DebugHistoryProbeFxTest {
      * A recording breakpoint on {@code line} of {@code file}'s five-pass loop: the program runs to its end without
      * staying stopped, and Debug History holds the five stops with {@code i} 0 to 4.
      */
-    private void recordingProbe(
-            Path dir,
-            Path file,
-            int line,
-            String language,
-            java.util.function.Consumer<com.editora.config.Settings> settings)
+    private void recordingProbe(Path dir, Path file, int line, String language, Consumer<Settings> settings)
             throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
@@ -175,8 +173,7 @@ class DebugHistoryProbeFxTest {
                     List.of("0", "1", "2", "3", "4"),
                     stops.stream().map(s -> keptValue(s, "i")).toList());
             assertTrue(
-                    call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(panel, "console")
-                                    .getText())
+                    call(() -> FxTestSupport.<CodeArea>field(panel, "console").getText())
                             .contains("total"),
                     "the program printed its total");
         } finally {
@@ -185,13 +182,7 @@ class DebugHistoryProbeFxTest {
     }
 
     /** Three stops on {@code line} of {@code file}'s loop, then the history read back. */
-    private void probe(
-            Path dir,
-            Path file,
-            int line,
-            String language,
-            java.util.function.Consumer<com.editora.config.Settings> settings)
-            throws Exception {
+    private void probe(Path dir, Path file, int line, String language, Consumer<Settings> settings) throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();

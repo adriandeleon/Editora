@@ -1,5 +1,7 @@
 package com.editora.diagram;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -69,9 +71,9 @@ class DiagramRendererTest {
      * multi-token command keeps working.
      */
     @Test
-    void aConfiguredPathContainingASpaceIsNotSplit(@TempDir java.nio.file.Path tmp) throws java.io.IOException {
-        java.nio.file.Path dir = java.nio.file.Files.createDirectories(tmp.resolve("My Tools"));
-        java.nio.file.Path exe = java.nio.file.Files.writeString(dir.resolve("plantuml"), "#!/bin/sh\n");
+    void aConfiguredPathContainingASpaceIsNotSplit(@TempDir Path tmp) throws IOException {
+        Path dir = Files.createDirectories(tmp.resolve("My Tools"));
+        Path exe = Files.writeString(dir.resolve("plantuml"), "#!/bin/sh\n");
         assertEquals(List.of(exe.toString()), DiagramRenderer.command(exe.toString(), "plantuml"));
     }
 

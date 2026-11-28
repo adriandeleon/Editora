@@ -4,8 +4,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import com.editora.config.Settings;
 import org.eclipse.lsp4j.CodeAction;
@@ -27,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * What a Bash session puts on the wire to work around bash-language-server (Bash review B1, B2, B7, B8, C4), asserted
+ * What a Bash session puts on the wire to work around bash-language-server, asserted
  * against an in-process fake: the protocol shims live in the session, so no real server is needed.
  */
 class BashSessionShimsTest {
@@ -71,10 +73,8 @@ class BashSessionShimsTest {
             assertTrue(change.getContentChanges().get(0).getRange() == null, "the whole text");
         }
         assertEquals(
-                java.util.Set.of(MAIN, TOOL),
-                fake.changed.stream()
-                        .map(c -> c.getTextDocument().getUri())
-                        .collect(java.util.stream.Collectors.toSet()));
+                Set.of(MAIN, TOOL),
+                fake.changed.stream().map(c -> c.getTextDocument().getUri()).collect(Collectors.toSet()));
         assertEquals(2, session.documentVersion(MAIN));
 
         session.configurationAnswered();
@@ -176,7 +176,7 @@ class BashSessionShimsTest {
 
     /**
      * Pyright drops the occurrence at the request position too: from {@code helper(1)} the list lacked that call, and a
-     * function called once "jumped" to its definition (Python review 2, C102). It gets the same shim.
+     * function called once "jumped" to its definition. It gets the same shim.
      */
     @Test
     void pyrightReferencesIncludeTheCallUnderTheCaretAndNotTheDefinition() throws Exception {

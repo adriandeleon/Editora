@@ -3,15 +3,22 @@ package com.editora.ui;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -30,12 +37,16 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.stage.FileChooser;
+import javafx.util.Duration;
 import javafx.util.StringConverter;
 
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.Project;
+import com.editora.config.ProjectManager;
+import com.editora.config.Settings;
 import com.editora.editor.UiZoom;
+import com.editora.perf.OffFx;
 import com.editora.vfs.ConnectFailure;
 import com.editora.vfs.LoginPrompt;
 import com.editora.vfs.RemoteConnection;
@@ -123,7 +134,7 @@ final class RemoteCoordinator {
                 live.close();
             }
             if (secret != null) {
-                java.util.Arrays.fill(secret, '\0');
+                Arrays.fill(secret, '\0');
             }
         }
 
@@ -144,8 +155,8 @@ final class RemoteCoordinator {
         default void allowRemoteExec(String id) {}
 
         /** The tool commands configured for the host of connection {@code id}. */
-        default java.util.Map<String, String> remoteTools(String id) {
-            return java.util.Map.of();
+        default Map<String, String> remoteTools(String id) {
+            return Map.of();
         }
 
         /** What can run on this window's host has changed: features that run tools there look again. */
@@ -169,9 +180,9 @@ final class RemoteCoordinator {
     /** The connection behind the mounted folder (for the question about running commands on its host). */
     private @Nullable RemoteConnection activeConnection;
     /** Hosts the user said "not now" about, so the question is put once per session and not on every connect. */
-    private final Set<String> execDeclined = new java.util.HashSet<>();
+    private final Set<String> execDeclined = new HashSet<>();
     /** Asks whether commands may be run on a host; a dialog in the app, replaced in tests. */
-    java.util.function.Predicate<RemoteConnection> execConsent = this::askToRunCommands;
+    Predicate<RemoteConnection> execConsent = this::askToRunCommands;
     /** The not-connected state of this window's remote project, kept for a Project panel not built yet. */
     private java.util.function.@Nullable Consumer<ProjectPanel> disconnectedState;
 
@@ -342,13 +353,13 @@ final class RemoteCoordinator {
         }
         for (char[] a : answers) {
             if (a != null) {
-                java.util.Arrays.fill(a, '\0');
+                Arrays.fill(a, '\0');
             }
         }
     }
 
     /** Asks a login question (FX thread); replaced in tests. */
-    java.util.function.Function<LoginPrompt.Challenge, char @Nullable [][]> loginDialog = this::showLoginDialog;
+    Function<LoginPrompt.Challenge, char @Nullable [][]> loginDialog = this::showLoginDialog;
 
     private char @Nullable [][] askLogin(LoginPrompt.Challenge challenge) {
         return loginDialog.apply(challenge);
@@ -513,7 +524,7 @@ final class RemoteCoordinator {
         }
         readingSshConfig = true;
         RemoteFileSystems engine = remoteFs();
-        com.editora.perf.OffFx.then("ssh-config-read", engine::configuredHosts, hosts -> {
+        OffFx.then("ssh-config-read", engine::configuredHosts, hosts -> {
             readingSshConfig = false;
             connect(prefill, hosts.or(List.of()));
         });
@@ -613,7 +624,7 @@ final class RemoteCoordinator {
         userField.textProperty().addListener((o, a, b) -> userTyped[0] |= !filling[0]);
         portField.textProperty().addListener((o, a, b) -> portTyped[0] |= !filling[0]);
         String defaultUser = userField.getText();
-        java.util.function.Consumer<RemoteFileSystems.@Nullable ConfiguredHost> describeHost = c -> {
+        Consumer<RemoteFileSystems.@Nullable ConfiguredHost> describeHost = c -> {
             filling[0] = true;
             try {
                 if (c == null) {
@@ -657,18 +668,13 @@ final class RemoteCoordinator {
         Runnable lookUpHost = () -> {
             String host = hostField.getText();
             long mine = ++asked[0];
-            com.editora.perf.OffFx.then(
-                    "RemoteCoordinator.describeHost",
-                    () -> java.util.Optional.ofNullable(engine.configured(host)),
-                    found -> {
-                        if (mine == asked[0]) {
-                            describeHost.accept(
-                                    found.or(java.util.Optional.empty()).orElse(null));
-                        }
-                    });
+            OffFx.then("RemoteCoordinator.describeHost", () -> Optional.ofNullable(engine.configured(host)), found -> {
+                if (mine == asked[0]) {
+                    describeHost.accept(found.or(Optional.empty()).orElse(null));
+                }
+            });
         };
-        javafx.animation.PauseTransition hostPause =
-                new javafx.animation.PauseTransition(javafx.util.Duration.millis(HOST_LOOK_PAUSE_MS));
+        PauseTransition hostPause = new PauseTransition(Duration.millis(HOST_LOOK_PAUSE_MS));
         hostPause.setOnFinished(e -> lookUpHost.run());
         hostField.textProperty().addListener((o, a, b) -> hostPause.playFromStart());
         lookUpHost.run();
@@ -743,7 +749,7 @@ final class RemoteCoordinator {
 
     private static void wipe(char @Nullable [] secret) {
         if (secret != null) {
-            java.util.Arrays.fill(secret, '\0');
+            Arrays.fill(secret, '\0');
         }
     }
 
@@ -755,7 +761,7 @@ final class RemoteCoordinator {
      * use that connection it stays here, and the project's window logs in for itself.
      */
     void connected(RemoteConnection conn, Path root, char @Nullable [] secret) {
-        com.editora.config.ProjectManager projects = ops.projectsEnabled() ? ops.projects() : null;
+        ProjectManager projects = ops.projectsEnabled() ? ops.projects() : null;
         if (projects == null) { // null only when projects are off
             wipe(secret);
             mount(conn, root);
@@ -1079,7 +1085,7 @@ final class RemoteCoordinator {
      */
     void offerExecution() {
         RemoteConnection conn = activeConnection;
-        com.editora.config.Settings settings = host.settings();
+        Settings settings = host.settings();
         if (conn == null
                 || !conn.id().equals(activeRemoteAuthority)
                 || settings == null
@@ -1103,8 +1109,8 @@ final class RemoteCoordinator {
      * since running the deployed program is what the user just asked for. {@code onReady} gets the host's
      * {@code /} on that connection, or null (said why on the status bar), on the FX thread.
      */
-    void holdForDeployment(RemoteConnection conn, java.util.function.Consumer<Path> onReady) {
-        com.editora.config.Settings settings = host.settings();
+    void holdForDeployment(RemoteConnection conn, Consumer<Path> onReady) {
+        Settings settings = host.settings();
         if (settings != null && !settings.isRemoteExecution()) {
             host.setStatus(tr("status.deploy.remoteExecutionOff"));
             onReady.accept(null);
@@ -1163,7 +1169,7 @@ final class RemoteCoordinator {
      * that run tools there look again; nothing happens otherwise (this runs on every settings apply).
      */
     void recheckExecution() {
-        com.editora.config.Settings settings = host.settings();
+        Settings settings = host.settings();
         RemoteConnection conn = activeConnection;
         String id = conn == null || !conn.id().equals(activeRemoteAuthority) ? null : conn.id();
         String now = (settings != null && settings.isRemoteExecution()) + "|"
@@ -1178,7 +1184,7 @@ final class RemoteCoordinator {
 
     /** Flips {@code Settings.remoteExecution}: whether commands for a remote folder may run on its host. */
     void toggleExecution() {
-        com.editora.config.Settings s = host.settings();
+        Settings s = host.settings();
         s.setRemoteExecution(!s.isRemoteExecution());
         host.requestSave();
         host.syncSettingsWindow();

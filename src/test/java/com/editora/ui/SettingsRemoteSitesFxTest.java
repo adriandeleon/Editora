@@ -4,17 +4,26 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
+import atlantafx.base.theme.Styles;
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.i18n.Messages;
 import com.editora.testkit.Await;
 import com.editora.vfs.RemoteConnection;
@@ -96,12 +105,12 @@ class SettingsRemoteSitesFxTest {
             FxTestSupport.runOnFx(() -> list.getSelectionModel().select(0));
             // The list's rows say why when grayed (KBD-04): Connect when this window cannot connect.
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.ContextMenu menu = list.getContextMenu();
-                menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
-                javafx.scene.control.MenuItem connect = menu.getItems().get(0);
-                String why = com.editora.editor.RowReasons.reasonOf(connect);
+                ContextMenu menu = list.getContextMenu();
+                menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
+                MenuItem connect = menu.getItems().get(0);
+                String why = RowReasons.reasonOf(connect);
                 assertEquals(connect.isDisable(), why != null, "grayed exactly when it says why");
-                javafx.scene.control.Button button = button(w, Messages.tr("settings.remote.connect"));
+                Button button = button(w, Messages.tr("settings.remote.connect"));
                 if (!button.isVisible()) {
                     assertEquals(Messages.tr("row.unavailable.cannotConnectHere"), why);
                 }
@@ -125,7 +134,7 @@ class SettingsRemoteSitesFxTest {
     }
 
     private static boolean red(TextField field) {
-        return field.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER);
+        return field.getPseudoClassStates().contains(Styles.STATE_DANGER);
     }
 
     /** A port of 70000 or a host with spaces used to be saved without a word, failing only at Connect. */
@@ -180,8 +189,8 @@ class SettingsRemoteSitesFxTest {
         }
     }
 
-    static javafx.scene.control.Button button(SettingsWindow w, String text) {
-        return all(remotePage(w), javafx.scene.control.Button.class, new ArrayList<>()).stream()
+    static Button button(SettingsWindow w, String text) {
+        return all(remotePage(w), Button.class, new ArrayList<>()).stream()
                 .filter(b -> text.equals(b.getText()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no button " + text));
@@ -204,23 +213,18 @@ class SettingsRemoteSitesFxTest {
             RemoteSitesPane pane = FxTestSupport.field(w, "remoteSites");
             ListView<RemoteConnection> list = FxTestSupport.field(pane, "list");
             FxTestSupport.runOnFx(() -> list.getSelectionModel().select(0));
-            javafx.scene.control.Button remove = button(w, Messages.tr("settings.remote.remove"));
+            Button remove = button(w, Messages.tr("settings.remote.remove"));
 
             // The question, answered with no window: Enter does not delete, and the host question is there.
-            try (DialogAnswers answers =
-                    DialogAnswers.pressing(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE)) {
+            try (DialogAnswers answers = DialogAnswers.pressing(ButtonBar.ButtonData.CANCEL_CLOSE)) {
                 FxTestSupport.runOnFx(remove::fire);
                 Dialogs.Asked asked = answers.only();
                 assertEquals(RemoteSitesPane.deleteQuestion(site.displayLabel()).title(), asked.title());
-                assertTrue(
-                        asked.answer(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE)
-                                .isDefault(),
-                        "Cancel is the default");
+                assertTrue(asked.answer(ButtonBar.ButtonData.CANCEL_CLOSE).isDefault(), "Cancel is the default");
                 Dialogs.Answer delete = asked.answer(Messages.tr("settings.remote.delete"));
                 assertTrue(delete.destructive() && !delete.isDefault(), "Delete is red and never the default");
                 assertTrue(FxTestSupport.callOnFx(() ->
-                        all(asked.dialog().getDialogPane(), javafx.scene.control.CheckBox.class, new ArrayList<>())
-                                .stream()
+                        all(asked.dialog().getDialogPane(), CheckBox.class, new ArrayList<>()).stream()
                                 .anyMatch(c -> c.getText()
                                         .equals(Messages.tr("settings.remote.deleteForgetHost", "box.example")))));
                 assertEquals(
@@ -258,12 +262,12 @@ class SettingsRemoteSitesFxTest {
             RemoteSitesPane pane = FxTestSupport.field(w, "remoteSites");
             ListView<RemoteConnection> list = FxTestSupport.field(pane, "list");
             FxTestSupport.runOnFx(() -> list.getSelectionModel().select(0));
-            javafx.scene.control.Button remove = button(w, Messages.tr("settings.remote.remove"));
+            Button remove = button(w, Messages.tr("settings.remote.remove"));
             try (DialogAnswers answers = DialogAnswers.with(asked -> {
-                all(asked.dialog().getDialogPane(), javafx.scene.control.CheckBox.class, new ArrayList<>())
+                all(asked.dialog().getDialogPane(), CheckBox.class, new ArrayList<>())
                         .get(0)
                         .setSelected(false);
-                return asked.answer(javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+                return asked.answer(ButtonBar.ButtonData.OK_DONE);
             })) {
                 FxTestSupport.runOnFx(remove::fire);
                 assertEquals(1, answers.asked().size());
@@ -286,7 +290,7 @@ class SettingsRemoteSitesFxTest {
                 FxTestSupport.<ListView<RemoteConnection>>field(FxTestSupport.field(w, "remoteSites"), "list")
                         .getSelectionModel()
                         .select(0);
-                assertTrue(all(remotePage(w), javafx.scene.control.Button.class, new ArrayList<>()).stream()
+                assertTrue(all(remotePage(w), Button.class, new ArrayList<>()).stream()
                         .noneMatch(b -> Messages.tr("settings.save").equals(b.getText())));
                 button(w, Messages.tr("settings.remote.connect")).fire();
             });
@@ -305,13 +309,11 @@ class SettingsRemoteSitesFxTest {
                 FxTestSupport.<ListView<RemoteConnection>>field(FxTestSupport.field(w, "remoteSites"), "list")
                         .getSelectionModel()
                         .select(0);
-                javafx.scene.control.CheckBox run = FxTestSupport.field(w, "remoteExecutionCheck");
-                javafx.scene.control.CheckBox allowed =
-                        all(remotePage(w), javafx.scene.control.CheckBox.class, new ArrayList<>()).stream()
-                                .filter(c -> Messages.tr("settings.remote.host.allowed")
-                                        .equals(c.getText()))
-                                .findFirst()
-                                .orElseThrow();
+                CheckBox run = FxTestSupport.field(w, "remoteExecutionCheck");
+                CheckBox allowed = all(remotePage(w), CheckBox.class, new ArrayList<>()).stream()
+                        .filter(c -> Messages.tr("settings.remote.host.allowed").equals(c.getText()))
+                        .findFirst()
+                        .orElseThrow();
                 run.setSelected(true);
                 assertFalse(allowed.isDisabled());
                 run.setSelected(false);
@@ -322,7 +324,7 @@ class SettingsRemoteSitesFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

@@ -1,8 +1,12 @@
 package com.editora.dap;
 
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 
 import com.editora.process.ExecTarget;
+import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,14 +28,14 @@ public interface DapPaths {
 
         @Override
         public boolean owns(Path file) {
-            return file.getFileSystem() == java.nio.file.FileSystems.getDefault();
+            return file.getFileSystem() == FileSystems.getDefault();
         }
 
         @Override
         public @Nullable Path fromAdapter(String path) {
             try {
                 return Path.of(path);
-            } catch (java.nio.file.InvalidPathException e) {
+            } catch (InvalidPathException e) {
                 return null;
             }
         }
@@ -55,7 +59,7 @@ public interface DapPaths {
      * (a connection's, or this machine's for a folder whose tools run elsewhere: a container, WSL);
      * {@link #LOCAL} for this machine. It owns the files whose tools run on that same target.
      */
-    static DapPaths on(ExecTarget target, java.nio.file.FileSystem fileSystem) {
+    static DapPaths on(ExecTarget target, FileSystem fileSystem) {
         if (target == null || target.isLocal()) {
             return LOCAL;
         }
@@ -64,8 +68,7 @@ public interface DapPaths {
             @Override
             public boolean owns(Path file) {
                 return file.getFileSystem() == fileSystem
-                        && id.equals(
-                                com.editora.process.ExecTargets.forPath(file).id());
+                        && id.equals(ExecTargets.forPath(file).id());
             }
 
             @Override

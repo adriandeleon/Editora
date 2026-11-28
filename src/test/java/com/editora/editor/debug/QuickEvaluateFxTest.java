@@ -3,6 +3,7 @@ package com.editora.editor.debug;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.event.EventType;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.input.MouseButton;
@@ -87,7 +88,7 @@ class QuickEvaluateFxTest {
                 null);
     }
 
-    private static MouseEvent as(javafx.event.EventType<MouseEvent> type, MouseEvent e) {
+    private static MouseEvent as(EventType<MouseEvent> type, MouseEvent e) {
         return e.copyFor(e.getSource(), e.getTarget(), type);
     }
 

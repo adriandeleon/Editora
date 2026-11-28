@@ -5,11 +5,13 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
@@ -81,13 +83,7 @@ class MarkObjectProbeFxTest {
     }
 
     /** At a stop on {@code line}: mark {@code first}, see it on {@code same} only, then View As JSON and XML of s. */
-    private void probe(
-            Path dir,
-            Path file,
-            int line,
-            String language,
-            java.util.function.Consumer<com.editora.config.Settings> settings)
-            throws Exception {
+    private void probe(Path dir, Path file, int line, String language, Consumer<Settings> settings) throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();

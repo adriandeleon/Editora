@@ -24,11 +24,13 @@ import org.apache.sshd.agent.common.AbstractAgentClient;
 import org.apache.sshd.agent.local.AgentImpl;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
+import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import org.apache.sshd.common.session.SessionContext;
 import org.apache.sshd.common.util.buffer.Buffer;
 import org.apache.sshd.common.util.buffer.ByteArrayBuffer;
 import org.apache.sshd.server.SshServer;
+import org.apache.sshd.server.forward.AcceptAllForwardingFilter;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.apache.sshd.sftp.server.SftpSubsystemFactory;
 import org.junit.jupiter.api.AfterEach;
@@ -111,7 +113,7 @@ class SshAgentLoginFxTest {
         server.setKeyboardInteractiveAuthenticator(null);
         Path served = Files.createDirectories(dir.resolve("served"));
         Files.writeString(served.resolve("hello.txt"), "hi\n");
-        server.setFileSystemFactory(new org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory(served));
+        server.setFileSystemFactory(new VirtualFileSystemFactory(served));
         server.setSubsystemFactories(List.of(new SftpSubsystemFactory()));
         server.start();
     }
@@ -239,7 +241,7 @@ class SshAgentLoginFxTest {
         SshServer target = server;
         startServer(key, new CopyOnWriteArrayList<>()); // the jump host, which forwards
         SshServer jump = server;
-        jump.setForwardingFilter(org.apache.sshd.server.forward.AcceptAllForwardingFilter.INSTANCE);
+        jump.setForwardingFilter(AcceptAllForwardingFilter.INSTANCE);
         server = target;
         Files.writeString(
                 ssh().resolve("config"),
@@ -273,8 +275,8 @@ class SshAgentLoginFxTest {
         private final ServerSocketChannel listener;
         private final AgentImpl keys = new AgentImpl() {
             @Override
-            public java.util.Map.Entry<String, byte[]> sign(
-                    SessionContext session, PublicKey key, String algo, byte[] data) throws IOException {
+            public Map.Entry<String, byte[]> sign(SessionContext session, PublicKey key, String algo, byte[] data)
+                    throws IOException {
                 signatures.incrementAndGet();
                 return super.sign(session, key, algo, data);
             }

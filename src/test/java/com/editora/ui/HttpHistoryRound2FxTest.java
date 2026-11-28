@@ -1,19 +1,26 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Dialog;
 import javafx.scene.input.Clipboard;
 
 import com.editora.config.HttpResponseHistory;
@@ -69,7 +76,7 @@ class HttpHistoryRound2FxTest {
     @BeforeEach
     void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -105,7 +112,7 @@ class HttpHistoryRound2FxTest {
             try {
                 ex.sendResponseHeaders(200, body.length);
                 ex.getResponseBody().write(body);
-            } catch (java.io.IOException cancelled) {
+            } catch (IOException cancelled) {
                 // the client went away
             }
             ex.close();
@@ -154,8 +161,8 @@ class HttpHistoryRound2FxTest {
         return b;
     }
 
-    private static void await(java.util.concurrent.Callable<Boolean> check) throws Exception {
-        FxTestSupport.awaitFxCondition(check, "the condition", java.time.Duration.ofSeconds(WAIT_SECONDS));
+    private static void await(Callable<Boolean> check) throws Exception {
+        FxTestSupport.awaitFxCondition(check, "the condition", Duration.ofSeconds(WAIT_SECONDS));
     }
 
     /** Runs request {@code line} of {@code b} and waits until it has landed and been saved. */
@@ -468,13 +475,11 @@ class HttpHistoryRound2FxTest {
     @Test
     void theExportDialogLeavesTheHttpHistoryOutUnlessTicked() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.Dialog<ExportConfigDialog.Choice> d = ExportConfigDialog.build(null, true, false);
-            javafx.scene.control.CheckBox box =
-                    (javafx.scene.control.CheckBox) d.getDialogPane().lookup("#include-http-history");
+            Dialog<ExportConfigDialog.Choice> d = ExportConfigDialog.build(null, true, false);
+            CheckBox box = (CheckBox) d.getDialogPane().lookup("#include-http-history");
             assertFalse(box.isSelected(), "off by default");
             assertEquals(tr("dialog.exportConfig.includeHttpHistory"), box.getText());
-            javafx.scene.control.ButtonType export =
-                    d.getDialogPane().getButtonTypes().get(0);
+            ButtonType export = d.getDialogPane().getButtonTypes().get(0);
             assertEquals(
                     new ExportConfigDialog.Choice(false, false),
                     d.getResultConverter().call(export));
@@ -482,7 +487,7 @@ class HttpHistoryRound2FxTest {
             assertEquals(
                     new ExportConfigDialog.Choice(true, false),
                     d.getResultConverter().call(export));
-            assertEquals(null, d.getResultConverter().call(javafx.scene.control.ButtonType.CANCEL), "cancelled");
+            assertEquals(null, d.getResultConverter().call(ButtonType.CANCEL), "cancelled");
         });
     }
 

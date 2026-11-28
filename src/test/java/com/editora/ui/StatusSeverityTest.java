@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeSet;
 
 import com.editora.i18n.Messages;
@@ -35,7 +36,7 @@ class StatusSeverityTest {
         List<String> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         for (String key : new TreeSet<>(Messages.keys())) {
-            String last = key.substring(key.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+            String last = key.substring(key.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
             boolean status = key.startsWith("status."); // the name decides: no key is exempt
             MessageLog.Severity expected = !status
                     ? MessageLog.Severity.INFO

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import com.editora.editor.markdown.MarkdownLintService;
 import com.editora.mermaid.MermaidService;
@@ -39,7 +40,7 @@ class LintRequesterGenerationsFxTest {
      * request at a time, in order, and post results in order — so once the marker's has been delivered,
      * every earlier request has been delivered or dropped.
      */
-    private static void awaitDrained(java.util.function.Consumer<Runnable> submitMarker) throws Exception {
+    private static void awaitDrained(Consumer<Runnable> submitMarker) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
         FxTestSupport.runOnFx(() -> submitMarker.accept(done::countDown));
         assertTrue(done.await(30, TimeUnit.SECONDS), "the lint service never answered");

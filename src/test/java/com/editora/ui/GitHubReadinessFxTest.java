@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
@@ -14,6 +15,7 @@ import javafx.scene.control.Label;
 import com.editora.config.Settings;
 import com.editora.github.GitHubListQuery;
 import com.editora.github.GitHubService;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -139,8 +141,7 @@ class GitHubReadinessFxTest {
         }
         if (base != null) {
             try (var paths = Files.walk(base)) {
-                for (Path path :
-                        paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                     Files.deleteIfExists(path);
                 }
             }
@@ -345,11 +346,11 @@ class GitHubReadinessFxTest {
 
     /** Polls {@code condition} on the FX thread until it holds. */
     private static void await(String what, Callable<Boolean> condition) throws Exception {
-        FxTestSupport.awaitFxCondition(condition, what, java.time.Duration.ofSeconds(20));
+        FxTestSupport.awaitFxCondition(condition, what, Duration.ofSeconds(20));
     }
 
     private static void awaitOffFx(String what, Callable<Boolean> condition) throws Exception {
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     try {
                         return condition.call();
@@ -358,6 +359,6 @@ class GitHubReadinessFxTest {
                     }
                 },
                 what,
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
     }
 }

@@ -1,5 +1,8 @@
 package com.editora.terminal;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Optional;
@@ -113,11 +116,11 @@ final class OscSequences {
             byte[] bytes = Base64.getMimeDecoder().decode(data);
             var decoder = StandardCharsets.UTF_8
                     .newDecoder()
-                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT);
-            String text = decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT);
+            String text = decoder.decode(ByteBuffer.wrap(bytes)).toString();
             return text.isEmpty() ? Optional.empty() : Optional.of(text);
-        } catch (IllegalArgumentException | java.nio.charset.CharacterCodingException invalid) {
+        } catch (IllegalArgumentException | CharacterCodingException invalid) {
             return Optional.empty();
         }
     }

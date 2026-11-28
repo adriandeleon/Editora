@@ -1,14 +1,22 @@
 package com.editora.ui;
 
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.binding.BooleanBinding;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -17,16 +25,23 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.editops.PreserveCase;
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.editor.markdown.PreviewFind;
 import com.editora.editor.notes.NoteAnchors;
+import com.editora.perf.BlockingSites;
 import com.editora.text.SearchMatcher;
 import com.editora.text.SearchMatches;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 import org.reactfx.Subscription;
 
@@ -72,8 +87,8 @@ public class FindReplaceBar extends HBox {
     private record SearchKey(long version, SearchMatcher.Query query) {}
 
     /** One daemon thread, shared by every window's bar and gone after 30 s idle. */
-    private static final java.util.concurrent.ExecutorService SEARCH_POOL = new java.util.concurrent.ThreadPoolExecutor(
-            0, 1, 30, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), task -> {
+    private static final ExecutorService SEARCH_POOL =
+            new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), task -> {
                 Thread thread = new Thread(task, "find-search");
                 thread.setDaemon(true);
                 return thread;
@@ -133,7 +148,7 @@ public class FindReplaceBar extends HBox {
     /** The fields' and options' own behaviour, which holds from the start; the controls around them come later. */
     private void wire() {
         // The match options act on the find query: off while the Find field is empty (see build).
-        javafx.beans.binding.BooleanBinding noQuery = findField.textProperty().isEmpty();
+        BooleanBinding noQuery = findField.textProperty().isEmpty();
         caseSensitive.disableProperty().bind(noQuery);
         regex.disableProperty().bind(noQuery);
         wholeWord.disableProperty().bind(noQuery);
@@ -165,8 +180,8 @@ public class FindReplaceBar extends HBox {
         // fields. The scene-level KeyDispatcher leaves every such chord to a focused text field instead of
         // running it against the document; this is what then handles it. Find's own chords are find.*
         // commands (and C-g is edit.cancel), which stay global, so next/previous/replace/close still work.
-        com.editora.command.TextInputKeymap.installShared(findField);
-        com.editora.command.TextInputKeymap.installShared(replaceField);
+        TextInputKeymap.installShared(findField);
+        TextInputKeymap.installShared(replaceField);
         // Incremental: re-search (debounced) on query or option changes.
         findField.textProperty().addListener((o, a, b) -> debounce.playFromStart());
         caseSensitive.selectedProperty().addListener((o, a, b) -> recompute());
@@ -224,7 +239,7 @@ public class FindReplaceBar extends HBox {
         // Disable everything that acts on the find query while the Find field is empty — navigation
         // (Prev/Next), replace (Replace/All), and the match-option toggles (case/regex/whole-word) all
         // need something to search for.
-        javafx.beans.binding.BooleanBinding noQuery = findField.textProperty().isEmpty();
+        BooleanBinding noQuery = findField.textProperty().isEmpty();
         prev.disableProperty().bind(noQuery);
         next.disableProperty().bind(noQuery);
         replace.disableProperty().bind(noQuery);
@@ -261,7 +276,7 @@ public class FindReplaceBar extends HBox {
         for (TextField field : List.of(findField, replaceField)) {
             UiZoom.minWidth(field, FIELD_MIN_WIDTH);
             field.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(field, javafx.scene.layout.Priority.ALWAYS);
+            HBox.setHgrow(field, Priority.ALWAYS);
         }
         HBox findGroup = group(findLabel, findField, findClear, countLabel, prev, next);
         HBox replaceGroup = group(replaceLabel, replaceField, replaceClear, replace, replaceAll);
@@ -274,8 +289,8 @@ public class FindReplaceBar extends HBox {
         UiZoom.spacing(options, 2);
         options.getStyleClass().add("find-options");
         WrapRow row = new WrapRow(10, 4, WrapRow.setGrow(findGroup), WrapRow.setGrow(replaceGroup), options);
-        HBox.setHgrow(row, javafx.scene.layout.Priority.ALWAYS);
-        javafx.scene.layout.VBox closeBox = new javafx.scene.layout.VBox(close); // stays top-right when wrapped
+        HBox.setHgrow(row, Priority.ALWAYS);
+        VBox closeBox = new VBox(close); // stays top-right when wrapped
         closeBox.setAlignment(Pos.TOP_RIGHT);
         getChildren().addAll(row, closeBox);
     }
@@ -290,8 +305,8 @@ public class FindReplaceBar extends HBox {
     }
 
     /** Text that must always be readable in full: its minimum width is its preferred width. */
-    private static <T extends javafx.scene.layout.Region> T fixed(T node) {
-        node.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+    private static <T extends Region> T fixed(T node) {
+        node.setMinWidth(Region.USE_PREF_SIZE);
         return node;
     }
 
@@ -536,7 +551,7 @@ public class FindReplaceBar extends HBox {
      * held. {@code (Runnable::run, Runnable::run, page)} called on the FX thread makes every result land before
      * the call that asked for it returns.
      */
-    void searchOn(java.util.concurrent.Executor worker, java.util.concurrent.Executor deliver, int page) {
+    void searchOn(Executor worker, Executor deliver, int page) {
         searcher.cancel();
         replacer.cancel();
         replacing = false;
@@ -552,7 +567,7 @@ public class FindReplaceBar extends HBox {
     boolean busy() {
         return searcher.pending()
                 || replacer.pending()
-                || debounce.getStatus() == javafx.animation.Animation.Status.RUNNING; // a typed query not searched yet
+                || debounce.getStatus() == Animation.Status.RUNNING; // a typed query not searched yet
     }
 
     /** Wires the Alt+Enter "select all matches" action (turns every match into a caret). */
@@ -692,7 +707,7 @@ public class FindReplaceBar extends HBox {
         boolean checkRegex = regex.isSelected();
         searcher.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(SEARCH_SITE);
+                    BlockingSites.enter(SEARCH_SITE);
                     String err = checkRegex ? SearchMatcher.regexError(query) : null;
                     return err != null
                             ? new Found(new SearchMatcher.Located(SearchMatches.EMPTY, -1), err)
@@ -726,10 +741,7 @@ public class FindReplaceBar extends HBox {
     private String countText() {
         long ordinal = matches.ordinal(activeIndex);
         return matches.moreAfter()
-                ? tr(
-                        "find.count",
-                        ordinal,
-                        java.text.NumberFormat.getIntegerInstance().format(matches.counted()) + "+")
+                ? tr("find.count", ordinal, NumberFormat.getIntegerInstance().format(matches.counted()) + "+")
                 : tr("find.count", ordinal, matches.counted());
     }
 
@@ -768,7 +780,7 @@ public class FindReplaceBar extends HBox {
      * out of sight, and its matches with it. Returns whether that was the case (the search has then run).
      */
     private boolean searchPreview(EditorBuffer buffer, boolean announce) {
-        com.editora.editor.markdown.PreviewFind preview = previewOf(buffer);
+        PreviewFind preview = previewOf(buffer);
         if (preview == null) {
             return false;
         }
@@ -791,7 +803,7 @@ public class FindReplaceBar extends HBox {
     }
 
     private static void clearPreviewMarks(EditorBuffer buffer) {
-        com.editora.editor.markdown.PreviewFind preview = buffer.previewFind();
+        PreviewFind preview = buffer.previewFind();
         if (preview != null) {
             preview.clear();
         }
@@ -808,7 +820,7 @@ public class FindReplaceBar extends HBox {
 
     /** Steps through the preview's matches; false when the editor is what is being searched. */
     private boolean navigatePreview(EditorBuffer buffer, boolean forward) {
-        com.editora.editor.markdown.PreviewFind preview = previewOf(buffer);
+        PreviewFind preview = previewOf(buffer);
         if (preview == null) {
             return false;
         }
@@ -878,12 +890,10 @@ public class FindReplaceBar extends HBox {
         int[] m = {matches.start(activeIndex), matches.end(activeIndex)};
         // Reveal a match hidden in a collapsed fold first: selecting hidden text shows nothing, and the
         // selection then spans from the fold header into lines the user cannot see.
-        int firstLine = area.offsetToPosition(m[0], org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                .getMajor();
+        int firstLine = area.offsetToPosition(m[0], TwoDimensional.Bias.Forward).getMajor();
         int lastLine = m[1] == m[0]
                 ? firstLine
-                : area.offsetToPosition(m[1], org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
-                        .getMajor();
+                : area.offsetToPosition(m[1], TwoDimensional.Bias.Backward).getMajor();
         buffer.getFoldManager().unfoldContaining(firstLine);
         buffer.getFoldManager().unfoldContaining(lastLine);
         area.selectRange(m[0], m[1]);
@@ -932,7 +942,7 @@ public class FindReplaceBar extends HBox {
         replacing = true;
         replacer.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(REPLACE_SITE);
+                    BlockingSites.enter(REPLACE_SITE);
                     try {
                         boolean match = held != null ? held : SearchMatcher.isMatch(text, q, start, end);
                         // A zero-width match (^, $, a lookahead) is replaceable too: it is an insertion at that spot.
@@ -1010,7 +1020,7 @@ public class FindReplaceBar extends HBox {
             String expanded = replacement;
             if (regex) {
                 Pattern p = SearchMatcher.compileDocumentRegex(query, caseSensitive, wholeWord);
-                java.util.regex.Matcher matcher = p == null ? null : p.matcher(fullText);
+                Matcher matcher = p == null ? null : p.matcher(fullText);
                 if (matcher != null && matcher.find(start) && matcher.start() == start && matcher.end() == end) {
                     StringBuffer replacedPrefix = new StringBuffer();
                     matcher.appendReplacement(replacedPrefix, replacement);
@@ -1050,7 +1060,7 @@ public class FindReplaceBar extends HBox {
         replacing = true;
         replacer.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(REPLACE_ALL_SITE);
+                    BlockingSites.enter(REPLACE_ALL_SITE);
                     return all.work(text);
                 },
                 worked -> {

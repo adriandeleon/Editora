@@ -1,15 +1,23 @@
 package com.editora.dap;
 
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -245,9 +253,8 @@ public final class GoLaunch {
      */
     public static String debugBinary() {
         String name = DEBUG_BINARY_PREFIX
-                + Long.toUnsignedString(
-                        java.util.concurrent.ThreadLocalRandom.current().nextLong(), 36)
-                + (com.editora.Os.isWindows() ? ".exe" : "");
+                + Long.toUnsignedString(ThreadLocalRandom.current().nextLong(), 36)
+                + (Os.isWindows() ? ".exe" : "");
         IN_USE.add(name);
         return Path.of(System.getProperty("java.io.tmpdir"), name).toString();
     }
@@ -257,7 +264,7 @@ public final class GoLaunch {
      * #deleteStaleDebugBinaries} leaves them, however old (another window's session, a long one). Until {@link
      * #releaseDebugBinary}.
      */
-    private static final Set<String> IN_USE = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<String> IN_USE = ConcurrentHashMap.newKeySet();
 
     /**
      * Marks the program a launch request's {@code output} names as in use again (a session started with it, or
@@ -275,7 +282,7 @@ public final class GoLaunch {
      * is deleted on {@code deleter} ({@link #deleteDebugBinary}; Delve leaves it when Stop ends the session) unless a
      * session holds it again by then (a restart builds it anew).
      */
-    public static void releaseDebugBinary(@Nullable Object output, java.util.concurrent.Executor deleter) {
+    public static void releaseDebugBinary(@Nullable Object output, Executor deleter) {
         String name = debugBinaryName(output);
         if (name != null && output instanceof String path) {
             IN_USE.remove(name);
@@ -317,7 +324,7 @@ public final class GoLaunch {
             if (name != null && name.toString().startsWith(DEBUG_BINARY_PREFIX)) {
                 Files.deleteIfExists(p);
             }
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             // left for deleteStaleDebugBinaries
         }
     }
@@ -326,7 +333,7 @@ public final class GoLaunch {
      * How old a program {@link #debugBinary} named must be before {@link #deleteStaleDebugBinaries} deletes it: a day,
      * since another Editora's session may still run one (an hour deleted the program of a session that long).
      */
-    static final java.time.Duration STALE_DEBUG_BINARY_AGE = java.time.Duration.ofHours(24);
+    static final Duration STALE_DEBUG_BINARY_AGE = Duration.ofHours(24);
 
     /**
      * Deletes the programs {@link #debugBinary} named in the temporary folder that are over {@link
@@ -335,17 +342,16 @@ public final class GoLaunch {
      */
     public static int deleteStaleDebugBinaries() {
         return deleteStaleDebugBinaries(
-                Path.of(System.getProperty("java.io.tmpdir")),
-                java.time.Instant.now().minus(STALE_DEBUG_BINARY_AGE));
+                Path.of(System.getProperty("java.io.tmpdir")), Instant.now().minus(STALE_DEBUG_BINARY_AGE));
     }
 
     /**
      * Deletes {@link #debugBinary}'s programs in {@code dir} last changed before {@code before}, but for those a session
      * of this process holds; how many it deleted.
      */
-    static int deleteStaleDebugBinaries(Path dir, java.time.Instant before) {
+    static int deleteStaleDebugBinaries(Path dir, Instant before) {
         int deleted = 0;
-        try (java.nio.file.DirectoryStream<Path> files = Files.newDirectoryStream(dir, DEBUG_BINARY_PREFIX + "*")) {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, DEBUG_BINARY_PREFIX + "*")) {
             for (Path f : files) {
                 try {
                     if (Files.isRegularFile(f)
@@ -354,11 +360,11 @@ public final class GoLaunch {
                             && Files.deleteIfExists(f)) {
                         deleted++;
                     }
-                } catch (java.io.IOException | RuntimeException e) {
+                } catch (IOException | RuntimeException e) {
                     // in use, or gone: the next start-up tries again
                 }
             }
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             // no temporary folder to read
         }
         return deleted;

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -24,7 +25,7 @@ import org.jspecify.annotations.Nullable;
  * project's framework packages, terraform-ls starts the providers in {@code .terraform}, and Phpactor loads the
  * Composer autoloader. Each of those is code from the folder, run with the user's privileges, so it waits for the
  * same trust a Run with {@code ./mvnw} does (see {@code config.TrustStore}). Which files make each one run code was
- * audited against the servers themselves (HN dry run, 2026-11-27): see {@link #SPECS}.
+ * audited against the servers themselves: see {@link #SPECS}.
  *
  * <ul>
  *   <li><b>Java</b> starts anyway, with its Maven and Gradle imports off ({@link #withImportsOff}): a file still gets
@@ -222,7 +223,7 @@ public final class UntrustedBuilds {
             return true; // not fully looked at: taken for a build (see MAX_FOLDERS)
         }
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
-            List<Path> below = new java.util.ArrayList<>();
+            List<Path> below = new ArrayList<>();
             for (Path entry : entries) {
                 Path fileName = entry.getFileName();
                 String name = fileName == null ? "" : fileName.toString();

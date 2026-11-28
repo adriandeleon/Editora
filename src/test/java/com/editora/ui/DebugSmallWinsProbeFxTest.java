@@ -5,8 +5,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.control.Label;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
@@ -15,12 +17,14 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -114,8 +118,8 @@ class DebugSmallWinsProbeFxTest {
             });
             FxTestSupport.runOnFx(dap::resume);
             awaitStop(dap, debug, 14);
-            String console = call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                    .getText());
+            String console = call(() ->
+                    FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
             assertTrue(console.contains("<module>: i=1\n\t<module>(m.py:14)"), console);
             FxTestSupport.runOnFx(dap::stop);
             await("stopped", 30, () -> !call(dap::isActive));
@@ -188,8 +192,7 @@ class DebugSmallWinsProbeFxTest {
                 throw new AssertionError(
                         e.getMessage() + ": type " + items.type() + ", tab "
                                 + call(() -> c.activeBuffer().getDisplayName()) + ", status "
-                                + call(() -> FxTestSupport.<javafx.scene.control.Label>field(
-                                                FxTestSupport.field(c, "statusBar"), "echo")
+                                + call(() -> FxTestSupport.<Label>field(FxTestSupport.field(c, "statusBar"), "echo")
                                         .getText()),
                         e);
             }
@@ -200,8 +203,7 @@ class DebugSmallWinsProbeFxTest {
         }
     }
 
-    private static FxWindowFixture window(
-            Path dir, Path file, java.util.function.Consumer<com.editora.config.Settings> settings) throws Exception {
+    private static FxWindowFixture window(Path dir, Path file, Consumer<Settings> settings) throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
@@ -297,7 +299,7 @@ class DebugSmallWinsProbeFxTest {
                 .orElseThrow();
     }
 
-    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type) {
+    private static MouseEvent mouse(EventType<MouseEvent> type) {
         return new MouseEvent(
                 type,
                 0,

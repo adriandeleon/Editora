@@ -6,12 +6,13 @@ import java.util.Deque;
 import java.util.List;
 import java.util.function.IntFunction;
 
+import com.editora.config.Settings;
 import com.editora.lsp.SymbolNode;
 import com.editora.text.FoldRegions.Region;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The Structure window's outline of an XML document (XML review C4, B13/C11).
+ * The Structure window's outline of an XML document.
  *
  * <p>Without a language server it is built here from the text: every element, leaves included, labelled by its
  * qualified name and its naming attribute — {@code xs:element name="note"}, {@code xsl:template match="/"},
@@ -26,11 +27,11 @@ import org.jspecify.annotations.Nullable;
 final class XmlOutline {
 
     /** At most this many elements are listed by default; lemminx's own default symbol limit. */
-    static final int MAX_NODES = com.editora.config.Settings.XML_SYMBOL_LIMIT_DEFAULT;
+    static final int MAX_NODES = Settings.XML_SYMBOL_LIMIT_DEFAULT;
 
     /**
      * The limit in use: Settings → LSP → XML's "Structure element limit", which caps the server's outline too, so
-     * the outline without the server follows it as well (XML review 2 C9). Set when settings are applied.
+     * the outline without the server follows it as well. Set when settings are applied.
      */
     private static volatile int limit = MAX_NODES;
 

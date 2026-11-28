@@ -1,25 +1,45 @@
 package com.editora.ui;
 
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import javafx.beans.value.ChangeListener;
+import javafx.event.Event;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Tab;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.stage.Stage;
 
 import com.editora.config.HistoryRevision;
+import com.editora.diff.ConflictParser;
+import com.editora.diff.DiffEngine;
+import com.editora.diff.DiffModels;
 import com.editora.diff.DiffModels.DiffModel;
+import com.editora.diff.DiffService;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
+import org.fxmisc.richtext.CodeArea;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -307,8 +327,8 @@ class DiffApplyGuardsFxTest {
             DiffViewerPane pane = onlyPane(diff);
             List<Integer> blocks = blockStarts(pane);
             assertEquals(2, blocks.size());
-            javafx.scene.control.Button save = FxTestSupport.field(pane, "saveButton");
-            javafx.scene.control.Button undo = FxTestSupport.field(pane, "undoButton");
+            Button save = FxTestSupport.field(pane, "saveButton");
+            Button undo = FxTestSupport.field(pane, "undoButton");
             assertTrue(FxTestSupport.callOnFx(save::isDisabled));
 
             FxTestSupport.runOnFx(() -> FxTestSupport.call(
@@ -414,8 +434,8 @@ class DiffApplyGuardsFxTest {
             FxTestSupport.runOnFx(pane::toggleResultEditing);
             settle(async, fx);
             String draft = "a\nB\nc\nEXTRA DRAFT LINE\n";
-            FxTestSupport.runOnFx(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(pane, "resultArea")
-                    .replaceText(draft));
+            FxTestSupport.runOnFx(
+                    () -> FxTestSupport.<CodeArea>field(pane, "resultArea").replaceText(draft));
             // The draft re-diff is debounced by a 250 ms timer; wait until the pane shows the draft.
             EventuallyFx.holdsWithin(Duration.ofSeconds(10), () -> {
                 settle(async, fx);
@@ -425,8 +445,7 @@ class DiffApplyGuardsFxTest {
 
             // Typed back to the baseline and closed before the correcting re-diff's timer fires.
             FxTestSupport.runOnFx(() -> {
-                FxTestSupport.<org.fxmisc.richtext.CodeArea>field(pane, "resultArea")
-                        .replaceText("a\nB\nc\n");
+                FxTestSupport.<CodeArea>field(pane, "resultArea").replaceText("a\nB\nc\n");
                 pane.toggleResultEditing();
             });
             settle(async, fx);
@@ -440,8 +459,8 @@ class DiffApplyGuardsFxTest {
     /** A8-6: a focused editable RichTextFX area pins its window unless its owner disposes it. */
     @Test
     void aWindowClosedWithTheResultEditorFocusedIsReleased(@TempDir Path dir) throws Exception {
-        java.lang.ref.ReferenceQueue<MainController> collected = new java.lang.ref.ReferenceQueue<>();
-        java.lang.ref.WeakReference<MainController> closed = openResultEditorAndClose(dir, collected);
+        ReferenceQueue<MainController> collected = new ReferenceQueue<>();
+        WeakReference<MainController> closed = openResultEditorAndClose(dir, collected);
         for (int attempt = 0; attempt < 60 && closed.get() != null; attempt++) {
             FxTestSupport.runOnFx(() -> {}); // drain the FX queue: a pending event can hold the last edge
             System.gc();
@@ -450,8 +469,8 @@ class DiffApplyGuardsFxTest {
         assertNull(closed.get(), "the closed window is still reachable (Result editor caret blink timer?)");
     }
 
-    private static java.lang.ref.WeakReference<MainController> openResultEditorAndClose(
-            Path dir, java.lang.ref.ReferenceQueue<MainController> collected) throws Exception {
+    private static WeakReference<MainController> openResultEditorAndClose(
+            Path dir, ReferenceQueue<MainController> collected) throws Exception {
         GitTestRepo repo = GitTestRepo.init(dir);
         Path file = repo.write("sample.txt", "a\nb\nc\n");
         repo.commitAll("init");
@@ -469,20 +488,19 @@ class DiffApplyGuardsFxTest {
             boolean focused = EventuallyFx.holdsWithin(
                     Duration.ofSeconds(2),
                     () -> FxTestSupport.callOnFx(() -> {
-                        javafx.stage.Stage stage = FxTestSupport.field(fx.controller, "stage");
+                        Stage stage = FxTestSupport.field(fx.controller, "stage");
                         stage.toFront();
                         stage.requestFocus();
-                        org.fxmisc.richtext.CodeArea result = FxTestSupport.field(pane, "resultArea");
+                        CodeArea result = FxTestSupport.field(pane, "resultArea");
                         result.requestFocus();
                         return result.isFocused();
                     }));
             FxTestSupport.drainFx();
             // Without focus there is no blink timer and so nothing to release: when another test class's
             // window keeps the focus for the whole wait, the scenario cannot be set up — skip, do not fail.
-            org.junit.jupiter.api.Assumptions.assumeTrue(
-                    focused, "the Result editor took focus, so its caret blink timer is running");
+            Assumptions.assumeTrue(focused, "the Result editor took focus, so its caret blink timer is running");
             FxTestSupport.drainFx();
-            return new java.lang.ref.WeakReference<>(fx.controller, collected);
+            return new WeakReference<>(fx.controller, collected);
         }
     }
 
@@ -505,29 +523,29 @@ class DiffApplyGuardsFxTest {
             settle(async, fx);
             DiffViewerPane pane = onlyPane(diff);
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.ToggleButton context = FxTestSupport.field(pane, "contextButton");
+                ToggleButton context = FxTestSupport.field(pane, "contextButton");
                 if (context.isSelected()) {
                     context.fire(); // expand the context so both panes have a real scroll range
                 }
             });
             settle(async, fx);
-            org.fxmisc.richtext.CodeArea left = FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "leftArea"));
-            org.fxmisc.richtext.CodeArea right = FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "rightArea"));
+            CodeArea left = FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "leftArea"));
+            CodeArea right = FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "rightArea"));
             // Whatever has focus, it is not the pane about to be scrolled.
             FxTestSupport.runOnFx(left::requestFocus);
             settle(async, fx);
 
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.Node scrollPane = right.getParent();
-                javafx.event.Event.fireEvent(
+                Node scrollPane = right.getParent();
+                Event.fireEvent(
                         scrollPane,
-                        new javafx.scene.input.MouseEvent(
-                                javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+                        new MouseEvent(
+                                MouseEvent.MOUSE_PRESSED,
                                 1,
                                 1,
                                 1,
                                 1,
-                                javafx.scene.input.MouseButton.PRIMARY,
+                                MouseButton.PRIMARY,
                                 1,
                                 false,
                                 false,
@@ -548,7 +566,7 @@ class DiffApplyGuardsFxTest {
             double leftY = FxTestSupport.callOnFx(left::getEstimatedScrollY);
             double rightY = FxTestSupport.callOnFx(right::getEstimatedScrollY);
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.ToggleButton context = FxTestSupport.field(pane, "contextButton");
+                ToggleButton context = FxTestSupport.field(pane, "contextButton");
                 if (!context.isSelected()) {
                     context.fire(); // the choice is remembered process-wide: put the default back
                 }
@@ -673,7 +691,7 @@ class DiffApplyGuardsFxTest {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             EditorBuffer buffer = open(fx, file);
             HistoryCoordinator history = FxTestSupport.field(fx.controller, "historyCoordinator");
-            java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+            AtomicInteger asked = new AtomicInteger();
             FxTestSupport.runOnFx(() -> {
                 history.confirmUnsavedRestore = path -> {
                     asked.incrementAndGet();
@@ -689,7 +707,7 @@ class DiffApplyGuardsFxTest {
                 revisions.getSelectionModel().select(0);
             });
             settle(async, fx);
-            javafx.scene.control.Button restore = FxTestSupport.field(history.panel(), "restore");
+            Button restore = FxTestSupport.field(history.panel(), "restore");
 
             FxTestSupport.runOnFx(restore::fire);
             settle(async, fx);
@@ -732,9 +750,9 @@ class DiffApplyGuardsFxTest {
             DiffModel model = FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "model"));
             List<String> modelLeft = model.rows().stream()
                     .filter(row -> row.leftLine() >= 1)
-                    .map(com.editora.diff.DiffModels.Row::left)
+                    .map(DiffModels.Row::left)
                     .toList();
-            assertEquals(com.editora.diff.DiffEngine.lines(leftText), modelLeft, "the rows describe the text shown");
+            assertEquals(DiffEngine.lines(leftText), modelLeft, "the rows describe the text shown");
             assertFalse(FxTestSupport.<Boolean>callOnFx(() -> FxTestSupport.field(pane, "swapPending")));
         }
     }
@@ -755,10 +773,10 @@ class DiffApplyGuardsFxTest {
                 EditorArea area = FxTestSupport.field(fx.controller, "editorArea");
                 return (MergeViewerPane) area.selectedTab().getUserData();
             });
-            List<com.editora.diff.ConflictParser.Choice> choices = FxTestSupport.field(pane, "choices");
+            List<ConflictParser.Choice> choices = FxTestSupport.field(pane, "choices");
 
             assertTrue(FxTestSupport.<Boolean>callOnFx(() -> {
-                choices.set(0, com.editora.diff.ConflictParser.Choice.OURS);
+                choices.set(0, ConflictParser.Choice.OURS);
                 FxTestSupport.call(pane, "refreshResult", new Class<?>[] {});
                 return pane.saveBeforeClose() /* in place, as the quit does */;
             }));
@@ -766,7 +784,7 @@ class DiffApplyGuardsFxTest {
 
             assertTrue(
                     FxTestSupport.<Boolean>callOnFx(() -> {
-                        choices.set(0, com.editora.diff.ConflictParser.Choice.THEIRS);
+                        choices.set(0, ConflictParser.Choice.THEIRS);
                         FxTestSupport.call(pane, "refreshResult", new Class<?>[] {});
                         return pane.saveBeforeClose() /* in place, as the quit does */;
                     }),
@@ -778,17 +796,16 @@ class DiffApplyGuardsFxTest {
     /** A8-4: a diff that dies on the worker must still call back (with no model), not strand the caller. */
     @Test
     void aFailedDiffStillReportsBack() throws Exception {
-        com.editora.diff.DiffService service = new com.editora.diff.DiffService();
+        DiffService service = new DiffService();
         try {
             CountDownLatch reported = new CountDownLatch(1);
-            java.util.concurrent.atomic.AtomicReference<DiffModel> result =
-                    new java.util.concurrent.atomic.AtomicReference<>();
+            AtomicReference<DiffModel> result = new AtomicReference<>();
             // Over the rendered-lines cap the metadata summary dereferences the (null) left text and throws.
             service.compute(null, "\n".repeat(130_000), model -> {
                 result.set(model);
                 reported.countDown();
             });
-            assertTrue(reported.await(30, java.util.concurrent.TimeUnit.SECONDS), "the callback never fired");
+            assertTrue(reported.await(30, TimeUnit.SECONDS), "the callback never fired");
             assertNull(result.get());
         } finally {
             service.shutdown();
@@ -797,10 +814,10 @@ class DiffApplyGuardsFxTest {
 
     private static int applySlots(DiffViewerPane pane, int row) throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            org.fxmisc.richtext.CodeArea right = FxTestSupport.field(pane, "rightArea");
-            javafx.scene.Node graphic = right.getParagraphGraphicFactory().apply(row);
+            CodeArea right = FxTestSupport.field(pane, "rightArea");
+            Node graphic = right.getParagraphGraphicFactory().apply(row);
             int slots = 0;
-            for (javafx.scene.Node child : ((javafx.scene.Parent) graphic).getChildrenUnmodifiable()) {
+            for (Node child : ((Parent) graphic).getChildrenUnmodifiable()) {
                 if (child.getStyleClass().contains("diff-apply")) {
                     slots++;
                 }
@@ -880,11 +897,11 @@ class DiffApplyGuardsFxTest {
         CountDownLatch bothRunning = new CountDownLatch(2);
         var first = readWorker.submit(() -> {
             bothRunning.countDown();
-            return bothRunning.await(30, java.util.concurrent.TimeUnit.SECONDS);
+            return bothRunning.await(30, TimeUnit.SECONDS);
         });
         var second = readWorker.submit(() -> {
             bothRunning.countDown();
-            return bothRunning.await(30, java.util.concurrent.TimeUnit.SECONDS);
+            return bothRunning.await(30, TimeUnit.SECONDS);
         });
         assertTrue(async.await(first));
         assertTrue(async.await(second));
@@ -911,8 +928,8 @@ class DiffApplyGuardsFxTest {
      */
     private static boolean applyMerge(DiffCoordinator diff, EditorBuffer opened, String source, String resolved)
             throws Exception {
-        java.util.concurrent.CompletableFuture<Boolean> answer = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<Boolean> answer = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> diff.applyMergeResolution(opened, source, resolved, answer::complete));
-        return answer.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        return answer.get(10, TimeUnit.SECONDS);
     }
 }

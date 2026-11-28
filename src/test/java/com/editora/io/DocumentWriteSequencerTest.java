@@ -2,6 +2,9 @@ package com.editora.io;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -67,24 +70,24 @@ class DocumentWriteSequencerTest {
     void supersedeNeverWaitsForAnInFlightWrite() throws Exception {
         DocumentWriteSequencer sequencer = new DocumentWriteSequencer();
         Path file = Path.of("file.txt");
-        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
-        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor();
                 var ticket = sequencer.begin(file)) {
             var write = executor.submit(() -> ticket.runIfCurrent(() -> {
                 entered.countDown();
                 try {
-                    release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    release.await(5, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
                 return true;
             }));
-            assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
             var supersede = executor.submit(() -> sequencer.supersede(file));
-            supersede.get(1, java.util.concurrent.TimeUnit.SECONDS);
+            supersede.get(1, TimeUnit.SECONDS);
             release.countDown();
-            write.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            write.get(5, TimeUnit.SECONDS);
         } finally {
             release.countDown();
         }
@@ -94,9 +97,9 @@ class DocumentWriteSequencerTest {
     void aNewerTicketPreventsAnOlderStagedCommit(@TempDir Path dir) throws Exception {
         DocumentWriteSequencer sequencer = new DocumentWriteSequencer();
         Path file = Files.writeString(dir.resolve("file.txt"), "baseline");
-        java.util.concurrent.CountDownLatch staged = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch checkCommit = new java.util.concurrent.CountDownLatch(1);
-        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+        CountDownLatch staged = new CountDownLatch(1);
+        CountDownLatch checkCommit = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor();
                 var old = sequencer.begin(file)) {
             var oldWrite =
                     executor.submit(() -> old.runIfCurrent(() -> AtomicFileWrite.writeIf(file, "old".getBytes(), () -> {
@@ -109,10 +112,10 @@ class DocumentWriteSequencerTest {
                         }
                         return old.isCurrent();
                     })));
-            assertTrue(staged.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(staged.await(5, TimeUnit.SECONDS));
             try (var current = sequencer.begin(file)) {
                 checkCommit.countDown();
-                var oldOutcome = oldWrite.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                var oldOutcome = oldWrite.get(5, TimeUnit.SECONDS);
                 assertTrue(oldOutcome.executed());
                 assertFalse(oldOutcome.value());
 

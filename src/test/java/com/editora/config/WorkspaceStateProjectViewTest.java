@@ -2,6 +2,8 @@ package com.editora.config;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -30,7 +32,7 @@ class WorkspaceStateProjectViewTest {
         assertEquals(WorkspaceState.PROJECT_VIEW_TREE, state.getProjectViewMode());
         assertTrue(state.isProjectMapKeepZoom());
         assertTrue(state.isProjectMapFocusNewColumn());
-        assertEquals(java.util.List.of("kept"), state.getDebugWatches());
+        assertEquals(List.of("kept"), state.getDebugWatches());
         assertEquals(WorkspaceState.SCHEMA_VERSION, state.getSchemaVersion());
     }
 
@@ -53,7 +55,7 @@ class WorkspaceStateProjectViewTest {
         ConfigManager first = new ConfigManager(dir);
         first.load();
         assertEquals("LEFT_TO_RIGHT", first.getWorkspaceState().getProjectMapFlow());
-        assertEquals(java.util.List.of("kept"), first.getWorkspaceState().getDebugWatches());
+        assertEquals(List.of("kept"), first.getWorkspaceState().getDebugWatches());
         first.getWorkspaceState().setProjectMapFlow("RIGHT_TO_LEFT");
         first.save();
 
@@ -97,15 +99,15 @@ class WorkspaceStateProjectViewTest {
         Files.writeString(dir.resolve("workspace-state.json"), "{\"schemaVersion\":13,\"debugWatches\":[\"kept\"]}");
         ConfigManager first = new ConfigManager(dir);
         first.load();
-        assertEquals(java.util.List.of(), first.getWorkspaceState().getCollapsedBranchSections());
-        assertEquals(java.util.List.of("kept"), first.getWorkspaceState().getDebugWatches());
-        first.getWorkspaceState().setCollapsedBranchSections(new java.util.ArrayList<>(java.util.List.of("remote")));
+        assertEquals(List.of(), first.getWorkspaceState().getCollapsedBranchSections());
+        assertEquals(List.of("kept"), first.getWorkspaceState().getDebugWatches());
+        first.getWorkspaceState().setCollapsedBranchSections(new ArrayList<>(List.of("remote")));
         first.save();
 
         ConfigManager reopened = new ConfigManager(dir);
         reopened.load();
 
-        assertEquals(java.util.List.of("remote"), reopened.getWorkspaceState().getCollapsedBranchSections());
+        assertEquals(List.of("remote"), reopened.getWorkspaceState().getCollapsedBranchSections());
         assertEquals(WorkspaceState.SCHEMA_VERSION, reopened.getWorkspaceState().getSchemaVersion());
     }
 
@@ -118,18 +120,17 @@ class WorkspaceStateProjectViewTest {
         ConfigManager first = new ConfigManager(dir);
         first.load();
         WorkspaceState state = first.getWorkspaceState();
-        assertEquals(java.util.List.of(), state.getProjectMapWindowBounds());
+        assertEquals(List.of(), state.getProjectMapWindowBounds());
         assertEquals(WorkspaceState.PROJECT_VIEW_MAP, state.getProjectViewMode(), "the Map reopens, in its window");
-        assertEquals(java.util.List.of("kept"), state.getDebugWatches());
-        state.setProjectMapWindowBounds(java.util.List.of(10.0, 20.0, 900.0, 600.0));
+        assertEquals(List.of("kept"), state.getDebugWatches());
+        state.setProjectMapWindowBounds(List.of(10.0, 20.0, 900.0, 600.0));
         first.save();
 
         ConfigManager reopened = new ConfigManager(dir);
         reopened.load();
 
         assertEquals(
-                java.util.List.of(10.0, 20.0, 900.0, 600.0),
-                reopened.getWorkspaceState().getProjectMapWindowBounds());
+                List.of(10.0, 20.0, 900.0, 600.0), reopened.getWorkspaceState().getProjectMapWindowBounds());
         assertEquals(WorkspaceState.SCHEMA_VERSION, reopened.getWorkspaceState().getSchemaVersion());
     }
 
@@ -140,7 +141,7 @@ class WorkspaceStateProjectViewTest {
         ConfigManager first = new ConfigManager(dir);
         first.load();
         assertFalse(first.getWorkspaceState().isProjectMapHideUnmatched());
-        assertEquals(java.util.List.of("kept"), first.getWorkspaceState().getDebugWatches());
+        assertEquals(List.of("kept"), first.getWorkspaceState().getDebugWatches());
         first.getWorkspaceState().setProjectMapHideUnmatched(true);
         first.save();
 

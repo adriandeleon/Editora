@@ -11,6 +11,8 @@ import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
 import com.editora.markdown.WordCount;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.editora.text.LanguageRegistry;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
@@ -35,7 +37,7 @@ final class StatusWordCount {
     private final PauseTransition selectionPause = new PauseTransition(Duration.millis(250));
 
     /** Where the text is counted: where {@code OffFx} runs work; replaceable so a test can run it inline. */
-    Executor counter = task -> com.editora.perf.OffFx.start("status-words", task);
+    Executor counter = task -> OffFx.start("status-words", task);
 
     private long generation;
     private int documentWords = -1;
@@ -77,9 +79,9 @@ final class StatusWordCount {
         // document version it was taken from (a newer version calls this again).
         long version = buffer.docVersion();
         counter.execute(() -> {
-            com.editora.perf.BlockingSites.enter(COUNT_SITE);
+            BlockingSites.enter(COUNT_SITE);
             int words = WordCount.words(content);
-            com.editora.perf.OffFx.onFx(() -> {
+            OffFx.onFx(() -> {
                 if (gen == generation && buffer.docVersion() == version) {
                     documentWords = words;
                     show(words, false);
@@ -118,9 +120,9 @@ final class StatusWordCount {
         long gen = generation;
         int length = selected.length();
         counter.execute(() -> {
-            com.editora.perf.BlockingSites.enter(COUNT_SITE);
+            BlockingSites.enter(COUNT_SITE);
             int words = WordCount.words(selected);
-            com.editora.perf.OffFx.onFx(() -> {
+            OffFx.onFx(() -> {
                 if (gen == generation && selectionLength == length) {
                     show(words, true);
                 }

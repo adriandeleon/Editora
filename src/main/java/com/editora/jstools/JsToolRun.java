@@ -1,5 +1,6 @@
 package com.editora.jstools;
 
+import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -7,8 +8,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
+import com.editora.format.FormatterOutput;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -41,7 +44,7 @@ public final class JsToolRun {
     static Map<String, String> env(@Nullable Path nodeBin, @Nullable Boolean flatEslintConfig, String path) {
         Map<String, String> env = new LinkedHashMap<>();
         if (nodeBin != null) {
-            env.put("PATH", path.isEmpty() ? nodeBin.toString() : nodeBin + java.io.File.pathSeparator + path);
+            env.put("PATH", path.isEmpty() ? nodeBin.toString() : nodeBin + File.pathSeparator + path);
         }
         if (flatEslintConfig != null) {
             env.put("ESLINT_USE_FLAT_CONFIG", flatEslintConfig ? "true" : "false");
@@ -72,7 +75,7 @@ public final class JsToolRun {
      */
     public static Invocation format(
             JsTools.FormatPlan plan, Path file, List<String> node, @Nullable Path nodeBin, int @Nullable [] range) {
-        JsTools.Tool tool = java.util.Objects.requireNonNull(plan.tool(), "a tool's plan");
+        JsTools.Tool tool = Objects.requireNonNull(plan.tool(), "a tool's plan");
         List<String> argv = new ArrayList<>(tool.command(node));
         if (plan.formatter() == JsTools.Formatter.BIOME) {
             argv.addAll(List.of("format", "--stdin-file-path=" + file));
@@ -95,7 +98,7 @@ public final class JsToolRun {
         ProcessRunner.BytesResult r = ProcessRunner.runBytesWithInput(
                 inv.dir(), TIMEOUT, inv.argv(), inv.env(), text.getBytes(StandardCharsets.UTF_8), false, cancel);
         if (r.outTruncated() && !ProcessRunner.cancelled(r) && !ProcessRunner.timedOut(r)) {
-            // Cut short at the capture limit: a format of it would drop the file's tail (Python review 2, D102)
+            // Cut short at the capture limit: a format of it would drop the file's tail
             return new Output(-1, "", "output larger than the 10 MB limit", false, false);
         }
         return new Output(
@@ -127,7 +130,7 @@ public final class JsToolRun {
             if (o.out().isEmpty() && !input.isEmpty()) {
                 return new FormatOutcome(null, kind.displayName() + ": no output");
             }
-            return new FormatOutcome(com.editora.format.FormatterOutput.lf(o.out()), null); // CRLF tools (A103)
+            return new FormatOutcome(FormatterOutput.lf(o.out()), null); // CRLF tools (A103)
         }
         String line = firstLine(o.err()).or(() -> firstLine(o.out())).orElse("exit " + o.exit());
         return new FormatOutcome(null, kind.displayName() + ": " + line);

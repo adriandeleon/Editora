@@ -4,11 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Control;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -18,6 +23,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 
+import atlantafx.base.theme.Styles;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
 import com.editora.todo.TodoPattern;
@@ -173,7 +179,7 @@ class SettingsContentPagesFxTest {
     }
 
     private static boolean flagged(TextField field) {
-        return field.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER);
+        return field.getPseudoClassStates().contains(Styles.STATE_DANGER);
     }
 
     @Test
@@ -181,7 +187,7 @@ class SettingsContentPagesFxTest {
         FxTestSupport.runOnFx(() -> {
             rig.show();
             rig.window.showDoctorTarget("editor", rig.owner); // opens the Editor page
-            Map<String, javafx.scene.control.Control> controls = rig.control("settingControls");
+            Map<String, Control> controls = rig.control("settingControls");
             TextField rulers = (TextField) controls.get("rulers");
             List<Integer> before = List.copyOf(settings.getRulers());
 
@@ -202,7 +208,7 @@ class SettingsContentPagesFxTest {
         FxTestSupport.runOnFx(() -> {
             rig.show();
             rig.window.showDoctorTarget("editor", rig.owner); // opens the Editor page
-            Map<String, javafx.scene.control.Control> controls = rig.control("settingControls");
+            Map<String, Control> controls = rig.control("settingControls");
             TextField perLanguage = (TextField) controls.get("languageRulers");
 
             SettingsRig.typeAndEnter(perLanguage, "java: 100; bash: 61");
@@ -286,7 +292,7 @@ class SettingsContentPagesFxTest {
     }
 
     /** The row nodes under a side's card on the Tool Windows page, top to bottom. */
-    private List<javafx.scene.Node> sideCard(ToolWindow.Side side) {
+    private List<Node> sideCard(ToolWindow.Side side) {
         Map<ToolWindow.Side, Object> cards = rig.control("toolWindowCards");
         VBox body = (VBox) FxTestSupport.call(cards.get(side), "body", new Class<?>[] {});
         return List.copyOf(body.getChildren());
@@ -428,9 +434,9 @@ class SettingsContentPagesFxTest {
     }
 
     private static List<String> cardTitles(Region page) {
-        return SettingsRig.all(page, javafx.scene.control.Label.class).stream()
+        return SettingsRig.all(page, Label.class).stream()
                 .filter(l -> l.getStyleClass().contains("settings-card-title"))
-                .map(javafx.scene.control.Label::getText)
+                .map(Label::getText)
                 .toList();
     }
 
@@ -470,7 +476,7 @@ class SettingsContentPagesFxTest {
     }
 
     private static boolean noteShown(Region page, String text) {
-        return SettingsRig.all(page, javafx.scene.control.Label.class).stream()
+        return SettingsRig.all(page, Label.class).stream()
                 .anyMatch(l -> text.equals(l.getText()) && l.isVisible() && l.isManaged());
     }
 
@@ -498,7 +504,7 @@ class SettingsContentPagesFxTest {
         FxTestSupport.runOnFx(() -> {
             rig.show();
             Region editor = categoryPage("EDITOR");
-            Map<String, javafx.scene.control.Control> controls = rig.control("settingControls");
+            Map<String, Control> controls = rig.control("settingControls");
 
             rig.<CheckBox>control("columnRulerCheck").setSelected(false);
             assertTrue(controls.get("rulers").isDisabled(), "no rulers to place");
@@ -520,14 +526,12 @@ class SettingsContentPagesFxTest {
 
             Region spell = rig.page("SPELL_CHECK");
             rig.<CheckBox>control("spellCheckBox").setSelected(false);
-            assertTrue(
-                    rig.<javafx.scene.Node>control("spellFileTypes").isDisabled(),
-                    "file types of a checker that is off");
+            assertTrue(rig.<Node>control("spellFileTypes").isDisabled(), "file types of a checker that is off");
             assertTrue(switchNamed(spell, tr("settings.dict.technical")).isDisabled());
-            assertTrue(rig.<javafx.scene.Node>control("spellLanguageCombo").isDisabled());
+            assertTrue(rig.<Node>control("spellLanguageCombo").isDisabled());
             rig.<CheckBox>control("spellCheckBox").setSelected(true);
-            assertFalse(rig.<javafx.scene.Node>control("spellFileTypes").isDisabled());
-            assertFalse(rig.<javafx.scene.Node>control("spellLanguageCombo").isDisabled());
+            assertFalse(rig.<Node>control("spellFileTypes").isDisabled());
+            assertFalse(rig.<Node>control("spellLanguageCombo").isDisabled());
         });
     }
 
@@ -550,11 +554,11 @@ class SettingsContentPagesFxTest {
             settings.setFontZoom(1.6);
             rig.show();
             Region page = rig.page("APPEARANCE");
-            javafx.scene.Node preview = rig.control("preview");
+            Node preview = rig.control("preview");
             assertTrue(preview.getStyle().contains("-fx-font-size: 29px"), preview.getStyle());
             assertTrue(noteShown(page, tr("settings.fontZoom.note", "160", "29")));
 
-            ((javafx.scene.control.Hyperlink) SettingsRig.button(page, tr("settings.fontZoom.reset"))).fire();
+            ((Hyperlink) SettingsRig.button(page, tr("settings.fontZoom.reset"))).fire();
             assertEquals(1.0, settings.getFontZoom());
             assertEquals(18, settings.getFontSize());
             assertTrue(preview.getStyle().contains("-fx-font-size: 18px"), preview.getStyle());
@@ -571,13 +575,11 @@ class SettingsContentPagesFxTest {
             Region page = rig.page("APPEARANCE");
             ComboBox<String> family = rig.control("fontFamily");
             ComboBox<String> theme = rig.control("themeCombo");
-            javafx.scene.control.ListCell<String> fontCell =
-                    family.getCellFactory().call(null);
+            ListCell<String> fontCell = family.getCellFactory().call(null);
             FxTestSupport.call(
                     fontCell, "updateItem", new Class<?>[] {Object.class, boolean.class}, "JetBrains Mono", false);
             assertEquals(tr("settings.fontFamily.bundled", "JetBrains Mono"), fontCell.getText());
-            javafx.scene.control.ListCell<String> themeCell =
-                    theme.getCellFactory().call(null);
+            ListCell<String> themeCell = theme.getCellFactory().call(null);
             FxTestSupport.call(themeCell, "updateItem", new Class<?>[] {Object.class, boolean.class}, "Dracula", false);
             assertEquals("Dracula", themeCell.getText(), "the Dark heading says it, not a tag");
             assertTrue(family.getItems().stream().noneMatch(f -> f.startsWith("MathJax_")));
@@ -600,7 +602,7 @@ class SettingsContentPagesFxTest {
                     "TODO",
                     "SPELL_CHECK",
                     "SEARCH")) {
-                boolean subtitled = SettingsRig.all(categoryPage(cat), javafx.scene.control.Label.class).stream()
+                boolean subtitled = SettingsRig.all(categoryPage(cat), Label.class).stream()
                         .anyMatch(l -> l.getStyleClass().contains("settings-page-subtitle"));
                 assertTrue(subtitled, cat);
             }
@@ -614,8 +616,8 @@ class SettingsContentPagesFxTest {
         });
     }
 
-    private static javafx.scene.control.ListCell<String> cellFor(ComboBox<String> combo, String item) {
-        javafx.scene.control.ListCell<String> cell = combo.getCellFactory().call(null);
+    private static ListCell<String> cellFor(ComboBox<String> combo, String item) {
+        ListCell<String> cell = combo.getCellFactory().call(null);
         FxTestSupport.call(cell, "updateItem", new Class<?>[] {Object.class, boolean.class}, item, false);
         return cell;
     }
@@ -642,7 +644,7 @@ class SettingsContentPagesFxTest {
                         items.indexOf("Primer Light") + 1 == items.indexOf("Nord Light"),
                         "a family's members keep their catalogue order inside a group");
 
-                javafx.scene.control.ListCell<String> heading = cellFor(combo, ThemeGroups.DARK);
+                ListCell<String> heading = cellFor(combo, ThemeGroups.DARK);
                 assertEquals(tr("settings.theme.group.dark"), heading.getText());
                 assertTrue(heading.isDisable(), "the mouse cannot choose a heading");
                 assertFalse(cellFor(combo, "Dracula").isDisable());

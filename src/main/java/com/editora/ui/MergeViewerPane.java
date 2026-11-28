@@ -1,7 +1,9 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import javafx.geometry.Orientation;
@@ -18,6 +20,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.diff.ConflictParser;
 import com.editora.diff.ConflictParser.Choice;
 import com.editora.diff.ConflictParser.Conflict;
@@ -29,6 +32,7 @@ import com.editora.diff.DiffText;
 import com.editora.diff.LossyEdit;
 import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -49,7 +53,7 @@ public final class MergeViewerPane implements TabContent {
 
     private final String title;
     private final ConflictFile file;
-    private final java.util.function.BiConsumer<String, Consumer<Boolean>> onSave;
+    private final BiConsumer<String, Consumer<Boolean>> onSave;
     /** Set while a save waits for its answer (the document may be read off the FX thread first). */
     private boolean saving;
 
@@ -112,7 +116,7 @@ public final class MergeViewerPane implements TabContent {
             int fontSize,
             String lineSeparator,
             boolean finalNewline,
-            java.util.function.BiConsumer<String, Consumer<Boolean>> onSave) {
+            BiConsumer<String, Consumer<Boolean>> onSave) {
         this(title, file, fontFamily, fontSize, lineSeparator, finalNewline, onSave, MergeViewerPane::resultText);
     }
 
@@ -124,7 +128,7 @@ public final class MergeViewerPane implements TabContent {
             int fontSize,
             String lineSeparator,
             boolean finalNewline,
-            java.util.function.BiConsumer<String, Consumer<Boolean>> onSave,
+            BiConsumer<String, Consumer<Boolean>> onSave,
             Composer composer) {
         this.composer = composer;
         this.title = title;
@@ -133,7 +137,7 @@ public final class MergeViewerPane implements TabContent {
         this.lineSeparator = lineSeparator == null || lineSeparator.isEmpty() ? "\n" : lineSeparator;
         this.finalNewline = finalNewline;
         this.fontStyle = "-fx-font-family: \"" + fontFamily + "\"; -fx-font-size: " + fontSize + "px;";
-        this.choices = new ArrayList<>(java.util.Collections.nCopies(file.conflictCount(), Choice.UNRESOLVED));
+        this.choices = new ArrayList<>(Collections.nCopies(file.conflictCount(), Choice.UNRESOLVED));
 
         root.getStyleClass().add("merge-viewer");
         root.setTop(buildToolbar());
@@ -172,7 +176,7 @@ public final class MergeViewerPane implements TabContent {
         resultLabel.getStyleClass().add("merge-result-label");
         resultArea.setId("merge-result");
         // The configured keymap's caret/editing chords act on the result (the KeyDispatcher leaves them to it).
-        com.editora.command.TextInputKeymap.installShared(resultArea);
+        TextInputKeymap.installShared(resultArea);
         resultArea.setWrapText(false);
         resultArea.setStyle(fontStyle);
         resultArea.getStyleClass().add("merge-result");
@@ -369,13 +373,13 @@ public final class MergeViewerPane implements TabContent {
         List<Choice> now = List.copyOf(choices);
         long mine = ++resultGeneration;
         composing = true;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 RESULT_SITE,
                 () -> composer.compose(file, now, lineSeparator, finalNewline),
                 a -> resultLanded(mine, a));
     }
 
-    private void resultLanded(long mine, com.editora.perf.OffFx.Answer<String> a) {
+    private void resultLanded(long mine, OffFx.Answer<String> a) {
         if (mine != resultGeneration) {
             return;
         }
@@ -455,7 +459,7 @@ public final class MergeViewerPane implements TabContent {
         String generated = generatedResult;
         String shown = shownResult;
         String separator = lineSeparator;
-        com.editora.perf.OffFx.then(SAVE_SITE, () -> resultTextForSave(current, generated, shown, separator), a -> {
+        OffFx.then(SAVE_SITE, () -> resultTextForSave(current, generated, shown, separator), a -> {
             String text = a.value();
             if (!a.ok() || text == null) {
                 saving = false;

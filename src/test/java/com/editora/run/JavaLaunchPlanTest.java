@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-/** One launch plan for Run and Debug (review D9). */
+/** One launch plan for Run and Debug. */
 class JavaLaunchPlanTest {
 
     @TempDir

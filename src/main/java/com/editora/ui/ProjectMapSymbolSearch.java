@@ -6,19 +6,23 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import com.editora.config.PathKeys;
 import com.editora.index.SymbolIndex;
 import com.editora.lsp.LspManager;
+import com.editora.perf.OffFx;
+import com.editora.search.ProjectWalk;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The declarations a Project Map {@code @name} query finds (Project Map review 3 E2): the editor's symbol index,
+ * The declarations a Project Map {@code @name} query finds: the editor's symbol index,
  * built on the first such query, and the {@code workspace/symbol} answer of a language server that runs for one of
  * the open files. The index answers first (searched off the FX thread); a server's answer, when one is asked, follows and is merged in,
  * ahead of the index's for the same declaration. {@code new ProjectMapSymbolSearch(index, lsp)::find} is the
@@ -75,7 +79,7 @@ final class ProjectMapSymbolSearch {
             // an answer for a query it has moved on from.
             IndexCoordinator.Corpus corpus = index.corpus();
             LspManager server = anchor == null ? null : lsp;
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     SEARCH_SITE,
                     () -> {
                         List<ProjectMapSearchResult.Match> fromIndex = fromIndex(corpus, root, query);
@@ -91,7 +95,7 @@ final class ProjectMapSymbolSearch {
                         server.workspaceSymbols(
                                 anchor,
                                 query,
-                                matches -> com.editora.perf.OffFx.then(
+                                matches -> OffFx.then(
                                         SEARCH_SITE,
                                         () -> ranked(query, fromServer(root, matches), fromIdx.fromIndex()),
                                         merged -> found.accept(merged.or(fromIdx.ranked()), true)));
@@ -111,7 +115,7 @@ final class ProjectMapSymbolSearch {
             return null;
         }
         for (Path file : openFiles) {
-            if (file != null && com.editora.config.PathKeys.isAtOrUnder(file, root)) {
+            if (file != null && PathKeys.isAtOrUnder(file, root)) {
                 try {
                     if (lsp.supportsWorkspaceSymbols(file)) {
                         return file;
@@ -129,11 +133,11 @@ final class ProjectMapSymbolSearch {
         List<ProjectMapSearchResult.Match> out = new ArrayList<>();
         for (SymbolIndex.Hit hit : corpus.searchSymbols(query, ProjectMapSearch.MAX_MATCHES)) {
             Path file = hit.file();
-            if (!com.editora.config.PathKeys.isAtOrUnder(file, root)) {
+            if (!PathKeys.isAtOrUnder(file, root)) {
                 continue; // the window's project is not the folder the Map shows
             }
             String container = hit.symbol().container();
-            String kind = hit.symbol().kind().name().toLowerCase(java.util.Locale.ROOT);
+            String kind = hit.symbol().kind().name().toLowerCase(Locale.ROOT);
             out.add(ProjectMapSearchResult.Match.symbol(
                     file,
                     relative(root, file),
@@ -149,7 +153,7 @@ final class ProjectMapSymbolSearch {
         List<ProjectMapSearchResult.Match> out = new ArrayList<>();
         for (LspManager.WorkspaceSymbolMatch match : matches) {
             Path file = match.file();
-            if (file == null || !com.editora.config.PathKeys.isAtOrUnder(file, root)) {
+            if (file == null || !PathKeys.isAtOrUnder(file, root)) {
                 continue; // a library type (jdt://) or another project's: not on this map
             }
             String container = match.container() == null ? "" : match.container();
@@ -190,6 +194,6 @@ final class ProjectMapSymbolSearch {
     }
 
     private static String relative(Path root, Path file) {
-        return com.editora.search.ProjectWalk.relativize(root, file);
+        return ProjectWalk.relativize(root, file);
     }
 }

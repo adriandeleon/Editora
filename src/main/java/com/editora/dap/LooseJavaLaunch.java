@@ -4,7 +4,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The decisions behind debugging a Java file that has no Maven or Gradle build: a loose file, or a file of a
- * plain-folder project (Java debug review 2, A101 and B102). Pure.
+ * plain-folder project. Pure.
  *
  * <p>jdtls keeps such files in an "invisible project". With autobuild off it builds that project's output once,
  * at import, and never again on its own: a launch that reused whatever class file was there ran old code after

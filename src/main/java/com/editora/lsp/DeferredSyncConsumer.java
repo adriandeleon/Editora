@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.function.Supplier;
 
+import com.editora.perf.BlockingSites;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
 import org.eclipse.lsp4j.DidSaveTextDocumentParams;
@@ -82,7 +83,7 @@ final class DeferredSyncConsumer implements MessageConsumer {
 
     /** The framed message exactly as LSP4J writes it: its own consumer, pointed at a buffer. */
     private byte[] encode(Message message) {
-        com.editora.perf.BlockingSites.enter(SITE);
+        BlockingSites.enter(SITE);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         new StreamMessageConsumer(bytes, jsonHandler.get()).consume(message);
         return bytes.toByteArray();

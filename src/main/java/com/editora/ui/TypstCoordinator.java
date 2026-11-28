@@ -1,8 +1,12 @@
 package com.editora.ui;
 
 import java.io.File;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 import javafx.scene.control.Alert;
 import javafx.stage.FileChooser;
@@ -10,7 +14,9 @@ import javafx.stage.FileChooser;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.markdown.TypstImages;
+import com.editora.perf.OffFx;
 import com.editora.process.ProcessRunner;
+import com.editora.typst.TypstRenderer;
 import com.editora.typst.TypstService;
 import org.jspecify.annotations.Nullable;
 
@@ -27,9 +33,9 @@ final class TypstCoordinator {
 
     private final CoordinatorHost host;
     private final TypstService service = new TypstService();
-    private final java.util.function.UnaryOperator<Path> rootResolver;
+    private final UnaryOperator<Path> rootResolver;
 
-    TypstCoordinator(CoordinatorHost host, java.util.function.UnaryOperator<Path> rootResolver) {
+    TypstCoordinator(CoordinatorHost host, UnaryOperator<Path> rootResolver) {
         this.host = host;
         this.rootResolver = rootResolver;
     }
@@ -37,7 +43,7 @@ final class TypstCoordinator {
     /** Whether {@code file} is a local (default-filesystem) path — a remote/SFTP file can't be a working dir
      *  for the local typst process, so it renders in an isolated temp root instead. */
     private static boolean isLocal(@Nullable Path file) {
-        return file != null && file.getFileSystem() == java.nio.file.FileSystems.getDefault();
+        return file != null && file.getFileSystem() == FileSystems.getDefault();
     }
 
     /** The file's own folder (where the throwaway input is written), or null for a remote/untitled file. */
@@ -78,7 +84,7 @@ final class TypstCoordinator {
             // A PDF is one file — the destination the caller's Save dialog already confirmed. Moved into place off
             // the FX thread (PERF-01, Pauta 6.2.0).
             pending.take();
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "typst-export-commit",
                     pending::commit,
                     committed -> onResult.accept(
@@ -90,20 +96,20 @@ final class TypstCoordinator {
      * Asks before an export replaces page files the Save dialog never mentioned ({@code report-1.png}, … for
      * a multi-page PNG/SVG). Replaceable so a test can answer without a modal dialog.
      */
-    private java.util.function.Predicate<java.util.List<Path>> confirmReplace = this::confirmReplaceDialog;
+    private Predicate<List<Path>> confirmReplace = this::confirmReplaceDialog;
 
     /** Test seam for {@link #confirmReplace}. */
-    void setConfirmReplaceForTest(java.util.function.Predicate<java.util.List<Path>> confirm) {
+    void setConfirmReplaceForTest(Predicate<List<Path>> confirm) {
         this.confirmReplace = confirm;
     }
 
-    private boolean confirmReplaceDialog(java.util.List<Path> existing) {
+    private boolean confirmReplaceDialog(List<Path> existing) {
         // Replacing files nobody named is the destructive answer: Enter must not give it.
         return Confirm.ask(host.window(), replaceQuestion(existing));
     }
 
     /** The words of the question before an export replaces the page files {@code existing}. */
-    static Confirm.Question replaceQuestion(java.util.List<Path> existing) {
+    static Confirm.Question replaceQuestion(List<Path> existing) {
         return new Confirm.Question(
                 tr("dialog.typstExport.title"),
                 null,
@@ -112,7 +118,7 @@ final class TypstCoordinator {
     }
 
     /** The file names for the replace question, one per line, capped so the dialog stays readable. Pure. */
-    static String replaceList(java.util.List<Path> existing) {
+    static String replaceList(List<Path> existing) {
         int shown = Math.min(existing.size(), 8);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < shown; i++) {
@@ -128,7 +134,7 @@ final class TypstCoordinator {
      * Finishes a staged export on the FX thread: asks before replacing page files that already exist, moves
      * the result into place, and reports the files actually written. Package-visible for tests.
      */
-    void finishExport(com.editora.typst.TypstRenderer.PendingExport pending) {
+    void finishExport(TypstRenderer.PendingExport pending) {
         ProcessRunner.Result r = pending.result();
         if (!r.ok()) {
             String msg = r.message();
@@ -147,15 +153,15 @@ final class TypstCoordinator {
             return;
         }
         // looked at off the FX thread before the result was handed over (PERF-01, Pauta 6.2.0)
-        java.util.List<Path> existing = pending.existingTargets();
+        List<Path> existing = pending.existingTargets();
         if (!existing.isEmpty() && !confirmReplace.test(existing)) {
             host.setStatus(tr("status.typst.exportCancelled"));
             return;
         }
         // moved into place off the FX thread (PERF-01, Pauta 6.2.0)
         pending.take();
-        com.editora.perf.OffFx.then("typst-export-commit", pending::commit, committed -> {
-            java.util.List<Path> written = committed.value();
+        OffFx.then("typst-export-commit", pending::commit, committed -> {
+            List<Path> written = committed.value();
             if (written == null) {
                 host.setStatus(tr("status.typst.exportFailed", committed.why()));
             } else {
@@ -164,7 +170,7 @@ final class TypstCoordinator {
         });
     }
 
-    private void exported(java.util.List<Path> written) {
+    private void exported(List<Path> written) {
         if (written.size() == 1) {
             host.setStatus(tr("status.typst.exported", written.get(0).toString()));
         } else {
@@ -176,7 +182,7 @@ final class TypstCoordinator {
     }
 
     /** Renders the document to per-page PNG bytes (empty on failure) — the print path paginates them. */
-    void renderPages(String source, @Nullable Path file, Consumer<java.util.List<byte[]>> onResult) {
+    void renderPages(String source, @Nullable Path file, Consumer<List<byte[]>> onResult) {
         service.renderPages(source, fileDirOf(file), rootOf(file), onResult);
     }
 

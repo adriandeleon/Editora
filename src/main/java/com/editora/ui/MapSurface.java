@@ -1,24 +1,51 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.text.NumberFormat;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
+import javafx.event.Event;
 import javafx.event.EventHandler;
+import javafx.event.EventType;
+import javafx.geometry.BoundingBox;
+import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.AccessibleAttribute;
 import javafx.scene.AccessibleRole;
@@ -55,13 +82,22 @@ import javafx.scene.text.FontPosture;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
+import javafx.scene.transform.Transform;
+import javafx.stage.Screen;
 import javafx.stage.WindowEvent;
 import javafx.util.Duration;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.command.KeymapManager;
+import com.editora.config.PathKeys;
 import com.editora.editor.ControlNames;
+import com.editora.editor.ThemeProbes;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitFileStatus;
+import com.editora.git.GitRecentChanges;
+import com.editora.search.FuzzyMatch;
 import com.editora.ui.ProjectMapView.FlowDirection;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -100,7 +136,7 @@ final class MapSurface extends Region {
     private static final String CHAIN_SEPARATOR = " / ";
 
     private static final double NODE_HEIGHT = 32;
-    /** A row's height with "Compact rows" on (review 3 B15): about two thirds of the default pitch. */
+    /** A row's height with "Compact rows" on: about two thirds of the default pitch. */
     private static final double COMPACT_NODE_HEIGHT = 26;
 
     private static final double COMPACT_ROW_GAP = 4;
@@ -151,9 +187,9 @@ final class MapSurface extends Region {
             .withZone(ZoneId.systemDefault());
     private static final double ICON_SIZE = 20;
     private static final double ICON_RASTER_SCALE = 2;
-    /** The smallest zoom: far enough out for a big map to fit as labelled blocks (review 3 B8). */
+    /** The smallest zoom: far enough out for a big map to fit as labelled blocks. */
     private static final double MIN_ZOOM = 0.15;
-    /** Below this zoom each column is drawn as a labelled block instead of rows of text (review 3 B8). */
+    /** Below this zoom each column is drawn as a labelled block instead of rows of text. */
     private static final double BLOCK_ZOOM = 0.6;
 
     private static final double MAX_ZOOM = 2.25;
@@ -163,7 +199,7 @@ final class MapSurface extends Region {
     private static final double DIMMED_ALPHA = 0.38;
     /** …this much of their icons and marks… */
     private static final double DIMMED_MARK_ALPHA = 0.7;
-    /** …and their labels fade no further than this contrast with the row (Map review B19). */
+    /** …and their labels fade no further than this contrast with the row. */
     private static final double FADED_LABEL_CONTRAST = 3.5;
     /** How far a Structure column's card, and its declaration rows, lean toward the structure tint. */
     private static final double STRUCTURE_COLUMN_TINT = 0.16;
@@ -194,7 +230,7 @@ final class MapSurface extends Region {
 
     private static final double OVERVIEW_MAX_HEIGHT = 86;
     private static final double OVERVIEW_MIN_SIDE = 40;
-    /** The overview's narrowest frame (review 3 B8). */
+    /** The overview's narrowest frame. */
     private static final double OVERVIEW_MIN_WIDTH = 90;
     /** How far the overview's picture may be stretched along its short side to fill that frame. */
     private static final double OVERVIEW_MAX_STRETCH = 3;
@@ -251,7 +287,7 @@ final class MapSurface extends Region {
     /** The heat of "Show recent changes" (Map explore position 3): a row's tint and its meter. */
     private final Rectangle activityHeatProbe = probe("project-map-probe-heat");
     /** The printed page's colours ({@link #outputPalette}). */
-    private final com.editora.editor.ThemeProbes printProbes;
+    private final ThemeProbes printProbes;
     /** The heat meter's ink by heat, row fill and text colour ({@link ProjectMapActivity#meterInk}). */
     private final Map<List<Color>, Color> activityMeterInks = new HashMap<>();
     /** Heat-tinted row fills by fill, heat, text, muted ink and step ({@link ProjectMapActivity#tinted}). */
@@ -272,13 +308,13 @@ final class MapSurface extends Region {
      * Label widths by text, for the current font: kept across listings (perf review S7: an expand used to measure
      * every label again), and bounded, the least recently used going first.
      */
-    private final Map<String, Double> measuredLabelWidths = new java.util.LinkedHashMap<>(256, 0.75f, true) {
+    private final Map<String, Double> measuredLabelWidths = new LinkedHashMap<>(256, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Double> eldest) {
             return size() > MEASURED_LABELS_KEPT;
         }
     };
-    /** Each column's rows in order, filters aside, sorted once per listing (perf review S1). */
+    /** Each column's rows in order, filters aside, sorted once per listing. */
     private final MapColumnOrders columnOrders = new MapColumnOrders();
 
     private final AnimationTimer viewportRepaintTimer = new AnimationTimer() {
@@ -304,7 +340,7 @@ final class MapSurface extends Region {
     private Predicate<Path> modifiedState = path -> false;
     private Predicate<Path> bookmarkState = path -> false;
     private Predicate<Path> noteState = path -> false;
-    private java.util.function.@Nullable Supplier<java.util.Collection<Path>> stateCandidates;
+    private java.util.function.@Nullable Supplier<Collection<Path>> stateCandidates;
     private Map<Path, GitFileStatus> gitState = Map.of();
     private Set<Path> gitDirectories = Set.of();
     /** Paths Git reports as untracked; a folder among them makes everything under it untracked too. */
@@ -314,13 +350,13 @@ final class MapSurface extends Region {
     private Set<Path> modifiedPaths = Set.of();
     private Set<Path> bookmarkedPaths = Set.of();
     Set<Path> notedPaths = Set.of();
-    /** The errors and warnings of the files, and of the folders that hold them (Map code browser round 2). */
+    /** The errors and warnings of the files, and of the folders that hold them. */
     private ProjectMapProblems problems = ProjectMapProblems.NONE;
 
     private Set<Path> emphasized = Set.of();
-    /** The rows the selection uses and that use it, under ⋯ "Show dependencies of the selection" (round 2). */
+    /** The rows the selection uses and that use it, under ⋯ "Show dependencies of the selection". */
     private MapDependencyOverlay dependencyOverlay = MapDependencyOverlay.NONE;
-    /** The files the Changes card's branch changes, with their status letters (round 3, item 3). */
+    /** The files the Changes card's branch changes, with their status letters. */
     private Map<Path, Character> reviewFiles = Map.of();
     /** The folders holding any of {@link #reviewFiles}. */
     private Set<Path> reviewFolders = Set.of();
@@ -331,12 +367,12 @@ final class MapSurface extends Region {
     /** The part of the hovered row under the pointer, when it is one that acts differently from the row. */
     private Affordance hoveredAffordance = Affordance.NONE;
 
-    private java.util.function.Consumer<Boolean> onNoMatchesChanged = none -> {};
+    private Consumer<Boolean> onNoMatchesChanged = none -> {};
     private boolean noMatches;
     /** "Hide unmatched": rows the filters would fade are taken off the map instead. */
     private boolean hideUnmatched;
 
-    private java.util.function.IntConsumer onNarrowedChanged = count -> {};
+    private IntConsumer onNarrowedChanged = count -> {};
     /** Rows the last paint left out for "Hide unmatched", over every column on the map. */
     private int narrowedRows;
     /** Strip along the bottom edge, and its width from the left, covered by the floating zoom bar. */
@@ -398,7 +434,7 @@ final class MapSurface extends Region {
     private boolean pointerInside;
     private double pointerX;
     private double pointerY;
-    private final javafx.beans.value.ChangeListener<Node> focusOwnerListener = this::focusOwnerChanged;
+    private final ChangeListener<Node> focusOwnerListener = this::focusOwnerChanged;
     private boolean painting;
     private boolean viewportRepaintPending;
     private boolean viewportInitialized;
@@ -414,7 +450,7 @@ final class MapSurface extends Region {
     private final String columnFilterPrompt = tr("project.map.column.filter");
     private final String columnFilterShortPrompt = tr("project.map.column.filterShort");
     private int lastPaintedConnectorCount;
-    /** Canvas draws so far: at most one per pulse (Map review D5). */
+    /** Canvas draws so far: at most one per pulse. */
     private long completedPaints;
     /** The last world layout handed out (see {@link #worldLayout}): {@link #cachedGeometry} with its header bands. */
     private @Nullable WorldLayout cachedLayout;
@@ -432,7 +468,7 @@ final class MapSurface extends Region {
     private @Nullable LaidColumns cachedColumns;
 
     private @Nullable ColumnsKey cachedColumnsKey;
-    /** Column passes (grouping, sorting, filtering every row) so far: a zoom or a hover makes none (perf review S2). */
+    /** Column passes (grouping, sorting, filtering every row) so far: a zoom or a hover makes none. */
     private long columnsComputed;
     /** The world layout the current boxes were projected from; null while the map is empty. */
     private @Nullable WorldLayout projected;
@@ -440,23 +476,23 @@ final class MapSurface extends Region {
     private @Nullable WorldLayout cachedFirstColumnsFor;
     /** World layouts computed so far: a pan, a hover or a new selection computes none. */
     private long layoutsComputed;
-    /** "Compact folder chains": a run of single-child folders is drawn as one column (Map review E4). */
+    /** "Compact folder chains": a run of single-child folders is drawn as one column. */
     private boolean compactChains = true;
-    /** "Compact rows" (review 3 B15): shorter rows closer together. */
+    /** "Compact rows": shorter rows closer together. */
     private boolean layoutCompactRows;
-    /** "Hide ignored and generated" (review 3 A11): such rows are left out instead of dimmed. */
+    /** "Hide ignored and generated": such rows are left out instead of dimmed. */
     private boolean layoutHideIgnored;
     /** Bumped whenever more rows were found ignored or generated, so the layout is computed again. */
     private int layoutIgnoredVersion;
     /**
-     * With "Compact rows", the columns that show their filter, "Show hidden" and lock (review 3 B15): the one
+     * With "Compact rows", the columns that show their filter, "Show hidden" and lock: the one
      * hovered, the one holding the selection or the keyboard, and any with a filter, a "Show hidden" of its own or
      * a lock. The others keep only their title line.
      */
     private Set<ProjectMapModel.ColumnId> layoutChromeShown = Set.of();
     /** The column under the pointer, for {@link #layoutChromeShown}. */
     private ProjectMapModel.@Nullable ColumnId layoutHoverColumn;
-    /** The folders that hold a build file (a module's root): their rows carry a badge (review 3 B4). */
+    /** The folders that hold a build file (a module's root): their rows carry a badge. */
     private Set<Path> layoutModuleFolders = Set.of();
     /** A pan or zoom moved the map since the boxes were last projected. */
     private boolean boxesStale;
@@ -464,7 +500,7 @@ final class MapSurface extends Region {
     private boolean laying;
     /** The columns that hang from no row: the root's children (the root is their title). */
     private Set<ProjectMapModel.ColumnId> firstColumns = Set.of();
-    /** An empty Text the UI font is resolved on by CSS, as the colours are on the probes (Map review B13). */
+    /** An empty Text the UI font is resolved on by CSS, as the colours are on the probes. */
     private final Text fontProbe = new Text();
 
     private final Map<FontKey, Font> fonts = new HashMap<>();
@@ -498,7 +534,7 @@ final class MapSurface extends Region {
 
         @Override
         public javafx.geometry.@Nullable Bounds toScreen(double x, double y, double width, double height) {
-            return localToScreen(new javafx.geometry.BoundingBox(x, y, width, height));
+            return localToScreen(new BoundingBox(x, y, width, height));
         }
     });
     /** The rows on screen changed since {@link #canvasA11y} was last told (a paint). */
@@ -551,7 +587,7 @@ final class MapSurface extends Region {
                         violetProbe,
                         structureProbe,
                         activityHeatProbe);
-        printProbes = new com.editora.editor.ThemeProbes(
+        printProbes = new ThemeProbes(
                 getChildren(),
                 () -> {},
                 "print-ground",
@@ -682,7 +718,7 @@ final class MapSurface extends Region {
     }
 
     /** The few paths that can be open or marked, looked up among the rows; null: every row is asked. */
-    void setStateCandidates(java.util.function.@Nullable Supplier<java.util.Collection<Path>> candidates) {
+    void setStateCandidates(java.util.function.@Nullable Supplier<Collection<Path>> candidates) {
         stateCandidates = candidates;
     }
 
@@ -738,7 +774,7 @@ final class MapSurface extends Region {
     void setEntries(List<ProjectMapModel.Entry> entries, Set<Path> expanded) {
         Set<ProjectMapModel.ColumnId> oldColumnIds = this.entries.stream()
                 .map(entry -> new ProjectMapModel.ColumnId(entry.depth(), entry.parent()))
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
         this.entries = entries == null ? List.of() : List.copyOf(entries);
         Map<Path, ProjectMapModel.Entry> byPath = new HashMap<>();
         for (ProjectMapModel.Entry entry : this.entries) {
@@ -747,8 +783,8 @@ final class MapSurface extends Region {
         entryByPath = byPath;
         Set<ProjectMapModel.ColumnId> newColumnIds = this.entries.stream()
                 .map(entry -> new ProjectMapModel.ColumnId(entry.depth(), entry.parent()))
-                .collect(java.util.stream.Collectors.toSet());
-        // The label widths stay: they are keyed by the text and the font clears them (perf review S7).
+                .collect(Collectors.toSet());
+        // The label widths stay: they are keyed by the text and the font clears them.
         expandedSnapshot = expanded == null ? Set.of() : Set.copyOf(expanded);
         clearNodeTooltip();
         if (selected == null || !byPath.containsKey(selected)) {
@@ -768,7 +804,7 @@ final class MapSurface extends Region {
         } else {
             newColumnIds.removeAll(oldColumnIds);
             newColumnIds.stream()
-                    .max(java.util.Comparator.comparingInt(ProjectMapModel.ColumnId::depth))
+                    .max(Comparator.comparingInt(ProjectMapModel.ColumnId::depth))
                     .ifPresent(id -> Platform.runLater(() -> showOpenedColumn(id)));
         }
     }
@@ -806,7 +842,7 @@ final class MapSurface extends Region {
         return entries.isEmpty();
     }
 
-    /** More rows were found dimmed, or the project's module folders are known (review 3 A11, B4). */
+    /** More rows were found dimmed, or the project's module folders are known. */
     void layoutOrientationChanged(int version, Set<Path> modules) {
         layoutIgnoredVersion = version;
         layoutModuleFolders = modules;
@@ -943,7 +979,7 @@ final class MapSurface extends Region {
         requestViewportRepaint(); // the overview keeps clear of the bar
     }
 
-    void setOnNoMatchesChanged(java.util.function.Consumer<Boolean> callback) {
+    void setOnNoMatchesChanged(Consumer<Boolean> callback) {
         onNoMatchesChanged = callback == null ? none -> {} : callback;
     }
 
@@ -962,7 +998,7 @@ final class MapSurface extends Region {
     }
 
     /** Told how many rows "Hide unmatched" takes off the map, whenever that number changes. */
-    void setOnNarrowedChanged(java.util.function.IntConsumer callback) {
+    void setOnNarrowedChanged(IntConsumer callback) {
         onNarrowedChanged = callback == null ? count -> {} : callback;
     }
 
@@ -1051,7 +1087,7 @@ final class MapSurface extends Region {
         });
     }
 
-    /** The lowest zoom a reveal steps down to so that more of the path to its row shows (review 3 B7). */
+    /** The lowest zoom a reveal steps down to so that more of the path to its row shows. */
     private static final double REVEAL_MIN_ZOOM = 0.7;
     /** How long a revealed row is flashed. */
     private static final double FLASH_MILLIS = 900;
@@ -1243,7 +1279,7 @@ final class MapSurface extends Region {
         return new double[] {Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])};
     }
 
-    /** The row the zoom bar or the overview gives way to while the pointer is on it (review 3 B7); or null. */
+    /** The row the zoom bar or the overview gives way to while the pointer is on it; or null. */
     private @Nullable Path layoutGivingWayTo;
     /** Fades the zoom bar and lets the pointer through it (true), or brings it back (false). */
     Consumer<Boolean> layoutOnZoomBarGiveWay = giveWay -> {};
@@ -1282,7 +1318,7 @@ final class MapSurface extends Region {
 
     /**
      * The global search's matches (files, folders, declarations' files): each counts as matching the query
-     * whatever its name, so a path or declaration query lights what it found (review 3 A5, E2).
+     * whatever its name, so a path or declaration query lights what it found.
      */
     private Set<Path> searchHits = Set.of();
 
@@ -1351,7 +1387,7 @@ final class MapSurface extends Region {
     /**
      * Something the map shows changed. The hit boxes, the overview frame and the column controls follow at
      * once, so whatever reads them next sees the new layout; the Canvas itself is drawn at the next pulse,
-     * once for any number of changes in between (Map review D5). {@link #paintNow} draws at once.
+     * once for any number of changes in between. {@link #paintNow} draws at once.
      */
     void repaint() {
         if (!view.active) {
@@ -1483,8 +1519,8 @@ final class MapSurface extends Region {
     /** The open cards and what is stuck on them as drawn now, in world space: a printed map shows them too. */
     private List<ProjectMapOutputPlan.Box> outputCardBoxes() {
         List<ProjectMapOutputPlan.Box> cards = new ArrayList<>();
-        for (javafx.scene.Node node : view.cards.outputNodes()) {
-            javafx.geometry.Bounds drawn = node.getBoundsInParent();
+        for (Node node : view.cards.outputNodes()) {
+            Bounds drawn = node.getBoundsInParent();
             if (drawn.getWidth() > 0 && drawn.getHeight() > 0) {
                 cards.add(worldBox(drawn.getMinX(), drawn.getMinY(), drawn.getWidth(), drawn.getHeight()));
             }
@@ -1499,7 +1535,7 @@ final class MapSurface extends Region {
      */
     private record OutputCards(
             List<OutputCard> cards,
-            java.util.function.Function<Path, double @Nullable []> rowBox,
+            Function<Path, double @Nullable []> rowBox,
             double zoom,
             double offsetX,
             double offsetY) {}
@@ -1515,7 +1551,7 @@ final class MapSurface extends Region {
      * keeps the rows (as the output lays them out) for their connectors. Null when no card is open.
      */
     private @Nullable OutputCards outputCards(double renderScale) {
-        List<javafx.scene.Node> nodes = view.cards.outputNodes();
+        List<Node> nodes = view.cards.outputNodes();
         if (nodes.isEmpty()) {
             return null;
         }
@@ -1524,15 +1560,15 @@ final class MapSurface extends Region {
         double liveOffsetY = offsetY;
         double scale = renderScale / liveZoom; // map-area pixels → page image pixels
         List<OutputCard> cards = new ArrayList<>(nodes.size());
-        for (javafx.scene.Node node : nodes) {
-            javafx.geometry.Bounds drawn = node.getBoundsInParent();
+        for (Node node : nodes) {
+            Bounds drawn = node.getBoundsInParent();
             if (drawn.getWidth() <= 0 || drawn.getHeight() <= 0) {
                 continue;
             }
             double imageScale = Math.min(scale, MAX_CARD_IMAGE / Math.max(drawn.getWidth(), drawn.getHeight()));
             SnapshotParameters parameters = new SnapshotParameters();
             parameters.setFill(Color.TRANSPARENT);
-            parameters.setTransform(javafx.scene.transform.Transform.scale(imageScale, imageScale));
+            parameters.setTransform(Transform.scale(imageScale, imageScale));
             // The snapshot is taken in the parent's coordinates and covers the card's bounds there: its picture
             // stands at the card's top-left, whatever transforms and shadow the card has.
             Image image = node.snapshot(parameters, null);
@@ -1542,7 +1578,7 @@ final class MapSurface extends Region {
         repaint();
         List<NodeBox> rows = List.copyOf(boxes);
         WorldLayout world = projected;
-        java.util.function.Function<Path, double @Nullable []> rowBox = path -> {
+        Function<Path, double @Nullable []> rowBox = path -> {
             Integer index = world == null ? null : world.firstRows().get(path);
             if (index == null || index >= rows.size()) {
                 return null;
@@ -1855,7 +1891,7 @@ final class MapSurface extends Region {
 
     private static int outputTileSize() {
         double scale = 1;
-        for (javafx.stage.Screen screen : javafx.stage.Screen.getScreens()) {
+        for (Screen screen : Screen.getScreens()) {
             scale = Math.max(scale, Math.max(screen.getOutputScaleX(), screen.getOutputScaleY()));
         }
         return Math.max(256, Math.min(OUTPUT_TILE, (int) (OUTPUT_TEXTURE_LIMIT / Math.ceil(scale))));
@@ -1897,7 +1933,7 @@ final class MapSurface extends Region {
      * their own; the heat is the paper's accent, as it is the theme's live (ICON-18).
      */
     private Map<Rectangle, Color> outputPalette() {
-        Map<Rectangle, Color> palette = new java.util.IdentityHashMap<>();
+        Map<Rectangle, Color> palette = new IdentityHashMap<>();
         palette.put(bgProbe, printed("ground"));
         palette.put(surfaceProbe, printed("surface"));
         palette.put(borderProbe, printed("border"));
@@ -2143,7 +2179,7 @@ final class MapSurface extends Region {
             double[] restored = bearingsViewport;
             bearingsViewport = null;
             if (restored != null) {
-                // The last session's zoom and pan, instead of the first view's fit (review 3 B6).
+                // The last session's zoom and pan, instead of the first view's fit.
                 zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, restored[0]));
                 offsetX = restored[1];
                 offsetY = restored[2];
@@ -2174,7 +2210,7 @@ final class MapSurface extends Region {
         Set<ProjectMapModel.ColumnId> ids = entries.stream()
                 .filter(entry -> entry.depth() > 0)
                 .map(entry -> new ProjectMapModel.ColumnId(entry.depth(), entry.parent()))
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
         List<ProjectMapModel.ColumnId> removed =
                 columnControls.keySet().stream().filter(id -> !ids.contains(id)).toList();
         for (ProjectMapModel.ColumnId id : removed) {
@@ -2401,7 +2437,7 @@ final class MapSurface extends Region {
         Map<Path, Boolean> fileAccepted = new HashMap<>();
         for (ProjectMapModel.Entry entry : symbolRows) {
             ProjectMapModel.Symbol symbol = entry.symbol();
-            if (symbol == null || com.editora.search.FuzzyMatch.of(entry.name(), filters.query()) == null) {
+            if (symbol == null || FuzzyMatch.of(entry.name(), filters.query()) == null) {
                 continue;
             }
             Path file = symbol.file();
@@ -2452,7 +2488,7 @@ final class MapSurface extends Region {
             try {
                 path = ProjectMapModel.normalize(candidate);
                 if (path == null
-                        || !com.editora.config.PathKeys.sameFileSystem(path, view.root)
+                        || !PathKeys.sameFileSystem(path, view.root)
                         || !path.startsWith(view.root)
                         || loadedPaths.contains(path)) {
                     continue;
@@ -2525,8 +2561,8 @@ final class MapSurface extends Region {
     }
 
     /**
-     * The world layout for the current inputs: the cached one while they are unchanged (Map review D8). It is cached in
-     * two steps (perf review S2). The columns — every row grouped, sorted and filtered — depend on the rows, the
+     * The world layout for the current inputs: the cached one while they are unchanged. It is cached in
+     * two steps. The columns — every row grouped, sorted and filtered — depend on the rows, the
      * filters and the folding only, so a zoom or a hover never sorts again. The geometry depends on the zoom only
      * through whether each card's controls fit ({@link #detailControlsFit}), so a zoom step that crosses no card's
      * threshold reuses it. With "Compact rows" a card's controls grow upward without moving any row, so the column
@@ -2544,10 +2580,10 @@ final class MapSurface extends Region {
         boolean narrowing = hideUnmatched && filters != null && filters.active();
         layoutChromeShown = layoutChromeColumns();
         LaidColumns laid = laidColumns(narrowing);
-        Map<ProjectMapModel.ColumnId, javafx.geometry.Point2D> offsets = new HashMap<>();
+        Map<ProjectMapModel.ColumnId, Point2D> offsets = new HashMap<>();
         columnLayouts.forEach((id, layout) -> {
             if (layout.x != 0 || layout.y != 0) {
-                offsets.put(id, new javafx.geometry.Point2D(layout.x, layout.y));
+                offsets.put(id, new Point2D(layout.x, layout.y));
             }
         });
         // Bottom to top, a card's band moves the cards above it: there it is part of the geometry.
@@ -2583,7 +2619,7 @@ final class MapSurface extends Region {
             return handed != null ? handed : geometry;
         }
         double[] extensions = layoutExtensions(geometry);
-        if (handed != null && java.util.Arrays.equals(extensions, handedExtensions)) {
+        if (handed != null && Arrays.equals(extensions, handedExtensions)) {
             return handed;
         }
         double[] laidWith = cachedGeometryExtensions;
@@ -2612,7 +2648,7 @@ final class MapSurface extends Region {
         List<ProjectMapModel.Column> columns = ProjectMapModel.columnsById(
                 laid, columnQueries, columnShowHidden, narrowing ? emphasized : null, compactChains);
         if (outputPaint) {
-            // Print, PDF and SVG show a whole folder by its first rows and "+N more" (Map review 4 D1).
+            // Print, PDF and SVG show a whole folder by its first rows and "+N more".
             columns = ProjectMapModel.canvasOutputColumns(columns, MapLoader::placeholderLabel);
         }
         int narrowedTotal = 0;
@@ -2694,7 +2730,7 @@ final class MapSurface extends Region {
 
     /**
      * Lays the columns out in world units. The root is not a column of its own: its children are the first
-     * column, titled with its name (Map review E5). A compacted column hangs from the first folder of its
+     * column, titled with its name. A compacted column hangs from the first folder of its
      * chain (E4).
      */
     private WorldLayout computeWorldLayout(LaidColumns laid) {
@@ -2706,7 +2742,7 @@ final class MapSurface extends Region {
         List<Integer> anchorRows = new ArrayList<>(columns.size());
         List<Integer> anchorColumns = new ArrayList<>(columns.size());
         Map<Path, Integer> rowIndex = new HashMap<>();
-        Map<Path, Integer> firstRows = new HashMap<>(); // nodeBox: a path's first row, in O(1) (Map review 4 D3)
+        Map<Path, Integer> firstRows = new HashMap<>(); // nodeBox: a path's first row, in O(1)
         Map<ProjectMapModel.ColumnId, Integer> columnIndex = new HashMap<>();
         Map<ProjectMapModel.ColumnId, Integer> levels = new HashMap<>();
         Map<Integer, Double> nextCrossEdge = new HashMap<>();
@@ -2719,7 +2755,7 @@ final class MapSurface extends Region {
         Map<ProjectMapModel.ColumnId, Double> flowShift = new HashMap<>();
         boolean verticalFlow = isVerticalFlow();
         double direction = isReverseFlow() ? -1 : 1;
-        // Every level's band is known before any card is placed (review 3 B3). The listing is breadth-first on
+        // Every level's band is known before any card is placed. The listing is breadth-first on
         // disk while a level counts columns from the first one, so a compacted chain deep on disk is listed after
         // shallower branches' next levels: built as the cards came, its wider band arrived too late to push
         // them, and its card was laid over theirs.
@@ -2856,7 +2892,7 @@ final class MapSurface extends Region {
                 List.copyOf(anchorRows),
                 List.copyOf(anchorColumns),
                 narrowedTotal,
-                java.util.Collections.unmodifiableMap(firstRows));
+                Collections.unmodifiableMap(firstRows));
     }
 
     /**
@@ -2887,7 +2923,7 @@ final class MapSurface extends Region {
     /**
      * The far edge of every level's band along the flow, before any card is placed, measured without the manual
      * offsets (as {@code flowBand} is): the widest card of a level sets where the next level starts, whichever
-     * branch it is in and whenever it is listed (review 3 B3). Fills {@code sizes} with each column's
+     * branch it is in and whenever it is listed. Fills {@code sizes} with each column's
      * {@link #layoutCardSize}.
      */
     private Map<Integer, Double> layoutFinalBands(
@@ -3098,9 +3134,9 @@ final class MapSurface extends Region {
         if (rows.size() <= CANVAS_MEASURE_ALL_ROWS) {
             return rows;
         }
-        java.util.PriorityQueue<ProjectMapModel.Entry> longest = new java.util.PriorityQueue<>(
+        PriorityQueue<ProjectMapModel.Entry> longest = new PriorityQueue<>(
                 CANVAS_MEASURED_NAMES + 1,
-                java.util.Comparator.comparingInt(entry -> entry.name().length()));
+                Comparator.comparingInt(entry -> entry.name().length()));
         for (ProjectMapModel.Entry entry : rows) {
             longest.add(entry);
             if (longest.size() > CANVAS_MEASURED_NAMES) {
@@ -3212,7 +3248,7 @@ final class MapSurface extends Region {
 
     /**
      * The header a column is drawn with, in world units: as {@link #columnHeaderHeight}, except that with "Compact
-     * rows" only a column in {@link #layoutChromeShown} has the band for its controls (review 3 B15).
+     * rows" only a column in {@link #layoutChromeShown} has the band for its controls.
      */
     private double layoutHeaderHeight(ProjectMapModel.Column column, double cardWidth) {
         if (!layoutCompactRows) {
@@ -3439,7 +3475,7 @@ final class MapSurface extends Region {
         double maxX = contentMaxX();
         double maxY = contentMaxY();
         // The open cards are part of the picture: their marks stand where they are, and a card left out of view
-        // brings the overview up as a column out of view does (review 3, C10).
+        // brings the overview up as a column out of view does.
         for (MapCards.OpenCard card : overviewCards.get()) {
             double[] drawn = card.bounds();
             minX = Math.min(minX, drawn[0]);
@@ -3460,7 +3496,7 @@ final class MapSurface extends Region {
                 (maxWidth - OVERVIEW_INSET * 2) / contentWidth,
                 (OVERVIEW_MAX_HEIGHT - OVERVIEW_INSET * 2) / contentHeight);
         // A tall, narrow map (sibling columns stacked) used to give a 28-pixel stripe: the frame is at least 90
-        // wide and the picture is stretched along its short side, up to three times, to fill it (review 3 B8).
+        // wide and the picture is stretched along its short side, up to three times, to fill it.
         double scaleX = Math.max(
                 scale,
                 Math.min(scale * OVERVIEW_MAX_STRETCH, (OVERVIEW_MIN_WIDTH - OVERVIEW_INSET * 2) / contentWidth));
@@ -3554,13 +3590,13 @@ final class MapSurface extends Region {
     }
 
     /** The open cards the overview marks, and what a press on one of its marks does (the view's cards). */
-    java.util.function.Supplier<List<MapCards.OpenCard>> overviewCards = List::of;
+    Supplier<List<MapCards.OpenCard>> overviewCards = List::of;
 
     Consumer<Region> onOverviewCard = card -> {};
 
     /**
      * The open cards as small accent marks in the overview, kept inside its frame: the cards built up in one place
-     * still show, and a press on a mark brings its card back (review 3, C10).
+     * still show, and a press on a mark brings its card back.
      */
     private void drawOverviewCards(GraphicsContext g, OverviewBox overview) {
         List<MapCards.OpenCard> cards = overviewCards.get();
@@ -3618,7 +3654,7 @@ final class MapSurface extends Region {
 
     /**
      * Keeps the overview hidden while Export ▸ PNG takes its snapshot: the snapshot's layout pass paints the map,
-     * and a paint shows the overview again (Map review 4 D2). Releasing it paints the overview back.
+     * and a paint shows the overview again. Releasing it paints the overview back.
      */
     void canvasHoldOverview(boolean held) {
         canvasOverviewHeld = held;
@@ -3640,19 +3676,19 @@ final class MapSurface extends Region {
         overviewCanvas.setViewOrder(-1);
         overviewCanvas.getStyleClass().add("project-map-overview");
         overviewCanvas.setCursor(Cursor.HAND);
-        for (javafx.event.EventType<MouseEvent> type : List.of(
+        for (EventType<MouseEvent> type : List.of(
                 MouseEvent.MOUSE_PRESSED,
                 MouseEvent.MOUSE_DRAGGED,
                 MouseEvent.MOUSE_RELEASED,
                 MouseEvent.MOUSE_CLICKED,
                 MouseEvent.MOUSE_MOVED)) {
             overviewCanvas.addEventHandler(type, event -> {
-                javafx.event.Event.fireEvent(this, event.copyFor(this, this));
+                Event.fireEvent(this, event.copyFor(this, this));
                 event.consume();
             });
         }
         overviewCanvas.addEventHandler(ScrollEvent.ANY, event -> {
-            javafx.event.Event.fireEvent(this, event.copyFor(this, this));
+            Event.fireEvent(this, event.copyFor(this, this));
             event.consume();
         });
     }
@@ -3774,11 +3810,11 @@ final class MapSurface extends Region {
     }
 
     /**
-     * An elided label from {@link #elidedTitles}, computed and stored when missing (Map review 4 D5). Not
+     * An elided label from {@link #elidedTitles}, computed and stored when missing. Not
      * {@code computeIfAbsent}: an affix cut falls back to {@link #elideMiddle}, which stores into the same map, and
      * a nested {@code computeIfAbsent} on one {@code HashMap} throws {@code ConcurrentModificationException} mid-paint.
      */
-    private String canvasElided(String key, java.util.function.Supplier<String> compute) {
+    private String canvasElided(String key, Supplier<String> compute) {
         String known = elidedTitles.get(key);
         if (known != null) {
             return known;
@@ -3820,7 +3856,7 @@ final class MapSurface extends Region {
     /**
      * A row's name cut to {@code room}: what it shares with the other names of its column goes first, so twins
      * such as {@code AbstractRefreshableApplicationContext.java} and {@code
-     * AbstractRefreshableConfigApplicationContext.java} stay apart (review 3 B10); the middle is cut only when the
+     * AbstractRefreshableConfigApplicationContext.java} stay apart; the middle is cut only when the
      * part that tells it apart does not fit either.
      */
     private String layoutElide(ProjectMapModel.Entry entry, String text, double fontSize, double room) {
@@ -3918,7 +3954,7 @@ final class MapSurface extends Region {
             return;
         }
         // The row's marks are laid out for the default height: a compact row draws them on a 32-unit band
-        // centred on itself (review 3 B15).
+        // centred on itself.
         NodeBox content = layoutRowContent(box);
         boolean isSelected = entry.path().equals(selected);
         boolean isHovered = entry.path().equals(hovered) && !outputPaint;
@@ -3926,10 +3962,10 @@ final class MapSurface extends Region {
         // The accent fill says "keys act here": it is kept for the selection while the surface has
         // keyboard focus. Without focus (and in printed output) the selection is a tinted row.
         boolean focusedSelection = isSelected && isFocused() && !outputPaint;
-        // Ignored, vendored and generated rows recede as faded ones do (review 3 A11); the tooltip says why.
+        // Ignored, vendored and generated rows recede as faded ones do; the tooltip says why.
         boolean dimmed = (!prominence(entry.path()) || layoutIgnoredReason(entry) != null) && !isSelected;
         // A faded row recedes through its fill and border; its label only fades as far as a readable
-        // floor, and its marks keep most of their ink (Map review B19).
+        // floor, and its marks keep most of their ink.
         g.setGlobalAlpha(dimmed ? DIMMED_ALPHA : 1.0);
         Color accent = color(accentProbe, UNSTYLED);
         Color surface = color(surfaceProbe, UNSTYLED);
@@ -4116,7 +4152,7 @@ final class MapSurface extends Region {
         return PREVIEW_ZONE + (hasStructure(entry) ? STRUCTURE_ZONE : 0);
     }
 
-    /** Whether the map is zoomed out far enough to be drawn as labelled blocks (review 3 B8); never in print. */
+    /** Whether the map is zoomed out far enough to be drawn as labelled blocks; never in print. */
     private boolean layoutBlockMode() {
         return zoom < BLOCK_ZOOM - 1e-9 && !outputPaint;
     }
@@ -4154,7 +4190,7 @@ final class MapSurface extends Region {
 
     /**
      * Each block's label, over its rows at a legible size: the column's title, then how many items it lists and,
-     * while a search or a filter is on, how many of them match (review 3 B8).
+     * while a search or a filter is on, how many of them match.
      */
     private void layoutDrawBlockLabels(GraphicsContext g, double width, double height) {
         Color surface = color(surfaceProbe, UNSTYLED);
@@ -4395,13 +4431,13 @@ final class MapSurface extends Region {
         g.fillOval(cx - pupil, cy - pupil, pupil * 2, pupil * 2);
     }
 
-    /** The width a module folder's badge takes before its other marks (review 3 B4). */
+    /** The width a module folder's badge takes before its other marks. */
     private static final double MODULE_BADGE_WIDTH = 16;
 
     /**
      * A module folder — one holding a build file (go.mod, pom.xml, build.gradle, package.json, Cargo.toml,
      * pyproject.toml) — carries a small package glyph before its marks, so a project's modules stand out from
-     * the folders around them (review 3 B4). The tooltip names the build files.
+     * the folders around them. The tooltip names the build files.
      */
     private void layoutDrawModuleBadge(
             GraphicsContext g, ProjectMapModel.Entry entry, NodeBox box, boolean onAccentFill) {
@@ -4460,7 +4496,7 @@ final class MapSurface extends Region {
         return problems;
     }
 
-    /** The rows the selection uses and that use it, tinted: violet, olive, or amber for both (round 2). */
+    /** The rows the selection uses and that use it, tinted: violet, olive, or amber for both. */
     void setDependencyOverlay(MapDependencyOverlay overlay) {
         if (overlay != dependencyOverlay) {
             dependencyOverlay = overlay;
@@ -4473,7 +4509,7 @@ final class MapSurface extends Region {
     }
 
     /**
-     * The files the Changes card's comparison with a branch changes (round 3, item 3), by path with their status
+     * The files the Changes card's comparison with a branch changes, by path with their status
      * letters: each of their rows, and the rows of the folders holding them, get a stripe at their left edge — green
      * for an added file, red for a removed one, the accent for the rest. Empty takes the stripes away.
      */
@@ -4577,7 +4613,7 @@ final class MapSurface extends Region {
     private static final int ICONS_PER_PULSE = 4;
 
     /** The icons still to rasterise ahead of need (A8). */
-    private final java.util.Deque<IconKey> iconWarmup = new java.util.ArrayDeque<>();
+    private final Deque<IconKey> iconWarmup = new ArrayDeque<>();
 
     private final AnimationTimer iconWarmupTimer = new AnimationTimer() {
         @Override
@@ -4589,7 +4625,7 @@ final class MapSurface extends Region {
     /**
      * Rasterises the theme's icon set, a few per pulse, while the Map shows. A big search used to meet a
      * hundred icon kinds it had not drawn yet in one paint and snapshot each of them on the spot, which
-     * froze every window for a visible moment (Map review 3 A8). Statuses other than plain (and the
+     * froze every window for a visible moment. Statuses other than plain (and the
      * selection's on-accent ink) stay on demand: they are a few rows at a time.
      */
     void warmIcons() {
@@ -4651,7 +4687,7 @@ final class MapSurface extends Region {
         SnapshotParameters parameters = new SnapshotParameters();
         parameters.setFill(Color.TRANSPARENT);
         parameters.setViewport(new Rectangle2D(0, 0, side, side));
-        parameters.setTransform(javafx.scene.transform.Transform.scale(ICON_RASTER_SCALE, ICON_RASTER_SCALE));
+        parameters.setTransform(Transform.scale(ICON_RASTER_SCALE, ICON_RASTER_SCALE));
         WritableImage image = new WritableImage((int) (side * ICON_RASTER_SCALE), (int) (side * ICON_RASTER_SCALE));
         cell.snapshot(parameters, image);
         iconRasterizer.getChildren().clear();
@@ -4810,9 +4846,9 @@ final class MapSurface extends Region {
         Set<Path> modified = new HashSet<>();
         Set<Path> bookmarked = new HashSet<>();
         Set<Path> noted = new HashSet<>();
-        java.util.function.Supplier<java.util.Collection<Path>> candidates = stateCandidates;
+        Supplier<Collection<Path>> candidates = stateCandidates;
         Iterable<ProjectMapModel.Entry> rows = entries;
-        java.util.Collection<Path> candidatePaths = null;
+        Collection<Path> candidatePaths = null;
         if (candidates != null) {
             try {
                 candidatePaths = candidates.get();
@@ -4966,7 +5002,7 @@ final class MapSurface extends Region {
         if (overviewBox != null && overviewBox.contains(event.getX(), event.getY())) {
             setCursor(Cursor.HAND);
         }
-        if (!java.util.Objects.equals(next, hovered)) {
+        if (!Objects.equals(next, hovered)) {
             hovered = next;
             if (hit == null) {
                 clearNodeTooltip();
@@ -4977,9 +5013,9 @@ final class MapSurface extends Region {
         }
     }
 
-    /** The column under the pointer changed: with "Compact rows" its controls come or go (review 3 B15). */
+    /** The column under the pointer changed: with "Compact rows" its controls come or go. */
     private void layoutHover(ProjectMapModel.@Nullable ColumnId column) {
-        if (!java.util.Objects.equals(column, layoutHoverColumn)) {
+        if (!Objects.equals(column, layoutHoverColumn)) {
             layoutHoverColumn = column;
             if (layoutCompactRows) {
                 repaint();
@@ -5040,7 +5076,7 @@ final class MapSurface extends Region {
         }
         NodeBox hit = hit(pointerX, pointerY);
         Path next = hit == null ? null : hit.entry().path();
-        if (java.util.Objects.equals(next, hovered)) {
+        if (Objects.equals(next, hovered)) {
             return false;
         }
         if (hit == null) {
@@ -5081,7 +5117,7 @@ final class MapSurface extends Region {
             return String.join("\n", lines);
         }
         Path base = view.root;
-        // A folder says where it is in the project and what it holds (review 3 B4); a file keeps its full path.
+        // A folder says where it is in the project and what it holds; a file keeps its full path.
         lines.add(
                 entry.directory()
                                 && base != null
@@ -5150,7 +5186,7 @@ final class MapSurface extends Region {
             String rel = layoutRelative(base, entry.path());
             int[] counts = facts.folderCounts().get(rel);
             if (counts != null) {
-                java.text.NumberFormat number = java.text.NumberFormat.getIntegerInstance(FileHistoryPanel.locale());
+                NumberFormat number = NumberFormat.getIntegerInstance(FileHistoryPanel.locale());
                 lines.add(tr(
                         "project.map.tooltip.contains",
                         number.format(counts[0]),
@@ -5212,15 +5248,15 @@ final class MapSurface extends Region {
         if (entry.isPlaceholder() || entry.isSymbol()) {
             return;
         }
-        com.editora.git.GitRecentChanges.Stat stat = view.activity.stat(entry.path(), entry.directory());
+        GitRecentChanges.Stat stat = view.activity.stat(entry.path(), entry.directory());
         if (stat != null) {
-            com.editora.git.GitRecentChanges.Result read = view.activity.changes();
+            GitRecentChanges.Result read = view.activity.changes();
             lines.add(tr(
                     read.truncated() ? "project.map.activity.commitsNewest" : "project.map.activity.commits",
                     stat.commits(),
                     stat.lastAuthor(),
                     GitBlameCoordinator.relativeTimeLabel(stat.lastEpochSeconds(), System.currentTimeMillis() / 1000),
-                    read.commits())); // a capped read is the newest N commits, not 90 days (Map review 4 B11)
+                    read.commits())); // a capped read is the newest N commits, not 90 days
         }
         ProjectMapOwners.Owners owners = view.activity.owners(entry.path());
         if (owners != null) {
@@ -5268,7 +5304,7 @@ final class MapSurface extends Region {
                 || entry.isSymbol()
                 || entry.size() >= 0
                 || entry.modifiedMillis() >= 0
-                || !com.editora.vfs.Vfs.isLocal(entry.path()));
+                || !Vfs.isLocal(entry.path()));
     }
 
     /**
@@ -5281,14 +5317,12 @@ final class MapSurface extends Region {
                 || entry.isSymbol()
                 || entry.size() >= 0
                 || entry.modifiedMillis() >= 0
-                || !com.editora.vfs.Vfs.isLocal(entry.path())) {
+                || !Vfs.isLocal(entry.path())) {
             return entry;
         }
         try {
-            java.nio.file.attribute.BasicFileAttributes read = java.nio.file.Files.readAttributes(
-                    entry.path(),
-                    java.nio.file.attribute.BasicFileAttributes.class,
-                    java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            BasicFileAttributes read =
+                    Files.readAttributes(entry.path(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             return new ProjectMapModel.Entry(
                     entry.path(),
                     entry.parent(),
@@ -5297,7 +5331,7 @@ final class MapSurface extends Region {
                     read.size(),
                     read.lastModifiedTime().toMillis(),
                     read.isSymbolicLink());
-        } catch (java.io.IOException | RuntimeException gone) {
+        } catch (IOException | RuntimeException gone) {
             return entry;
         }
     }
@@ -5319,7 +5353,7 @@ final class MapSurface extends Region {
             value /= 1024.0;
             unit++;
         } while (value >= 1024 && unit < units.length - 1);
-        java.text.NumberFormat oneDecimal = java.text.NumberFormat.getNumberInstance(locale);
+        NumberFormat oneDecimal = NumberFormat.getNumberInstance(locale);
         oneDecimal.setMinimumFractionDigits(1);
         oneDecimal.setMaximumFractionDigits(1);
         return oneDecimal.format(value) + " " + units[unit];
@@ -5420,8 +5454,7 @@ final class MapSurface extends Region {
                 event.consume();
                 return;
             }
-            javafx.geometry.Point2D anchor =
-                    localToScreen(anchorLeft + RowContextMenu.anchorX(anchorWidth), anchorBottom);
+            Point2D anchor = localToScreen(anchorLeft + RowContextMenu.anchorX(anchorWidth), anchorBottom);
             if (anchor != null) {
                 screenX = anchor.getX();
                 screenY = anchor.getY();
@@ -5645,16 +5678,16 @@ final class MapSurface extends Region {
         }
     }
 
-    /** The typed prefix of the column's type-ahead, and when its last character came (review 3 B14). */
+    /** The typed prefix of the column's type-ahead, and when its last character came. */
     private final StringBuilder keysTyped = new StringBuilder();
 
     private long keysTypedAt = Long.MIN_VALUE;
     /** The type-ahead's clock, in milliseconds; replaced by tests. */
-    java.util.function.LongSupplier keysClock = System::currentTimeMillis;
+    LongSupplier keysClock = System::currentTimeMillis;
 
     /**
      * Runs a keyboard move as one step of a run, which the Back/Forward history folds into the row the run
-     * ends on (review 3 B5): the arrows, Backspace, Home/End and type-ahead.
+     * ends on: the arrows, Backspace, Home/End and type-ahead.
      */
     private void keysStep(Runnable move) {
         boolean was = movingSibling;
@@ -5667,7 +5700,7 @@ final class MapSurface extends Region {
     }
 
     /**
-     * Home and End in the selected row's column: its first row and its last (review 3 B14). Shift+Home goes to
+     * Home and End in the selected row's column: its first row and its last. Shift+Home goes to
      * the first column's first row, where Home used to go whatever the column.
      */
     private void keysHomeEnd(boolean end, boolean shift) {
@@ -5703,7 +5736,7 @@ final class MapSurface extends Region {
     }
 
     /**
-     * Type-ahead in the selected row's column (review 3 B14): the typed letters select the next row whose name
+     * Type-ahead in the selected row's column: the typed letters select the next row whose name
      * starts with them; a pause of {@value #TYPE_AHEAD_RESET_MILLIS} ms starts a new prefix, and the same
      * letter typed again steps to the next row with that initial. False for what is not a name's character.
      */
@@ -5763,16 +5796,13 @@ final class MapSurface extends Region {
      */
     private void claimKeys(boolean claim) {
         if (claim) {
-            getProperties()
-                    .put(
-                            com.editora.command.KeyDispatcher.CLAIMED_KEYS,
-                            claimedChords(com.editora.command.KeymapManager.isMac()));
+            getProperties().put(KeyDispatcher.CLAIMED_KEYS, claimedChords(KeymapManager.isMac()));
         } else {
-            getProperties().remove(com.editora.command.KeyDispatcher.CLAIMED_KEYS);
+            getProperties().remove(KeyDispatcher.CLAIMED_KEYS);
         }
     }
 
-    private void focusOwnerChanged(javafx.beans.value.ObservableValue<? extends Node> property, Node old, Node owner) {
+    private void focusOwnerChanged(ObservableValue<? extends Node> property, Node old, Node owner) {
         claimKeys(owner == this);
         canvasSyncLocks(); // a column whose control took or lost the focus shows or hides its lock
         // A column control that held the focus was hidden (zoomed out) or removed (column closed): the
@@ -5892,7 +5922,7 @@ final class MapSurface extends Region {
 
     /**
      * Every loaded row of {@code entry}'s column, drawn or not, in the order the column shows them: sorted once per
-     * listing and column, never by grouping every column of the map again (perf review S1).
+     * listing and column, never by grouping every column of the map again.
      */
     private MapColumnOrders.Order selectionSiblings(ProjectMapModel.Entry entry) {
         return columnOrders.of(entries, columnId(entry));
@@ -6076,8 +6106,8 @@ final class MapSurface extends Region {
         }
     }
 
-    java.util.Optional<ProjectMapModel.Entry> selectedEntry() {
-        return java.util.Optional.ofNullable(selected == null ? null : entryByPath.get(selected));
+    Optional<ProjectMapModel.Entry> selectedEntry() {
+        return Optional.ofNullable(selected == null ? null : entryByPath.get(selected));
     }
 
     void select(Path path) {
@@ -6304,7 +6334,7 @@ final class MapSurface extends Region {
         }
         Region card = overviewDragging ? null : overviewCardAt(overview, x, y);
         if (card != null) {
-            onOverviewCard.accept(card); // a card's mark: the card itself comes into view (review 3, C10)
+            onOverviewCard.accept(card); // a card's mark: the card itself comes into view
             return true;
         }
         double mapX = clampInto((x - overview.x() - overview.insetX()) / overview.scaleX(), 0, overview.contentWidth());
@@ -6322,7 +6352,7 @@ final class MapSurface extends Region {
 
     /**
      * The zoom bar and the overview as drawn, {@code {x, y, w, h, weight}}: cards and their Structure columns keep
-     * clear of them (review 3, E11).
+     * clear of them.
      */
     List<double[]> cardChrome() {
         List<double[]> chrome = new ArrayList<>(2);
@@ -6600,7 +6630,7 @@ final class MapSurface extends Region {
         List<ProjectMapModel.Entry> drawn = null;
         if (!outputPaint) {
             // The columns the layout draws (cached, and laid out for the paint anyway): not columnsById over every row
-            // again, which sorts a whole folder's 50,000 rows on each selection change (Map review 4 D3).
+            // again, which sorts a whole folder's 50,000 rows on each selection change.
             for (ColumnBox box : worldLayout().columns()) {
                 if (box.column().id().equals(id)) {
                     drawn = canvasRealRows(box.column());
@@ -6625,7 +6655,7 @@ final class MapSurface extends Region {
             position = index + 1;
         } else {
             // Hidden by its column's filter: say so, and where it would stand. One lookup per drawn row, in an order
-            // sorted once per listing: not an indexOf scan per row of a 50,000-row folder (perf review S1).
+            // sorted once per listing: not an indexOf scan per row of a 50,000-row folder.
             position = selectionSiblings(current).positionAmong(drawn, current);
         }
         return canvasRowText(current, position, drawn.size(), filtered, false);
@@ -6743,7 +6773,7 @@ final class MapSurface extends Region {
     /**
      * The row box of {@code path} in the last projection, or null. A lookup in the layout's index, not a scan:
      * the paint asks for it per column header and per flash, and a whole folder lays out tens of thousands of
-     * rows (Map review 4 D3). {@link #boxes} is projected from {@link #projected}'s rows in their order.
+     * rows. {@link #boxes} is projected from {@link #projected}'s rows in their order.
      */
     @Nullable
     NodeBox nodeBox(@Nullable Path path) {
@@ -6797,7 +6827,7 @@ final class MapSurface extends Region {
             LaidColumns columns,
             FlowDirection flow,
             boolean output,
-            Map<ProjectMapModel.ColumnId, javafx.geometry.Point2D> offsets,
+            Map<ProjectMapModel.ColumnId, Point2D> offsets,
             double hiddenLabelWidth,
             Set<Path> bookmarks,
             Set<Path> notes,
@@ -6811,7 +6841,7 @@ final class MapSurface extends Region {
     private record LayoutExtras(boolean compactRows, Set<ProjectMapModel.ColumnId> chrome, Set<Path> modules) {}
 
     /**
-     * Everything the sorted and filtered columns depend on (perf review S2): not the zoom, the flow or the hover.
+     * Everything the sorted and filtered columns depend on: not the zoom, the flow or the hover.
      * Lists and sets are the surface's own (replaced, never mutated, when they change), so comparing is cheap.
      */
     private record ColumnsKey(

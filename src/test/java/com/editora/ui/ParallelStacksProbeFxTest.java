@@ -3,16 +3,21 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.dap.DebugLanguages;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
+import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -36,7 +41,7 @@ class ParallelStacksProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static final Path HOME = Path.of(System.getProperty("user.home"));
@@ -100,8 +105,7 @@ class ParallelStacksProbeFxTest {
     void go(@TempDir Path dir) throws Exception {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         assumeTrue(DapManager.locateExternal(DebugLanguages.GO, "") != null, "needs Delve (dlv)");
-        String go = com.editora.process.ProcessRunner.resolveExecutable(List.of("go"))
-                .getFirst();
+        String go = ProcessRunner.resolveExecutable(List.of("go")).getFirst();
         assumeTrue(Path.of(go).isAbsolute(), "needs go on the PATH");
         Path root = Files.createDirectory(dir.resolve("pool")).toRealPath();
         Files.writeString(root.resolve("go.mod"), "module example.com/pool\n\ngo 1.22\n");
@@ -138,13 +142,7 @@ class ParallelStacksProbeFxTest {
      * name or a frame contains {@code worker}) share a box from which their way up reaches {@code frame}.
      */
     private static void probe(
-            Path dir,
-            Path file,
-            String language,
-            int line,
-            String worker,
-            String frame,
-            java.util.function.Consumer<com.editora.config.Settings> settings)
+            Path dir, Path file, String language, int line, String worker, String frame, Consumer<Settings> settings)
             throws Exception {
         FxWindowFixture fx = window(dir, file, settings);
         try {
@@ -205,7 +203,7 @@ class ParallelStacksProbeFxTest {
 
     /** The frames' texts of {@code box} and of every box above it. */
     private static List<String> upFrom(ParallelStacks.Box box) {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         box.frames().forEach(f -> out.add(f.frame().name()));
         for (ParallelStacks.Box above : box.above()) {
             out.addAll(upFrom(above));
@@ -225,8 +223,7 @@ class ParallelStacksProbeFxTest {
         FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run(command));
     }
 
-    private static FxWindowFixture window(
-            Path dir, Path file, java.util.function.Consumer<com.editora.config.Settings> settings) throws Exception {
+    private static FxWindowFixture window(Path dir, Path file, Consumer<Settings> settings) throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();

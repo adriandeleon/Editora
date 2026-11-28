@@ -16,6 +16,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.stage.Stage;
 
+import com.editora.editor.EditorFx;
 import com.editora.testkit.Await;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
@@ -165,7 +166,7 @@ class MinimapDragFxTest {
         });
         // Let the flow measure itself so totalHeightEstimate is populated.
         Await.until(
-                com.editora.editor.EditorFx.checkOnFx(() -> {
+                EditorFx.checkOnFx(() -> {
                     Double h = areaRef.get().totalHeightEstimateProperty().getValue();
                     return h != null && h > 0;
                 }),

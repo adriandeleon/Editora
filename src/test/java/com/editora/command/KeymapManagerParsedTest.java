@@ -1,10 +1,14 @@
 package com.editora.command;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import com.editora.perf.BlockingSites;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,18 +41,18 @@ class KeymapManagerParsedTest {
     @Test
     void theOtherBundledKeymapsAreReadAheadOffTheCallingThread() throws Exception {
         new KeymapManager().loadNamed("default", false);
-        boolean all = com.editora.testkit.Await.holdsWithin(
+        boolean all = Await.holdsWithin(
                 () -> KeymapManager.AVAILABLE.keySet().stream()
                         .allMatch(n -> KeymapManager.isParsedForTest("/com/editora/keymaps/" + n + ".json")),
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         assertTrue(all, "every bundled keymap is parsed by the warm-up thread");
     }
 
     @Test
     void aSwitchWaitsForEveryKeymapAndBothOfItsVariantsThenGoesOnAtOnce() throws Exception {
-        java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch ran = new CountDownLatch(1);
         KeymapManager.whenParsed(ran::countDown); // off FX here: runs where the parse lands, or at once
-        assertTrue(ran.await(10, java.util.concurrent.TimeUnit.SECONDS), "the switch went on");
+        assertTrue(ran.await(10, TimeUnit.SECONDS), "the switch went on");
         assertTrue(KeymapManager.allParsed());
         for (String name : KeymapManager.AVAILABLE.keySet()) {
             assertTrue(KeymapManager.isParsedForTest("/com/editora/keymaps/" + name + ".json"), name);

@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 /**
  * The fields of the classes in a heuristic Java outline. The TextMate grammar marks no field name, so a class's
  * state never showed in the Structure window or on the Project Map without the language server, and the Map never
- * has the server's symbols for a file that is not open (review 2 C11, review 3 C6). Each class body is read at its
+ * has the server's symbols for a file that is not open. Each class body is read at its
  * member depth ({@link BraceLines}) for {@code [modifiers] Type name (= | ; | ,)} lines, and each such line is added
  * to its class as a {@code field} leaf. Pure: any thread.
  */

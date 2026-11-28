@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -29,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Node.js in a real window (JS review E109): Run File, a Package Scripts run and a test file's ▶, end to end with
+ * Node.js in a real window: Run File, a Package Scripts run and a test file's ▶, end to end with
  * the real {@code node} (and {@code npm}) of the machine. The Node.js setting points at a shim that marks its
  * children ({@code FAKE_NODE=1}) and then runs the real node, so a test can tell which Node.js a program ran on.
  * Skipped where node or npm is missing; CI's runners have both.
@@ -44,7 +45,7 @@ class NodeRunWindowFxTest {
     }
 
     private static void await(String what, BooleanSupplier condition) throws Exception {
-        OnFx.until(condition::getAsBoolean, what, java.time.Duration.ofSeconds(60));
+        OnFx.until(condition::getAsBoolean, what, Duration.ofSeconds(60));
     }
 
     private static String realNode() {
@@ -104,7 +105,7 @@ class NodeRunWindowFxTest {
 
     /**
      * Settings → Node.js is "the Node.js for Run, Debug, npm scripts and code intelligence"; a Package Scripts run
-     * used npm's own PATH node instead (JS review E101/C101). <b>Passes once C101 is merged</b> (the npm child's
+     * used npm's own PATH node instead. <b>Passes once C101 is merged</b> (the npm child's
      * PATH starts with the chosen Node.js's folder); on fix/js-code alone the {@code FAKE=1} assertion fails.
      */
     @Test

@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A tab in the background holds no canvas texture (R1, perf review 2026-11-23). Shrinking an overlay's canvas to
+ * A tab in the background holds no canvas texture (R1). Shrinking an overlay's canvas to
  * 1x1 does not free the texture JavaFX's {@code NGCanvas} rendered it with, and a hidden tab is never rendered
  * again, so each background tab used to keep a full-window texture per overlay that had painted (about 4.7 MB for
  * the indent guides at 1480x831). The texture is read through the canvas's peer: {@code Node.peer} →

@@ -8,6 +8,7 @@ import java.util.function.Predicate;
 
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.process.ProcessRunner;
@@ -125,7 +126,7 @@ final class GitAutoFetch {
     }
 
     private boolean windowRecentlyFocused() {
-        javafx.stage.Window window = host.window();
+        Window window = host.window();
         if (window != null && window.isFocused()) {
             lastFocusedNanos = System.nanoTime();
             return true;

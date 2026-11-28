@@ -1,9 +1,15 @@
 package com.editora.print;
 
+import java.net.URL;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.IntPredicate;
 
+import javafx.geometry.Pos;
 import javafx.print.PageLayout;
 import javafx.scene.Group;
 import javafx.scene.Node;
@@ -21,6 +27,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
+import com.editora.editor.UiZoom;
 import com.editora.editor.markdown.MarkdownPrintAssets;
 import com.editora.editor.markdown.MarkdownRenderer;
 import org.jspecify.annotations.Nullable;
@@ -103,7 +110,7 @@ public final class MarkdownPrintLayout {
      * together. Pure.
      */
     public static List<List<Integer>> packBlocks(
-            List<Double> heights, double pageHeight, double spacing, java.util.function.IntPredicate keepWithNext) {
+            List<Double> heights, double pageHeight, double spacing, IntPredicate keepWithNext) {
         Packer packer = new Packer(pageHeight, spacing);
         for (int i = 0; i < heights.size(); i++) {
             packer.add(heights.get(i), keepWithNext.test(i));
@@ -121,7 +128,7 @@ public final class MarkdownPrintLayout {
         private final boolean valid;
         private final List<List<Integer>> pages = new ArrayList<>();
         private final List<Double> heights = new ArrayList<>();
-        private final java.util.BitSet keep = new java.util.BitSet();
+        private final BitSet keep = new BitSet();
         private List<Integer> cur = new ArrayList<>();
         private double used;
         private boolean breakPending;
@@ -442,10 +449,10 @@ public final class MarkdownPrintLayout {
             StackPane pageRoot = new StackPane(body);
             pageRoot.getStyleClass().addAll(LIGHT_PAGE_CLASSES);
             pageRoot.setStyle("-fx-background-color: white;");
-            StackPane.setAlignment(body, javafx.geometry.Pos.TOP_LEFT);
+            StackPane.setAlignment(body, Pos.TOP_LEFT);
             if (footer != null) {
                 Node line = footer.line(pages.size() + 1, packed.size(), pw, sidePadding);
-                StackPane.setAlignment(line, javafx.geometry.Pos.BOTTOM_LEFT);
+                StackPane.setAlignment(line, Pos.BOTTOM_LEFT);
                 pageRoot.getChildren().add(line); // after the body: callers find the body at index 0
             }
             pageRoot.setPrefSize(pw, pageHeight);
@@ -1130,7 +1137,7 @@ public final class MarkdownPrintLayout {
         if (tables.isEmpty()) {
             return;
         }
-        java.util.Map<GridPane, List<List<Node>>> detached = new java.util.IdentityHashMap<>();
+        Map<GridPane, List<List<Node>>> detached = new IdentityHashMap<>();
         for (GridPane table : tables) {
             if (table.getParent() == content) {
                 List<List<Node>> rows = rowsOf(table);
@@ -1622,11 +1629,11 @@ public final class MarkdownPrintLayout {
         addStylesheet(scene, "/com/editora/styles/app.css");
         addStylesheet(scene, "/com/editora/styles/syntax.css");
         // Paper: a page is laid out at 100% whatever the UI zoom, or the print would follow the screen.
-        com.editora.editor.UiZoom.pin(scene);
+        UiZoom.pin(scene);
     }
 
     private static void addStylesheet(Scene scene, String resource) {
-        java.net.URL url = MarkdownPrintLayout.class.getResource(resource);
+        URL url = MarkdownPrintLayout.class.getResource(resource);
         if (url != null) {
             scene.getStylesheets().add(url.toExternalForm());
         }

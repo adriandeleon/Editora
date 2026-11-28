@@ -1,5 +1,10 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+
+import com.editora.dap.DebugAdapterLocator;
+import com.editora.perf.OffFx;
+
 /**
  * What {@link InstallCoordinator} needs from a window, resolved from {@link MainController} when called. It
  * lived inside {@code MainController} as an anonymous class; it is a file of its own only because of that
@@ -14,7 +19,7 @@ final class InstallOpsHost implements InstallCoordinator.Ops {
     }
 
     @Override
-    public java.nio.file.Path configDir() {
+    public Path configDir() {
         return mc.config.getConfigDir();
     }
 
@@ -60,11 +65,11 @@ final class InstallOpsHost implements InstallCoordinator.Ops {
         // An install put a copy in place (or a failed one left the old): what was kept of the disk is stale. It is
         // looked at again off the FX thread, and the support applied when it has been (PERF-01, Pauta 6.2.0): the
         // FX thread re-probed every server's own copy and the java-debug plugin in place.
-        com.editora.perf.OffFx.run(
+        OffFx.run(
                 "install-reprobe",
                 () -> {
                     LspServerCommands.reprobeOwnCopies();
-                    com.editora.dap.DebugAdapterLocator.relocateKept();
+                    DebugAdapterLocator.relocateKept();
                 },
                 failed -> reapplyLooked());
     }

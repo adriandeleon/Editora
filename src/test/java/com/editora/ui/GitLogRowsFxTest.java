@@ -2,15 +2,30 @@ package com.editora.ui;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 
+import javafx.geometry.Bounds;
+import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollBar;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
+import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.git.GitLog;
@@ -107,7 +122,7 @@ class GitLogRowsFxTest {
 
     private static boolean horizontalBarShowing(ListView<?> list) {
         for (Node n : list.lookupAll(".scroll-bar")) {
-            if (n instanceof ScrollBar bar && bar.getOrientation() == javafx.geometry.Orientation.HORIZONTAL) {
+            if (n instanceof ScrollBar bar && bar.getOrientation() == Orientation.HORIZONTAL) {
                 return bar.isVisible();
             }
         }
@@ -119,15 +134,15 @@ class GitLogRowsFxTest {
      * lists are held to. Measured, not assumed, so the test follows the theme's font.
      */
     private static double treeRowHeight() {
-        javafx.scene.control.TreeItem<String> root = new javafx.scene.control.TreeItem<>("Changes");
+        TreeItem<String> root = new TreeItem<>("Changes");
         root.setExpanded(true);
-        root.getChildren().add(new javafx.scene.control.TreeItem<>("docs/notes.md"));
-        javafx.scene.control.TreeView<String> tree = new javafx.scene.control.TreeView<>(root);
+        root.getChildren().add(new TreeItem<>("docs/notes.md"));
+        TreeView<String> tree = new TreeView<>(root);
         tree.getStyleClass().add("git-tree");
-        Stage stage = show(new javafx.scene.layout.StackPane(tree), 300, 200);
+        Stage stage = show(new StackPane(tree), 300, 200);
         try {
             for (Node n : tree.lookupAll(".tree-cell")) {
-                if (n instanceof javafx.scene.control.TreeCell<?> c && !c.isEmpty()) {
+                if (n instanceof TreeCell<?> c && !c.isEmpty()) {
                     assertTrue(
                             c.getHeight() > 10 && c.getHeight() < 30, "a tree row is one text line: " + c.getHeight());
                     return c.getHeight();
@@ -228,17 +243,16 @@ class GitLogRowsFxTest {
                 double treeRow = treeRowHeight();
                 List<ListCell<?>> rows = filledCells(commits);
                 assertEquals(4, rows.size());
-                rows.sort(java.util.Comparator.comparingDouble(
-                        c -> c.getBoundsInParent().getMinY()));
+                rows.sort(Comparator.comparingDouble(c -> c.getBoundsInParent().getMinY()));
                 double expectedWidth = 2 * GitLogPanel.GRAPH_LANE_WIDTH; // the merge needs two lanes
                 for (int i = 0; i < rows.size(); i++) {
                     ListCell<?> row = rows.get(i);
                     assertEquals(treeRow, row.getHeight(), 2.0, "the graph does not make a commit row taller");
-                    javafx.scene.canvas.Canvas canvas = (javafx.scene.canvas.Canvas) row.lookup(".canvas");
+                    Canvas canvas = (Canvas) row.lookup(".canvas");
                     if (canvas == null) {
                         canvas = row.lookupAll("*").stream()
-                                .filter(n -> n instanceof javafx.scene.canvas.Canvas)
-                                .map(n -> (javafx.scene.canvas.Canvas) n)
+                                .filter(n -> n instanceof Canvas)
+                                .map(n -> (Canvas) n)
                                 .findFirst()
                                 .orElseThrow();
                     }
@@ -248,8 +262,8 @@ class GitLogRowsFxTest {
                             canvas.getHeight(),
                             0.5,
                             "the strip is as high as its row, so the lanes of adjacent rows meet");
-                    javafx.geometry.Bounds strip = canvas.localToScene(canvas.getBoundsInLocal());
-                    javafx.geometry.Bounds cell = row.localToScene(row.getBoundsInLocal());
+                    Bounds strip = canvas.localToScene(canvas.getBoundsInLocal());
+                    Bounds cell = row.localToScene(row.getBoundsInLocal());
                     assertEquals(cell.getMinY(), strip.getMinY(), 0.5, "…with no gap above it");
                     assertEquals(
                             "mmmm ffff bbbb aaaa".split(" ")[i],
@@ -258,7 +272,7 @@ class GitLogRowsFxTest {
                 assertFalse(horizontalBarShowing(commits));
 
                 // Typing a filter shows a subset of the commits: the graph column goes, and comes back.
-                javafx.scene.control.TextField filter = FxTestSupport.field(panel, "filterField");
+                TextField filter = FxTestSupport.field(panel, "filterField");
                 filter.setText("side");
                 panel.applyCss();
                 panel.layout();
@@ -294,7 +308,7 @@ class GitLogRowsFxTest {
                 panel.layout();
                 ListView<Entry> commits = FxTestSupport.field(panel, "commits");
                 Label truncated = FxTestSupport.field(panel, "truncatedLabel");
-                javafx.scene.control.Button more = FxTestSupport.field(panel, "loadMoreButton");
+                Button more = FxTestSupport.field(panel, "loadMoreButton");
                 assertFalse(calls.contains("loadMore"), "the top of 200 rows is nowhere near the end");
                 assertTrue(truncated.getParent().isVisible(), "older history exists: the footer offers it");
                 assertEquals(tr("gitlog.loadMore"), more.getText());
@@ -341,9 +355,9 @@ class GitLogRowsFxTest {
             panel.setLog(new GitLog.Page(mergeLog(), false), new GitLogPanel.View(null, "main", false, "", true));
             ListView<Entry> commits = FxTestSupport.field(panel, "commits");
             Label hash = FxTestSupport.field(panel, "detailsHash");
-            javafx.scene.control.TextInputControl message = FxTestSupport.field(panel, "detailsMessage");
-            javafx.scene.layout.HBox parents = FxTestSupport.field(panel, "detailsParents");
-            javafx.scene.Node scroll = FxTestSupport.field(panel, "detailsScroll");
+            TextInputControl message = FxTestSupport.field(panel, "detailsMessage");
+            HBox parents = FxTestSupport.field(panel, "detailsParents");
+            Node scroll = FxTestSupport.field(panel, "detailsScroll");
             assertFalse(scroll.isVisible(), "nothing selected: no details");
 
             commits.getSelectionModel().select(0);
@@ -351,8 +365,8 @@ class GitLogRowsFxTest {
             assertEquals("mmmm", hash.getText());
             assertEquals("Merge side", message.getText(), "the subject at once; the body when git has answered");
             List<String> links = parents.getChildren().stream()
-                    .filter(n -> n instanceof javafx.scene.control.Hyperlink)
-                    .map(n -> ((javafx.scene.control.Hyperlink) n).getText())
+                    .filter(n -> n instanceof Hyperlink)
+                    .map(n -> ((Hyperlink) n).getText())
                     .toList();
             assertEquals(List.of("bbbb", "ffff"), links, "both parents of a merge");
 
@@ -387,7 +401,7 @@ class GitLogRowsFxTest {
             assertTrue(author.getText().contains("Grace <grace@example.org>"), "a different committer is named too");
 
             // A parent link selects that commit's row.
-            ((javafx.scene.control.Hyperlink) parents.getChildren().get(2)).fire();
+            ((Hyperlink) parents.getChildren().get(2)).fire();
             assertEquals("ffff", panel.selectedHash());
             assertEquals("ffff", hash.getText());
 
@@ -402,7 +416,7 @@ class GitLogRowsFxTest {
         GitLogPanel.Actions actions = (GitLogPanel.Actions) Proxy.newProxyInstance(
                 GitLogPanel.Actions.class.getClassLoader(), new Class<?>[] {GitLogPanel.Actions.class}, (p, m, a) -> {
                     if (m.getName().equals("reviewCommit") || m.getName().equals("compareCommits")) {
-                        calls.add(m.getName() + java.util.Arrays.toString(a));
+                        calls.add(m.getName() + Arrays.toString(a));
                     }
                     return null;
                 });
@@ -523,7 +537,7 @@ class GitLogRowsFxTest {
         FxTestSupport.runOnFx(() -> {
             GitLogPanel panel = new GitLogPanel(noop(GitLogPanel.Actions.class));
             panel.setLog(new GitLog.Page(sampleLog(), false), null, "main");
-            javafx.scene.control.TextField filter = FxTestSupport.field(panel, "filterField");
+            TextField filter = FxTestSupport.field(panel, "filterField");
             ListView<Entry> commits = FxTestSupport.field(panel, "commits");
             filter.setText("v1.0");
             assertEquals(1, commits.getItems().size());
@@ -576,14 +590,13 @@ class GitLogRowsFxTest {
                 files.getSelectionModel().select(0);
                 ListCell<?> row = fileRows(panel).get(0);
                 boolean[] reached = new boolean[1];
-                row.addEventFilter(javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED, e -> {
+                row.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, e -> {
                     reached[0] = true;
                     e.consume(); // the routing is what is under test; do not pop a real menu up
                 });
 
                 // The Menu key / Shift+F10 arrives at the list (cells are not focusable).
-                files.fireEvent(new javafx.scene.input.ContextMenuEvent(
-                        javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, true, null));
+                files.fireEvent(new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, true, null));
                 assertTrue(reached[0], "the selected file row's menu is requested for the keyboard too");
             } finally {
                 stage.hide();

@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * The one rule that decides a static site's root folder, shared by HTML Live Preview ({@link
  * LivePreviewServer#serve}) and the HTML language server's workspace ({@code RootResolver.siteRoot}), so the
- * editor and the browser resolve {@code /css/site.css} against the same folder (HTML review 2, A101).
+ * editor and the browser resolve {@code /css/site.css} against the same folder.
  *
  * <p>A file in the window's project uses the project root. A loose file climbs from its folder to the nearest
  * folder holding an {@code index.html}, then on while the parent folder holds one too (the highest

@@ -5,6 +5,7 @@ import java.util.List;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 
@@ -21,8 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * renderer, and its links have to do something: they were drawn as links and wired to nothing.
  */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(
-        com.editora.ui.OffFxInPlace.class) // work moved off FX (PERF-01) lands at once
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class) // work moved off FX (PERF-01) lands at once
 class RenderedMarkdownLinksFxTest {
 
     private static final String MD = "See [the docs](https://example.com/docs) for details.\n";
@@ -37,7 +37,7 @@ class RenderedMarkdownLinksFxTest {
         if (root.getStyleClass().contains("md-link")) {
             return root;
         }
-        if (root instanceof javafx.scene.control.ScrollPane scroll) {
+        if (root instanceof ScrollPane scroll) {
             return scroll.getContent() == null ? null : link(scroll.getContent());
         }
         if (root instanceof Parent p) {

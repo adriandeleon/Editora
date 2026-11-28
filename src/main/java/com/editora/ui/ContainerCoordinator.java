@@ -1,10 +1,12 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
@@ -18,6 +20,10 @@ import javafx.scene.control.ButtonType;
 import com.editora.container.ContainerBindings;
 import com.editora.container.ContainerEngine;
 import com.editora.container.ContainerExecTarget;
+import com.editora.process.ExecTarget;
+import com.editora.vfs.Vfs;
+import com.editora.wsl.WslExecTarget;
+import com.editora.wsl.WslTargets;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -56,7 +62,7 @@ final class ContainerCoordinator {
     /** How the engine is asked, from its configured command (replaceable in tests). */
     Function<ContainerEngine, ContainerBindings.Lookup> lookups = ContainerBindings::lookup;
     /** The one-time question; replaceable in tests. */
-    Predicate<com.editora.process.ExecTarget> consent = this::askToRunThere;
+    Predicate<ExecTarget> consent = this::askToRunThere;
     /** Where the engine is asked for a project's container; replaceable so a test can wait for the answer. */
     Executor background = task -> Thread.ofVirtual().name("container-binding").start(task);
 
@@ -80,17 +86,15 @@ final class ContainerCoordinator {
     /** The project changed (or {@code force}: its binding was edited): find its container again. */
     void projectChanged(boolean force) {
         Path root = ops.projectRoot();
-        if (root == null
-                || !com.editora.vfs.Vfs.isLocal(root)
-                || !host.settings().isRemoteExecution()) {
+        if (root == null || !Vfs.isLocal(root) || !host.settings().isRemoteExecution()) {
             settle(root, null);
             return;
         }
-        if (com.editora.wsl.WslTargets.isWslPath(root)) {
+        if (WslTargets.isWslPath(root)) {
             // Inside a WSL distribution: where its tools run follows from the path itself, no engine to ask.
             checkedRoot = root;
             checkedAt = System.currentTimeMillis();
-            settle(root, com.editora.wsl.WslTargets.shared().forPath(root));
+            settle(root, WslTargets.shared().forPath(root));
             return;
         }
         long now = System.currentTimeMillis();
@@ -122,9 +126,9 @@ final class ContainerCoordinator {
 
     /** Whether {@code root} has a dev container configuration ({@code .devcontainer/…} or {@code .devcontainer.json}). */
     static boolean hasDevContainerConfig(Path root) {
-        return java.nio.file.Files.isRegularFile(root.resolve(".devcontainer").resolve("devcontainer.json"))
-                || java.nio.file.Files.isRegularFile(root.resolve(".devcontainer.json"))
-                || java.nio.file.Files.isDirectory(root.resolve(".devcontainer"));
+        return Files.isRegularFile(root.resolve(".devcontainer").resolve("devcontainer.json"))
+                || Files.isRegularFile(root.resolve(".devcontainer.json"))
+                || Files.isDirectory(root.resolve(".devcontainer"));
     }
 
     /** The window came to the front: a dev container may have been started or stopped meanwhile. */
@@ -143,12 +147,12 @@ final class ContainerCoordinator {
                 ops.setExecAllowed(id, true);
             }
         }
-        if (!java.util.Objects.equals(id, boundId)) {
+        if (!Objects.equals(id, boundId)) {
             boolean wasBound = boundId != null;
             boundId = id;
             if (id != null && target != null) {
                 host.setStatus(
-                        target instanceof com.editora.wsl.WslExecTarget wsl
+                        target instanceof WslExecTarget wsl
                                 ? tr("status.wsl.bound", wsl.distro())
                                 : tr("status.container.bound", nameOf(target)));
             } else if (wasBound) {
@@ -159,19 +163,19 @@ final class ContainerCoordinator {
     }
 
     /** The container's name, or the target's id for anything else. */
-    private static String nameOf(com.editora.process.ExecTarget target) {
+    private static String nameOf(ExecTarget target) {
         return target instanceof ContainerExecTarget c ? c.info().name() : target.id();
     }
 
-    private boolean askToRunThere(com.editora.process.ExecTarget target) {
+    private boolean askToRunThere(ExecTarget target) {
         ButtonType allow = new ButtonType(tr("dialog.remoteExec.allow"), ButtonBar.ButtonData.OK_DONE);
         ButtonType notNow = new ButtonType(tr("dialog.remoteExec.notNow"), ButtonBar.ButtonData.CANCEL_CLOSE);
         Path root = ops.projectRoot();
         String folder = root == null || root.getFileName() == null
                 ? ""
                 : root.getFileName().toString();
-        boolean wsl = target instanceof com.editora.wsl.WslExecTarget;
-        String name = wsl ? ((com.editora.wsl.WslExecTarget) target).distro() : nameOf(target);
+        boolean wsl = target instanceof WslExecTarget;
+        String name = wsl ? ((WslExecTarget) target).distro() : nameOf(target);
         Alert alert = Dialogs.styled(new Alert(
                 Alert.AlertType.CONFIRMATION,
                 wsl
@@ -188,7 +192,7 @@ final class ContainerCoordinator {
     /** Containers: Run This Project's Tools in a Container… — the user picks a running container. */
     void attach() {
         Path root = ops.projectRoot();
-        if (root == null || !com.editora.vfs.Vfs.isLocal(root)) {
+        if (root == null || !Vfs.isLocal(root)) {
             host.setStatus(tr("status.container.noProject"));
             return;
         }
@@ -250,8 +254,7 @@ final class ContainerCoordinator {
             host.settings().setContainerBindings(bindings);
             host.requestSave();
         }
-        com.editora.process.ExecTarget wslTarget =
-                com.editora.wsl.WslTargets.shared().forPath(root);
+        ExecTarget wslTarget = WslTargets.shared().forPath(root);
         if (wslTarget != null) {
             String id = wslTarget.id();
             ops.setExecAllowed(id, false);

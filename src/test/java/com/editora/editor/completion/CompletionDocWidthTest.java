@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The completion documentation panel is as wide as its code needs, as the hover card is: Pyright's
- * {@code os.path.abspath} overloads were cut behind a sideways scroll bar at 420 px (Python review 2, C106).
+ * {@code os.path.abspath} overloads were cut behind a sideways scroll bar at 420 px.
  */
 class CompletionDocWidthTest {
 

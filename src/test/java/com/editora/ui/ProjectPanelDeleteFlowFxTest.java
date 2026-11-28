@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -165,8 +167,8 @@ class ProjectPanelDeleteFlowFxTest {
         try (ProjectPanelRig r = new ProjectPanelRig(dir)) {
             DeleteResult none = r.async.await(FxTestSupport.callOnFx(() -> r.panel.deleteConfirmed(null)));
             assertEquals(new DeleteResult(true, 0, List.of()), none);
-            DeleteResult nulls = r.async.await(
-                    FxTestSupport.callOnFx(() -> r.panel.deleteConfirmed(java.util.Arrays.asList(null, null))));
+            DeleteResult nulls =
+                    r.async.await(FxTestSupport.callOnFx(() -> r.panel.deleteConfirmed(Arrays.asList(null, null))));
             assertEquals(new DeleteResult(true, 0, List.of()), nulls);
         }
     }
@@ -325,7 +327,7 @@ class ProjectPanelDeleteFlowFxTest {
             FakeTrash trash = new FakeTrash(elsewhere.resolve("bin"));
             trash.refused.addAll(List.of(r.alpha, r.beta));
             trash.undeletable.add(r.alpha);
-            List<String> asked = new java.util.ArrayList<>();
+            List<String> asked = new ArrayList<>();
             FxTestSupport.runOnFx(() -> {
                 r.panel.setDeleteOperations(trash);
                 r.panel.setConfirmQuestionForTest(question -> {

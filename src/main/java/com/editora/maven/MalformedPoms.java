@@ -1,6 +1,7 @@
 package com.editora.maven;
 
 import java.io.IOException;
+import java.nio.file.FileVisitOption;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,16 +18,19 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
 /**
  * Finds the poms under a Maven server's root that are not well-formed XML. lemminx-maven builds its workspace from
  * the files on disk (open tabs' unsaved text plays no part), and one malformed pom in it makes every coordinate
  * completion after the first come back with only {@code <!--} and {@code <![CDATA[} — for every pom, with no
- * message (review 2, E3). The editor takes such a pom out of the server's workspace (see {@code PomServerSupport}).
+ * message. The editor takes such a pom out of the server's workspace (see {@code PomServerSupport}).
  * A well-formed pom does the same harm only when Maven cannot build its model and its strict re-read fails too
- * ({@link #unbuildable}, review 4, E31): that one is named, never left out. The walk is lemminx-maven 0.12.0's own
+ * ({@link #unbuildable}): that one is named, never left out. The walk is lemminx-maven 0.12.0's own
  * ({@code MavenLemminxExtension.computeAddedWorkspaceProjects} and {@code match}): ten levels deep, skipping only
- * dot-folders and {@code target}, reading {@code pom*.xml}, {@code *pom.xml} and {@code *.pom} (review 3, E22).
+ * dot-folders and {@code target}, reading {@code pom*.xml}, {@code *pom.xml} and {@code *.pom}.
  * Reads files only; call it off the FX thread.
  */
 public final class MalformedPoms {
@@ -98,37 +102,36 @@ public final class MalformedPoms {
             return new Scan(malformed, unbuildable, modified);
         }
         try {
-            Files.walkFileTree(
-                    root, EnumSet.noneOf(java.nio.file.FileVisitOption.class), MAX_DEPTH, new SimpleFileVisitor<>() {
-                        @Override
-                        public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-                            // the root too, as lemminx-maven does: a workspace folder named .x or target adds nothing
-                            return skipped(dir) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
-                        }
+            Files.walkFileTree(root, EnumSet.noneOf(FileVisitOption.class), MAX_DEPTH, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                    // the root too, as lemminx-maven does: a workspace folder named .x or target adds nothing
+                    return skipped(dir) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+                }
 
-                        @Override
-                        public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                            if (isWorkspacePom(file) && attrs.isRegularFile() && attrs.size() <= MAX_BYTES) {
-                                modified.put(file, attrs.lastModifiedTime().toMillis());
-                                String text = read(file);
-                                Problem p = text == null ? null : check(file, text);
-                                if (p != null) {
-                                    malformed.add(p);
-                                } else if (text != null) {
-                                    Unbuildable u = unbuildable(file, text);
-                                    if (u != null) {
-                                        unbuildable.add(u);
-                                    }
-                                }
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    if (isWorkspacePom(file) && attrs.isRegularFile() && attrs.size() <= MAX_BYTES) {
+                        modified.put(file, attrs.lastModifiedTime().toMillis());
+                        String text = read(file);
+                        Problem p = text == null ? null : check(file, text);
+                        if (p != null) {
+                            malformed.add(p);
+                        } else if (text != null) {
+                            Unbuildable u = unbuildable(file, text);
+                            if (u != null) {
+                                unbuildable.add(u);
                             }
-                            return FileVisitResult.CONTINUE;
                         }
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
 
-                        @Override
-                        public FileVisitResult visitFileFailed(Path file, IOException e) {
-                            return FileVisitResult.CONTINUE;
-                        }
-                    });
+                @Override
+                public FileVisitResult visitFileFailed(Path file, IOException e) {
+                    return FileVisitResult.CONTINUE;
+                }
+            });
         } catch (IOException | RuntimeException e) {
             return new Scan(malformed, unbuildable, modified);
         }
@@ -193,7 +196,7 @@ public final class MalformedPoms {
     private static final Pattern DOCTYPE = Pattern.compile("<!DOCTYPE\\b[^>\\[]*(\\[)?");
 
     /**
-     * Why lemminx-maven may hold a null project for well-formed {@code text} (review 4, E31): when Maven cannot build
+     * Why lemminx-maven may hold a null project for well-formed {@code text}: when Maven cannot build
      * a pom's effective model (an unresolvable parent, offline) lemminx-maven re-reads it with Maven's strict reader,
      * and that refuses a DOCTYPE that declares entities, a {@code <project>} child given twice, and one the model does
      * not have. Only {@code <project>}'s own children are checked: cheap, and what names the likely pom. Null when
@@ -216,21 +219,21 @@ public final class MalformedPoms {
             }
             xml = xml.substring(0, dt.start()) + " ".repeat(end + 1 - dt.start()) + xml.substring(end + 1);
         }
-        org.w3c.dom.Document doc;
+        Document doc;
         try {
             doc = PomDom.parse(xml);
         } catch (PomDom.Failure f) {
             return null;
         }
-        org.w3c.dom.Element project = doc.getDocumentElement();
+        Element project = doc.getDocumentElement();
         if (project == null || !"project".equals(localName(project))) {
             return null;
         }
         Set<String> seen = new HashSet<>();
         boolean parent = false;
         Unbuildable found = null;
-        for (org.w3c.dom.Node n = project.getFirstChild(); n != null; n = n.getNextSibling()) {
-            if (n instanceof org.w3c.dom.Element el) {
+        for (Node n = project.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n instanceof Element el) {
                 String name = localName(el);
                 parent |= name.equals("parent");
                 if (found == null && !PROJECT_CHILDREN.contains(name)) {
@@ -247,7 +250,7 @@ public final class MalformedPoms {
         return xml.contains("<parent>") || xml.contains("<parent ");
     }
 
-    private static String localName(org.w3c.dom.Element el) {
+    private static String localName(Element el) {
         String q = el.getTagName();
         int colon = q.indexOf(':');
         return colon < 0 ? q : q.substring(colon + 1);

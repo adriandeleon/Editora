@@ -10,7 +10,7 @@ import org.eclipse.lsp4j.jsonrpc.messages.RequestMessage;
  *
  * <p>A request the client answers at once ({@code workspace/configuration} does) has its response handed to the
  * writer before LSP4J's consumer returns, so whatever {@code after} sends goes on the wire behind that answer. The
- * Bash server lints nothing it is sent before it has its configuration (Bash review B1): only from here is a
+ * Bash server lints nothing it is sent before it has its configuration: only from here is a
  * re-sync of the open documents certain to arrive after it.
  */
 final class AfterRequestConsumer implements MessageConsumer {

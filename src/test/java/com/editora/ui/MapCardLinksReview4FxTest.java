@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import javafx.scene.Scene;
 import javafx.scene.input.KeyCode;
@@ -23,6 +25,7 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
@@ -31,6 +34,7 @@ import com.editora.testkit.Await;
 import com.editora.ui.ProjectMapView.FlowDirection;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -61,7 +65,7 @@ class MapCardLinksReview4FxTest {
     @BeforeAll
     void setUp() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static final String APP = String.join(
@@ -252,9 +256,7 @@ class MapCardLinksReview4FxTest {
             FxTestSupport.runOnFx(() -> {
                 assertEquals("add", first.editor().getSelectedText(), "the call's name is selected");
                 int paragraph = first.editor()
-                        .offsetToPosition(
-                                first.editor().getSelection().getStart(),
-                                org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+                        .offsetToPosition(first.editor().getSelection().getStart(), TwoDimensional.Bias.Forward)
                         .getMajor();
                 assertEquals(CALL_LINE, paragraph + first.range().startLine(), "on the call's line");
             });
@@ -530,13 +532,13 @@ class MapCardLinksReview4FxTest {
 
     // --- helpers ----------------------------------------------------------------------------------------------
 
-    private static long count(java.util.stream.Stream<String> uris, String uri) {
+    private static long count(Stream<String> uris, String uri) {
         return uris.filter(uri::equals).count();
     }
 
     private static void setField(Object target, String name, Object value) {
         try {
-            java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+            Field field = target.getClass().getDeclaredField(name);
             field.setAccessible(true);
             field.set(target, value);
         } catch (ReflectiveOperationException e) {
@@ -548,12 +550,7 @@ class MapCardLinksReview4FxTest {
         return new ProjectIndex() {
             @Override
             public ProjectMapSearchResult search(
-                    Path at,
-                    String query,
-                    Kinds kinds,
-                    int max,
-                    Freshness freshness,
-                    java.util.function.BooleanSupplier cancelled) {
+                    Path at, String query, Kinds kinds, int max, Freshness freshness, BooleanSupplier cancelled) {
                 return ProjectMapSearchResult.EMPTY;
             }
 

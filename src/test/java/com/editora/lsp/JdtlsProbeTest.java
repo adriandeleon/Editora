@@ -2,7 +2,11 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.lsp4j.*;
@@ -10,6 +14,8 @@ import org.eclipse.lsp4j.jsonrpc.Launcher;
 import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.LanguageServer;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -30,9 +36,9 @@ class JdtlsProbeTest {
 
     @Test
     void probe() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: pass -Dlsp.probe=true");
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(Path.of(JDTLS)), "needs a local jdtls");
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isDirectory(PROJECT), "needs the local fixture project");
+        Assumptions.assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: pass -Dlsp.probe=true");
+        Assumptions.assumeTrue(Files.isExecutable(Path.of(JDTLS)), "needs a local jdtls");
+        Assumptions.assumeTrue(Files.isDirectory(PROJECT), "needs the local fixture project");
         Path file = PROJECT.resolve("src/main/java/demo/App.java");
         String text = Files.readString(file);
         String uri = file.toUri().toString();
@@ -66,8 +72,7 @@ class JdtlsProbeTest {
                 .didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "java", 1, text)));
 
         System.out.println("\n=== waiting for the project import ===");
-        org.junit.jupiter.api.Assertions.assertTrue(
-                client.ready.await(180, TimeUnit.SECONDS), "jdtls never said the project was imported");
+        Assertions.assertTrue(client.ready.await(180, TimeUnit.SECONDS), "jdtls never said the project was imported");
 
         // Line 15 (0-based) = "        System.out.println(greeter.greet(\"prefix\", 2));"; col 41 = after greet(
         int line = 15;
@@ -81,12 +86,12 @@ class JdtlsProbeTest {
         System.out.println(server.getTextDocumentService().signatureHelp(p1).get(30, TimeUnit.SECONDS));
 
         System.out.println("\n=== enabling java.signatureHelp.enabled via didChangeConfiguration ===");
-        java.util.Map<String, Object> sig = new java.util.HashMap<>();
+        Map<String, Object> sig = new HashMap<>();
         sig.put("enabled", true);
         sig.put("description", true);
-        java.util.Map<String, Object> java_ = new java.util.HashMap<>();
+        Map<String, Object> java_ = new HashMap<>();
         java_.put("signatureHelp", sig);
-        java.util.Map<String, Object> settings = new java.util.HashMap<>();
+        Map<String, Object> settings = new HashMap<>();
         settings.put("java", java_);
         // jdtls handles the notification before the request sent after it
         server.getWorkspaceService().didChangeConfiguration(new DidChangeConfigurationParams(settings));
@@ -171,10 +176,10 @@ class JdtlsProbeTest {
     private static final class ProbeClient implements LanguageClient {
 
         /** Counted down when jdtls says the project is imported ({@code language/status} ServiceReady). */
-        final java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+        final CountDownLatch ready = new CountDownLatch(1);
 
         @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("language/status")
-        public void languageStatus(java.util.Map<String, Object> status) {
+        public void languageStatus(Map<String, Object> status) {
             if ("ServiceReady".equals(status.get("type"))) {
                 ready.countDown();
             }
@@ -190,17 +195,16 @@ class JdtlsProbeTest {
         public void showMessage(MessageParams p) {}
 
         @Override
-        public java.util.concurrent.CompletableFuture<MessageActionItem> showMessageRequest(
-                ShowMessageRequestParams p) {
-            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        public CompletableFuture<MessageActionItem> showMessageRequest(ShowMessageRequestParams p) {
+            return CompletableFuture.completedFuture(null);
         }
 
         @Override
         public void logMessage(MessageParams p) {}
 
         @Override
-        public java.util.concurrent.CompletableFuture<Void> createProgress(WorkDoneProgressCreateParams p) {
-            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        public CompletableFuture<Void> createProgress(WorkDoneProgressCreateParams p) {
+            return CompletableFuture.completedFuture(null);
         }
 
         @Override

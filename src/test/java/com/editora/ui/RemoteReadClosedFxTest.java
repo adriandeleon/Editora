@@ -7,10 +7,12 @@ import java.util.concurrent.CountDownLatch;
 
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
+import javafx.scene.control.TreeView;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.search.SearchQuery;
 import com.editora.vfs.EmbeddedSftpFixture;
+import com.editora.vfs.Vfs;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -108,15 +110,13 @@ class RemoteReadClosedFxTest {
                 // The open failure above ends in the same words: clear it, or the wait below is already over.
                 FxTestSupport.call(fx.controller, "setStatus", new Class<?>[] {String.class}, "");
                 panel.setRoot(root);
-                FxTestSupport.<javafx.scene.control.TreeView<Path>>field(panel, "tree")
-                        .getRoot()
-                        .getChildren();
+                FxTestSupport.<TreeView<Path>>field(panel, "tree").getRoot().getChildren();
             });
             awaitEchoEnding(async, fx, closed);
-            assertEquals(tr("status.remote.unreadable", com.editora.vfs.Vfs.displayLabel(root), closed), echo(fx));
+            assertEquals(tr("status.remote.unreadable", Vfs.displayLabel(root), closed), echo(fx));
 
             // Project map: the same folder, drawn as a map in its window (the tree above already listed it). The Map
-            // says so on its own window's status line (Map review 3, A2), not in the editor window's.
+            // says so on its own window's status line, not in the editor window's.
             FxTestSupport.runOnFx(() -> {
                 FxTestSupport.call(fx.controller, "setStatus", new Class<?>[] {String.class}, "");
                 panel.openMapWindow(false);

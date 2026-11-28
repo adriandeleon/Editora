@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
@@ -10,8 +12,12 @@ import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
+import com.editora.dap.ScriptLaunch;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
+import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -35,7 +41,7 @@ class LuaDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** 0-based line 2 is {@code return sum}. */
@@ -77,8 +83,8 @@ class LuaDebugProbeFxTest {
             FxTestSupport.runOnFx(() -> w.buffer.toggleBreakpoint(2)); // off: Continue runs to the end
             FxTestSupport.runOnFx(w.dap::resume);
             await("the end", 120, () -> !call(w.dap::isActive));
-            String console = call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(w.debug.panel(), "console")
-                    .getText());
+            String console = call(() ->
+                    FxTestSupport.<CodeArea>field(w.debug.panel(), "console").getText());
             assertTrue(console.contains("total 6"), "the script's output: " + console);
         }
     }
@@ -116,9 +122,9 @@ class LuaDebugProbeFxTest {
             assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
             String configured = System.getProperty("luadebug.path", "");
             assumeTrue(DapManager.locateExternal(DebugLanguages.LUA, configured) != null, "needs local-lua-debugger");
-            boolean lua = com.editora.dap.ScriptLaunch.LUA_INTERPRETERS.stream()
-                    .anyMatch(n -> Path.of(com.editora.process.ProcessRunner.resolveExecutable(List.of(n))
-                                    .getFirst())
+            boolean lua = ScriptLaunch.LUA_INTERPRETERS.stream()
+                    .anyMatch(n -> Path.of(
+                                    ProcessRunner.resolveExecutable(List.of(n)).getFirst())
                             .isAbsolute());
             assumeTrue(lua, "needs lua on the PATH");
             Path configDir = Files.createDirectory(dir.resolve("config"));
@@ -149,8 +155,7 @@ class LuaDebugProbeFxTest {
 
         String evaluate(String expression) throws Exception {
             int frame = call(() -> debug.panel().selectedFrameId());
-            java.util.concurrent.atomic.AtomicReference<DapModels.EvalResult> r =
-                    new java.util.concurrent.atomic.AtomicReference<>();
+            AtomicReference<DapModels.EvalResult> r = new AtomicReference<>();
             FxTestSupport.runOnFx(() -> dap.evaluateFull(expression, frame, "watch", r::set));
             await(expression, 60, () -> r.get() != null);
             return r.get().result();
@@ -175,6 +180,6 @@ class LuaDebugProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 }

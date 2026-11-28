@@ -3,16 +3,21 @@ package com.editora.ui;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.dap.LocalProcesses;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -123,12 +128,7 @@ class AttachToProcessProbeFxTest {
      * waits for the stop at {@code line}, then Stops and checks the program still runs.
      */
     private static void attachAndStop(
-            Path dir,
-            Path file,
-            int line,
-            Process program,
-            String address,
-            java.util.function.Consumer<com.editora.config.Settings> configure)
+            Path dir, Path file, int line, Process program, String address, Consumer<Settings> configure)
             throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
@@ -160,7 +160,7 @@ class AttachToProcessProbeFxTest {
             await("detached", 20, () -> !call(dap::isActive));
             try {
                 program.onExit().get(500, TimeUnit.MILLISECONDS); // it would end now if Stop had ended it
-            } catch (java.util.concurrent.TimeoutException runsOn) {
+            } catch (TimeoutException runsOn) {
                 // what a detach leaves: the program running
             }
             assertTrue(program.isAlive(), "Stop detaches: the program runs on");
@@ -247,7 +247,7 @@ class AttachToProcessProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
     private static void awaitStop(DapManager dap, int line, DebugCoordinator debug) throws InterruptedException {
@@ -259,8 +259,7 @@ class AttachToProcessProbeFxTest {
                             && !debug.panel().callStack().isEmpty()
                             && debug.panel().callStack().get(0).line() == line));
         } catch (AssertionError e) {
-            String console = call(
-                    () -> ((org.fxmisc.richtext.CodeArea) FxTestSupport.field(debug.panel(), "console")).getText());
+            String console = call(() -> ((CodeArea) FxTestSupport.field(debug.panel(), "console")).getText());
             throw new AssertionError(e.getMessage() + " (state " + call(dap::state) + "; console: " + console + ")", e);
         }
     }

@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -10,7 +11,9 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
@@ -28,14 +31,20 @@ import javafx.scene.input.Clipboard;
 
 import com.editora.config.HttpResponseHistory;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.RowReasons;
+import com.editora.editor.http.HttpLineResult;
 import com.editora.http.CapturedResponses;
 import com.editora.http.CurlImport;
 import com.editora.http.HttpClientService;
+import com.editora.http.HttpEnv;
 import com.editora.http.HttpEnvironments;
 import com.editora.http.HttpExchange;
 import com.editora.http.HttpFile;
 import com.editora.http.HttpResult;
+import com.editora.http.NodeResponseScripts;
 import com.editora.http.RunEnvironment;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -132,7 +141,7 @@ final class HttpClientCoordinator {
          * The window's JavaScript debugger for Debug Request (it attaches to a script waiting on an inspector port),
          * or null when JavaScript debugging is not available here — not enabled, or js-debug not installed.
          */
-        default com.editora.http.NodeResponseScripts.@Nullable Debugger scriptDebugger() {
+        default NodeResponseScripts.@Nullable Debugger scriptDebugger() {
             return null;
         }
     }
@@ -489,7 +498,7 @@ final class HttpClientCoordinator {
                 host.setStatus(tr("status.http.debugScriptsOff"));
                 return;
             }
-            com.editora.http.NodeResponseScripts.Debugger debugger = ops.scriptDebugger();
+            NodeResponseScripts.Debugger debugger = ops.scriptDebugger();
             if (debugger == null) {
                 host.setStatus(tr("status.http.debugUnavailable"));
                 return;
@@ -508,7 +517,7 @@ final class HttpClientCoordinator {
             EditorBuffer buffer,
             HttpParsedFiles.Parsed file,
             int index,
-            com.editora.http.NodeResponseScripts.@Nullable Debugger debugger) {
+            NodeResponseScripts.@Nullable Debugger debugger) {
         if (refuseRemote(buffer)) {
             return;
         }
@@ -650,7 +659,7 @@ final class HttpClientCoordinator {
         // The file is parsed and its requests hashed off the FX thread (PERF-01, Pauta 6.2.0).
         String text = buffer.getContent();
         int caret = buffer.getArea().getCurrentParagraph();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "http-rerun-find",
                 () -> new int[] {HttpRerunTarget.find(HttpFile.parse(text), entry), HttpFile.requestIndexAt(text, caret)
                 },
@@ -691,7 +700,7 @@ final class HttpClientCoordinator {
             return;
         }
         String text = buffer.getContent(); // parsed and matched off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "http-jump-find",
                 () -> {
                     List<HttpFile.Request> requests = HttpFile.parse(text);
@@ -996,10 +1005,10 @@ final class HttpClientCoordinator {
         if (files.dir() != null && host.isLocalBuffer(buffer)) {
             List<MenuItem> open = new ArrayList<>();
             if (files.publicJson() != null) {
-                open.add(openEnvFileItem(files.dir().resolve(com.editora.http.HttpEnv.PUBLIC_FILE)));
+                open.add(openEnvFileItem(files.dir().resolve(HttpEnv.PUBLIC_FILE)));
             }
             if (files.privateJson() != null) {
-                open.add(openEnvFileItem(files.dir().resolve(com.editora.http.HttpEnv.PRIVATE_FILE)));
+                open.add(openEnvFileItem(files.dir().resolve(HttpEnv.PRIVATE_FILE)));
             }
             if (!open.isEmpty()) {
                 items.add(new SeparatorMenuItem());
@@ -1021,7 +1030,7 @@ final class HttpClientCoordinator {
 
     /** A row that is a hint or a problem to read, not a command: a label in the menu. */
     private static MenuItem disabledItem(String text) {
-        return com.editora.editor.RowReasons.placeholder(new MenuItem(text));
+        return RowReasons.placeholder(new MenuItem(text));
     }
 
     private MenuItem openEnvFileItem(Path file) {
@@ -1065,7 +1074,7 @@ final class HttpClientCoordinator {
             }
             importingCurl = true;
             // The command is parsed off the FX thread (PERF-01, Pauta 6.2.0), and so is the new tab's text.
-            com.editora.perf.OffFx.then(CURL_IMPORT_SITE, () -> curlImport(clip), answer -> {
+            OffFx.then(CURL_IMPORT_SITE, () -> curlImport(clip), answer -> {
                 importingCurl = false;
                 CurlImported imported = answer.value();
                 if (imported == null) {
@@ -1166,7 +1175,7 @@ final class HttpClientCoordinator {
         }
         Path file = buffer.getPath();
         envCache.refresh(file, ops.projectRoot(), read -> {
-            if (panelFor(buffer) != p || !java.util.Objects.equals(file, buffer.getPath())) {
+            if (panelFor(buffer) != p || !Objects.equals(file, buffer.getPath())) {
                 return; // closed, switched off or saved elsewhere meanwhile (a newer refresh follows a Save As)
             }
             environmentNames.put(buffer, read.files().names());
@@ -1305,16 +1314,16 @@ final class HttpClientCoordinator {
         String text = buffer.getContent();
         List<HttpHistoryEntry> runs = List.copyOf(entries);
         long generation = inlineGenerations.merge(buffer, 1L, Long::sum);
-        com.editora.perf.OffFx.then("http-inline-results", () -> inlineHits(text, runs), a -> {
+        OffFx.then("http-inline-results", () -> inlineHits(text, runs), a -> {
             if (!Long.valueOf(generation).equals(inlineGenerations.get(buffer)) || !a.ok()) {
                 return; // a newer refresh is on its way
             }
             long now = System.currentTimeMillis();
-            java.time.ZoneId zone = java.time.ZoneId.systemDefault();
-            List<com.editora.editor.http.HttpLineResult> results = new ArrayList<>();
+            ZoneId zone = ZoneId.systemDefault();
+            List<HttpLineResult> results = new ArrayList<>();
             for (InlineHit hit : a.or(List.of())) {
                 HttpResult r = hit.entry().result();
-                results.add(new com.editora.editor.http.HttpLineResult(
+                results.add(new HttpLineResult(
                         hit.line(),
                         hit.text(),
                         HttpInlineResult.segments(r),
@@ -1329,14 +1338,14 @@ final class HttpClientCoordinator {
     }
 
     /** The refresh each buffer asked for last ({@link #refreshInlineResults}): an older answer is dropped. */
-    private final java.util.Map<EditorBuffer, Long> inlineGenerations = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Long> inlineGenerations = new WeakHashMap<>();
 
     /** A request line with the run that last answered it. */
     private record InlineHit(int line, String text, HttpHistoryEntry entry) {}
 
     /** Which request lines of {@code text} have a run among {@code entries}, newest per request. Off the FX thread. */
     private static List<InlineHit> inlineHits(String text, List<HttpHistoryEntry> entries) {
-        com.editora.perf.BlockingSites.enter("HttpClientCoordinator.inlineHits");
+        BlockingSites.enter("HttpClientCoordinator.inlineHits");
         List<HttpFile.Request> requests = HttpFile.parse(text);
         String[] lines = text.split("\n", -1);
         List<InlineHit> hits = new ArrayList<>();
@@ -1421,7 +1430,7 @@ final class HttpClientCoordinator {
         buffer.setHttpRunning(-1); // the ■ turns back into ▶
         List<HttpFile.@Nullable Parsed> asked = new ArrayList<>(requests);
         landing++;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 FINGERPRINT_SITE,
                 () -> {
                     List<@Nullable String> fingerprints = new ArrayList<>();

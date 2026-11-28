@@ -2,11 +2,12 @@ package com.editora.command;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The names IntelliJ IDEA and VS Code give actions Editora has under another title, so the palette finds them by
- * either: "Optimize Imports" for Organize Imports, "Show Context Actions" for Code Actions (fourth review EN4), "Go to
- * Test" for Related File (fifth review EN4). Not localized: they are those products' English action names, which their
+ * either: "Optimize Imports" for Organize Imports, "Show Context Actions" for Code Actions, "Go to
+ * Test" for Related File. Not localized: they are those products' English action names, which their
  * users type.
  */
 public final class OtherIdeNames {
@@ -50,7 +51,7 @@ public final class OtherIdeNames {
             Map.entry("search.everywhere", List.of("Search Everywhere", "Go to Anything")));
 
     /** The commands that have other names (tests). */
-    static java.util.Set<String> commandIds() {
+    static Set<String> commandIds() {
         return NAMES.keySet();
     }
 

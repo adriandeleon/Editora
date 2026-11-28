@@ -1,10 +1,15 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -13,6 +18,7 @@ import com.editora.config.AgentSessionHistory;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DelegatingFileOperations;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -127,7 +133,7 @@ class AgentFileWriteFxTest {
                 @Override
                 public void write(Path target, byte[] bytes) throws IOException {
                     assertFalse(target.equals(file), "ACP must never stream replacement bytes into the original");
-                    Files.write(target, java.util.Arrays.copyOf(bytes, 3));
+                    Files.write(target, Arrays.copyOf(bytes, 3));
                     throw new IOException("simulated interrupted ACP write");
                 }
             };
@@ -240,7 +246,7 @@ class AgentFileWriteFxTest {
     @Test
     void aClosedFileIsSnapshottedFirstAndKeepsItsEncodingAndLineEndings(@TempDir Path dir) throws Exception {
         try (AsyncTestScope async = new AsyncTestScope()) {
-            byte[] before = "caf\u00e9\r\nna\u00efve\r\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+            byte[] before = "caf\u00e9\r\nna\u00efve\r\n".getBytes(StandardCharsets.ISO_8859_1);
             Path file = Files.write(dir.resolve("legacy.txt"), before);
             OpsStub ops = new OpsStub();
             AgentCoordinator coordinator = new AgentCoordinator(new CoordinatorHostStub(), ops);
@@ -253,9 +259,9 @@ class AgentFileWriteFxTest {
             coordinator.writeTextFile(file.toString(), "caf\u00e9\r\nna\u00efve\r\nmore\r\n");
             async.awaitFx();
 
-            assertEquals(java.util.List.of("caf\u00e9\nna\u00efve\n"), ops.history, "previous text kept first");
-            org.junit.jupiter.api.Assertions.assertArrayEquals(
-                    "caf\u00e9\r\nna\u00efve\r\nmore\r\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1),
+            assertEquals(List.of("caf\u00e9\nna\u00efve\n"), ops.history, "previous text kept first");
+            Assertions.assertArrayEquals(
+                    "caf\u00e9\r\nna\u00efve\r\nmore\r\n".getBytes(StandardCharsets.ISO_8859_1),
                     Files.readAllBytes(file));
             assertEquals(file, ops.backgroundOpen.get());
         }
@@ -327,7 +333,7 @@ class AgentFileWriteFxTest {
         private final AtomicReference<Path> backgroundOpen = new AtomicReference<>();
         private EditorBuffer openBuffer;
         private EditorBuffer otherWindowBuffer;
-        private final java.util.List<String> history = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private final List<String> history = new CopyOnWriteArrayList<>();
         private boolean historyDurable = true;
 
         @Override
@@ -336,7 +342,7 @@ class AgentFileWriteFxTest {
         }
 
         @Override
-        public void recordHistory(Path file, String content, java.util.function.Consumer<Boolean> completion) {
+        public void recordHistory(Path file, String content, Consumer<Boolean> completion) {
             if (historyDurable) {
                 history.add(content);
             }

@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -78,8 +80,7 @@ class McpBridgeWritesFxTest {
         // Text the client was shown, outside the region, is found.
         assertNull(mcp.editBuffer(path, "foo = 4", "foo = 40", false));
         // an edit outside the region rewrites the whole document off the FX thread (PERF-01): it lands a moment later
-        OnFx.holdsWithin(
-                () -> "foo = 1\nfoo = 2\nfoo = 3\nfoo = 40\n".equals(b.getContent()), java.time.Duration.ofSeconds(10));
+        OnFx.holdsWithin(() -> "foo = 1\nfoo = 2\nfoo = 3\nfoo = 40\n".equals(b.getContent()), Duration.ofSeconds(10));
         assertEquals("foo = 1\nfoo = 2\nfoo = 3\nfoo = 40\n", content(b));
 
         // replace_all reaches every occurrence, not only the ones in the region.
@@ -88,8 +89,7 @@ class McpBridgeWritesFxTest {
         assertNull(mcp.editBuffer(all.getPath().toString(), "=", ":=", true));
         // an edit outside the region rewrites the whole document off the FX thread (PERF-01): it lands a moment later
         OnFx.holdsWithin(
-                () -> "foo := 1\nfoo := 2\nfoo := 3\nfoo := 4\n".equals(all.getContent()),
-                java.time.Duration.ofSeconds(10));
+                () -> "foo := 1\nfoo := 2\nfoo := 3\nfoo := 4\n".equals(all.getContent()), Duration.ofSeconds(10));
         assertEquals("foo := 1\nfoo := 2\nfoo := 3\nfoo := 4\n", content(all));
         discard(b, all);
     }
@@ -131,7 +131,7 @@ class McpBridgeWritesFxTest {
         String read = mcp.readBuffer(path).text();
         FxTestSupport.runOnFx(() -> b.getArea().appendText("typed after the read\n"));
 
-        String refused = mcp.replaceBuffer(path, read.toUpperCase(java.util.Locale.ROOT));
+        String refused = mcp.replaceBuffer(path, read.toUpperCase(Locale.ROOT));
 
         assertNotNull(refused);
         assertTrue(refused.contains("Read it again (read_buffer)"), refused);
@@ -139,7 +139,7 @@ class McpBridgeWritesFxTest {
 
         // Re-read, then replace: applied, and still one undo step back to the user's text.
         String current = mcp.readBuffer(path).text();
-        assertNull(mcp.replaceBuffer(path, current.toUpperCase(java.util.Locale.ROOT)));
+        assertNull(mcp.replaceBuffer(path, current.toUpperCase(Locale.ROOT)));
         assertEquals("ONE\nTYPED AFTER THE READ\n", content(b));
         FxTestSupport.runOnFx(b.getArea()::undo);
         assertEquals("one\ntyped after the read\n", content(b));
@@ -322,6 +322,6 @@ class McpBridgeWritesFxTest {
     }
 
     private static boolean waitFor(Callable<Boolean> onFx) throws Exception {
-        return OnFx.holdsWithin(() -> Boolean.TRUE.equals(onFx.call()), java.time.Duration.ofSeconds(20));
+        return OnFx.holdsWithin(() -> Boolean.TRUE.equals(onFx.call()), Duration.ofSeconds(20));
     }
 }

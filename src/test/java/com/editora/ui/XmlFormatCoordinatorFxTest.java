@@ -4,6 +4,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
+
+import javafx.scene.control.ButtonBar;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
@@ -18,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The built-in XML formatter's guards (XML/pom review 3, C29). */
+/** The built-in XML formatter's guards. */
 @Tag("fx")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class XmlFormatCoordinatorFxTest {
@@ -37,7 +40,7 @@ class XmlFormatCoordinatorFxTest {
         return coordinator(() -> buffer);
     }
 
-    private XmlFormatCoordinator coordinator(java.util.function.Supplier<EditorBuffer> active) {
+    private XmlFormatCoordinator coordinator(Supplier<EditorBuffer> active) {
         return new XmlFormatCoordinator(new PythonFormatCoordinator.Host() {
             @Override
             public @Nullable EditorBuffer activeBuffer() {
@@ -107,7 +110,7 @@ class XmlFormatCoordinatorFxTest {
         waitForStatus(tr("status.lsp.formatNoChange"));
     }
 
-    /** HTML with no server formatting it gets the built-in formatter, which keeps a {@code <pre>} (HTML review C17). */
+    /** HTML with no server formatting it gets the built-in formatter, which keeps a {@code <pre>}. */
     @Test
     void htmlWithoutAServerGetsTheBuiltInFormatter() throws Exception {
         status.clear();
@@ -141,7 +144,7 @@ class XmlFormatCoordinatorFxTest {
 
     /**
      * A Django template saved as {@code .html} is not reflowed: the formatter would split its <code>{# #}</code>
-     * comment and nest its {@code {% if %}} branches (HTML review 2 C108). The text stays as it was.
+     * comment and nest its {@code {% if %}} branches. The text stays as it was.
      */
     @Test
     void anHtmlTemplateIsNotFormatted() throws Exception {
@@ -162,7 +165,7 @@ class XmlFormatCoordinatorFxTest {
 
     /**
      * With the HTML server on, Format Document on a Django page is refused all the same, with the same status, where
-     * the server re-indented it by branch (HTML review 3 C206); a plain page still goes to the server.
+     * the server re-indented it by branch; a plain page still goes to the server.
      */
     @Test
     void anHtmlTemplateIsRefusedWhenTheServerWouldFormatItToo() throws Exception {
@@ -229,7 +232,7 @@ class XmlFormatCoordinatorFxTest {
         EditorBuffer b = xml(text);
         FxTestSupport.runOnFx(() -> b.setLargeFile(true));
         XmlFormatCoordinator f = coordinator(b);
-        try (DialogAnswers answers = DialogAnswers.pressing(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE)) {
+        try (DialogAnswers answers = DialogAnswers.pressing(ButtonBar.ButtonData.CANCEL_CLOSE)) {
             FxTestSupport.runOnFx(() -> f.formatActive());
             waitForStatus(tr("status.xml.formatSkipped"));
             Dialogs.Asked asked = answers.only();
@@ -239,13 +242,8 @@ class XmlFormatCoordinatorFxTest {
             assertEquals(words.message(), asked.content());
             assertEquals(
                     List.of(
-                            new Dialogs.Answer(
-                                    words.action(), javafx.scene.control.ButtonBar.ButtonData.OK_DONE, false, true),
-                            new Dialogs.Answer(
-                                    tr("dialog.cancel"),
-                                    javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE,
-                                    true,
-                                    false)),
+                            new Dialogs.Answer(words.action(), ButtonBar.ButtonData.OK_DONE, false, true),
+                            new Dialogs.Answer(tr("dialog.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE, true, false)),
                     asked.answers());
             assertEquals(text, FxTestSupport.callOnFx(b::getContent), "Cancel leaves the file as it was");
 

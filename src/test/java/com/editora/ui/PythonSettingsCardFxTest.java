@@ -4,10 +4,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Control;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
@@ -25,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Settings → LSP → Python (Python review 2, C101): the fallback interpreter sat on the Debugging page's Python
+ * Settings → LSP → Python: the fallback interpreter sat on the Debugging page's Python
  * card, greyed out while debugging was off — the default — though Run and Pyright use it. It is now on its own card
  * on the LSP page, editable with language servers and debugging both off, beside Choose… and Format on save.
  */
@@ -82,14 +84,14 @@ class PythonSettingsCardFxTest {
 
         FxTestSupport.runOnFx(() -> {
             python.setText("/opt/py/bin/python3");
-            python.getOnAction().handle(new javafx.event.ActionEvent());
+            python.getOnAction().handle(new ActionEvent());
         });
         assertEquals("/opt/py/bin/python3", settings.getPythonDebugCommand());
     }
 
     @Test
     void formatOnSaveIsASwitchOnTheCard() throws Exception {
-        Map<String, javafx.scene.control.Control> controls = FxTestSupport.field(window, "settingControls");
+        Map<String, Control> controls = FxTestSupport.field(window, "settingControls");
         CheckBox formatOnSave = (CheckBox) controls.get("lsp.pythonFormatOnSave");
         assertNotNull(formatOnSave);
         assertFalse(settings.isPythonFormatOnSave(), "off by default");

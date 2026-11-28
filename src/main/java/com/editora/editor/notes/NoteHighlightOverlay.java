@@ -1,5 +1,6 @@
 package com.editora.editor.notes;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -249,7 +250,7 @@ public final class NoteHighlightOverlay extends Region implements SecondaryPane.
             int lastVis = Math.min(total - 1, lastVisible);
             int lastOffset = area.getAbsolutePosition(
                     lastVis, area.getParagraph(lastVis).getText().length());
-            List<int[]> visible = new java.util.ArrayList<>();
+            List<int[]> visible = new ArrayList<>();
             for (int[] span : all) {
                 if (span[1] < firstOffset || span[0] > lastOffset) {
                     continue;
@@ -318,7 +319,7 @@ public final class NoteHighlightOverlay extends Region implements SecondaryPane.
             }
             // A non-empty range keeps the bounds (left edge, top, height) well-defined; on an empty line (or at
             // a line's end) that is the line break.
-            List<double[]> rows = new java.util.ArrayList<>(2);
+            List<double[]> rows = new ArrayList<>(2);
             rows(o0, o0 + Math.max(c1 - c0, 1), 0, rows);
             for (int r = 0; r < rows.size(); r++) {
                 double[] row = rows.get(r);

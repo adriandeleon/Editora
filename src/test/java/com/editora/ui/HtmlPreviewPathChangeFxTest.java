@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -8,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
@@ -16,6 +18,8 @@ import com.editora.crypto.GpgKey;
 import com.editora.crypto.GpgTestHome;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.crypto.EncryptionState;
+import com.editora.testkit.Await;
+import com.editora.web.Browsers;
 import com.editora.web.HtmlPreviewService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -59,21 +63,21 @@ class HtmlPreviewPathChangeFxTest {
     private static Got await(String url, Predicate<Got> ok, String what) throws Exception {
         Got[] got = {get(url)};
         // a site the preview's own server serves: its answer is the only thing to look at
-        boolean held = com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.unchecked(() -> ok.test(got[0] = get(url))), java.time.Duration.ofSeconds(20));
+        boolean held =
+                Await.holdsWithin(FxTestSupport.unchecked(() -> ok.test(got[0] = get(url))), Duration.ofSeconds(20));
         assertTrue(held, "timed out waiting for " + what + "; last: " + got[0]);
         return got[0];
     }
 
     private static void awaitFx(String what, Callable<Boolean> condition) throws Exception {
-        FxTestSupport.awaitFxCondition(condition, what, java.time.Duration.ofSeconds(30));
+        FxTestSupport.awaitFxCondition(condition, what, Duration.ofSeconds(30));
     }
 
     /** A window on a project folder, previewing with a recording system opener; returns the opened URLs. */
     private static List<String> previewing(FxWindowFixture fx) throws Exception {
         List<String> opened = new CopyOnWriteArrayList<>();
         HtmlPreviewCoordinator hp = fx.controller.htmlPreview;
-        java.lang.reflect.Field f = HtmlPreviewCoordinator.class.getDeclaredField("service");
+        Field f = HtmlPreviewCoordinator.class.getDeclaredField("service");
         f.setAccessible(true);
         FxTestSupport.runOnFx(() -> {
             try {
@@ -84,7 +88,7 @@ class HtmlPreviewPathChangeFxTest {
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(e);
             }
-            fx.shared.getSettings().setHtmlPreviewBrowser(com.editora.web.Browsers.SYSTEM_DEFAULT);
+            fx.shared.getSettings().setHtmlPreviewBrowser(Browsers.SYSTEM_DEFAULT);
         });
         return opened;
     }
@@ -102,8 +106,7 @@ class HtmlPreviewPathChangeFxTest {
     private static String preview(FxWindowFixture fx, List<String> opened, Path entry) throws Exception {
         open(fx, entry);
         FxTestSupport.runOnFx(fx.controller.htmlPreview::open);
-        com.editora.testkit.Await.until(
-                () -> !opened.isEmpty(), "the preview to open", java.time.Duration.ofSeconds(20));
+        Await.until(() -> !opened.isEmpty(), "the preview to open", Duration.ofSeconds(20));
         String url = opened.get(0);
         return url.substring(0, url.lastIndexOf('/'));
     }
@@ -231,7 +234,7 @@ class HtmlPreviewPathChangeFxTest {
             Files.delete(index);
             assertEquals(404, get(base + "/index.html").status());
         } finally {
-            EncryptionCoordinator.gpgEnvironment = java.util.Map.of();
+            EncryptionCoordinator.gpgEnvironment = Map.of();
         }
     }
 }

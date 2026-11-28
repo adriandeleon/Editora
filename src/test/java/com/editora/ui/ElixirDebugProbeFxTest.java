@@ -1,19 +1,32 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugLanguages;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -64,7 +77,7 @@ class ElixirDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static String assumeElixirLs() {
@@ -178,12 +191,11 @@ class ElixirDebugProbeFxTest {
     /** {@code GET url}'s status, or -1 when nothing answers. */
     private static int get(String url, int seconds) {
         try {
-            java.net.HttpURLConnection c = (java.net.HttpURLConnection)
-                    java.net.URI.create(url).toURL().openConnection();
+            HttpURLConnection c = (HttpURLConnection) URI.create(url).toURL().openConnection();
             c.setConnectTimeout(1000);
             c.setReadTimeout(seconds * 1000);
             return c.getResponseCode();
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return -1;
         }
     }
@@ -192,7 +204,7 @@ class ElixirDebugProbeFxTest {
     void f5OnAPhoenixModuleRunsItsServerAndARequestStopsInTheController(@TempDir Path dir) throws Exception {
         String configured = assumeElixirLs();
         int port;
-        try (var socket = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             port = socket.getLocalPort();
         }
         Path root = phoenix(dir, port);
@@ -208,15 +220,13 @@ class ElixirDebugProbeFxTest {
             assertTrue(
                     call(w.dap::isActive),
                     "the session runs on with the server:\n" + console(w) + "\nstatus: " + status(w));
-            java.util.concurrent.CompletableFuture<Integer> page =
-                    java.util.concurrent.CompletableFuture.supplyAsync(() -> get(home, 120));
+            CompletableFuture<Integer> page = CompletableFuture.supplyAsync(() -> get(home, 120));
             awaitStop(w, 4, "page_controller.ex");
             await(
                     "conn in Variables",
                     60,
                     () -> call(() -> {
-                        javafx.scene.control.TreeView<DebugPanel.VarRow> tree =
-                                FxTestSupport.field(w.debug.panel(), "variables");
+                        TreeView<DebugPanel.VarRow> tree = FxTestSupport.field(w.debug.panel(), "variables");
                         return tree.getRoot() != null && named(tree.getRoot(), "conn");
                     }));
             FxTestSupport.runOnFx(w.dap::resume);
@@ -238,10 +248,7 @@ class ElixirDebugProbeFxTest {
         Window w = open(dir, configured, script);
         try {
             run(w, "debug.start");
-            await(
-                    "said",
-                    60,
-                    () -> call(() -> status(w).contains(com.editora.i18n.Messages.tr("status.debug.elixirNeedsMix"))));
+            await("said", 60, () -> call(() -> status(w).contains(Messages.tr("status.debug.elixirNeedsMix"))));
             run(w, "file.run");
             await("the script's output", 120, () -> runOutput(w).contains("hello probe"));
         } finally {
@@ -282,7 +289,7 @@ class ElixirDebugProbeFxTest {
         assertTrue(seed.saveSettings());
         seed.saveTrust();
         seed.shutdown();
-        List<MainController.OpenTarget> targets = java.util.Arrays.stream(files)
+        List<MainController.OpenTarget> targets = Arrays.stream(files)
                 .map(p -> new MainController.OpenTarget(p, 0, 0))
                 .toList();
         FxWindowFixture fx = FxWindowFixture.create(configDir, false, false, false, targets, true, c -> {});
@@ -305,12 +312,12 @@ class ElixirDebugProbeFxTest {
     }
 
     private static String console(Window w) {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(w.debug.panel(), "console")
-                .getText());
+        return call(
+                () -> FxTestSupport.<CodeArea>field(w.debug.panel(), "console").getText());
     }
 
     private static String runOutput(Window w) {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(w.c.runCoordinator.panel(), "output")
+        return call(() -> FxTestSupport.<CodeArea>field(w.c.runCoordinator.panel(), "output")
                 .getText());
     }
 
@@ -342,20 +349,19 @@ class ElixirDebugProbeFxTest {
                 name + " = " + value,
                 60,
                 () -> call(() -> {
-                    javafx.scene.control.TreeView<DebugPanel.VarRow> tree =
-                            FxTestSupport.field(w.debug.panel(), "variables");
+                    TreeView<DebugPanel.VarRow> tree = FxTestSupport.field(w.debug.panel(), "variables");
                     return tree.getRoot() != null && find(tree.getRoot(), name, value);
                 }));
     }
 
-    private static boolean named(javafx.scene.control.TreeItem<DebugPanel.VarRow> item, String name) {
+    private static boolean named(TreeItem<DebugPanel.VarRow> item, String name) {
         if (item.getValue() != null && name.equals(item.getValue().name())) {
             return true;
         }
         return item.getChildren().stream().anyMatch(child -> named(child, name));
     }
 
-    private static boolean find(javafx.scene.control.TreeItem<DebugPanel.VarRow> item, String name, String value) {
+    private static boolean find(TreeItem<DebugPanel.VarRow> item, String name, String value) {
         DebugPanel.VarRow row = item.getValue();
         if (row != null && name.equals(row.name()) && value.equals(row.value())) {
             return true;
@@ -369,7 +375,7 @@ class ElixirDebugProbeFxTest {
     }
 
     private static void awaitStop(Window w, int line, String file) throws InterruptedException {
-        String debugError = com.editora.i18n.Messages.tr("status.debug.error", "");
+        String debugError = Messages.tr("status.debug.error", "");
         try {
             await(
                     "a stop at " + file + ":" + (line + 1),

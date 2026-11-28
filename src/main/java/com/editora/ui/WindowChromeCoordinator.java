@@ -280,7 +280,7 @@ final class WindowChromeCoordinator {
     void collapseToolbarSeparators() {
         Separator pending = null; // a separator with a visible item before it, awaiting one after
         boolean visibleSincePending = false;
-        for (javafx.scene.Node item : host.toolBar().getItems()) {
+        for (Node item : host.toolBar().getItems()) {
             if (item instanceof Separator sep) {
                 sep.setVisible(false);
                 sep.setManaged(false);
@@ -380,8 +380,8 @@ final class WindowChromeCoordinator {
                 .setCollapsedSections(host.config().getWorkspaceState().getCollapsedBranchSections());
         host.gitWindows()
                 .branchPopup
-                .setOnCollapsedSectionsChanged(keys ->
-                        host.config().getWorkspaceState().setCollapsedBranchSections(new java.util.ArrayList<>(keys)));
+                .setOnCollapsedSectionsChanged(
+                        keys -> host.config().getWorkspaceState().setCollapsedBranchSections(new ArrayList<>(keys)));
         host.statusBar().setOverlayHost(host.overlayHost());
         host.buildCoordinators().forEach(c -> c.setOverlayHost(host.overlayHost()));
     }

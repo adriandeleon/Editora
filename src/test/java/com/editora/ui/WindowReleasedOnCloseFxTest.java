@@ -4,11 +4,17 @@ import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.Callable;
 
+import javafx.event.Event;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
 import com.editora.command.CommandRegistry;
+import com.editora.completion.DictionaryWords;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.completion.BufferCompletion;
+import com.editora.editor.spell.SpellDictionaries;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -58,7 +64,7 @@ class WindowReleasedOnCloseFxTest {
     /**
      * One of two windows closed — the app keeps running. The WindowManager-wide Settings Sync kept every closed
      * window's Settings listener, and through it the whole window (about 21 MB, with its plugins' panes and
-     * command closures), for the life of the process (plugin review D2). Disposing the whole fixture, as the
+     * command closures), for the life of the process. Disposing the whole fixture, as the
      * tests above do, could not see it: the WindowManager went too.
      */
     @Test
@@ -98,9 +104,7 @@ class WindowReleasedOnCloseFxTest {
      */
     @Test
     void aWindowClosedWhileItsSpellDictionaryBuildsIsReleased(@TempDir Path dir) throws Exception {
-        try (com.editora.editor.spell.SpellDictionaries.BuildHold hold =
-                com.editora.editor.spell.SpellDictionaries.holdBuildForTest(
-                        com.editora.editor.spell.SpellDictionaries.DEFAULT)) {
+        try (SpellDictionaries.BuildHold hold = SpellDictionaries.holdBuildForTest(SpellDictionaries.DEFAULT)) {
             WeakReference<MainController> closed = openAndClose(dir, false);
             assertTrue(hold.waiting() > 0, "the window's buffer is waiting for its dictionary");
             assertTrue(collected(closed), "a window closed while its spell dictionary built is still reachable");
@@ -113,9 +117,7 @@ class WindowReleasedOnCloseFxTest {
      */
     @Test
     void aWindowClosedWhileItsCompletionWordsLoadIsReleased(@TempDir Path dir) throws Exception {
-        try (com.editora.completion.DictionaryWords.LoadHold hold =
-                com.editora.completion.DictionaryWords.holdLoadForTest(
-                        com.editora.editor.spell.SpellDictionaries.DEFAULT)) {
+        try (DictionaryWords.LoadHold hold = DictionaryWords.holdLoadForTest(SpellDictionaries.DEFAULT)) {
             WeakReference<MainController> closed =
                     openAndClose(dir, false, fx -> completeAWordIn(fx, dir.resolve("notes.txt")));
             assertTrue(hold.waiting() > 0, "the prose buffer is waiting for the word list");
@@ -139,7 +141,7 @@ class WindowReleasedOnCloseFxTest {
             EditorBuffer b = (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class<?>[] {});
             var area = b.getArea();
             area.moveTo(area.getLength());
-            com.editora.editor.completion.BufferCompletion completion = FxTestSupport.field(b, "completionActions");
+            BufferCompletion completion = FxTestSupport.field(b, "completionActions");
             completion.updateCompletion(area, true);
         });
     }
@@ -191,8 +193,7 @@ class WindowReleasedOnCloseFxTest {
         MainController second = FxTestSupport.callOnFx(() -> fx.windowManager.buildWindowForTest());
         FxTestSupport.runOnFx(() -> {
             Stage stage = FxTestSupport.field(second, "stage");
-            javafx.event.Event.fireEvent(
-                    stage, new javafx.stage.WindowEvent(stage, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST));
+            Event.fireEvent(stage, new WindowEvent(stage, WindowEvent.WINDOW_CLOSE_REQUEST));
             stage.hide();
         });
         FxTestSupport.drainFx();
@@ -254,7 +255,7 @@ class WindowReleasedOnCloseFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

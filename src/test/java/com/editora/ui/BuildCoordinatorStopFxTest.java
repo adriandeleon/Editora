@@ -3,12 +3,18 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Label;
+import javafx.scene.control.TreeView;
 
+import com.editora.build.BuildAction;
 import com.editora.build.BuildTool;
+import com.editora.build.BuildTrust;
 import com.editora.config.Settings;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.Assumptions;
@@ -83,7 +89,7 @@ class BuildCoordinatorStopFxTest {
         }
 
         @Override
-        public boolean confirmTrust(Path root, com.editora.build.BuildTrust.Summary summary) {
+        public boolean confirmTrust(Path root, BuildTrust.Summary summary) {
             return true;
         }
 
@@ -201,7 +207,7 @@ class BuildCoordinatorStopFxTest {
         assertTrue(
                 host.lastStatus()
                         .startsWith(tr("status.build.started", BuildTool.MAVEN.displayName(), "verify -DskipTests")),
-                host.statuses.toString()); // "… in <folder>": the status names the root (review B21)
+                host.statuses.toString()); // "… in <folder>": the status names the root
         assertTrue(
                 host.statuses.contains(tr("status.build.stopped", BuildTool.MAVEN.displayName())),
                 "the first build was stopped on the way: " + host.statuses);
@@ -215,7 +221,7 @@ class BuildCoordinatorStopFxTest {
     void theStopAndRunQuestionIsAnsweredWithNoDialog(@TempDir Path dir) throws Exception {
         FakeHost host = new FakeHost();
         BuildCoordinator c = sleepingMaven(host, new BuildOutput(), dir);
-        try (DialogAnswers answers = DialogAnswers.pressing(javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE)) {
+        try (DialogAnswers answers = DialogAnswers.pressing(ButtonBar.ButtonData.CANCEL_CLOSE)) {
             FxTestSupport.runOnFx(() -> c.runTask(List.of("compile"), List.of()));
             waitUntil(c::isRunning, "the first build started");
 
@@ -228,13 +234,8 @@ class BuildCoordinatorStopFxTest {
             assertEquals(words.message(), asked.content());
             assertEquals(
                     List.of(
-                            new Dialogs.Answer(
-                                    words.action(), javafx.scene.control.ButtonBar.ButtonData.OK_DONE, false, true),
-                            new Dialogs.Answer(
-                                    tr("dialog.cancel"),
-                                    javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE,
-                                    true,
-                                    false)),
+                            new Dialogs.Answer(words.action(), ButtonBar.ButtonData.OK_DONE, false, true),
+                            new Dialogs.Answer(tr("dialog.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE, true, false)),
                     asked.answers());
             assertEquals(tr("status.build.busy", BuildTool.MAVEN.displayName()), host.lastStatus());
             assertTrue(c.isRunning() && List.of("compile").equals(lastTaskArgs(c)), "Cancel: still the first build");
@@ -280,14 +281,12 @@ class BuildCoordinatorStopFxTest {
     void theTasksTreeGreysRunWhileABuildRuns() throws Exception {
         FxTestSupport.runOnFx(() -> {
             BuildActionsTree tree = new BuildActionsTree();
-            // Run is also greyed until a task row is selected (review B30): give it one task and select it.
-            tree.setProvider(active -> List.of(new com.editora.build.BuildAction.Section(
-                    "Lifecycle", List.of(new com.editora.build.BuildAction.Task("compile", List.of("compile"))))));
-            FxTestSupport.<javafx.scene.control.TreeView<?>>field(tree, "tree")
-                    .getSelectionModel()
-                    .select(1);
-            javafx.scene.control.Button run = FxTestSupport.field(tree, "runButton");
-            javafx.scene.control.Button stop = FxTestSupport.field(tree, "stopButton");
+            // Run is also greyed until a task row is selected: give it one task and select it.
+            tree.setProvider(active -> List.of(new BuildAction.Section(
+                    "Lifecycle", List.of(new BuildAction.Task("compile", List.of("compile"))))));
+            FxTestSupport.<TreeView<?>>field(tree, "tree").getSelectionModel().select(1);
+            Button run = FxTestSupport.field(tree, "runButton");
+            Button stop = FxTestSupport.field(tree, "stopButton");
             assertFalse(run.isDisable());
             assertTrue(stop.isDisable());
             tree.setRunning(true);
@@ -311,7 +310,7 @@ class BuildCoordinatorStopFxTest {
                         throw new IllegalStateException(e);
                     }
                 },
-                java.time.Duration.ofSeconds(10))) {
+                Duration.ofSeconds(10))) {
             fail("Timed out waiting for: " + what);
         }
     }

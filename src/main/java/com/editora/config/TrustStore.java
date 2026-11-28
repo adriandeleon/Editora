@@ -3,6 +3,7 @@ package com.editora.config;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +57,7 @@ public class TrustStore {
                 copy.put(k, v);
             }
         });
-        published = java.util.Collections.unmodifiableMap(copy);
+        published = Collections.unmodifiableMap(copy);
     }
 
     /**

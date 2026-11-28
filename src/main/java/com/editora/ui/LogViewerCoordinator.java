@@ -1,28 +1,52 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.IntFunction;
 
 import javafx.application.Platform;
+import javafx.stage.FileChooser;
 
 import com.editora.config.Settings;
 import com.editora.config.WorkspaceState;
+import com.editora.container.ContainerEngine;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.GzipText;
 import com.editora.logviewer.LogFileNames;
 import com.editora.logviewer.LogFilter;
 import com.editora.logviewer.LogLevel;
+import com.editora.logviewer.LogMerge;
 import com.editora.logviewer.LogNavigation;
 import com.editora.logviewer.LogPatterns;
 import com.editora.logviewer.LogQuery;
+import com.editora.logviewer.LogSources;
+import com.editora.logviewer.LogSummary;
 import com.editora.logviewer.LogTailService;
 import com.editora.logviewer.LogTimes;
+import com.editora.process.ExecSpec;
+import com.editora.process.ExecTarget;
+import com.editora.process.ExecTargets;
 import com.editora.text.LanguageRegistry;
 import com.editora.vfs.Vfs;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -71,7 +95,7 @@ final class LogViewerCoordinator {
     /** The tabs showing a command's output as a live log (Open Log Stream…), with that command. */
     private final Map<EditorBuffer, LogStream> streams = new IdentityHashMap<>();
     /** Buffers whose remembered view was put back already: a reload keeps what the user has now. */
-    private final Set<EditorBuffer> restored = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<EditorBuffer> restored = Collections.newSetFromMap(new IdentityHashMap<>());
 
     LogViewerCoordinator(CoordinatorHost host) {
         this.host = host;
@@ -187,11 +211,11 @@ final class LogViewerCoordinator {
 
     // --- memory across sessions ------------------------------------------------------------------
 
-    private java.util.Optional<WorkspaceState.LogViewState> remembered(@Nullable Path file) {
+    private Optional<WorkspaceState.LogViewState> remembered(@Nullable Path file) {
         WorkspaceState ws = host.workspaceState();
         return file == null || ws == null
-                ? java.util.Optional.empty()
-                : java.util.Optional.ofNullable(ws.getLogViews().get(file.toString()));
+                ? Optional.empty()
+                : Optional.ofNullable(ws.getLogViews().get(file.toString()));
     }
 
     /**
@@ -272,7 +296,7 @@ final class LogViewerCoordinator {
     // --- live streams ---------------------------------------------------------------------------------
 
     /** Stream tabs whose command has ended: nothing to resume. */
-    private final java.util.Set<EditorBuffer> ended = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<EditorBuffer> ended = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** Asks where a live log comes from, then what to show of it, and opens it in a new tab. */
     void openLogStream() {
@@ -297,9 +321,8 @@ final class LogViewerCoordinator {
             promptStreamTarget(kind);
             return;
         }
-        com.editora.container.ContainerEngine engine =
-                com.editora.container.ContainerEngine.of(host.settings().getContainerEngine());
-        java.util.concurrent.CompletableFuture.supplyAsync(engine::runningContainers, filterExecutor)
+        ContainerEngine engine = ContainerEngine.of(host.settings().getContainerEngine());
+        CompletableFuture.supplyAsync(engine::runningContainers, filterExecutor)
                 .thenAccept(names -> Platform.runLater(() -> {
                     if (names.isEmpty()) {
                         promptStreamTarget(kind); // no engine answer, or nothing running: type a name
@@ -331,8 +354,7 @@ final class LogViewerCoordinator {
         try {
             argv = kind.argv(
                     typed,
-                    com.editora.container.ContainerEngine.of(host.settings().getContainerEngine())
-                            .command());
+                    ContainerEngine.of(host.settings().getContainerEngine()).command());
         } catch (IllegalArgumentException e) {
             host.setStatus(tr("status.log.streamNotUnderstood", typed.strip()));
             return;
@@ -341,12 +363,9 @@ final class LogViewerCoordinator {
         // project. The other sources are clients on this machine (docker, kubectl, ssh).
         Path root = host.projectRoot();
         boolean onProjectHost = kind == LogStreamSource.COMMAND || kind == LogStreamSource.JOURNAL;
-        com.editora.process.ExecTarget target =
-                onProjectHost ? com.editora.process.ExecTargets.forPath(root) : com.editora.process.ExecTargets.local();
+        ExecTarget target = onProjectHost ? ExecTargets.forPath(root) : ExecTargets.local();
         Path dir = onProjectHost && root != null && target.isLocal() ? root : null;
-        com.editora.process.ExecSpec spec = com.editora.process.ExecSpec.of(
-                        argv, dir, Map.of(), com.editora.process.ExecSpec.Locale.USER)
-                .withLongLived(true);
+        ExecSpec spec = ExecSpec.of(argv, dir, Map.of(), ExecSpec.Locale.USER).withLongLived(true);
 
         EditorBuffer buffer = new EditorBuffer();
         buffer.setDisplayName(kind.title(typed));
@@ -401,9 +420,8 @@ final class LogViewerCoordinator {
                     : b.getDisplayName() != null ? b.getDisplayName() : host.bufferBaseName(b);
             LogTimes.Context context = LogTimes.Context.local();
             host.setStatus(tr("status.log.summarizing"));
-            java.util.concurrent.CompletableFuture.supplyAsync(
-                            () -> LogSummaryReport.markdown(
-                                    com.editora.logviewer.LogSummary.of(text, context), name, context),
+            CompletableFuture.supplyAsync(
+                            () -> LogSummaryReport.markdown(LogSummary.of(text, context), name, context),
                             filterExecutor)
                     .whenComplete((markdown, failure) -> Platform.runLater(() -> {
                         if (failure != null) {
@@ -427,14 +445,14 @@ final class LogViewerCoordinator {
             host.setStatus(tr("status.log.disabled"));
             return;
         }
-        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        FileChooser chooser = new FileChooser();
         chooser.setTitle(tr("log.merge.choose"));
         EditorBuffer active = host.activeBuffer();
         Path here = active == null ? null : active.getPath();
         ChooserStart.set(chooser, here != null && Vfs.isLocal(here) ? here.getParent() : host.projectRoot());
-        List<java.io.File> files = chooser.showOpenMultipleDialog(host.window());
+        List<File> files = chooser.showOpenMultipleDialog(host.window());
         if (files != null) {
-            mergeFiles(files.stream().map(java.io.File::toPath).toList());
+            mergeFiles(files.stream().map(File::toPath).toList());
         }
     }
 
@@ -445,14 +463,13 @@ final class LogViewerCoordinator {
             return;
         }
         LogTimes.Context context = LogTimes.Context.local();
-        java.util.concurrent.CompletableFuture.supplyAsync(
+        CompletableFuture.supplyAsync(
                         () -> {
-                            List<com.editora.logviewer.LogMerge.Input> inputs = new java.util.ArrayList<>();
+                            List<LogMerge.Input> inputs = new ArrayList<>();
                             for (Path file : files) {
-                                inputs.add(new com.editora.logviewer.LogMerge.Input(
-                                        String.valueOf(file.getFileName()), readForMerge(file)));
+                                inputs.add(new LogMerge.Input(String.valueOf(file.getFileName()), readForMerge(file)));
                             }
-                            return com.editora.logviewer.LogMerge.merge(inputs, context);
+                            return LogMerge.merge(inputs, context);
                         },
                         filterExecutor)
                 .whenComplete((merged, failure) -> Platform.runLater(() -> {
@@ -470,34 +487,34 @@ final class LogViewerCoordinator {
         try {
             int cap = (int) EditorBuffer.LARGE_FILE_BYTES;
             byte[] bytes;
-            if (com.editora.io.GzipText.isGzip(file)) {
-                bytes = com.editora.io.GzipText.read(file, cap, true).bytes();
+            if (GzipText.isGzip(file)) {
+                bytes = GzipText.read(file, cap, true).bytes();
             } else {
-                long size = java.nio.file.Files.size(file);
-                try (var channel = java.nio.channels.FileChannel.open(file)) {
+                long size = Files.size(file);
+                try (var channel = FileChannel.open(file)) {
                     long from = Math.max(0, size - cap);
-                    java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate((int) (size - from));
+                    ByteBuffer buffer = ByteBuffer.allocate((int) (size - from));
                     channel.position(from);
                     while (buffer.hasRemaining() && channel.read(buffer) >= 0) {
                         // reads until full or the end
                     }
-                    bytes = java.util.Arrays.copyOf(buffer.array(), buffer.position());
+                    bytes = Arrays.copyOf(buffer.array(), buffer.position());
                     if (from > 0) { // started mid-line: from the next line on
                         int nl = 0;
                         while (nl < bytes.length && bytes[nl] != '\n') {
                             nl++;
                         }
-                        bytes = java.util.Arrays.copyOfRange(bytes, Math.min(bytes.length, nl + 1), bytes.length);
+                        bytes = Arrays.copyOfRange(bytes, Math.min(bytes.length, nl + 1), bytes.length);
                     }
                 }
             }
-            return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(file.getFileName() + ": " + e.getMessage(), e);
+            return new String(bytes, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(file.getFileName() + ": " + e.getMessage(), e);
         }
     }
 
-    private void openMerged(com.editora.logviewer.LogMerge.Merged merged) {
+    private void openMerged(LogMerge.Merged merged) {
         EditorBuffer buffer = new EditorBuffer();
         buffer.setDisplayName(tr("log.merge.tabName", String.join(" + ", merged.names())));
         buffer.setInitialContent(merged.text());
@@ -505,7 +522,7 @@ final class LogViewerCoordinator {
         buffer.setReadOnly(true);
         host.openTab(buffer);
         ensureControl(buffer);
-        buffer.setLogSources(new com.editora.logviewer.LogSources(merged.names(), merged.sources()));
+        buffer.setLogSources(new LogSources(merged.names(), merged.sources()));
         host.setStatus(
                 merged.untimed() > 0
                         ? tr("status.log.mergedUntimed", merged.names().size(), merged.lines(), merged.untimed())
@@ -571,7 +588,7 @@ final class LogViewerCoordinator {
             syncBar(buffer);
             return;
         }
-        if (com.editora.io.GzipText.isGzip(file)) {
+        if (GzipText.isGzip(file)) {
             host.setStatus(tr("status.log.followCompressed")); // its bytes are compressed: nothing to tail
             syncBar(buffer);
             return;
@@ -816,8 +833,8 @@ final class LogViewerCoordinator {
     // --- time ---------------------------------------------------------------------------------------
 
     /** The day a time typed without a date is on: the caret line's, or else the log's first. */
-    private static java.time.@Nullable LocalDate referenceDay(org.fxmisc.richtext.CodeArea area, LogTimes.Context ctx) {
-        java.util.function.IntFunction<String> line = i -> area.getParagraph(i).getText();
+    private static java.time.@Nullable LocalDate referenceDay(CodeArea area, LogTimes.Context ctx) {
+        IntFunction<String> line = i -> area.getParagraph(i).getText();
         long t = LogTimes.timeAt(line, area.getCurrentParagraph(), ctx);
         if (t == LogTimes.NONE) {
             t = LogTimes.firstTimeFrom(line, area.getParagraphs().size(), 0, ctx);
@@ -933,7 +950,7 @@ final class LogViewerCoordinator {
     }
 
     /** Runs {@code action} only when the active buffer is a log buffer and the feature is on. */
-    private void ifLog(java.util.function.Consumer<EditorBuffer> action) {
+    private void ifLog(Consumer<EditorBuffer> action) {
         EditorBuffer b = host.activeBuffer();
         if (!isEnabled()) {
             host.setStatus(tr("status.log.disabled"));

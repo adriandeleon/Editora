@@ -5,10 +5,18 @@ import java.util.List;
 
 import com.editora.completion.Completion;
 import com.editora.completion.CompletionIconKind;
+import com.editora.snippet.Snippet;
+import com.editora.snippet.SnippetParser;
+import com.editora.text.LspTextEdit;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
 import org.eclipse.lsp4j.CompletionItemTag;
+import org.eclipse.lsp4j.CompletionList;
+import org.eclipse.lsp4j.InsertReplaceEdit;
 import org.eclipse.lsp4j.InsertTextFormat;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -72,7 +80,7 @@ public final class CompletionMapper {
                     .withSnippet(snippetOf(item, label))
                     .withProtocol(new Completion.Protocol(
                             // Matching over "name(params)" made items.st offer addAll(Collection<? extends Item> c)
-                            // and equals(Object o) (Java review A16); jdtls's own filterText is that whole label.
+                            // and equals(Object o); jdtls's own filterText is that whole label.
                             filterTextOf(item),
                             replacementRangeOf(item),
                             item.getCommitCharacters(),
@@ -87,7 +95,7 @@ public final class CompletionMapper {
     /**
      * The item's command when the editor runs it itself after the accept — the HTML/CSS servers' {@code
      * editor.action.triggerSuggest} on a CSS property ({@code color: } then its values) or a directory in a path
-     * ({@code css/} then its files) — else null (HTML review B7). Pure.
+     * ({@code css/} then its files) — else null. Pure.
      */
     static @Nullable String editorCommandOf(CompletionItem item) {
         var c = item.getCommand();
@@ -106,16 +114,15 @@ public final class CompletionMapper {
                 ? item.getFilterText()
                 : item.getLabel().strip();
         var kind = item.getKind();
-        boolean callable = kind == org.eclipse.lsp4j.CompletionItemKind.Method
-                || kind == org.eclipse.lsp4j.CompletionItemKind.Function
-                || kind == org.eclipse.lsp4j.CompletionItemKind.Constructor;
+        boolean callable = kind == CompletionItemKind.Method
+                || kind == CompletionItemKind.Function
+                || kind == CompletionItemKind.Constructor;
         int paren = text.indexOf('(');
         return callable && paren > 0 ? text.substring(0, paren).strip() : text;
     }
 
     /** Expand list defaults before mapping AND before resolve so the opaque data is preserved. */
-    public static List<CompletionItem> itemsOf(
-            org.eclipse.lsp4j.jsonrpc.messages.Either<List<CompletionItem>, org.eclipse.lsp4j.CompletionList> result) {
+    public static List<CompletionItem> itemsOf(Either<List<CompletionItem>, CompletionList> result) {
         if (result == null) return List.of();
         if (result.isLeft()) return result.getLeft() == null ? List.of() : result.getLeft();
         var list = result.getRight();
@@ -134,14 +141,10 @@ public final class CompletionMapper {
                 if (text == null) text = item.getLabel();
                 var range = defaults.getEditRange();
                 if (range.isLeft()) {
-                    item.setTextEdit(org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(
-                            new org.eclipse.lsp4j.TextEdit(range.getLeft(), text)));
+                    item.setTextEdit(Either.forLeft(new TextEdit(range.getLeft(), text)));
                 } else {
-                    item.setTextEdit(
-                            org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(new org.eclipse.lsp4j.InsertReplaceEdit(
-                                    text,
-                                    range.getRight().getInsert(),
-                                    range.getRight().getReplace())));
+                    item.setTextEdit(Either.forRight(new InsertReplaceEdit(
+                            text, range.getRight().getInsert(), range.getRight().getReplace())));
                 }
             }
         }
@@ -162,11 +165,11 @@ public final class CompletionMapper {
                         range.getEnd().getCharacter());
     }
 
-    public static List<com.editora.text.LspTextEdit> additionalEdits(CompletionItem item) {
+    public static List<LspTextEdit> additionalEdits(CompletionItem item) {
         if (item == null || item.getAdditionalTextEdits() == null) return List.of();
         return item.getAdditionalTextEdits().stream()
                 .filter(e -> e != null && e.getRange() != null)
-                .map(e -> new com.editora.text.LspTextEdit(
+                .map(e -> new LspTextEdit(
                         e.getRange().getStart().getLine(),
                         e.getRange().getStart().getCharacter(),
                         e.getRange().getEnd().getLine(),
@@ -284,7 +287,7 @@ public final class CompletionMapper {
         if (raw == null || !hasTabStop(raw)) {
             return null;
         }
-        return new com.editora.snippet.Snippet(label, label, raw, detailText(item), "");
+        return new Snippet(label, label, raw, detailText(item), "");
     }
 
     /** True when {@code body} contains an LSP/TextMate tab stop — {@code $0}…{@code $9} or {@code ${0…}}. */
@@ -313,9 +316,7 @@ public final class CompletionMapper {
         if (s == null || s.isEmpty()) {
             return "";
         }
-        if (hasTabStop(s))
-            return com.editora.snippet.SnippetParser.parse(s, name -> "$" + name)
-                    .text();
+        if (hasTabStop(s)) return SnippetParser.parse(s, name -> "$" + name).text();
         return s.replace("\\$", "$").replace("\\}", "}").replace("\\\\", "\\");
     }
 
@@ -346,11 +347,11 @@ public final class CompletionMapper {
         if (item.getTextEdit() == null) {
             return null;
         }
-        org.eclipse.lsp4j.Range range;
+        Range range;
         if (item.getTextEdit().isLeft()) {
             range = item.getTextEdit().getLeft().getRange();
         } else {
-            org.eclipse.lsp4j.InsertReplaceEdit ire = item.getTextEdit().getRight();
+            InsertReplaceEdit ire = item.getTextEdit().getRight();
             range = ire == null ? null : ire.getInsert();
         }
         if (range == null || range.getStart() == null) {

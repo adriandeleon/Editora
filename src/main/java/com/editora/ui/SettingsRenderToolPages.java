@@ -6,8 +6,14 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 
+import com.editora.AppInfo;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.diagram.DiagramKind;
+import com.editora.diagram.DiagramService;
+import com.editora.mermaid.MaidLocator;
+import com.editora.mermaid.MermaidService;
+import com.editora.typst.TypstService;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 
@@ -22,16 +28,16 @@ final class SettingsRenderToolPages {
 
     private final SettingsWindow w;
     private final ConfigManager config;
-    private final com.editora.mermaid.MermaidService mermaidService;
-    private final com.editora.diagram.DiagramService diagramService;
-    private final com.editora.typst.TypstService typstService;
+    private final MermaidService mermaidService;
+    private final DiagramService diagramService;
+    private final TypstService typstService;
 
     SettingsRenderToolPages(
             SettingsWindow w,
             ConfigManager config,
-            com.editora.mermaid.MermaidService mermaidService,
-            com.editora.diagram.DiagramService diagramService,
-            com.editora.typst.TypstService typstService) {
+            MermaidService mermaidService,
+            DiagramService diagramService,
+            TypstService typstService) {
         this.w = w;
         this.config = config;
         this.mermaidService = mermaidService;
@@ -60,7 +66,7 @@ final class SettingsRenderToolPages {
             refreshMermaidStatus();
         });
         maidPathField = new TextField();
-        maidPathField.setPromptText(com.editora.mermaid.MermaidService.DEFAULT_MAID);
+        maidPathField.setPromptText(MermaidService.DEFAULT_MAID);
         w.commitOnEnterOrBlur(maidPathField, () -> config.getSettings().getMaidPath(), now -> {
             config.getSettings().setMaidPath(now);
             w.apply();
@@ -161,7 +167,7 @@ final class SettingsRenderToolPages {
         // No installer for Graphviz or PlantUML: the docs say how (a package manager), instead of a button.
         Runnable docs = () -> {
             if (w.openUrl != null) {
-                w.openUrl.accept(com.editora.AppInfo.HOMEPAGE + "/features/diagrams/");
+                w.openUrl.accept(AppInfo.HOMEPAGE + "/features/diagrams/");
             }
         };
         dotStatus.linkWhenMissing(tr("settings.diagram.howToInstall"), docs);
@@ -189,10 +195,10 @@ final class SettingsRenderToolPages {
         dotStatus.checking();
         plantumlStatus.checking();
         diagramService.detect(a -> {
-            for (var kind : List.of(com.editora.diagram.DiagramKind.DOT, com.editora.diagram.DiagramKind.PLANTUML)) {
+            for (var kind : List.of(DiagramKind.DOT, DiagramKind.PLANTUML)) {
                 boolean found = a.has(kind);
                 List<String> argv = diagramService.command(kind);
-                (kind == com.editora.diagram.DiagramKind.DOT ? dotStatus : plantumlStatus)
+                (kind == DiagramKind.DOT ? dotStatus : plantumlStatus)
                         .show(found, found ? ToolStatusRow.pathOf(argv) : "", diagramCheck.isSelected());
             }
         });
@@ -234,7 +240,7 @@ final class SettingsRenderToolPages {
 
     void refreshMermaidStatus() {
         if (mermaidService == null || mermaidCheck == null) {
-            return; // its page was never built: an install's refresh reached a Settings never shown (fourth review CF3)
+            return; // its page was never built: an install's refresh reached a Settings never shown
         }
         mmdcStatus.checking();
         maidStatus.checking();
@@ -243,7 +249,7 @@ final class SettingsRenderToolPages {
             mmdcStatus.show(a.mmdc(), a.mmdc() ? ToolStatusRow.pathOf(mermaidService.mmdcCommand()) : "", on);
             // The default `npx -y @probelabs/maid` is found by its files, never by running npx (which would
             // fetch it from the npm registry): show where the installed package is.
-            com.editora.mermaid.MaidLocator.Found install = a.maidInstall();
+            MaidLocator.Found install = a.maidInstall();
             maidStatus.show(
                     a.maid(),
                     install != null ? install.detail() : ToolStatusRow.pathOf(mermaidService.maidCommand()),

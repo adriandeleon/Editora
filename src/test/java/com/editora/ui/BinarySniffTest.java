@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import org.junit.jupiter.api.Test;
 
@@ -55,7 +56,7 @@ class BinarySniffTest {
     @Test
     void controlHeavyButNoNulIsBinary() {
         byte[] data = new byte[50];
-        java.util.Arrays.fill(data, (byte) 0x01); // SOH control char, no NUL
+        Arrays.fill(data, (byte) 0x01); // SOH control char, no NUL
         assertTrue(BinarySniff.looksBinary(data));
     }
 }

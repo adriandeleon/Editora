@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.ContentDisplay;
@@ -65,7 +66,7 @@ public final class ReferencesPanel extends VBox implements ToolWindowContent {
      * Whether the occurrence of a {@code length}-character name at {@code col} of {@code line} (the whole source
      * line) writes it: assigned ({@code =}, {@code +=} … but not {@code ==}), or incremented or decremented,
      * before or after. A text rule, as jdtls's references carry no kind; IntelliJ marks these rows the same way
-     * (Java review B6). Pure.
+     *. Pure.
      */
     static boolean writes(@Nullable String line, int col, int length) {
         if (line == null || col < 0 || length <= 0 || col + length > line.length()) {
@@ -223,7 +224,7 @@ public final class ReferencesPanel extends VBox implements ToolWindowContent {
     /**
      * As above, with the symbol the list is about ({@code area()}) in the summary and each file's folder,
      * relative to {@code base}, on its header: two {@code Main.java} in different packages looked the same,
-     * and after a second search nothing said whose references these were (Java review B6).
+     * and after a second search nothing said whose references these were.
      */
     public void setReferences(List<Reference> refs, @Nullable String symbol, @Nullable Path base) {
         setReferences(refs, symbol, base, false);
@@ -284,7 +285,7 @@ public final class ReferencesPanel extends VBox implements ToolWindowContent {
      * when the list is still {@code forGeneration}. {@code lineOf} answers a row's whole source line, or empty;
      * a row that writes the symbol is marked from it.
      */
-    public void fillPreviews(long forGeneration, java.util.function.Function<Reference, String> lineOf) {
+    public void fillPreviews(long forGeneration, Function<Reference, String> lineOf) {
         if (forGeneration != generation) {
             return;
         }

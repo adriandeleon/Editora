@@ -1,7 +1,11 @@
 package com.editora.io;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.CopyOption;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -9,11 +13,14 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,7 +43,7 @@ class AtomicFileWriteTest {
     Path dir;
 
     private static byte[] bytes(String s) {
-        return s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return s.getBytes(StandardCharsets.UTF_8);
     }
 
     @Test
@@ -203,14 +210,14 @@ class AtomicFileWriteTest {
                 try {
                     Files.writeString(path, "created concurrently");
                 } catch (IOException e) {
-                    throw new java.io.UncheckedIOException(e);
+                    throw new UncheckedIOException(e);
                 }
                 return exists;
             }
         };
 
         assertThrows(
-                java.nio.file.FileAlreadyExistsException.class,
+                FileAlreadyExistsException.class,
                 () -> AtomicFileWrite.writeIf(file, bytes("editor content"), () -> true, files));
 
         assertEquals("created concurrently", Files.readString(file));
@@ -321,7 +328,7 @@ class AtomicFileWriteTest {
         Path original = Files.writeString(dir.resolve("original.txt"), "precious");
         Path impossible = original.resolve("child.txt");
 
-        org.junit.jupiter.api.Assertions.assertThrows(
+        Assertions.assertThrows(
                 IOException.class,
                 () -> AtomicFileWrite.replaceIfUnchanged(impossible, bytes("precious"), bytes("changed"), () -> true));
 
@@ -471,7 +478,7 @@ class AtomicFileWriteTest {
         AtomicFileWrite.FileOperations files = new DelegatingFileOperations() {
             @Override
             public void move(Path source, Path target, CopyOption... options) throws IOException {
-                throw new java.nio.file.FileSystemException(target.toString(), null, "Device or resource busy");
+                throw new FileSystemException(target.toString(), null, "Device or resource busy");
             }
         };
 
@@ -591,7 +598,7 @@ class AtomicFileWriteTest {
     void theStagedBytesAreForcedToDiskBeforeTheyReplaceTheTarget() throws IOException {
         Path file = dir.resolve("durable.txt");
         Files.writeString(file, "old");
-        java.util.List<String> order = new java.util.ArrayList<>();
+        List<String> order = new ArrayList<>();
         AtomicFileWrite.FileOperations files = new DelegatingFileOperations() {
             @Override
             public void write(Path path, byte[] content) throws IOException {
@@ -614,7 +621,7 @@ class AtomicFileWriteTest {
         assertTrue(AtomicFileWrite.writeIf(file, bytes("new"), () -> true, files));
         assertTrue(AtomicFileWrite.replaceIfUnchanged(file, bytes("new"), bytes("newer"), () -> true, files));
 
-        assertEquals(java.util.List.of("write", "force staged", "move", "write", "force staged", "move"), order);
+        assertEquals(List.of("write", "force staged", "move", "write", "force staged", "move"), order);
         assertEquals("newer", Files.readString(file));
     }
 

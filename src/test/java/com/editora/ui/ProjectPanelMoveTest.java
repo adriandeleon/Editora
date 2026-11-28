@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -93,11 +95,10 @@ class ProjectPanelMoveTest {
 
     /** A single file moves at once; a folder or several items are confirmed first. */
     @Test
-    void onlyAFolderOrAMultiSelectionNeedsConfirmation(@org.junit.jupiter.api.io.TempDir Path dir)
-            throws java.io.IOException {
-        Path file = java.nio.file.Files.writeString(dir.resolve("a.txt"), "a");
-        Path other = java.nio.file.Files.writeString(dir.resolve("b.txt"), "b");
-        Path folder = java.nio.file.Files.createDirectory(dir.resolve("pkg"));
+    void onlyAFolderOrAMultiSelectionNeedsConfirmation(@org.junit.jupiter.api.io.TempDir Path dir) throws IOException {
+        Path file = Files.writeString(dir.resolve("a.txt"), "a");
+        Path other = Files.writeString(dir.resolve("b.txt"), "b");
+        Path folder = Files.createDirectory(dir.resolve("pkg"));
 
         assertFalse(ProjectPanel.moveNeedsConfirmation(List.of(file)));
         assertTrue(ProjectPanel.moveNeedsConfirmation(List.of(folder)));

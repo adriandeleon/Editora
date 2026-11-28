@@ -1,13 +1,17 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.Consumer;
 
 import javafx.stage.Stage;
 
 import com.editora.editops.Registers;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.OffFx;
 import com.editora.vfs.Vfs;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
@@ -50,7 +54,7 @@ final class RegisterCommands {
     private final Host host;
     private final Registers registers = new Registers();
     /** Buffers whose edits are moving position registers: subscribed once each. */
-    private final Map<EditorBuffer, Subscription> tracked = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Subscription> tracked = new WeakHashMap<>();
 
     RegisterCommands(Host host) {
         this.host = host;
@@ -208,7 +212,7 @@ final class RegisterCommands {
             return;
         }
         // still there? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then("register-look", () -> java.nio.file.Files.exists(path), there -> {
+        OffFx.then("register-look", () -> Files.exists(path), there -> {
             if (there.or(false)) {
                 jumpInto(path, position);
             } else {
@@ -250,7 +254,7 @@ final class RegisterCommands {
     }
 
     /** Prompts for a register name in the status line, then runs {@code then} with it. */
-    private void ask(CodeArea area, String promptKey, java.util.function.Consumer<Character> then) {
+    private void ask(CodeArea area, String promptKey, Consumer<Character> then) {
         host.setStatus(tr(promptKey));
         ReadCharSession.read(area, () -> host.setStatus(""), then);
     }

@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.zip.GZIPOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import com.editora.io.LoopbackDownloads;
 import org.junit.jupiter.api.AfterEach;
@@ -115,8 +117,8 @@ class InstallServiceCoursierTest {
         Path jar = Files.writeString(sandbox.resolve("metals.jar"), "metals");
         String script = "#!/bin/sh\necho '" + jar + "'\n";
         ByteArrayOutputStream zip = new ByteArrayOutputStream();
-        try (var out = new java.util.zip.ZipOutputStream(zip)) {
-            out.putNextEntry(new java.util.zip.ZipEntry("cs-x86_64-pc-linux"));
+        try (var out = new ZipOutputStream(zip)) {
+            out.putNextEntry(new ZipEntry("cs-x86_64-pc-linux"));
             out.write(script.getBytes(StandardCharsets.UTF_8));
             out.closeEntry();
         }

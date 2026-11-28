@@ -1,20 +1,29 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
+import javafx.application.HostServices;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.geometry.Orientation;
+import javafx.geometry.Side;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
@@ -22,6 +31,7 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToolBar;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
@@ -29,19 +39,40 @@ import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
 
 import com.editora.build.BuildTool;
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
+import com.editora.command.TextInputKeymap;
+import com.editora.completion.CompletionEngine;
 import com.editora.config.ConfigManager;
+import com.editora.config.HistoryRevision;
+import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.RecentFiles;
+import com.editora.config.RunConfiguration;
 import com.editora.config.Settings;
 import com.editora.config.WorkspaceState;
+import com.editora.dap.DapManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
+import com.editora.editor.undo.UndoHistory;
+import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.git.GitFileStatus;
+import com.editora.lsp.LspManager;
+import com.editora.lsp.RootResolver;
+import com.editora.mcp.McpBridge;
+import com.editora.plugin.PluginManager;
+import com.editora.snippet.SnippetManager;
+import com.editora.template.TemplateRegistry;
+import com.editora.text.LspDiagnostic;
+import com.editora.vfs.Vfs;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
 import org.jspecify.annotations.Nullable;
@@ -49,9 +80,9 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /** Controls the main window: tabbed editors, menu actions, palette/find overlays, and status bar. */
-public class MainController implements com.editora.mcp.McpBridge {
+public class MainController implements McpBridge {
 
-    static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(MainController.class.getName());
+    static final Logger LOG = Logger.getLogger(MainController.class.getName());
     static final PseudoClass OPEN = PseudoClass.getPseudoClass("open");
 
     // The parts of this window's code that live in classes of their own, each holding this controller. Declared
@@ -141,7 +172,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     PrefixKeyHint prefixHint;
 
     /** Replaces where the Run Configurations page is opened. Tests only. */
-    void setRunConfigEditorForTest(java.util.function.Consumer<String> editor) {
+    void setRunConfigEditorForTest(Consumer<String> editor) {
         runConfigurations.runConfigEditor = editor == null ? runConfigurations::openRunConfigEditor : editor;
     }
 
@@ -242,7 +273,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     /** Shared in-scene overlay host for the command palette + pickers (replaces focus-stealing Popups). */
     final OverlayHost overlayHost = new OverlayHost();
 
-    com.editora.snippet.SnippetManager snippets;
+    SnippetManager snippets;
     SnippetCoordinator snippetCoordinator;
 
     /** Shared across windows (owned by WindowManager); plugin classes load once, instances are per-window. */
@@ -250,7 +281,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     /** Plugin support (discovery/apply/install + the per-window PluginContext); see {@link PluginCoordinator}. */
     PluginCoordinator pluginCoordinator;
 
-    com.editora.completion.CompletionEngine completion;
+    CompletionEngine completion;
 
     /** The Project panel; null until {@link #projectPanel()} builds it. */
     ProjectPanel projectPanel;
@@ -259,7 +290,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     @Nullable
     Path projectRoot;
     /** The last Git status pushed to the Project tree, applied to the panel when it is built. */
-    java.util.@Nullable Map<java.nio.file.Path, com.editora.git.GitFileStatus> projectGitStatus;
+    java.util.@Nullable Map<Path, GitFileStatus> projectGitStatus;
 
     ProjectDeleteCoordinator projectDeletes;
     ProjectManager projects;
@@ -338,8 +369,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     /** LSP: manager (one server per workspace root). Diagnostics route to {@link #lspCoordinator} via the
      *  thin {@link #onLspDiagnostics} delegate — a method ref (not a direct field read) so it isn't an
      *  illegal forward reference to the later-declared coordinator; the field read defers to call time. */
-    final com.editora.lsp.LspManager lspManager =
-            new com.editora.lsp.LspManager(this::onLspDiagnostics, this::onLspServerStatus);
+    final LspManager lspManager = new LspManager(this::onLspDiagnostics, this::onLspServerStatus);
 
     ToolWindow problemsToolWindow;
     ToolWindow referencesToolWindow;
@@ -352,7 +382,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     ToolWindow externalToolToolWindow;
     /** Build tools (Maven/npm/…): one IntelliJ-style tasks-tree tool window per detected tool, whose stripe
      *  appears when the tool's marker file is found (see {@link BuildCoordinator}). */
-    final Map<BuildTool, ToolWindow> buildToolWindows = new java.util.EnumMap<>(BuildTool.class);
+    final Map<BuildTool, ToolWindow> buildToolWindows = new EnumMap<>(BuildTool.class);
     /** The shared tabbed "Output" window — one tab per build tool that runs (Maven/npm/Cargo/Go/Gradle),
      *  fed by every {@link BuildCoordinator}; its stripe appears when any tool's marker is detected, and it
      *  auto-opens on a run. The panel is built by its first open or its first tab ({@link BuildOutput}). */
@@ -378,7 +408,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     ToolWindow remoteToolWindow;
     /** Debug (DAP): drives Java debugging layered on the jdtls LSP session. Stays a field (SettingsWindow +
      *  window-dispose reach it); the {@link DebugCoordinator} operates on it (mirrors lspManager/LspCoordinator). */
-    final com.editora.dap.DapManager dapManager = new com.editora.dap.DapManager(lspManager);
+    final DapManager dapManager = new DapManager(lspManager);
 
     ToolWindow debugToolWindow;
     /** The Debugging feature; owns the DebugPanel + breakpoints + DAP session flows. Built in {@link #setupToolWindows}
@@ -469,7 +499,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<OpenFile> listOpenFiles() {
+    public List<OpenFile> listOpenFiles() {
         return mcpBridge.listOpenFiles();
     }
 
@@ -479,18 +509,17 @@ public class MainController implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<Diagnostic> getDiagnostics(@Nullable String path) {
+    public List<Diagnostic> getDiagnostics(@Nullable String path) {
         return mcpBridge.getDiagnostics(path);
     }
 
     @Override
-    public java.util.List<SearchMatch> findInFiles(
-            String query, boolean caseSensitive, boolean regex, boolean wholeWord) {
+    public List<SearchMatch> findInFiles(String query, boolean caseSensitive, boolean regex, boolean wholeWord) {
         return mcpBridge.findInFiles(query, caseSensitive, regex, wholeWord);
     }
 
     @Override
-    public java.util.List<CommandInfo> listCommands() {
+    public List<CommandInfo> listCommands() {
         return mcpBridge.listCommands();
     }
 
@@ -561,7 +590,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<Location> navigate(@Nullable String path, int line, int column, boolean references) {
+    public List<Location> navigate(@Nullable String path, int line, int column, boolean references) {
         return mcpBridge.navigate(path, line, column, references);
     }
 
@@ -571,12 +600,12 @@ public class MainController implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<WorkspaceSymbol> workspaceSymbols(String query) {
+    public List<WorkspaceSymbol> workspaceSymbols(String query) {
         return mcpBridge.workspaceSymbols(query);
     }
 
     @Override
-    public java.util.List<HistoryEntry> localHistory(String path) {
+    public List<HistoryEntry> localHistory(String path) {
         return mcpBridge.localHistory(path);
     }
 
@@ -606,7 +635,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<Symbol> documentSymbols(@Nullable String path) {
+    public List<Symbol> documentSymbols(@Nullable String path) {
         return mcpBridge.documentSymbols(path);
     }
 
@@ -616,22 +645,22 @@ public class MainController implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<TabInfo> listTabs() {
+    public List<TabInfo> listTabs() {
         return mcpBridge.listTabs();
     }
 
     @Override
-    public java.util.List<TodoItem> todoScan() {
+    public List<TodoItem> todoScan() {
         return mcpBridge.todoScan();
     }
 
     @Override
-    public java.util.Map<String, Long> bufferStamps() {
+    public Map<String, Long> bufferStamps() {
         return mcpBridge.bufferStamps(); // the resource watch: without this, the default (every file at 0)
     }
 
     @Override
-    public java.util.List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all) {
+    public List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all) {
         return mcpBridge.listReviews(path, all);
     }
 
@@ -662,7 +691,7 @@ public class MainController implements com.editora.mcp.McpBridge {
         sessions.openInitialBuffer();
     }
 
-    public void openExternalFiles(java.util.List<OpenTarget> files) {
+    public void openExternalFiles(List<OpenTarget> files) {
         sessions.openExternalFiles(files);
     }
 
@@ -702,8 +731,7 @@ public class MainController implements com.editora.mcp.McpBridge {
             try {
                 lifecycle.disposeWindow();
             } catch (RuntimeException | Error t) {
-                java.util.logging.Logger.getLogger(MainController.class.getName())
-                        .log(java.util.logging.Level.WARNING, "disposeWindow failed on close", t);
+                Logger.getLogger(MainController.class.getName()).log(Level.WARNING, "disposeWindow failed on close", t);
             }
             if (windowManager != null) {
                 windowManager.onWindowClosed(this);
@@ -719,7 +747,7 @@ public class MainController implements com.editora.mcp.McpBridge {
         this.registry = registry;
         this.keymap = keymap;
         // Right-click menus show each command's chord beside it, read from the live keymap as the menu bar is.
-        com.editora.editor.MenuChords.setChords(keymap::displayChords);
+        MenuChords.setChords(keymap::displayChords);
         this.macroCoordinator = new MacroCoordinator(config, registry, coordinatorHost, new MacroOpsHost(this));
         // Built here (not as a field initializer) because NotesPanel's constructor reads config.getNotes().
         this.notesCoordinator = new NotesCoordinator(coordinatorHost, new NotesOpsHost(this));
@@ -732,8 +760,8 @@ public class MainController implements com.editora.mcp.McpBridge {
         registry.setBoundaryHook(editing::undoBoundary); // a command's edit is its own undo step
         this.snippetCoordinator = new SnippetCoordinator(config, coordinatorHost, new SnippetOpsHost(this));
         this.snippets = snippetCoordinator.manager();
-        templateActions.templates = new com.editora.template.TemplateRegistry(config);
-        this.completion = new com.editora.completion.CompletionEngine(snippets, config::getUserDictionary);
+        templateActions.templates = new TemplateRegistry(config);
+        this.completion = new CompletionEngine(snippets, config::getUserDictionary);
         // Project commands (incl. the Project tool window) are hidden from the palette unless project support is
         // enabled. Project + Git commands are hidden from the palette unless their feature is enabled. A command whose
         // feature is off, or which has nothing to act on right now, is listed but grayed out and inert (see
@@ -754,9 +782,9 @@ public class MainController implements com.editora.mcp.McpBridge {
         // Find/replace bar sits between the toolbar and the tabs.
         topBox.getChildren().add(findBar);
         this.statusBar = new StatusBar(this::activeBuffer, registry, config::getSettings);
-        statusBar.setOnOpenDoctor(welcome::showDoctor); // the message log's "Open Doctor" (review C4)
-        statusBar.setOnHttpEnvironmentClicked(() -> httpClient.showEnvironmentMenu(
-                activeBuffer(), statusBar.httpEnvSegmentNode(), javafx.geometry.Side.TOP));
+        statusBar.setOnOpenDoctor(welcome::showDoctor); // the message log's "Open Doctor"
+        statusBar.setOnHttpEnvironmentClicked(
+                () -> httpClient.showEnvironmentMenu(activeBuffer(), statusBar.httpEnvSegmentNode(), Side.TOP));
         this.breadcrumb = new FileBreadcrumb(fileWorkflows::openPath, this::windowProjectRoot);
         // The breadcrumb is NOT part of the bottom bar stack — see setupToolWindows, which hangs it under
         // the editor area itself.
@@ -802,7 +830,7 @@ public class MainController implements com.editora.mcp.McpBridge {
         debugLogWindow.setSessionFile(DebugLog.sessionFile(config.getConfigDir()));
         debugLogWindow.setOnReport(() -> registry.run("help.reportProblem"));
         this.switcher = new Switcher(
-                () -> new java.util.ArrayList<>(editorArea.tabs()), // list files in tab order
+                () -> new ArrayList<>(editorArea.tabs()), // list files in tab order
                 () -> editorArea.selectedTab(),
                 this::activateAndFocusTab,
                 tabActions::closeTabFromSwitcher);
@@ -895,7 +923,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     // --- plugins ----------------------------------------------------------------------------------
 
     /** Injected by {@link WindowManager} before {@link #init}; shared across windows (classes load once). */
-    void setPluginManager(com.editora.plugin.PluginManager pm) {
+    void setPluginManager(PluginManager pm) {
         this.pluginManager = pm; // the per-window PluginRegistry/PluginInstaller are built in PluginCoordinator
     }
 
@@ -910,7 +938,7 @@ public class MainController implements com.editora.mcp.McpBridge {
      * The debug manager of the session the window shows: the focused one of {@link DebugCoordinator#sessions()}, or
      * this window's first manager before the coordinator is made.
      */
-    com.editora.dap.DapManager focusedDap() {
+    DapManager focusedDap() {
         return debugCoordinator == null ? dapManager : debugCoordinator.dap();
     }
 
@@ -929,7 +957,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     }
 
     /** Sets the {@link javafx.application.HostServices} used to open external links (from {@code App}). */
-    public void setHostServices(javafx.application.HostServices hostServices) {
+    public void setHostServices(HostServices hostServices) {
         this.hostServices = hostServices;
         exports.systemOpener = hostServices == null
                 ? null
@@ -1056,7 +1084,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     void onOpenFolder() {
         DirectoryChooser chooser = new DirectoryChooser();
         chooser.setTitle(tr("dialog.openFolder.title"));
-        java.io.File dir = chooser.showDialog(stage);
+        File dir = chooser.showDialog(stage);
         if (dir != null) {
             openProjectRoot(dir.toPath());
         }
@@ -1089,14 +1117,14 @@ public class MainController implements com.editora.mcp.McpBridge {
         });
         menuBar.setOnUnavailable(this::setStatus); // a grayed row chosen says why instead of running (KBD-04)
         if (stage != null) {
-            com.editora.editor.RowReasons.sayIn(stage, this::setStatus); // and so does a right-click menu's row
+            RowReasons.sayIn(stage, this::setStatus); // and so does a right-click menu's row
         }
         // An extended window has no system title bar, so the menu bar takes its place; asking the stage
         // rather than re-reading the setting means the two can never disagree for a window already built.
         topBox.getChildren()
                 .add(
                         0,
-                        stage != null && stage.getStyle() == javafx.stage.StageStyle.EXTENDED
+                        stage != null && stage.getStyle() == StageStyle.EXTENDED
                                 ? ExtendedWindow.header(menuBar.node(), stage)
                                 : menuBar.node());
         toolWindows = new ToolWindowManager(workspace, panels.editorFooter(), config, keymap);
@@ -1113,8 +1141,8 @@ public class MainController implements com.editora.mcp.McpBridge {
         exports.activeTabContent =
                 () -> tabPath(activeTab()) == null ? null : activeTab().getUserData();
         // Breadcrumb crumbs offer the same Reveal / Open Terminal as the Project tree (Reveal for local files only).
-        breadcrumb.setOnReveal((p, dir) -> revealInFileManager(p, dir, com.editora.vfs.Vfs.isLocal(p)));
-        breadcrumb.setOnOpenTerminal((p, dir) -> tabActions.openTerminalAt(p, dir, com.editora.vfs.Vfs.isLocal(p)));
+        breadcrumb.setOnReveal((p, dir) -> revealInFileManager(p, dir, Vfs.isLocal(p)));
+        breadcrumb.setOnOpenTerminal((p, dir) -> tabActions.openTerminalAt(p, dir, Vfs.isLocal(p)));
         bookmarkCoordinator.setOnChanged(panels::refreshProjectMarkersIfBuilt);
         notesCoordinator.setOnChanged(panels::refreshProjectMarkersIfBuilt);
         // Every tool window below hands ToolWindow a supplier: the panel is built on the window's first open
@@ -1180,7 +1208,7 @@ public class MainController implements com.editora.mcp.McpBridge {
         debugToolWindow =
                 WindowPanels.toolWindow("debug", ToolWindow.Side.BOTTOM, Icons::debug, debugCoordinator::view);
         debugCoordinator.setProgramTerminal(terminalCoordinator::runProgram); // Settings → Debug → in the Terminal
-        debugToolWindow.setFirstOpenShare(0.42); // stack, variables and console need rows (review C4)
+        debugToolWindow.setFirstOpenShare(0.42); // stack, variables and console need rows
         externalToolToolWindow = WindowPanels.toolWindow(
                 "externalTool",
                 "toolwindow.externalTools",
@@ -1367,7 +1395,7 @@ public class MainController implements com.editora.mcp.McpBridge {
 
     /** Toolbar run-configuration selector + its Run/Debug/Stop buttons (#765). */
     @FXML
-    javafx.scene.control.ComboBox<com.editora.config.RunConfiguration> runConfigCombo;
+    ComboBox<RunConfiguration> runConfigCombo;
 
     @FXML
     Button runConfigRunButton;
@@ -1508,7 +1536,7 @@ public class MainController implements com.editora.mcp.McpBridge {
                     this::openAndGoto,
                     () -> config.getSettings().isSearchRespectGitignore(),
                     (file, text, done) -> historyCoordinator.recordBeforeReplace(
-                            file, text, com.editora.config.HistoryRevision.REASON_LINK_UPDATE, done)));
+                            file, text, HistoryRevision.REASON_LINK_UPDATE, done)));
 
     final TerminalCoordinator terminalCoordinator = new TerminalCoordinator(coordinatorHost, new TerminalOpsHost(this));
 
@@ -1618,14 +1646,14 @@ public class MainController implements com.editora.mcp.McpBridge {
     final DoctorCoordinator doctorCoordinator = new DoctorCoordinator(coordinatorHost, new DoctorOpsHost(this));
 
     /** This window rewrote a file's notes, bookmarks or breakpoints: the other windows re-read them. */
-    void marksStored(MarkMerge.Kind kind, java.util.Map<String, ?> bucket, @Nullable String fileKey) {
+    void marksStored(MarkMerge.Kind kind, Map<String, ?> bucket, @Nullable String fileKey) {
         if (windowManager != null) {
             windowManager.broadcastMarksChanged(this, new MarkMerge.Change(kind, bucket, fileKey));
         }
         refreshMapCardGuttersIfBuilt();
     }
 
-    /** A breakpoint or a bookmark was stored: the Map cards' gutters show it (Map gaps round 3, item 1). */
+    /** A breakpoint or a bookmark was stored: the Map cards' gutters show it. */
     private void refreshMapCardGuttersIfBuilt() {
         if (projectPanel != null) {
             projectPanel.refreshCardGutters();
@@ -1645,7 +1673,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     /** True when {@code b}'s file is on the local filesystem (or untitled) — the gate for every feature
      *  that shells out to a local process (LSP/DAP/git/run/HTTP). Remote (SFTP) buffers are text-only. */
     boolean isLocalBuffer(EditorBuffer b) {
-        return b != null && com.editora.vfs.Vfs.isLocal(b.getPath());
+        return b != null && Vfs.isLocal(b.getPath());
     }
 
     // --- LSP (Language Server Protocol) integration --------------------------------------------
@@ -1657,7 +1685,7 @@ public class MainController implements com.editora.mcp.McpBridge {
 
     /** Thin LspManager diagnostics callback — delegates to {@link LspCoordinator#onDiagnostics} (kept here
      *  only to avoid an illegal forward reference at the manager's field initializer; see {@link #lspManager}). */
-    private void onLspDiagnostics(Path file, java.util.List<com.editora.text.LspDiagnostic> diagnostics) {
+    private void onLspDiagnostics(Path file, List<LspDiagnostic> diagnostics) {
         lspCoordinator.onDiagnostics(file, diagnostics);
     }
 
@@ -1690,7 +1718,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     /** Opens {@code file} (if needed) and moves the caret to a 0-based LSP line/column. */
     void openAndGoto(@Nullable Path file, int line0, int col0) {
         NavigationHistory.Location origin = navigation.navigating ? null : navigation.captureCurrent();
-        fileWorkflows.openPath(file, true); // a jump says no "Already open" (eighth review EQ5)
+        fileWorkflows.openPath(file, true); // a jump says no "Already open"
         Platform.runLater(() -> navigation.landJump(origin, file, line0, col0));
     }
 
@@ -1729,7 +1757,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     }
 
     /** command id -> the chord to show for it, in the active keymap's notation (see KeymapManager.displayChords). */
-    java.util.Map<String, String> invertBindings() {
+    Map<String, String> invertBindings() {
         return keymap.displayChords();
     }
 
@@ -1788,8 +1816,7 @@ public class MainController implements com.editora.mcp.McpBridge {
      * document insertion.
      */
     Tab addBuffer(EditorBuffer buffer, boolean select, boolean resolvePathSettings) {
-        return addBuffer(
-                buffer, select, resolvePathSettings ? null : com.editora.editorconfig.EditorConfigProperties.EMPTY);
+        return addBuffer(buffer, select, resolvePathSettings ? null : EditorConfigProperties.EMPTY);
     }
 
     /** Adds a tab with the file's {@code .editorconfig} result in hand ({@code null}: resolve it here, an
@@ -1879,7 +1906,7 @@ public class MainController implements com.editora.mcp.McpBridge {
     void onOpen() {
         FileChooser chooser = new FileChooser();
         chooser.setTitle(tr("dialog.openFile.title"));
-        java.io.File chosen = chooser.showOpenDialog(stage);
+        File chosen = chooser.showOpenDialog(stage);
         Path file = chosen == null ? null : chosen.toPath();
         if (file != null) {
             fileWorkflows.openPath(file);
@@ -2012,12 +2039,12 @@ public class MainController implements com.editora.mcp.McpBridge {
      *  {@link java.nio.file.ProviderMismatchException} when compared to a local path) and a network
      *  {@code toRealPath()} for remote files. */
     static String pathKey(Path p) {
-        return com.editora.config.PathKeys.key(p);
+        return PathKeys.key(p);
     }
 
     /** @see com.editora.config.PathKeys#canonical(Path) */
     static Path canonicalPath(Path p) {
-        return com.editora.config.PathKeys.canonical(p);
+        return PathKeys.canonical(p);
     }
 
     static void styleQuitButtonAsDanger(Alert alert, ButtonType quit) {
@@ -2147,12 +2174,12 @@ public class MainController implements com.editora.mcp.McpBridge {
      * Injected into {@link EditorBuffer#setTypstRootResolver} (preview) and {@link TypstCoordinator}
      * (export/print).
      */
-    java.nio.file.Path resolveTypstRoot(java.nio.file.Path file) {
-        java.nio.file.Path marker = com.editora.lsp.RootResolver.findMarkerRoot(file, java.util.List.of("typst.toml"));
+    Path resolveTypstRoot(Path file) {
+        Path marker = RootResolver.findMarkerRoot(file, List.of("typst.toml"));
         if (marker != null) {
             return marker;
         }
-        java.nio.file.Path root = com.editora.lsp.RootResolver.resolve(windowProjectRoot(), file, java.util.List.of());
+        Path root = RootResolver.resolve(windowProjectRoot(), file, List.of());
         return root != null ? root : file; // resolve answers null only for a null file
     }
 
@@ -2170,7 +2197,7 @@ public class MainController implements com.editora.mcp.McpBridge {
 
     /** Canonical-path key for a buffer's notes in the store (cheap; no content hashing). */
     static String noteKey(EditorBuffer buffer) {
-        return com.editora.config.PathKeys.canonicalKey(buffer.getPath());
+        return PathKeys.canonicalKey(buffer.getPath());
     }
 
     @Nullable
@@ -2201,7 +2228,7 @@ public class MainController implements com.editora.mcp.McpBridge {
         TextField field = new TextField(initial == null ? "" : initial);
         field.setPrefColumnCount(32);
         // Honor the user's configured keybindings (Emacs caret movement + basic editing) in the field.
-        com.editora.command.TextInputKeymap.install(field, keymap);
+        TextInputKeymap.install(field, keymap);
         VBox body = UiZoom.spacing(new VBox(promptLabel, field), 6);
         OverlayInput.show(
                 host, title, body, field, tr("dialog.ok"), null, () -> onAccept.accept(field.getText()), null, false);
@@ -2250,7 +2277,7 @@ public class MainController implements com.editora.mcp.McpBridge {
 
     // --- Kept for callers and tests that reach these by name; the code is in KeyDispatcherWiring ---
 
-    public void setKeyDispatcher(com.editora.command.KeyDispatcher dispatcher) {
+    public void setKeyDispatcher(KeyDispatcher dispatcher) {
         keyWiring.setKeyDispatcher(dispatcher);
     }
 
@@ -2368,8 +2395,7 @@ public class MainController implements com.editora.mcp.McpBridge {
         editCommands.startAceJumpLine();
     }
 
-    void applyTodoLineEdit(
-            java.nio.file.Path file, int line, String expectedLine, String newLine, Runnable afterApply) {
+    void applyTodoLineEdit(Path file, int line, String expectedLine, String newLine, Runnable afterApply) {
         editCommands.applyTodoLineEdit(file, line, expectedLine, newLine, afterApply);
     }
 
@@ -2389,11 +2415,11 @@ public class MainController implements com.editora.mcp.McpBridge {
         editCommands.findReplaceAllMatches();
     }
 
-    java.util.List<com.editora.editor.undo.UndoHistory.Checkpoint> undoHistoryCheckpoints() {
+    List<UndoHistory.Checkpoint> undoHistoryCheckpoints() {
         return editCommands.undoHistoryCheckpoints();
     }
 
-    void restoreUndoCheckpoint(com.editora.editor.undo.UndoHistory.Checkpoint c) {
+    void restoreUndoCheckpoint(UndoHistory.Checkpoint c) {
         editCommands.restoreUndoCheckpoint(c);
     }
 
@@ -2409,7 +2435,7 @@ public class MainController implements com.editora.mcp.McpBridge {
         editCommands.showReplace();
     }
 
-    void withMultiCaret(java.util.function.Consumer<EditorBuffer> action) {
+    void withMultiCaret(Consumer<EditorBuffer> action) {
         editCommands.withMultiCaret(action);
     }
 
@@ -2530,7 +2556,7 @@ public class MainController implements com.editora.mcp.McpBridge {
         viewModes.setExpertMode(on);
     }
 
-    public void zoomFromWheel(javafx.scene.input.ScrollEvent e) {
+    public void zoomFromWheel(ScrollEvent e) {
         viewModes.zoomFromWheel(e);
     }
 
@@ -2553,7 +2579,7 @@ public class MainController implements com.editora.mcp.McpBridge {
         return fileOpens.openBackgroundBuffer(target);
     }
 
-    void openBackgroundBufferAsync(Path target, java.util.function.Consumer<@Nullable EditorBuffer> done) {
+    void openBackgroundBufferAsync(Path target, Consumer<@Nullable EditorBuffer> done) {
         fileOpens.openBackgroundBufferAsync(target, done);
     }
 
@@ -2600,7 +2626,7 @@ public class MainController implements com.editora.mcp.McpBridge {
 
     // --- Kept for callers and tests that reach these by name; the code is in WindowBufferWiring ---
 
-    static String httpRunTooltip(com.editora.command.KeymapManager keymap) {
+    static String httpRunTooltip(KeymapManager keymap) {
         return WindowBufferWiring.httpRunTooltip(keymap);
     }
 
@@ -2804,11 +2830,11 @@ public class MainController implements com.editora.mcp.McpBridge {
         projectActions.onProjectFileDeleted(path);
     }
 
-    void onProjectFileDeleted(Path path, java.util.function.Predicate<EditorBuffer> discardApproved) {
+    void onProjectFileDeleted(Path path, Predicate<EditorBuffer> discardApproved) {
         projectActions.onProjectFileDeleted(path, discardApproved);
     }
 
-    void removeProjectFileLocal(Path path, java.util.function.Predicate<EditorBuffer> discardApproved) {
+    void removeProjectFileLocal(Path path, Predicate<EditorBuffer> discardApproved) {
         projectActions.removeProjectFileLocal(path, discardApproved);
     }
 

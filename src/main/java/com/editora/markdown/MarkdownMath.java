@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.Set;
 
 import org.commonmark.Extension;
+import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.CustomBlock;
 import org.commonmark.node.CustomNode;
+import org.commonmark.node.FencedCodeBlock;
 import org.commonmark.node.Node;
 import org.commonmark.parser.Parser;
 import org.commonmark.parser.SourceLine;
@@ -237,17 +239,17 @@ public final class MarkdownMath {
     /** Replaces every {@code ```math} fence under {@code document} by a {@link Block} (GitHub's spelling of
      *  a display formula: nothing inside a fence is ever Markdown, so nothing needs escaping). */
     static Node mathFences(Node document) {
-        java.util.List<org.commonmark.node.FencedCodeBlock> fences = new ArrayList<>();
-        document.accept(new org.commonmark.node.AbstractVisitor() {
+        List<FencedCodeBlock> fences = new ArrayList<>();
+        document.accept(new AbstractVisitor() {
             @Override
-            public void visit(org.commonmark.node.FencedCodeBlock fence) {
+            public void visit(FencedCodeBlock fence) {
                 String info = fence.getInfo() == null ? "" : fence.getInfo().strip();
                 if (info.split("\\s+", 2)[0].equalsIgnoreCase("math")) {
                     fences.add(fence);
                 }
             }
         });
-        for (org.commonmark.node.FencedCodeBlock fence : fences) {
+        for (FencedCodeBlock fence : fences) {
             Block block = new Block(
                     fence.getLiteral() == null ? "" : fence.getLiteral().strip());
             block.setSourceSpans(fence.getSourceSpans());

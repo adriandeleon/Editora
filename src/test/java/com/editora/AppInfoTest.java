@@ -1,5 +1,14 @@
 package com.editora;
 
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+import com.editora.process.ProcessRunner;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,8 +68,8 @@ class AppInfoTest {
 
     // --- the dev-build git identity: never on the caller's thread, never in the wrong repository ---
 
-    private static com.editora.process.ProcessRunner.Result result(int exit, String out) {
-        return new com.editora.process.ProcessRunner.Result(exit, out, "");
+    private static ProcessRunner.Result result(int exit, String out) {
+        return new ProcessRunner.Result(exit, out, "");
     }
 
     /**
@@ -70,10 +79,10 @@ class AppInfoTest {
      */
     @Test
     void aGitLookupNeverRunsOnTheThreadThatAsksForIt() throws Exception {
-        var release = new java.util.concurrent.CountDownLatch(1);
-        var ranOn = new java.util.concurrent.atomic.AtomicReference<Thread>();
+        var release = new CountDownLatch(1);
+        var ranOn = new AtomicReference<Thread>();
 
-        java.util.concurrent.CompletableFuture<String> lookup = AppInfo.lookup(() -> {
+        CompletableFuture<String> lookup = AppInfo.lookup(() -> {
             ranOn.set(Thread.currentThread());
             try {
                 release.await(); // a git that has not answered yet
@@ -86,7 +95,7 @@ class AppInfoTest {
         assertFalse(lookup.isDone(), "the caller got its answer-in-waiting back without waiting");
         assertEquals("", lookup.getNow(""), "which reads as 'not known yet' to a non-blocking caller");
         release.countDown();
-        assertEquals("abc1234", lookup.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals("abc1234", lookup.get(10, TimeUnit.SECONDS));
         assertTrue(ranOn.get() != Thread.currentThread() && ranOn.get().isDaemon());
     }
 
@@ -97,8 +106,8 @@ class AppInfoTest {
                 AppInfo.lookup(() -> {
                             throw new IllegalStateException("git blew up");
                         })
-                        .get(10, java.util.concurrent.TimeUnit.SECONDS));
-        assertEquals("", AppInfo.lookup(() -> null).get(10, java.util.concurrent.TimeUnit.SECONDS));
+                        .get(10, TimeUnit.SECONDS));
+        assertEquals("", AppInfo.lookup(() -> null).get(10, TimeUnit.SECONDS));
     }
 
     @Test
@@ -125,20 +134,18 @@ class AppInfoTest {
      * directory, so an editor started from inside some other repository reported that repository's commit.
      */
     @Test
-    void gitIsAskedAboutTheBuildsOwnCheckoutNotTheLaunchDirectory(
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        java.nio.file.Path classes = java.nio.file.Files.createDirectories(dir.resolve("target/classes"));
-        java.nio.file.Path jar = java.nio.file.Files.createFile(dir.resolve("target/editora.jar"));
-        java.nio.file.Path runtime = java.nio.file.Files.createDirectories(dir.resolve("image/lib/runtime"));
+    void gitIsAskedAboutTheBuildsOwnCheckoutNotTheLaunchDirectory(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws Exception {
+        Path classes = Files.createDirectories(dir.resolve("target/classes"));
+        Path jar = Files.createFile(dir.resolve("target/editora.jar"));
+        Path runtime = Files.createDirectories(dir.resolve("image/lib/runtime"));
 
         // A dev run: the exploded classes directory.
         assertEquals(classes, AppInfo.checkoutDir(classes.toUri().toURL(), runtime.toString()));
         // A jar: the folder that holds it.
         assertEquals(jar.getParent(), AppInfo.checkoutDir(jar.toUri().toURL(), runtime.toString()));
         // A jlinked image keeps its classes in jrt:, so fall back to the bundled runtime's directory.
-        assertEquals(
-                runtime,
-                AppInfo.checkoutDir(java.net.URI.create("jrt:/com.editora").toURL(), runtime.toString()));
+        assertEquals(runtime, AppInfo.checkoutDir(URI.create("jrt:/com.editora").toURL(), runtime.toString()));
         assertEquals(runtime, AppInfo.checkoutDir(null, runtime.toString()));
         // Nothing usable: no directory, so git is never run.
         assertEquals(null, AppInfo.checkoutDir(null, null));
@@ -150,10 +157,10 @@ class AppInfoTest {
         // Whatever this checkout is, the non-blocking accessor returns immediately; once the lookup has
         // finished, it reports exactly the lookup's answer (cached — one lookup per process).
         assertEquals(AppInfo.gitCommitAsync(), AppInfo.gitCommitAsync());
-        String commit = AppInfo.gitCommitAsync().get(60, java.util.concurrent.TimeUnit.SECONDS);
+        String commit = AppInfo.gitCommitAsync().get(60, TimeUnit.SECONDS);
         assertEquals(commit, AppInfo.gitCommit());
         assertTrue(commit.isEmpty() || commit.matches("[0-9a-f]{4,40}"), commit);
-        String branch = AppInfo.gitBranchAsync().get(60, java.util.concurrent.TimeUnit.SECONDS);
+        String branch = AppInfo.gitBranchAsync().get(60, TimeUnit.SECONDS);
         assertEquals(branch, AppInfo.gitBranch());
     }
 

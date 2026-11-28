@@ -1,5 +1,6 @@
 package com.editora.git;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -9,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The working tree's changes as the Map's Changes card reads them: a patch split file by file (round 2). */
+/** The working tree's changes as the Map's Changes card reads them: a patch split file by file. */
 class GitChangesTest {
 
     private static final String PATCH = String.join(
@@ -106,7 +107,7 @@ class GitChangesTest {
         assertTrue(big.truncated());
         assertEquals(GitChanges.MAX_LINES + 10, big.added(), "the count stays whole");
 
-        List<GitChanges.FileDiff> many = new java.util.ArrayList<>();
+        List<GitChanges.FileDiff> many = new ArrayList<>();
         for (int i = 0; i < GitChanges.MAX_FILES + 1; i++) {
             many.add(GitChanges.untracked(String.format("f%04d", i), "x\n", false));
         }

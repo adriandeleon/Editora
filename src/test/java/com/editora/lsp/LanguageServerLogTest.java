@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Handler;
+import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
@@ -14,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A server's own warnings reach the log the Debug Log shows (shell review C2): bash-language-server reports a
+ * A server's own warnings reach the log the Debug Log shows: bash-language-server reports a
  * missing ShellCheck only as a {@code window/logMessage} warning, which used to be logged at FINE and dropped.
  */
 class LanguageServerLogTest {
@@ -49,7 +50,7 @@ class LanguageServerLogTest {
             assertEquals(
                     List.of("[bash] ShellCheck: disabling linting as no executable was found at path 'shellcheck'"),
                     records.stream()
-                            .filter(r -> r.getLevel().intValue() >= java.util.logging.Level.INFO.intValue())
+                            .filter(r -> r.getLevel().intValue() >= Level.INFO.intValue())
                             .map(LogRecord::getMessage)
                             .toList());
         } finally {
@@ -110,7 +111,7 @@ class LanguageServerLogTest {
 
             assertEquals(2, session.workspaceCompletionFailures());
             List<String> info = records.stream()
-                    .filter(r -> r.getLevel().intValue() >= java.util.logging.Level.INFO.intValue())
+                    .filter(r -> r.getLevel().intValue() >= Level.INFO.intValue())
                     .map(LogRecord::getMessage)
                     .toList();
             assertEquals(

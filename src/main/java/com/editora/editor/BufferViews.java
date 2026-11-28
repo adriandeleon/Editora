@@ -1,8 +1,12 @@
 package com.editora.editor;
 
 import java.util.List;
+import java.util.Objects;
 
+import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
@@ -97,7 +101,7 @@ final class BufferViews {
     }
     /** Applies the editor font, overriding the stylesheet defaults. */
     void setFont(String family, int size) {
-        if (b.fontApplied && java.util.Objects.equals(family, b.fontFamily) && size == b.fontSize) {
+        if (b.fontApplied && Objects.equals(family, b.fontFamily) && size == b.fontSize) {
             return; // unchanged: skip the area-wide restyle + the ruler re-measure (a forced VirtualFlow layout)
         }
         b.fontApplied = true;
@@ -198,7 +202,7 @@ final class BufferViews {
      * results tree is unaffected. Called by the controller on tab selection.
      */
     void onTabShown() {
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             b.area.requestLayout();
             if (b.area2 != null) {
                 b.area2.requestLayout();
@@ -240,7 +244,7 @@ final class BufferViews {
      */
     private void startWrapRemeasure() {
         List<CodeArea> areas = b.area2 == null ? List.of(b.area) : List.of(b.area, b.area2);
-        wrapRemeasure = new javafx.animation.AnimationTimer() {
+        wrapRemeasure = new AnimationTimer() {
             private int areaIndex;
             private int next;
 
@@ -265,7 +269,7 @@ final class BufferViews {
                     // out itself. A cell the flow placed with a width it measured before wrap was on (one it shows
                     // again after scrolling back, say) would keep that width, and with it the whole view's.
                     for (Node box : target.lookupAll(".paragraph-box")) {
-                        if (box instanceof javafx.scene.Parent cell) {
+                        if (box instanceof Parent cell) {
                             cell.requestLayout();
                         }
                     }

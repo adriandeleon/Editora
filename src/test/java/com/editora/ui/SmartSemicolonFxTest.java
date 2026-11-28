@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.application.Platform;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.editor.EditorBuffer;
@@ -59,7 +60,7 @@ class SmartSemicolonFxTest {
                 asked.set(new int[] {line, character});
                 // Answer on a LATER pulse, as LspManager always does — the correction is only valid once
                 // the semicolon has actually landed, and a synchronous answer arrives before it has.
-                javafx.application.Platform.runLater(() -> cb.accept(target));
+                Platform.runLater(() -> cb.accept(target));
             });
             return b;
         });

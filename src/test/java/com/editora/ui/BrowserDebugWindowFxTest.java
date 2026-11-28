@@ -1,11 +1,17 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.stream.LongStream;
+
+import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.BrowserLaunch;
@@ -52,7 +58,7 @@ class BrowserDebugWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in node is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in node is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -121,7 +127,7 @@ class BrowserDebugWindowFxTest {
     }
 
     private static void await(String what, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(20));
+        Await.until(condition, what, Duration.ofSeconds(20));
     }
 
     private void run(String command) throws Exception {
@@ -131,7 +137,7 @@ class BrowserDebugWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
@@ -195,7 +201,7 @@ class BrowserDebugWindowFxTest {
     @Test
     void aBrowserJsDebugGivesUpOnIsSaidInsteadOfEndingWithNothing() throws Exception {
         open(script);
-        adapter.launchGate = new java.util.concurrent.CompletableFuture<>(); // js-debug still waits for the browser
+        adapter.launchGate = new CompletableFuture<>(); // js-debug still waits for the browser
         try {
             run("debug.browser");
             awaitPrompt();
@@ -212,7 +218,7 @@ class BrowserDebugWindowFxTest {
             await("ended", () -> !call(manager::isActive));
             String said = status();
             assertTrue(
-                    java.util.stream.LongStream.rangeClosed(0, 20)
+                    LongStream.rangeClosed(0, 20)
                             .anyMatch(seconds -> tr("status.debug.error", tr("debug.error.browserNotReady", seconds))
                                     .equals(said)),
                     said);

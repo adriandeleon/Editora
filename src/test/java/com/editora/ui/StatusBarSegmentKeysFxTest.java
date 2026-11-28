@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The status bar's built-in segments — the Python interpreter among them — are buttons a keyboard and a screen
- * reader reach, as a plugin's segment already was: they were mouse-only labels (Python review 2, C112).
+ * reader reach, as a plugin's segment already was: they were mouse-only labels.
  */
 @Tag("fx")
 class StatusBarSegmentKeysFxTest {

@@ -99,6 +99,6 @@ class MarkdownFoldRegionsTest {
     @Test
     void listLookalikesInCodeDoNotFold() {
         String text = "```\n- a\n  b\n> q\n> r\n```\n";
-        assertEquals(java.util.List.of(new FoldRegions.Region(0, 5)), FoldRegions.detect(text, "markdown"));
+        assertEquals(List.of(new FoldRegions.Region(0, 5)), FoldRegions.detect(text, "markdown"));
     }
 }

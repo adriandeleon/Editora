@@ -11,6 +11,7 @@ import javafx.application.Platform;
 import com.editora.perf.BlockingSites;
 import com.editora.process.ConfiguredCommand;
 import com.editora.run.ProgramArgs;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -74,10 +75,7 @@ class ConfiguredCommandOffFxTest {
         Path tool = Files.writeString(
                 Files.createDirectories(dir.resolve("Other Tools")).resolve("dot"), "x");
         String raw = tool.toString();
-        var settings = new com.fasterxml.jackson.databind.ObjectMapper()
-                .createObjectNode()
-                .put("dotPath", raw)
-                .put("plain", "word");
+        var settings = new ObjectMapper().createObjectNode().put("dotPath", raw).put("plain", "word");
         ConfiguredCommand.prepareAllIn(settings); // off the FX thread, as the prefetch does
         listen();
         assertEquals(List.of(raw), FxTestSupport.callOnFx(() -> ProgramArgs.commandLine(raw)));

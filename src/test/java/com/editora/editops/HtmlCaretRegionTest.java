@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Where the caret is in a page, for the snippets offered there (HTML review B5/C4). */
+/** Where the caret is in a page, for the snippets offered there. */
 class HtmlCaretRegionTest {
 
     @Test
@@ -76,7 +76,7 @@ class HtmlCaretRegionTest {
         return HtmlCaretRegion.before(text::substring, text.length());
     }
 
-    /** A long inline script read from its middle looked like markup (HTML review 2 E112). */
+    /** A long inline script read from its middle looked like markup. */
     @Test
     void theWindowOfALongScriptIsReadFromTheScriptsStartTag() {
         String code = "for (var i = 0; i<n; i++) { total += i; }\n".repeat(1_000);

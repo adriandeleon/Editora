@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Opt-in probe against the real typescript-language-server and TypeScript (review E12): a JavaScript file in a
+ * Opt-in probe against the real typescript-language-server and TypeScript: a JavaScript file in a
  * small Node project gets a diagnostic from the server Editora starts the way it always does. A TypeScript
  * release without {@code tsserver.js} (TypeScript 7) broke every JavaScript file for months with nothing in the
  * suite to notice; the CI {@code node-probes} job installs {@code typescript@6} + {@code

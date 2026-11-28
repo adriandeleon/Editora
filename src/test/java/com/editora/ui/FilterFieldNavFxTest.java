@@ -1,7 +1,9 @@
 package com.editora.ui;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ListView;
 import javafx.scene.control.SelectionMode;
@@ -42,7 +44,7 @@ class FilterFieldNavFxTest {
     }
 
     /** A shown stage holding the field over its results, with the field focused. */
-    private static Scene shown(TextField field, javafx.scene.Node results) {
+    private static Scene shown(TextField field, Node results) {
         Stage stage = new Stage();
         Scene scene = new Scene(new VBox(field, results), 300, 300);
         stage.setScene(scene);
@@ -147,7 +149,7 @@ class FilterFieldNavFxTest {
             press(field, KeyCode.N, true);
             press(field, KeyCode.N, true);
 
-            assertEquals(java.util.List.of(1), tree.getSelectionModel().getSelectedIndices());
+            assertEquals(List.of(1), tree.getSelectionModel().getSelectedIndices());
         });
     }
 

@@ -5,11 +5,15 @@ import java.util.function.Consumer;
 
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.editor.debug.DebugValuePresenter;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -55,11 +59,11 @@ final class ValuePopups {
         TextField field = new TextField(initial == null ? "" : initial);
         field.setPrefColumnCount(32);
         DebugCompletion.attach(field, completionSource(false));
-        com.editora.command.TextInputKeymap.installShared(field);
+        TextInputKeymap.installShared(field);
         OverlayInput.show(
                 d.host.overlayHost(),
                 title,
-                UiZoom.spacing(new javafx.scene.layout.VBox(promptLabel, field), 6),
+                UiZoom.spacing(new VBox(promptLabel, field), 6),
                 field,
                 tr("dialog.ok"),
                 null,
@@ -75,42 +79,41 @@ final class ValuePopups {
      * What the editors show a value with: the {@link #valuePopup} (a popup window and two menus of its own),
      * made the first time a value is shown, not with every editor of a window that may never debug.
      */
-    final com.editora.editor.debug.DebugValuePresenter valuePresenter =
-            new com.editora.editor.debug.DebugValuePresenter() {
-                @Override
-                public void show(org.fxmisc.richtext.CodeArea area, String expr, double x, double y, boolean key) {
-                    valuePopup().show(area, expr, x, y, key);
-                }
+    final DebugValuePresenter valuePresenter = new DebugValuePresenter() {
+        @Override
+        public void show(CodeArea area, String expr, double x, double y, boolean key) {
+            valuePopup().show(area, expr, x, y, key);
+        }
 
-                @Override
-                public void showEvaluated(org.fxmisc.richtext.CodeArea area, String expr, double x, double y) {
-                    valuePopup().showEvaluated(area, expr, x, y);
-                }
+        @Override
+        public void showEvaluated(CodeArea area, String expr, double x, double y) {
+            valuePopup().showEvaluated(area, expr, x, y);
+        }
 
-                @Override
-                public void hide() {
-                    if (valuePopup != null) {
-                        valuePopup.hide();
-                    }
-                }
+        @Override
+        public void hide() {
+            if (valuePopup != null) {
+                valuePopup.hide();
+            }
+        }
 
-                @Override
-                public void mouseLeft() {
-                    if (valuePopup != null) {
-                        valuePopup.mouseLeft();
-                    }
-                }
+        @Override
+        public void mouseLeft() {
+            if (valuePopup != null) {
+                valuePopup.mouseLeft();
+            }
+        }
 
-                @Override
-                public boolean mouseInside() {
-                    return valuePopup != null && valuePopup.mouseInside();
-                }
+        @Override
+        public boolean mouseInside() {
+            return valuePopup != null && valuePopup.mouseInside();
+        }
 
-                @Override
-                public boolean isShowing() {
-                    return valuePopup != null && valuePopup.isShowing();
-                }
-            };
+        @Override
+        public boolean isShowing() {
+            return valuePopup != null && valuePopup.isShowing();
+        }
+    };
 
     /** The hover / Show Value at Caret popup, shared by this window's editors. */
     DebugValuePopup valuePopup() {
@@ -148,7 +151,7 @@ final class ValuePopups {
                 }
 
                 @Override
-                public void pin(org.fxmisc.richtext.CodeArea area, int line, String expression) {
+                public void pin(CodeArea area, int line, String expression) {
                     EditorBuffer[] owner = new EditorBuffer[1];
                     d.host.forEachBuffer(b -> {
                         if (owner[0] == null && (b.getArea() == area || b.getFocusedArea() == area)) {

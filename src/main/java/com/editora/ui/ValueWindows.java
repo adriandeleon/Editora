@@ -4,10 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.stage.Window;
+
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.editor.debug.DebugExpressions;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -127,16 +130,14 @@ final class ValueWindows {
         if (b != null) {
             var area = b.getFocusedArea();
             String selected = area.getSelectedText();
-            initial = selected != null && !selected.isBlank()
-                    ? selected.strip()
-                    : com.editora.editor.debug.DebugExpressions.atCaret(area);
+            initial = selected != null && !selected.isBlank() ? selected.strip() : DebugExpressions.atCaret(area);
         }
         openEvaluateWindow(initial);
     }
 
     /** Opens an Evaluate window with {@code initial} as its expression (null: the field as it was). */
     DebugEvaluateWindow openEvaluateWindow(@Nullable String initial) {
-        javafx.stage.Window owner = d.host.window();
+        Window owner = d.host.window();
         DebugEvaluateWindow window = null;
         int open = 0;
         for (DebugEvaluateWindow w : evaluateWindows) {

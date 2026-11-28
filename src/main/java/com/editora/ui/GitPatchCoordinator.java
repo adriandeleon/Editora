@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.git.GitFormat;
 import com.editora.git.GitService;
 import com.editora.git.PatchOutcome;
+import com.editora.perf.OffFx;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -111,7 +113,7 @@ final class GitPatchCoordinator {
         EditorBuffer.DiskSnapshot loaded = active.diskSnapshot();
         // Whether the tab holds a patch is a parse of its text, and its file is read: off the FX thread
         // (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 PATCH_CHECK_SITE,
                 () -> isPatch(title, content)
                         ? tabPatch(readSmall(path), edited, diskMoved(path, loaded), content, ending, charset)
@@ -162,9 +164,7 @@ final class GitPatchCoordinator {
         }
         // Only an edit is to blame for the lost endings: an unedited tab that differs from its file was read
         // before the file changed on disk, and says that instead.
-        boolean lost = disk != null
-                && edited
-                && LineEndings.mixed(new String(disk, java.nio.charset.StandardCharsets.ISO_8859_1));
+        boolean lost = disk != null && edited && LineEndings.mixed(new String(disk, StandardCharsets.ISO_8859_1));
         return new TabPatch(patchBytes(content, ending, charset), lost, disk != null && !edited && diskMoved);
     }
 
@@ -285,7 +285,7 @@ final class GitPatchCoordinator {
         // git patches the files on disk: an unsaved edit of one of them would be left behind, then conflict
         // with the patched file on its next save.
         if (writesFiles) {
-            com.editora.perf.OffFx.then( // the paths are a parse of the patch: off the FX thread (PERF-01)
+            OffFx.then( // the paths are a parse of the patch: off the FX thread (PERF-01)
                     PATCH_CHECK_SITE,
                     () -> touchedPaths(patch),
                     paths -> git.saveUnsaved(
@@ -396,13 +396,11 @@ final class GitPatchCoordinator {
      */
     static List<String> touchedPaths(byte[] patch) {
         Set<String> paths = new LinkedHashSet<>();
-        String text = new String(patch, java.nio.charset.StandardCharsets.ISO_8859_1); // paths are bytes: keep them
+        String text = new String(patch, StandardCharsets.ISO_8859_1); // paths are bytes: keep them
         for (PatchParser.FilePatch file : PatchParser.parse(text)) {
             for (String path : new String[] {file.oldPath(), file.newPath()}) {
                 if (path != null && !path.isBlank() && !"/dev/null".equals(path)) {
-                    paths.add(new String(
-                            path.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1),
-                            java.nio.charset.StandardCharsets.UTF_8));
+                    paths.add(new String(path.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
                 }
             }
         }

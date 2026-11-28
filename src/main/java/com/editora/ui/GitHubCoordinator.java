@@ -1,38 +1,70 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
+import javafx.stage.Window;
+import javafx.util.StringConverter;
 
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.Settings;
 import com.editora.diff.PatchParser;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
+import com.editora.git.GitRemotes;
 import com.editora.git.GitService;
+import com.editora.git.SshHosts;
 import com.editora.github.ChecksParser;
 import com.editora.github.ChecksPoll;
+import com.editora.github.GhInvocation;
+import com.editora.github.GhVersion;
 import com.editora.github.GitHubListQuery;
 import com.editora.github.GitHubRemote;
 import com.editora.github.GitHubService;
+import com.editora.github.IssueListParser;
 import com.editora.github.PrCreateArgs;
 import com.editora.github.PrDraft;
+import com.editora.github.PrFilesParser;
+import com.editora.github.PrLineDraft;
 import com.editora.github.PrListParser;
 import com.editora.github.PrReviewArgs;
+import com.editora.github.PrReviewSummary;
+import com.editora.github.PrThreads;
 import com.editora.github.PrViewParser;
+import com.editora.github.PrViewed;
+import com.editora.github.RepoViewParser;
 import com.editora.github.RunListParser;
+import com.editora.perf.AfterFirstPaint;
+import com.editora.process.ProcessRunner;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -75,13 +107,13 @@ final class GitHubCoordinator {
         void toggleGitHubWindow();
 
         /** (Slice 3) Pushes the active PR's CI-check roll-up to the status bar (null = hide). */
-        void setStatusBarChecks(com.editora.github.ChecksParser.@Nullable ChecksSummary summary);
+        void setStatusBarChecks(ChecksParser.@Nullable ChecksSummary summary);
 
         /** Opens the PR review overview as a selected editor tab. */
-        void addReviewTab(com.editora.editor.TabContent pane);
+        void addReviewTab(TabContent pane);
 
         /** Selects the already-open tab whose content is {@code pane}; {@code false} when it isn't open. */
-        boolean selectTabOf(com.editora.editor.TabContent pane);
+        boolean selectTabOf(TabContent pane);
 
         /** Re-fetches the GitHub panel's current segment (after a rerun/cancel changes run state). */
         void reloadGitHubPanel();
@@ -120,15 +152,12 @@ final class GitHubCoordinator {
         }
 
         @Override
-        public void gh(
-                Path dir,
-                com.editora.github.GhInvocation call,
-                Consumer<com.editora.process.ProcessRunner.Result> done) {
+        public void gh(Path dir, GhInvocation call, Consumer<ProcessRunner.Result> done) {
             service.prThreads(dir, call, done);
         }
 
         @Override
-        public void installKeys(javafx.scene.control.TextInputControl control) {
+        public void installKeys(TextInputControl control) {
             TextInputKeymap.install(control, ops.keymap());
         }
 
@@ -170,7 +199,7 @@ final class GitHubCoordinator {
 
     private long activityRetryAtNanos;
     private int activityRetries;
-    private final javafx.animation.PauseTransition activityRetry = new javafx.animation.PauseTransition();
+    private final PauseTransition activityRetry = new PauseTransition();
 
     private static final int MAX_ACTIVITY_RETRIES = 4;
     /** The first automatic retry's delay; each later one doubles it. (A field so a test need not wait.) */
@@ -186,7 +215,7 @@ final class GitHubCoordinator {
     record ReviewKey(Path dir, int number) {}
 
     /** Open PR review tabs, keyed by repository + PR number (one tab per PR; re-review refreshes it). */
-    private final java.util.Map<ReviewKey, PrReviewPane> reviewPanes = new java.util.HashMap<>();
+    private final Map<ReviewKey, PrReviewPane> reviewPanes = new HashMap<>();
 
     /**
      * The repository the tool window's rows were listed from. A row carries only a PR number / run id, so its
@@ -257,7 +286,7 @@ final class GitHubCoordinator {
     }
 
     /** How many {@code gh} calls are queued or running — for a busy indicator ({@code greaterThan(0)}). */
-    javafx.beans.property.ReadOnlyIntegerProperty callsInFlightProperty() {
+    ReadOnlyIntegerProperty callsInFlightProperty() {
         return service.activeCallsProperty();
     }
 
@@ -292,7 +321,7 @@ final class GitHubCoordinator {
         } else {
             // The gh probe is a process; at startup it waits for the first painted frame so it does not
             // compete with the file load. Until then the surfaces stay gated as "not found".
-            com.editora.perf.AfterFirstPaint.run(() -> service.detect(apply));
+            AfterFirstPaint.run(() -> service.detect(apply));
         }
     }
 
@@ -420,9 +449,9 @@ final class GitHubCoordinator {
             remoteUrls = previous;
             git.service().remotes(root, remotes -> {
                 if (root.equals(remoteCheckedRoot)) { // still the current root
-                    List<String> urls = new java.util.ArrayList<>();
-                    List<String> names = new java.util.ArrayList<>();
-                    for (com.editora.git.GitRemotes.Remote remote : remotes) {
+                    List<String> urls = new ArrayList<>();
+                    List<String> names = new ArrayList<>();
+                    for (GitRemotes.Remote remote : remotes) {
                         urls.add(remote.fetchUrl());
                         urls.add(remote.pushUrl());
                         names.add(remote.name());
@@ -571,7 +600,7 @@ final class GitHubCoordinator {
         // Their last answers stand until the new ones arrive, so an open tool window is not closed meanwhile.
         remoteStale = true;
         activityStale = true;
-        com.editora.git.SshHosts.invalidate(); // an edited ~/.ssh/config, or a slow ssh answered for: ask again
+        SshHosts.invalidate(); // an edited ~/.ssh/config, or a slow ssh answered for: ask again
         ifEnabled(() -> service.detect(a -> {
             applyGating();
             host.setStatus(
@@ -594,7 +623,7 @@ final class GitHubCoordinator {
      */
     void repositoryChanged(Path root, String branch) {
         String now = branch == null ? "" : branch;
-        boolean sameRoot = java.util.Objects.equals(root, seenRoot);
+        boolean sameRoot = Objects.equals(root, seenRoot);
         if (sameRoot && now.equals(seenBranch)) {
             return;
         }
@@ -663,7 +692,7 @@ final class GitHubCoordinator {
                         r -> {
                             if (r.ok()) {
                                 host.setStatus(tr("status.github.checkedOut", number));
-                                javafx.application.Platform.runLater(ops::checkExternalChanges);
+                                Platform.runLater(ops::checkExternalChanges);
                                 refreshChecks(dir); // the checked-out branch's PR may have CI checks
                             } else {
                                 ghError(tr("status.github.checkoutFailed"), r.message());
@@ -697,8 +726,7 @@ final class GitHubCoordinator {
      * The {@code gh} calls of the load of each pull request's review that is in flight: a newer load of the same
      * pull request (Refresh pressed again) kills them, so repeated presses do not pile up downloads.
      */
-    private final java.util.Map<ReviewKey, List<com.editora.process.ProcessRunner.Cancellation>> reviewLoads =
-            new java.util.HashMap<>();
+    private final Map<ReviewKey, List<ProcessRunner.Cancellation>> reviewLoads = new HashMap<>();
 
     /**
      * Fetches the PR's metadata, then its diff, then opens the review tab. The order matters: a review from the tab
@@ -711,14 +739,14 @@ final class GitHubCoordinator {
      */
     private void doPrDiff(Path dir, int number) {
         ReviewKey key = new ReviewKey(dir, number);
-        List<com.editora.process.ProcessRunner.Cancellation> previous = reviewLoads.remove(key);
+        List<ProcessRunner.Cancellation> previous = reviewLoads.remove(key);
         if (previous != null) {
-            previous.forEach(com.editora.process.ProcessRunner.Cancellation::cancel);
+            previous.forEach(ProcessRunner.Cancellation::cancel);
         }
-        List<com.editora.process.ProcessRunner.Cancellation> calls = new java.util.ArrayList<>();
+        List<ProcessRunner.Cancellation> calls = new ArrayList<>();
         reviewLoads.put(key, calls);
         // A step that lands after a newer load (or the tab's closing) took over starts nothing more.
-        java.util.function.BooleanSupplier current = () -> reviewLoads.get(key) == calls;
+        BooleanSupplier current = () -> reviewLoads.get(key) == calls;
         calls.add(service.prView(dir, number, view -> {
             if (current.getAsBoolean()) {
                 calls.add(service.prDiff(dir, number, res -> {
@@ -735,7 +763,7 @@ final class GitHubCoordinator {
             Path dir,
             int number,
             ReviewKey key,
-            List<com.editora.process.ProcessRunner.Cancellation> calls,
+            List<ProcessRunner.Cancellation> calls,
             GitHubService.PrViewResult view,
             GitHubService.DiffResult res) {
         String detailError = view.detail() == null ? failureLine(tr("github.review.detailFailed"), view.error()) : "";
@@ -743,7 +771,7 @@ final class GitHubCoordinator {
             // A diff cut off at the capture limit lost its last files: the tab and the status bar say so.
             String cut = res.truncated() ? tr("status.github.diffCannotShowAll") : "";
             confirmHeadThenOpen(dir, number, key, calls, view.detail(), res.files(), cut, detailError, res.truncated());
-        } else if (com.editora.github.PrFilesParser.diffTooLarge(res.error())) {
+        } else if (PrFilesParser.diffTooLarge(res.error())) {
             // GitHub refuses the whole diff above 300 files / 20,000 lines; the files API still lists
             // every file with its own hunks, so the review opens from that and says so.
             host.setStatus(tr("status.github.prDiffFallback", number));
@@ -778,7 +806,7 @@ final class GitHubCoordinator {
             Path dir,
             int number,
             ReviewKey key,
-            List<com.editora.process.ProcessRunner.Cancellation> calls,
+            List<ProcessRunner.Cancellation> calls,
             PrViewParser.@Nullable PrDetail detail,
             List<PatchParser.FilePatch> files,
             String diffNotice,
@@ -833,13 +861,13 @@ final class GitHubCoordinator {
     }
 
     /** What the review tab says when its files came from the files API instead of {@code gh pr diff}. */
-    static String fallbackNotice(com.editora.github.PrFilesParser.Result files) {
+    static String fallbackNotice(PrFilesParser.Result files) {
         String notice = tr("github.review.fallback");
         if (files.withoutPatch() > 0) {
             notice += " " + tr("github.review.fallbackNoPatch", files.withoutPatch());
         }
         if (files.capped()) {
-            notice += " " + tr("github.review.fallbackCapped", com.editora.github.PrFilesParser.API_FILE_LIMIT);
+            notice += " " + tr("github.review.fallbackCapped", PrFilesParser.API_FILE_LIMIT);
         }
         return notice;
     }
@@ -921,14 +949,13 @@ final class GitHubCoordinator {
     /** Reads which files you viewed and your last reviewed commit, and shows them in {@code pane}. */
     private void loadViewed(ReviewKey key, PrReviewPane pane) {
         PrViewParser.PrDetail d = pane.detail();
-        com.editora.github.GhInvocation call =
-                d == null ? null : com.editora.github.PrViewed.read(d.url(), key.number());
+        GhInvocation call = d == null ? null : PrViewed.read(d.url(), key.number());
         if (call == null) {
             return;
         }
         service.prThreads(key.dir(), call, r -> {
             if (r.exit() == 0) {
-                pane.setViewed(com.editora.github.PrViewed.parse(r.out()));
+                pane.setViewed(PrViewed.parse(r.out()));
             }
         });
     }
@@ -936,15 +963,14 @@ final class GitHubCoordinator {
     /** Marks {@code path} viewed or not on GitHub, then reads the state again (GitHub's answer is what shows). */
     private void markViewed(ReviewKey key, PrReviewPane pane, String path, boolean viewed) {
         PrViewParser.PrDetail d = pane.detail();
-        com.editora.github.GhInvocation call = d == null
+        GhInvocation call = d == null
                 ? null
-                : com.editora.github.PrViewed.mark(
-                        d.url(), key.number(), pane.viewed().prId(), path, viewed);
+                : PrViewed.mark(d.url(), key.number(), pane.viewed().prId(), path, viewed);
         if (call == null) {
             return;
         }
         service.prThreads(key.dir(), call, r -> {
-            if (r.exit() != 0 || com.editora.github.PrThreads.failed(r.out())) {
+            if (r.exit() != 0 || PrThreads.failed(r.out())) {
                 host.setStatus(tr("status.github.viewedFailed", path));
             }
             loadViewed(key, pane);
@@ -955,8 +981,7 @@ final class GitHubCoordinator {
     private void openSinceReview(ReviewKey key, PrReviewPane pane) {
         PrViewParser.PrDetail d = pane.detail();
         String from = pane.viewed().lastReviewedOid();
-        com.editora.github.GhInvocation call =
-                d == null ? null : com.editora.github.PrViewed.compare(d.url(), key.number(), from, d.headRefOid());
+        GhInvocation call = d == null ? null : PrViewed.compare(d.url(), key.number(), from, d.headRefOid());
         if (call == null) {
             return;
         }
@@ -967,10 +992,9 @@ final class GitHubCoordinator {
                 ghError(tr("status.github.sinceReviewFailed"), r.message());
                 return;
             }
-            String status = com.editora.github.PrViewed.compareStatus(r.out());
-            List<PatchParser.FilePatch> files = com.editora.github.PrFilesParser.parse(
-                            com.editora.github.PrViewed.compareFiles(r.out()))
-                    .files();
+            String status = PrViewed.compareStatus(r.out());
+            List<PatchParser.FilePatch> files =
+                    PrFilesParser.parse(PrViewed.compareFiles(r.out())).files();
             String shortFrom = from.length() > 7 ? from.substring(0, 7) : from;
             diff.openFilePatchReview(
                     tr("github.review.sinceReviewTab", key.number(), files.size()),
@@ -1002,9 +1026,9 @@ final class GitHubCoordinator {
                 return false;
             }
             inline.closed(e.getKey()); // its drafts were asked about before the tab closed
-            List<com.editora.process.ProcessRunner.Cancellation> loading = reviewLoads.remove(e.getKey());
+            List<ProcessRunner.Cancellation> loading = reviewLoads.remove(e.getKey());
             if (loading != null) {
-                loading.forEach(com.editora.process.ProcessRunner.Cancellation::cancel);
+                loading.forEach(ProcessRunner.Cancellation::cancel);
             }
             return true;
         });
@@ -1040,7 +1064,7 @@ final class GitHubCoordinator {
     /** Fetches issues for the tool window; see {@link #fetchPrs}. */
     void fetchIssues(
             GitHubListQuery query,
-            Consumer<GitHubListQuery.Page<com.editora.github.IssueListParser.Issue>> onResult,
+            Consumer<GitHubListQuery.Page<IssueListParser.Issue>> onResult,
             Consumer<String> onError) {
         String refused = readyIn(null, dir -> {
             panelDir = dir;
@@ -1082,14 +1106,12 @@ final class GitHubCoordinator {
     static final int MAX_REPO_INFOS = 32;
 
     /** The repository {@code gh} resolved, per working directory — one {@code gh repo view} each. */
-    private final java.util.Map<Path, com.editora.github.RepoViewParser.RepoInfo> repoInfos =
-            new java.util.LinkedHashMap<>(16, 0.75f, true) {
-                @Override
-                protected boolean removeEldestEntry(
-                        java.util.Map.Entry<Path, com.editora.github.RepoViewParser.RepoInfo> eldest) {
-                    return size() > MAX_REPO_INFOS;
-                }
-            };
+    private final Map<Path, RepoViewParser.RepoInfo> repoInfos = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Path, RepoViewParser.RepoInfo> eldest) {
+            return size() > MAX_REPO_INFOS;
+        }
+    };
 
     /** Where the tool window's context row is told what to show (see {@link #panelContext}). */
     private @Nullable Consumer<GitHubPanel.Context> contextSink;
@@ -1128,7 +1150,7 @@ final class GitHubCoordinator {
             return;
         }
         Path dir = panelDir;
-        com.editora.github.RepoViewParser.RepoInfo repo = dir == null ? null : repoInfos.get(dir);
+        RepoViewParser.RepoInfo repo = dir == null ? null : repoInfos.get(dir);
         if (dir != null && dir.equals(seenRoot)) {
             panelBranchDir = dir;
             panelBranch = seenBranch;
@@ -1165,7 +1187,7 @@ final class GitHubCoordinator {
     private long ciLogGen;
 
     /** The log fetch in flight: Stop, or asking for another log, kills its {@code gh} rather than abandon it. */
-    private com.editora.process.ProcessRunner.@Nullable Cancellation ciLogCall;
+    private ProcessRunner.@Nullable Cancellation ciLogCall;
 
     private void cancelCiLogFetch() {
         ciLogGen++;
@@ -1305,9 +1327,9 @@ final class GitHubCoordinator {
         if (url == null || url.isBlank()) {
             return;
         }
-        javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+        ClipboardContent content = new ClipboardContent();
         content.putString(url);
-        javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+        Clipboard.getSystemClipboard().setContent(content);
         host.setStatus(tr("status.github.copiedUrl"));
     }
 
@@ -1325,7 +1347,7 @@ final class GitHubCoordinator {
      * pull request), so coming back to a repository's tab shows its roll-up again without another {@code gh}
      * call. A branch switch inside a repository drops that repository's entries: that is fetched anew.
      */
-    private final java.util.Map<ChecksKey, GitHubService.BranchChecks> checksCache = new java.util.HashMap<>();
+    private final Map<ChecksKey, GitHubService.BranchChecks> checksCache = new HashMap<>();
     /** The roll-up on screen and the directory {@code gh} answered in ({@code null}: none shown). */
     private GitHubService.@Nullable BranchChecks shownChecks;
 
@@ -1350,7 +1372,7 @@ final class GitHubCoordinator {
         if (windowFocusedForTest != null) {
             return windowFocusedForTest.getAsBoolean();
         }
-        javafx.stage.Window w = host.window();
+        Window w = host.window();
         return w == null || w.isFocused();
     }
 
@@ -1388,7 +1410,7 @@ final class GitHubCoordinator {
         boolean underWay = key.equals(checksAsked)
                 && (checksInFlight
                         || pollDeferred
-                        || (pollTimer != null && pollTimer.getStatus() == javafx.animation.Animation.Status.RUNNING));
+                        || (pollTimer != null && pollTimer.getStatus() == Animation.Status.RUNNING));
         if (!underWay && ChecksPoll.after(overall, pollAttempt) == ChecksPoll.Next.WAIT) {
             fetchChecks(seenRoot);
         }
@@ -1449,10 +1471,8 @@ final class GitHubCoordinator {
             ops.setStatusBarChecks(null);
             if (checksAnnounce) {
                 checksAnnounce = false;
-                host.setStatus(tr(
-                        "status.github.checksCannotUseGh",
-                        com.editora.github.GhVersion.number(gh.version()),
-                        com.editora.github.GhVersion.MINIMUM));
+                host.setStatus(
+                        tr("status.github.checksCannotUseGh", GhVersion.number(gh.version()), GhVersion.MINIMUM));
             }
             return;
         }
@@ -1504,10 +1524,7 @@ final class GitHubCoordinator {
     private void checksElsewhere(Path dir) {
         GitHubService.Availability gh = service.availability();
         if (gh != null && !gh.supportsChecks()) {
-            host.setStatus(tr(
-                    "status.github.checksCannotUseGh",
-                    com.editora.github.GhVersion.number(gh.version()),
-                    com.editora.github.GhVersion.MINIMUM));
+            host.setStatus(tr("status.github.checksCannotUseGh", GhVersion.number(gh.version()), GhVersion.MINIMUM));
             return;
         }
         service.branchChecks(dir, res -> host.setStatus(checksElsewhereLine(res)));
@@ -1558,7 +1575,7 @@ final class GitHubCoordinator {
                     ? pollDelayMillisForTest
                     : ChecksPoll.delaySeconds(checksFailures + 1) * 1000L;
             long gen = checksGen;
-            pollTimer = new javafx.animation.PauseTransition(javafx.util.Duration.millis(Math.max(1, millis)));
+            pollTimer = new PauseTransition(javafx.util.Duration.millis(Math.max(1, millis)));
             watchFocus();
             pollTimer.setOnFinished(e -> {
                 if (gen != checksGen || !isEnabled()) {
@@ -1602,7 +1619,7 @@ final class GitHubCoordinator {
                 pollDelayMillisForTest >= 0 ? pollDelayMillisForTest : ChecksPoll.delaySeconds(pollAttempt) * 1000;
         long gen = checksGen;
         watchFocus();
-        pollTimer = new javafx.animation.PauseTransition(javafx.util.Duration.millis(Math.max(1, millis)));
+        pollTimer = new PauseTransition(javafx.util.Duration.millis(Math.max(1, millis)));
         pollTimer.setOnFinished(e -> {
             if (gen != checksGen || !isEnabled()) {
                 return;
@@ -1618,7 +1635,7 @@ final class GitHubCoordinator {
     }
 
     private void watchFocus() {
-        javafx.stage.Window w = host.window();
+        Window w = host.window();
         if (focusWatched || w == null) {
             return;
         }
@@ -1709,9 +1726,8 @@ final class GitHubCoordinator {
                 card.showFailure(checksFailure); // the last lookup failed: these rows are the one before
             }
             checksCard = card;
-            javafx.scene.Scene scene =
-                    host.window() == null ? null : host.window().getScene();
-            javafx.scene.Node anchor = scene == null ? null : scene.lookup("#" + StatusBar.GITHUB_CHECKS_ID);
+            Scene scene = host.window() == null ? null : host.window().getScene();
+            Node anchor = scene == null ? null : scene.lookup("#" + StatusBar.GITHUB_CHECKS_ID);
             Runnable hidden = () -> {
                 if (checksCard == card) {
                     checksCard = null;
@@ -1755,7 +1771,7 @@ final class GitHubCoordinator {
         String name = !newName.isEmpty() ? newName : (!oldName.isEmpty() ? oldName : tr("github.pr.file"));
         if (fp.oldLines().isEmpty() && fp.newLines().isEmpty()) {
             // A pure rename, a mode-only change or a binary file: listed, but there is no text to compare.
-            host.setStatus(tr("status.github.prFileNoText", com.editora.github.PrReviewSummary.displayPath(fp)));
+            host.setStatus(tr("status.github.prFileNoText", PrReviewSummary.displayPath(fp)));
             return;
         }
         // The patch-file path: every hunk keeps the line numbers its header states (the lines of separate
@@ -1902,7 +1918,7 @@ final class GitHubCoordinator {
         TextInputKeymap.install(bodyField, keymap);
         // The remote's branches, the default one first and selected; editable, so a base that is not
         // fetched yet can still be typed. Blank ⇒ gh uses the repository's default branch.
-        javafx.scene.control.ComboBox<String> baseBox = new javafx.scene.control.ComboBox<>();
+        ComboBox<String> baseBox = new ComboBox<>();
         baseBox.getItems().setAll(bases);
         baseBox.setEditable(true);
         baseBox.setMaxWidth(Double.MAX_VALUE);
@@ -1970,7 +1986,7 @@ final class GitHubCoordinator {
                 tr("dialog.createPr.button"),
                 valid,
                 submission -> {
-                    com.editora.github.GhInvocation args = PrCreateArgs.invocation(
+                    GhInvocation args = PrCreateArgs.invocation(
                             titleField.getText(),
                             bodyField.getText(),
                             baseBox.getEditor().getText(),
@@ -1997,7 +2013,7 @@ final class GitHubCoordinator {
     }
 
     /** Runs {@code gh pr create} with the form's argv and opens the created PR; the form waits for the result. */
-    private void runPrCreate(Path dir, com.editora.github.GhInvocation args, OverlayInput.Submission submission) {
+    private void runPrCreate(Path dir, GhInvocation args, OverlayInput.Submission submission) {
         host.setStatus(tr("status.github.creatingPr"));
         service.prCreate(dir, args, r -> {
             String url = r.out() == null ? "" : r.out().strip();
@@ -2046,16 +2062,16 @@ final class GitHubCoordinator {
     private void submitReviewForm(Path dir, int number, String commitId, String prUrl, @Nullable ReviewKey key) {
         // A review from its tab carries the line comments drafted there.
         PrInlineReview.State state = key == null ? null : inline.state(key);
-        List<com.editora.github.PrLineDraft> drafts = state == null ? List.of() : inline.drafts(state);
+        List<PrLineDraft> drafts = state == null ? List.of() : inline.drafts(state);
         if (!drafts.isEmpty() && !PrReviewArgs.canCarryDrafts(commitId, prUrl, number)) {
             host.setStatus(tr("status.github.draftsNeedPin"));
             return;
         }
         KeymapManager keymap = ops.keymap();
-        javafx.scene.control.ComboBox<PrReviewArgs.ReviewAction> actionBox = new javafx.scene.control.ComboBox<>();
+        ComboBox<PrReviewArgs.ReviewAction> actionBox = new ComboBox<>();
         actionBox.getItems().setAll(PrReviewArgs.ReviewAction.values());
         actionBox.getSelectionModel().select(PrReviewArgs.ReviewAction.COMMENT);
-        actionBox.setConverter(new javafx.util.StringConverter<>() {
+        actionBox.setConverter(new StringConverter<>() {
             @Override
             public String toString(PrReviewArgs.ReviewAction a) {
                 return a == null
@@ -2112,7 +2128,7 @@ final class GitHubCoordinator {
                 tr("dialog.review.button"),
                 valid,
                 submission -> {
-                    com.editora.github.GhInvocation call = PrReviewArgs.invocation(
+                    GhInvocation call = PrReviewArgs.invocation(
                             number, actionBox.getValue(), body.getText(), commitId, prUrl, drafts);
                     host.setStatus(tr("status.github.reviewing", number));
                     service.prReview(dir, call, r -> {

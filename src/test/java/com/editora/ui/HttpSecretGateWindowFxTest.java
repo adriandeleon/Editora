@@ -17,7 +17,10 @@ import javafx.scene.control.Labeled;
 import javafx.scene.input.Clipboard;
 import javafx.stage.Window;
 
+import com.editora.build.BuildTool;
+import com.editora.build.BuildTrust;
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -162,10 +165,7 @@ class HttpSecretGateWindowFxTest {
     @Test
     void theBuildWrapperTrustPromptDefaultsToCancelToo() throws Exception {
         TrustPrompts.Prompt prompt = FxTestSupport.callOnFx(() -> TrustPrompts.buildProject(
-                null,
-                work,
-                com.editora.build.BuildTrust.describe(
-                        com.editora.build.BuildTool.MAVEN, work, work.resolve("mvnw"), "")));
+                null, work, BuildTrust.describe(BuildTool.MAVEN, work, work.resolve("mvnw"), "")));
         FxTestSupport.runOnFx(() -> prompt.alert().show());
         try {
             DialogPane pane = prompt.alert().getDialogPane();
@@ -185,10 +185,7 @@ class HttpSecretGateWindowFxTest {
                 cfg, false, false, false, List.of(new MainController.OpenTarget(file, 1, 1)), true, c -> {});
         FxTestSupport.runOnFx(() -> fx.shared.getSettings().setHttpClientSupport(true));
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                fx.controller,
-                "onSettingsApplied",
-                new Class<?>[] {com.editora.config.Settings.class},
-                fx.shared.getSettings()));
+                fx.controller, "onSettingsApplied", new Class<?>[] {Settings.class}, fx.shared.getSettings()));
         return fx;
     }
 

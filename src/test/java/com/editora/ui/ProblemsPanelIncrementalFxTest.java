@@ -6,8 +6,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import javafx.scene.Scene;
+import javafx.scene.control.Label;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.layout.StackPane;
 
 import com.editora.text.LspDiagnostic;
 import com.editora.text.LspDiagnostic.Severity;
@@ -23,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A republish of one file replaces that file's branch of the Problems tree, not the whole tree: with a project's
- * worth of problems listed, each typing pause used to rebuild every row (perf review 2026-11-23 L1). The tree it
+ * worth of problems listed, each typing pause used to rebuild every row. The tree it
  * leaves is the one a fresh build makes.
  */
 @Tag("fx")
@@ -37,7 +40,7 @@ class ProblemsPanelIncrementalFxTest {
 
     private static ProblemsPanel shownPanel() {
         ProblemsPanel panel = new ProblemsPanel((file, line, col) -> {});
-        new javafx.scene.Scene(new javafx.scene.layout.StackPane(panel), 300, 400);
+        new Scene(new StackPane(panel), 300, 400);
         return panel;
     }
 
@@ -70,7 +73,7 @@ class ProblemsPanelIncrementalFxTest {
     }
 
     private static String summary(ProblemsPanel p) {
-        return FxTestSupport.<javafx.scene.control.Label>field(p, "summary").getText();
+        return FxTestSupport.<Label>field(p, "summary").getText();
     }
 
     @Test

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Which jdtls is installed, and whether it is older than the pinned one (Java review D8). */
+/** Which jdtls is installed, and whether it is older than the pinned one. */
 class JdtlsVersionTest {
 
     @Test

@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -20,12 +21,15 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.FileChooser;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 
@@ -215,7 +219,7 @@ final class ExternalToolsEditor {
                 list,
                 ListRowCommands.copyRow(
                         list, () -> ListRowCommands.selectedText(list, ExternalToolsEditor::displayName)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, remove, null)));
 
         VBox left = UiZoom.spacing(new VBox(list), 6);
@@ -279,15 +283,15 @@ final class ExternalToolsEditor {
         browse.setOnAction(e -> {
             File f;
             if (directory) {
-                javafx.stage.DirectoryChooser dc = new javafx.stage.DirectoryChooser();
+                DirectoryChooser dc = new DirectoryChooser();
                 f = dc.showDialog(hooks.owner().get());
             } else {
-                javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
+                FileChooser fc = new FileChooser();
                 f = fc.showOpenDialog(hooks.owner().get());
             }
             if (f != null) {
                 field.setText(f.getAbsolutePath());
-                field.fireEvent(new javafx.event.ActionEvent()); // commit, as Enter does
+                field.fireEvent(new ActionEvent()); // commit, as Enter does
             }
         });
         HBox.setHgrow(field, Priority.ALWAYS);

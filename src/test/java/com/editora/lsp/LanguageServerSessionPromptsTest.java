@@ -1,16 +1,27 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
+import com.editora.testkit.Await;
+import com.google.gson.JsonParser;
+import org.eclipse.lsp4j.Command;
+import org.eclipse.lsp4j.ExecuteCommandOptions;
 import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.MessageActionItem;
 import org.eclipse.lsp4j.MessageType;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.ShowMessageRequestParams;
 import org.junit.jupiter.api.Test;
 
@@ -186,7 +197,7 @@ class LanguageServerSessionPromptsTest {
         assertEquals(List.of("Progress:Importing build", "ProgressEnd:null"), statuses);
     }
 
-    // --- jdtls's questions (Java review C1, A3) ---------------------------------------------------------------
+    // --- jdtls's questions ---------------------------------------------------------------
 
     private FakeLanguageServer jdtlsServer;
 
@@ -195,8 +206,8 @@ class LanguageServerSessionPromptsTest {
         var spec = new LspServerRegistry.ServerSpec("java", List.of("jdtls"), List.of());
         var s = new LanguageServerSession(
                 spec, Path.of("/tmp"), d -> {}, (type, message) -> statuses.add(type + ":" + message));
-        var caps = new org.eclipse.lsp4j.ServerCapabilities();
-        caps.setExecuteCommandProvider(new org.eclipse.lsp4j.ExecuteCommandOptions(List.of(executable)));
+        var caps = new ServerCapabilities();
+        caps.setExecuteCommandProvider(new ExecuteCommandOptions(List.of(executable)));
         s.attachForTest(jdtlsServer, caps);
         return s;
     }
@@ -206,9 +217,8 @@ class LanguageServerSessionPromptsTest {
         n.severity = MessageType.Info;
         n.message = "A build file was modified. Do you want to synchronize the Java classpath/configuration?";
         n.commands = List.of(
-                new org.eclipse.lsp4j.Command(
-                        "Yes", "java.projectConfiguration.status", List.of("file:///p/pom.xml", 1)),
-                new org.eclipse.lsp4j.Command("Learn more", "java.helpCenter.learnMore", List.of()));
+                new Command("Yes", "java.projectConfiguration.status", List.of("file:///p/pom.xml", 1)),
+                new Command("Learn more", "java.helpCenter.learnMore", List.of()));
         return n;
     }
 
@@ -247,7 +257,7 @@ class LanguageServerSessionPromptsTest {
     }
 
     private static List<Object> chooseImportsArguments() {
-        return List.of("file:///p/Ambig.java", com.google.gson.JsonParser.parseString("""
+        return List.of("file:///p/Ambig.java", JsonParser.parseString("""
                         [{"candidates":[{"fullyQualifiedName":"java.util.Date","id":"0"},
                                         {"fullyQualifiedName":"java.sql.Date","id":"1"}],
                           "range":{"start":{"line":6,"character":8},"end":{"line":6,"character":12}}},
@@ -262,7 +272,7 @@ class LanguageServerSessionPromptsTest {
     void chooseImportsAsksPerNameAndAnswersTheChosenCandidates() {
         LanguageServerSession s = jdtls();
         List<String> asked = new ArrayList<>();
-        java.util.ArrayDeque<String> answers = new java.util.ArrayDeque<>(List.of("1", ""));
+        ArrayDeque<String> answers = new ArrayDeque<>(List.of("1", ""));
         s.setClientUi(new LspClientUi() {
             @Override
             public CompletableFuture<String> chooseImport(
@@ -328,7 +338,7 @@ class LanguageServerSessionPromptsTest {
     }
 
     /**
-     * A request waits while the user picks an import (fifth review DV1): its time runs again from the answer, and a
+     * A request waits while the user picks an import: its time runs again from the answer, and a
      * request the server gives up on takes its open picker with it.
      */
     @Test
@@ -339,17 +349,15 @@ class LanguageServerSessionPromptsTest {
         CompletableFuture<Object> reply = s.executeClientCommand(
                 new ExecuteCommandParams(LanguageServerSession.CHOOSE_IMPORTS, chooseImportsArguments()));
         CompletableFuture<Object> request = new CompletableFuture<>();
-        LanguageServerSession.bounded(request, java.time.Duration.ofMillis(40), s);
-        com.editora.testkit.Await.until(() -> s.timeoutsHeldForTest() > 0, "the request's time to run out once");
+        LanguageServerSession.bounded(request, Duration.ofMillis(40), s);
+        Await.until(() -> s.timeoutsHeldForTest() > 0, "the request's time to run out once");
         assertFalse(request.isDone(), "the user is still choosing");
 
         ui.answer.complete(null);
         assertTrue(reply.isDone());
         try {
-            request.get(5, java.util.concurrent.TimeUnit.SECONDS); // ends when the bound cancels it
-        } catch (java.util.concurrent.CancellationException
-                | java.util.concurrent.ExecutionException
-                | java.util.concurrent.TimeoutException ended) {
+            request.get(5, TimeUnit.SECONDS); // ends when the bound cancels it
+        } catch (CancellationException | ExecutionException | TimeoutException ended) {
             // the assertion below says which
         }
         assertTrue(request.isCancelled(), "answered: the request's own time runs out again");
@@ -413,13 +421,12 @@ class LanguageServerSessionPromptsTest {
     void theTypeScriptVersionIsReadFromItsNotification() {
         LanguageServerSession s = session();
         assertEquals("", s.typeScriptVersion());
-        s.typescriptVersion(com.google.gson.JsonParser.parseString("{\"version\":\"5.9.3\",\"source\":\"bundled\"}")
+        s.typescriptVersion(JsonParser.parseString("{\"version\":\"5.9.3\",\"source\":\"bundled\"}")
                 .getAsJsonObject());
         assertEquals("5.9.3", s.typeScriptVersion());
-        s.typescriptVersion(
-                com.google.gson.JsonParser.parseString("{\"version\":{}}").getAsJsonObject());
+        s.typescriptVersion(JsonParser.parseString("{\"version\":{}}").getAsJsonObject());
         assertEquals("", s.typeScriptVersion(), "not a version");
-        s.typescriptVersion(com.google.gson.JsonParser.parseString("{}").getAsJsonObject());
+        s.typescriptVersion(JsonParser.parseString("{}").getAsJsonObject());
         assertEquals("", s.typeScriptVersion());
         s.typescriptVersion(null);
         assertEquals("", s.typeScriptVersion());

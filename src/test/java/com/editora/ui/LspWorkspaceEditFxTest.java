@@ -1,30 +1,52 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.lsp.FakeLanguageServer;
+import com.editora.lsp.LemminxPayloads;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.editora.lsp.RenamePreview;
+import com.editora.lsp.WorkspaceEditHazards;
+import com.editora.lsp.WorkspaceEditJournal;
 import com.editora.lsp.WorkspaceEditMapper;
 import com.editora.testkit.Await;
+import com.editora.text.LspDiagnostic;
 import com.editora.text.LspTextEdit;
+import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.CreateFile;
+import org.eclipse.lsp4j.DeleteFile;
+import org.eclipse.lsp4j.FileOperationFilter;
+import org.eclipse.lsp4j.FileOperationOptions;
+import org.eclipse.lsp4j.FileOperationPattern;
+import org.eclipse.lsp4j.FileOperationsServerCapabilities;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.RenameFile;
@@ -33,6 +55,7 @@ import org.eclipse.lsp4j.TextDocumentEdit;
 import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
 import org.eclipse.lsp4j.WorkspaceEdit;
+import org.eclipse.lsp4j.WorkspaceServerCapabilities;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -73,7 +96,7 @@ class LspWorkspaceEditFxTest {
     Path root;
 
     private LspManager manager;
-    private List<com.editora.lsp.FakeLanguageServer> fakes;
+    private List<FakeLanguageServer> fakes;
     private LspCoordinator coordinator;
     private FakeHost host;
     private FakeOps ops;
@@ -154,7 +177,7 @@ class LspWorkspaceEditFxTest {
                 EditorBuffer b = new EditorBuffer();
                 b.setPath(file);
                 byte[] bytes = Files.readAllBytes(file);
-                b.setContent(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+                b.setContent(new String(bytes, StandardCharsets.UTF_8));
                 // Loaded as the window loads a file: the edit's disk check compares against this snapshot.
                 b.setDiskSnapshot(
                         Files.getLastModifiedTime(file).toMillis(),
@@ -174,7 +197,7 @@ class LspWorkspaceEditFxTest {
         final List<Path> saved = new ArrayList<>();
         final List<Path> closed = new ArrayList<>();
 
-        /** Run inside a save, as a save's nested event loop runs whatever is queued (sixth review BS1). */
+        /** Run inside a save, as a save's nested event loop runs whatever is queued. */
         Runnable duringSave = () -> {};
 
         @Override
@@ -232,7 +255,7 @@ class LspWorkspaceEditFxTest {
         }
 
         /** What Local History was asked to keep, with the content each file had at that moment. */
-        final Map<Path, String> captured = new java.util.LinkedHashMap<>();
+        final Map<Path, String> captured = new LinkedHashMap<>();
 
         boolean captureSucceeds = true;
         Path projectRoot;
@@ -329,7 +352,7 @@ class LspWorkspaceEditFxTest {
     private static String readOrEmpty(Path file) {
         try {
             return Files.exists(file) ? Files.readString(file) : "";
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return "";
         }
     }
@@ -443,7 +466,7 @@ class LspWorkspaceEditFxTest {
         EditorBuffer a = openBuffer("A.java", "class A {}\n");
         var mapped = new WorkspaceEditMapper.Mapped(
                 List.of(new WorkspaceEditMapper.FileEdit(
-                        a.getPath(), List.of(new com.editora.text.LspTextEdit(0, 6, 0, 7, "B")), null, "class A {}\n")),
+                        a.getPath(), List.of(new LspTextEdit(0, 6, 0, 7, "B")), null, "class A {}\n")),
                 List.of());
         FxTestSupport.runOnFx(() -> a.setContent("// note\nclass A {}\n"));
 
@@ -465,7 +488,7 @@ class LspWorkspaceEditFxTest {
                 return siblings.filter(p -> p.getFileName().toString().equalsIgnoreCase(wanted))
                         .findFirst()
                         .orElse(path);
-            } catch (java.io.IOException e) {
+            } catch (IOException e) {
                 return path;
             }
         }
@@ -481,7 +504,7 @@ class LspWorkspaceEditFxTest {
         }
 
         @Override
-        public LspCoordinator.WorkspaceFileIdentity identity(Path path) throws java.io.IOException {
+        public LspCoordinator.WorkspaceFileIdentity identity(Path path) throws IOException {
             return super.identity(actual(path));
         }
     }
@@ -562,7 +585,7 @@ class LspWorkspaceEditFxTest {
     }
 
     /**
-     * A class rename moves a file, so every file it touched is saved: the disk compiles at once (Java review B2).
+     * A class rename moves a file, so every file it touched is saved: the disk compiles at once.
      * Then one Undo reverts both files and moves the file back (B1).
      */
     @Test
@@ -635,16 +658,14 @@ class LspWorkspaceEditFxTest {
         FxTestSupport.runOnFx(() -> a.setContent("class A { C c; }\n"));
         assertFalse(FxTestSupport.callOnFx(() -> coordinator.offerRefactoringUndo(a)));
         FxTestSupport.runOnFx(coordinator::undoRefactoring);
-        assertEquals(com.editora.i18n.Messages.tr("status.lsp.refactoringChangedSince"), host.error);
+        assertEquals(Messages.tr("status.lsp.refactoringChangedSince"), host.error);
     }
 
-    /** F2 / Shift+F2 move to the next or previous problem, wrapping (Java review A6). */
+    /** F2 / Shift+F2 move to the next or previous problem, wrapping. */
     @Test
     void theNextProblemWraps() {
-        var a = new com.editora.text.LspDiagnostic(
-                2, 4, 2, 9, com.editora.text.LspDiagnostic.Severity.ERROR, "a", null, "java");
-        var b = new com.editora.text.LspDiagnostic(
-                7, 0, 7, 3, com.editora.text.LspDiagnostic.Severity.ERROR, "b", null, "java");
+        var a = new LspDiagnostic(2, 4, 2, 9, LspDiagnostic.Severity.ERROR, "a", null, "java");
+        var b = new LspDiagnostic(7, 0, 7, 3, LspDiagnostic.Severity.ERROR, "b", null, "java");
         var sorted = List.of(a, b);
         assertEquals(b, LspCoordinator.nextProblem(sorted, 2, 4, true), "past the one the caret is on");
         assertEquals(a, LspCoordinator.nextProblem(sorted, 9, 0, true), "wraps to the first");
@@ -772,8 +793,8 @@ class LspWorkspaceEditFxTest {
         Files.writeString(old, "old");
         var we = new WorkspaceEdit();
         we.setDocumentChanges(List.of(
-                Either.forRight(new org.eclipse.lsp4j.CreateFile(created.toUri().toString())),
-                Either.forRight(new org.eclipse.lsp4j.DeleteFile(old.toUri().toString()))));
+                Either.forRight(new CreateFile(created.toUri().toString())),
+                Either.forRight(new DeleteFile(old.toUri().toString()))));
 
         assertTrue(apply(we));
         assertTrue(Files.isRegularFile(created));
@@ -820,14 +841,14 @@ class LspWorkspaceEditFxTest {
         Files.writeString(old, "old");
         var we = new WorkspaceEdit();
         we.setDocumentChanges(List.of(
-                Either.forRight(new org.eclipse.lsp4j.CreateFile(created.toUri().toString())),
-                Either.forRight(new org.eclipse.lsp4j.DeleteFile(old.toUri().toString()))));
-        var result = new java.util.concurrent.CompletableFuture<Boolean>();
+                Either.forRight(new CreateFile(created.toUri().toString())),
+                Either.forRight(new DeleteFile(old.toUri().toString()))));
+        var result = new CompletableFuture<Boolean>();
 
         FxTestSupport.runOnFx(
                 () -> coordinator.applyWorkspaceEditsAsync(WorkspaceEditMapper.map(we), result::complete));
 
-        assertTrue(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(result.get(10, TimeUnit.SECONDS));
         assertTrue(Files.exists(created));
         assertFalse(Files.exists(old));
     }
@@ -841,11 +862,11 @@ class LspWorkspaceEditFxTest {
                 List.of(),
                 List.of(new WorkspaceEditMapper.FileCreate(created, false, false)),
                 List.of());
-        var result = new java.util.concurrent.CompletableFuture<Boolean>();
+        var result = new CompletableFuture<Boolean>();
 
         FxTestSupport.runOnFx(() -> coordinator.applyWorkspaceEditsAsync(mapped, result::complete));
 
-        assertFalse(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(result.get(10, TimeUnit.SECONDS));
         assertFalse(Files.exists(created), "the failure response must wait until rollback has restored disk state");
     }
 
@@ -856,9 +877,8 @@ class LspWorkspaceEditFxTest {
         Files.writeString(occupied, "keep");
         var we = new WorkspaceEdit();
         we.setDocumentChanges(List.of(
-                Either.forRight(new org.eclipse.lsp4j.CreateFile(first.toUri().toString())),
-                Either.forRight(
-                        new org.eclipse.lsp4j.CreateFile(occupied.toUri().toString()))));
+                Either.forRight(new CreateFile(first.toUri().toString())),
+                Either.forRight(new CreateFile(occupied.toUri().toString()))));
 
         assertFalse(apply(we));
         assertFalse(Files.exists(first));
@@ -874,17 +894,17 @@ class LspWorkspaceEditFxTest {
     void lemminxsGenerateGrammarFixWritesTheGrammarAndBindsIt() throws Exception {
         ops.host = host;
         manager.configure(true, Map.of("xml", "lemminx"));
-        EditorBuffer xml = openBuffer("nogrammar.xml", com.editora.lsp.LemminxPayloads.NOGRAMMAR_XML);
-        manager.openDocument(xml.getPath(), root, "xml", com.editora.lsp.LemminxPayloads.NOGRAMMAR_XML);
+        EditorBuffer xml = openBuffer("nogrammar.xml", LemminxPayloads.NOGRAMMAR_XML);
+        manager.openDocument(xml.getPath(), root, "xml", LemminxPayloads.NOGRAMMAR_XML);
         Path dtd = root.resolve("nogrammar.dtd");
-        var action = new org.eclipse.lsp4j.CodeAction("Generate 'nogrammar.dtd' and bind with DOCTYPE");
-        action.setEdit(com.editora.lsp.LemminxPayloads.generateDtdAndBind(root));
+        var action = new CodeAction("Generate 'nogrammar.dtd' and bind with DOCTYPE");
+        action.setEdit(LemminxPayloads.generateDtdAndBind(root));
         var result = new CompletableFuture<Boolean>();
 
         FxTestSupport.runOnFx(() -> manager.applyCodeAction(xml.getPath(), (Object) action, result::complete));
 
-        assertTrue(result.get(10, java.util.concurrent.TimeUnit.SECONDS), "the fix applies");
-        assertEquals(com.editora.lsp.LemminxPayloads.NOGRAMMAR_DTD, Files.readString(dtd));
+        assertTrue(result.get(10, TimeUnit.SECONDS), "the fix applies");
+        assertEquals(LemminxPayloads.NOGRAMMAR_DTD, Files.readString(dtd));
         assertEquals(
                 "<!DOCTYPE config SYSTEM \"nogrammar.dtd\">",
                 FxTestSupport.callOnFx(xml::getContent)
@@ -899,14 +919,13 @@ class LspWorkspaceEditFxTest {
     void aRolledBackEditClosesTheTabsItOpened() throws Exception {
         ops.host = host;
         manager.configure(true, Map.of("xml", "lemminx"));
-        EditorBuffer xml = openBuffer("nogrammar.xml", com.editora.lsp.LemminxPayloads.NOGRAMMAR_XML);
-        manager.openDocument(xml.getPath(), root, "xml", com.editora.lsp.LemminxPayloads.NOGRAMMAR_XML);
+        EditorBuffer xml = openBuffer("nogrammar.xml", LemminxPayloads.NOGRAMMAR_XML);
+        manager.openDocument(xml.getPath(), root, "xml", LemminxPayloads.NOGRAMMAR_XML);
         Path dtd = root.resolve("nogrammar.dtd");
         // Unplanned, the server's version 0 for the new file still stands, and the applier must refuse it.
-        WorkspaceEditMapper.Mapped mapped =
-                WorkspaceEditMapper.map(com.editora.lsp.LemminxPayloads.generateDtdAndBind(root));
+        WorkspaceEditMapper.Mapped mapped = WorkspaceEditMapper.map(LemminxPayloads.generateDtdAndBind(root));
 
-        assertFalse(applyAsync(mapped).get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(applyAsync(mapped).get(10, TimeUnit.SECONDS));
 
         assertFalse(Files.exists(dtd), "the created file is rolled back");
         assertEquals(List.of(dtd), ops.closed, "its background tab goes with it");
@@ -967,7 +986,7 @@ class LspWorkspaceEditFxTest {
         executor.runNext();
         FxTestSupport.drainFx();
 
-        assertFalse(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(result.get(10, TimeUnit.SECONDS));
         assertFalse(Files.exists(created), "the staged create must be rolled back");
         String expected = interference == StagedInterference.EDIT ? "// user edit\n" + original : original;
         assertEquals(expected, buffer.getContent(), "the user's current buffer state must survive");
@@ -1073,7 +1092,7 @@ class LspWorkspaceEditFxTest {
         executor.runNext();
         FxTestSupport.drainFx();
 
-        assertFalse(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(result.get(10, TimeUnit.SECONDS));
         assertEquals("newer save at original path", Files.readString(source));
         assertEquals(original, Files.readString(sourceStage.get()), "the staged preimage must also remain recoverable");
         assertTrue(host.error != null && !host.error.isBlank());
@@ -1117,7 +1136,7 @@ class LspWorkspaceEditFxTest {
         executor.runNext();
         FxTestSupport.drainFx();
 
-        assertFalse(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(result.get(10, TimeUnit.SECONDS));
         assertEquals("concurrent content in created path", Files.readString(created));
         assertEquals("concurrently recreated delete path", Files.readString(deleted));
         assertEquals("deleted preimage", Files.readString(deletedStage.get()));
@@ -1155,7 +1174,7 @@ class LspWorkspaceEditFxTest {
         executor.runNext();
         FxTestSupport.drainFx();
 
-        assertFalse(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(result.get(10, TimeUnit.SECONDS));
         assertFalse(Files.exists(created));
         assertEquals(firstOriginal, first.getContent(), "an earlier text edit must be rolled back too");
         assertFalse(first.isDirty(), "restoring the clean preimage must also restore clean state");
@@ -1187,7 +1206,7 @@ class LspWorkspaceEditFxTest {
     private void mirrorDisk(EditorBuffer buffer, long ageMillis) throws Exception {
         Path f = buffer.getPath();
         long at = System.currentTimeMillis() - ageMillis;
-        Files.setLastModifiedTime(f, java.nio.file.attribute.FileTime.fromMillis(at % 1000 == 0 ? at + 1 : at));
+        Files.setLastModifiedTime(f, FileTime.fromMillis(at % 1000 == 0 ? at + 1 : at));
         long modified = Files.getLastModifiedTime(f).toMillis();
         long size = Files.size(f);
         FxTestSupport.runOnFx(() -> {
@@ -1219,8 +1238,7 @@ class LspWorkspaceEditFxTest {
         EditorBuffer b = openBuffer("B.java", "class B {}\n");
         mirrorDisk(b, 60_000);
 
-        assertTrue(applyAsync(closedFileEdit(b, System.currentTimeMillis()))
-                .get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(applyAsync(closedFileEdit(b, System.currentTimeMillis())).get(10, TimeUnit.SECONDS));
         assertEquals("class Renamed {}\n", FxTestSupport.callOnFx(b::getContent));
     }
 
@@ -1240,7 +1258,7 @@ class LspWorkspaceEditFxTest {
                         from, List.of(new LspTextEdit(0, 6, 0, 7, "Renamed")), null, null, System.currentTimeMillis())),
                 List.of(new WorkspaceEditMapper.FileRename(from, to, false)));
 
-        assertTrue(applyAsync(mapped).get(10, java.util.concurrent.TimeUnit.SECONDS), "refused: " + host.error);
+        assertTrue(applyAsync(mapped).get(10, TimeUnit.SECONDS), "refused: " + host.error);
 
         assertEquals("class Renamed {}\n", FxTestSupport.callOnFx(b::getContent));
         assertTrue(Files.exists(to), "the file should have moved");
@@ -1261,7 +1279,7 @@ class LspWorkspaceEditFxTest {
                         from, List.of(new LspTextEdit(0, 6, 0, 7, "Renamed")), null, null, sentBeforeTheLastWrite)),
                 List.of(new WorkspaceEditMapper.FileRename(from, to, false)));
 
-        assertFalse(applyAsync(mapped).get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(applyAsync(mapped).get(10, TimeUnit.SECONDS));
 
         assertTrue(Files.exists(from), "nothing may be staged for a stale target");
         assertFalse(Files.exists(to));
@@ -1281,7 +1299,7 @@ class LspWorkspaceEditFxTest {
                         from, List.of(new LspTextEdit(0, 6, 0, 13, "NewName")), null, "class OldName {}\n")),
                 List.of(new WorkspaceEditMapper.FileRename(from, to, false)));
 
-        assertFalse(applyAsync(mapped).get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(applyAsync(mapped).get(10, TimeUnit.SECONDS));
         assertTrue(
                 host.error != null && host.error.contains("OldName.java"), "the stranded tab is named: " + host.error);
     }
@@ -1324,7 +1342,7 @@ class LspWorkspaceEditFxTest {
 
         var result = applyAsync(closedFileEdit(b, sentBeforeTheLastWrite));
 
-        assertFalse(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(result.get(10, TimeUnit.SECONDS));
         assertEquals("class B {}\n", FxTestSupport.callOnFx(b::getContent));
         assertTrue(host.error != null && host.error.contains("B.java"));
     }
@@ -1381,7 +1399,7 @@ class LspWorkspaceEditFxTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                java.util.Arrays.stream(files)
+                Arrays.stream(files)
                         .map(file -> new WorkspaceEditMapper.FileDelete(file, true, false))
                         .toList());
     }
@@ -1414,7 +1432,7 @@ class LspWorkspaceEditFxTest {
         executor.runNext(); // rollback
         FxTestSupport.drainFx();
 
-        assertFalse(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(result.get(10, TimeUnit.SECONDS));
         assertEquals("saved line\n", Files.readString(victim.getPath()), "the file is back where it was");
         assertTrue(ops.deleted.isEmpty(), "the tab must not be closed");
         assertEquals("UNSAVED WORK saved line\n", FxTestSupport.callOnFx(victim::getContent));
@@ -1441,7 +1459,7 @@ class LspWorkspaceEditFxTest {
         executor.runNext(); // rollback
         FxTestSupport.drainFx();
 
-        assertFalse(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(result.get(10, TimeUnit.SECONDS));
         assertEquals("class Inside {}\n", Files.readString(inside.getPath()));
         assertTrue(ops.deleted.isEmpty());
     }
@@ -1468,7 +1486,7 @@ class LspWorkspaceEditFxTest {
 
         CompletableFuture<Boolean> result = applyAsync(mapped);
 
-        assertFalse(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(result.get(10, TimeUnit.SECONDS));
         assertEquals(firstOriginal, FxTestSupport.callOnFx(first::getContent), "the valid file is not edited either");
         assertFalse(FxTestSupport.callOnFx(first::isDirty));
         assertEquals("abcdef\n", FxTestSupport.callOnFx(second::getContent));
@@ -1490,7 +1508,7 @@ class LspWorkspaceEditFxTest {
                 List.of(),
                 List.of(new WorkspaceEditMapper.FileCreate(existing, true, false)),
                 List.of(new WorkspaceEditMapper.FileDelete(folder, true, false)));
-        List<List<com.editora.lsp.WorkspaceEditHazards.Hazard>> asked = new ArrayList<>();
+        List<List<WorkspaceEditHazards.Hazard>> asked = new ArrayList<>();
         AtomicReference<Boolean> answer = new AtomicReference<>(false);
         FxTestSupport.runOnFx(() -> coordinator.workspaceEdits.destructiveEditConfirmer = hazards -> {
             asked.add(hazards);
@@ -1500,13 +1518,11 @@ class LspWorkspaceEditFxTest {
         CompletableFuture<Boolean> declined = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> coordinator.applyWorkspaceEditsConfirmed(mapped, declined::complete));
 
-        assertFalse(declined.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(declined.get(10, TimeUnit.SECONDS));
         assertEquals(1, asked.size());
         assertEquals(
                 List.of(folder, existing),
-                asked.get(0).stream()
-                        .map(com.editora.lsp.WorkspaceEditHazards.Hazard::path)
-                        .toList(),
+                asked.get(0).stream().map(WorkspaceEditHazards.Hazard::path).toList(),
                 "the question names every path that would be lost");
         assertEquals("class Inside {}\n", Files.readString(inside));
         assertEquals("precious existing content\n", Files.readString(existing));
@@ -1516,7 +1532,7 @@ class LspWorkspaceEditFxTest {
         CompletableFuture<Boolean> accepted = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> coordinator.applyWorkspaceEditsConfirmed(mapped, accepted::complete));
 
-        assertTrue(accepted.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(accepted.get(10, TimeUnit.SECONDS));
         assertFalse(Files.exists(folder));
         assertEquals("", Files.readString(existing));
         // E18: what the edit destroyed was copied to Local History while it still had its content.
@@ -1540,7 +1556,7 @@ class LspWorkspaceEditFxTest {
         CompletableFuture<Boolean> result = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> coordinator.applyWorkspaceEditsConfirmed(mapped, result::complete));
 
-        assertTrue(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(result.get(10, TimeUnit.SECONDS));
         assertFalse(Files.exists(old));
         assertEquals(Map.of(old, "old"), ops.captured, "the deleted file is in Local History");
     }
@@ -1571,7 +1587,7 @@ class LspWorkspaceEditFxTest {
         CompletableFuture<Boolean> declined = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> coordinator.applyWorkspaceEditsConfirmed(mapped, declined::complete));
 
-        assertFalse(declined.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(declined.get(10, TimeUnit.SECONDS));
         assertEquals(List.of(new LspWorkspaceEdits.HistoryCap(LspWorkspaceEdits.MAX_CAPTURED_PER_EDIT, total)), asked);
         assertTrue(Files.isDirectory(folder), "declined: the folder is still there");
         assertTrue(ops.captured.isEmpty(), "and nothing was copied for an edit that did not run");
@@ -1585,7 +1601,7 @@ class LspWorkspaceEditFxTest {
         CompletableFuture<Boolean> accepted = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> coordinator.applyWorkspaceEditsConfirmed(mapped, accepted::complete));
 
-        assertTrue(accepted.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(accepted.get(10, TimeUnit.SECONDS));
         assertFalse(Files.exists(folder));
         assertEquals(LspWorkspaceEdits.MAX_CAPTURED_PER_EDIT, ops.captured.size());
     }
@@ -1607,7 +1623,7 @@ class LspWorkspaceEditFxTest {
         CompletableFuture<Boolean> result = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> coordinator.applyWorkspaceEditsConfirmed(mapped, result::complete));
 
-        assertTrue(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(result.get(10, TimeUnit.SECONDS));
         assertEquals(Map.of(inside, "class A {}\n"), ops.captured);
     }
 
@@ -1619,7 +1635,7 @@ class LspWorkspaceEditFxTest {
 
         CompletableFuture<Boolean> result = applyAsync(deleting(old));
 
-        assertFalse(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertFalse(result.get(10, TimeUnit.SECONDS));
         assertEquals("only copy", Files.readString(old));
         assertTrue(host.error != null && host.error.contains("Old.java"), host.error);
     }
@@ -1639,9 +1655,9 @@ class LspWorkspaceEditFxTest {
                         new WorkspaceEditMapper.FileRename(b, q.resolve("B.java"), false)),
                 List.of(new WorkspaceEditMapper.FileCreate(existing, true, false)),
                 List.of(new WorkspaceEditMapper.FileDelete(p, true, false)));
-        java.util.Set<Path> listed = new java.util.LinkedHashSet<>(List.of(a, b, p, existing));
+        Set<Path> listed = new LinkedHashSet<>(List.of(a, b, p, existing));
 
-        FxTestSupport.runOnFx(() -> coordinator.applyPreviewed(mapped, java.util.Set.of(a, p, existing), listed, "q"));
+        FxTestSupport.runOnFx(() -> coordinator.applyPreviewed(mapped, Set.of(a, p, existing), listed, "q"));
         FxTestSupport.drainFx();
 
         assertEquals("class B { /* the user unticked this file */ }\n", Files.readString(b));
@@ -1651,9 +1667,9 @@ class LspWorkspaceEditFxTest {
 
         // Unticking the delete and the overwrite as well leaves a plain move of A.
         CompletableFuture<Boolean> moved = new CompletableFuture<>();
-        var onlyA = com.editora.lsp.RenamePreview.filter(mapped, java.util.Set.of(a), listed);
+        var onlyA = RenamePreview.filter(mapped, Set.of(a), listed);
         FxTestSupport.runOnFx(() -> coordinator.applyWorkspaceEditsAsync(onlyA, moved::complete));
-        assertTrue(moved.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(moved.get(10, TimeUnit.SECONDS));
         assertTrue(Files.exists(q.resolve("A.java")));
         assertTrue(Files.exists(b));
         assertEquals("precious existing content\n", Files.readString(existing));
@@ -1663,9 +1679,8 @@ class LspWorkspaceEditFxTest {
     void previewRowsSpellOutDeletesAndReplacements() throws Exception {
         Path p = Files.createDirectories(root.resolve("p"));
         Path existing = Files.writeString(root.resolve("Existing.java"), "x");
-        var deleted = new com.editora.lsp.RenamePreview.FileChange(
-                p, 0, null, com.editora.lsp.WorkspaceEditHazards.Kind.DELETE_DIRECTORY, false);
-        var replaced = new com.editora.lsp.RenamePreview.FileChange(existing, 0, null, null, true);
+        var deleted = new RenamePreview.FileChange(p, 0, null, WorkspaceEditHazards.Kind.DELETE_DIRECTORY, false);
+        var replaced = new RenamePreview.FileChange(existing, 0, null, null, true);
 
         assertTrue(coordinator.previewLabel(deleted).contains("deleted"), coordinator.previewLabel(deleted));
         assertTrue(coordinator.previewLabel(replaced).contains("replaces"), coordinator.previewLabel(replaced));
@@ -1688,11 +1703,11 @@ class LspWorkspaceEditFxTest {
         assertEquals(1, hiddenStages().size());
         assertEquals(
                 List.of(),
-                com.editora.lsp.WorkspaceEditJournal.pending(journals),
+                WorkspaceEditJournal.pending(journals),
                 "a transaction still running is not offered for recovery");
         FxTestSupport.drainFx();
         executor.runNext(); // commit
-        assertTrue(result.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(result.get(10, TimeUnit.SECONDS));
 
         try (var files = Files.list(journals)) {
             assertEquals(0, files.count(), "the journal goes with the staged file");
@@ -1707,7 +1722,7 @@ class LspWorkspaceEditFxTest {
         Path project = Files.createDirectories(root.resolve("project"));
         Path lost = Files.writeString(project.resolve("Lost.java"), "class Lost {}\n");
         Path stage = project.resolve(".editora-lsp-123.deleted");
-        var journal = com.editora.lsp.WorkspaceEditJournal.begin(journals);
+        var journal = WorkspaceEditJournal.begin(journals);
         journal.deleting(lost, stage);
         Files.move(lost, stage);
         journal.abandon(); // the process died here
@@ -1746,7 +1761,7 @@ class LspWorkspaceEditFxTest {
         Path project = Files.createDirectories(root.resolve("project"));
         Path lost = Files.writeString(project.resolve("Lost.java"), "class Lost {}\n");
         Path stage = project.resolve(".editora-lsp-456.deleted");
-        var journal = com.editora.lsp.WorkspaceEditJournal.begin(journals);
+        var journal = WorkspaceEditJournal.begin(journals);
         journal.deleting(lost, stage);
         Files.move(lost, stage);
         journal.abandon();
@@ -1762,7 +1777,7 @@ class LspWorkspaceEditFxTest {
             coordinator.offerInterruptedEdits();
         });
 
-        assertTrue(asked.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(asked.get(10, TimeUnit.SECONDS));
         FxTestSupport.drainFx();
         assertEquals("class Lost {}\n", Files.readString(stage));
         assertFalse(Files.exists(lost));
@@ -1771,7 +1786,7 @@ class LspWorkspaceEditFxTest {
         }
     }
 
-    /** A file an edit creates is announced to the server once it is on disk (re-review BN1). */
+    /** A file an edit creates is announced to the server once it is on disk. */
     @Test
     void aFileAnEditCreatesIsAnnouncedToTheServer() throws Exception {
         useControlledCoordinator(LspCoordinator.WorkspaceFileOperations.SYSTEM, Runnable::run);
@@ -1780,7 +1795,7 @@ class LspWorkspaceEditFxTest {
         Path created = root.resolve("AInterface.java");
         var we = new WorkspaceEdit();
         we.setDocumentChanges(List.of(
-                Either.forRight(new org.eclipse.lsp4j.CreateFile(created.toUri().toString())),
+                Either.forRight(new CreateFile(created.toUri().toString())),
                 Either.forLeft(edit(a.getPath(), 0, 8, 8, "implements AInterface "))));
 
         assertTrue(apply(we));
@@ -1793,7 +1808,7 @@ class LspWorkspaceEditFxTest {
 
     /**
      * A tab the server never opened (restored and not shown since, or open across a restart) that the user saves
-     * is announced as changed, or jdtls kept its old text and the next rename skipped it (Java review 3, BT2).
+     * is announced as changed, or jdtls kept its old text and the next rename skipped it.
      */
     @Test
     void savingATabTheServerNeverOpenedTellsTheServer() throws Exception {
@@ -1812,7 +1827,7 @@ class LspWorkspaceEditFxTest {
 
     /**
      * A Project-tree rename of an open file: the edits jdtls wants go in, the tree moves the file, and then the
-     * whole of it is saved, undone as one, and told to the server (re-review BN3).
+     * whole of it is saved, undone as one, and told to the server.
      */
     @Test
     void aProjectTreeRenameIsSavedAndUndoneAsOneRefactoring() throws Exception {
@@ -1821,15 +1836,14 @@ class LspWorkspaceEditFxTest {
         Path canvas = root.resolve("Canvas.java");
         Files.writeString(canvas, "class Canvas { Circle c; }\n");
         // Written well before the request, as a real file is: one modified in the same moment counts as changed since.
-        Files.setLastModifiedTime(
-                canvas, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000));
+        Files.setLastModifiedTime(canvas, FileTime.fromMillis(System.currentTimeMillis() - 60_000));
         Path from = circle.getPath();
         Path to = root.resolve("Disk.java");
         var caps = LspTestHooks.caps();
-        var fileOps = new org.eclipse.lsp4j.FileOperationsServerCapabilities();
-        fileOps.setWillRename(new org.eclipse.lsp4j.FileOperationOptions(List.of(
-                new org.eclipse.lsp4j.FileOperationFilter(new org.eclipse.lsp4j.FileOperationPattern("**/*.java")))));
-        var workspace = new org.eclipse.lsp4j.WorkspaceServerCapabilities();
+        var fileOps = new FileOperationsServerCapabilities();
+        fileOps.setWillRename(
+                new FileOperationOptions(List.of(new FileOperationFilter(new FileOperationPattern("**/*.java")))));
+        var workspace = new WorkspaceServerCapabilities();
         workspace.setFileOperations(fileOps);
         caps.setWorkspace(workspace);
         fakes = LspTestHooks.useFakeSessions(manager, caps);
@@ -1844,12 +1858,12 @@ class LspWorkspaceEditFxTest {
             try { // what the Project tree does: move the file, then point its tab at the new path
                 Files.move(from, to);
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
             ops.fileRenamed(from, to);
             proceeded.complete(ok);
         }));
-        assertTrue(proceeded.get(10, java.util.concurrent.TimeUnit.SECONDS), () -> "refused: " + host.error);
+        assertTrue(proceeded.get(10, TimeUnit.SECONDS), () -> "refused: " + host.error);
         FxTestSupport.drainFx();
 
         assertEquals("class Disk {}\n", Files.readString(to), "the renamed file is saved with its new class name");
@@ -1901,10 +1915,10 @@ class LspWorkspaceEditFxTest {
     private void serveWillRename() throws Exception {
         ops.host = host;
         var caps = LspTestHooks.caps();
-        var fileOps = new org.eclipse.lsp4j.FileOperationsServerCapabilities();
-        fileOps.setWillRename(new org.eclipse.lsp4j.FileOperationOptions(List.of(
-                new org.eclipse.lsp4j.FileOperationFilter(new org.eclipse.lsp4j.FileOperationPattern("**/*.java")))));
-        var workspace = new org.eclipse.lsp4j.WorkspaceServerCapabilities();
+        var fileOps = new FileOperationsServerCapabilities();
+        fileOps.setWillRename(
+                new FileOperationOptions(List.of(new FileOperationFilter(new FileOperationPattern("**/*.java")))));
+        var workspace = new WorkspaceServerCapabilities();
         workspace.setFileOperations(fileOps);
         caps.setWorkspace(workspace);
         fakes = LspTestHooks.useFakeSessions(manager, caps);
@@ -1919,13 +1933,13 @@ class LspWorkspaceEditFxTest {
                     Files.createDirectories(to.getParent());
                     Files.move(from, to);
                 } catch (IOException e) {
-                    throw new java.io.UncheckedIOException(e);
+                    throw new UncheckedIOException(e);
                 }
                 ops.fileRenamed(from, to);
             }
             proceeded.complete(ok);
         }));
-        boolean ok = proceeded.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        boolean ok = proceeded.get(10, TimeUnit.SECONDS);
         FxTestSupport.drainFx();
         return ok;
     }
@@ -1945,8 +1959,7 @@ class LspWorkspaceEditFxTest {
     void aDragMoveIsOneRefactoringAndEachUndoEndsTheOther() throws Exception {
         Path canvas = root.resolve("Canvas.java");
         Files.writeString(canvas, "class Canvas {}\n");
-        Files.setLastModifiedTime(
-                canvas, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000));
+        Files.setLastModifiedTime(canvas, FileTime.fromMillis(System.currentTimeMillis() - 60_000));
         Path big = root.resolve("Big.java");
         Path circle = root.resolve("Circle.java");
         Files.writeString(big, "class Big {}\n");
@@ -1996,7 +2009,7 @@ class LspWorkspaceEditFxTest {
 
     /**
      * A {@code .java} file moved to another folder: jdtls is told the folder exists before it is asked, as it
-     * answers nothing for a package it has not heard of (fourth review DF3); when it still has no edit, the move is
+     * answers nothing for a package it has not heard of; when it still has no edit, the move is
      * made and said; when it cannot answer, the user is asked first (BF5).
      */
     @Test
@@ -2072,14 +2085,13 @@ class LspWorkspaceEditFxTest {
 
     /**
      * A file that moves with no edit in a drag is part of a drag jdtls edited for: undoing the drag takes it back too
-     * (fifth review BV1). A drag of such files alone is no refactoring: it leaves the last one undoable (sixth BS2).
+     *. A drag of such files alone is no refactoring: it leaves the last one undoable (sixth BS2).
      */
     @Test
     void aFileMovedWithNoEditIsUndoneWithTheDragAndAloneIsNoRefactoring() throws Exception {
         Path canvas = root.resolve("Canvas.java");
         Files.writeString(canvas, "class Canvas {}\n");
-        Files.setLastModifiedTime(
-                canvas, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000));
+        Files.setLastModifiedTime(canvas, FileTime.fromMillis(System.currentTimeMillis() - 60_000));
         Path big = root.resolve("Big.java");
         Files.writeString(big, "class Big {}\n");
         Path notes = root.resolve("notes.txt");
@@ -2114,7 +2126,7 @@ class LspWorkspaceEditFxTest {
         FxTestSupport.runOnFx(() -> participant.endMove(false));
         assertSame(before, FxTestSupport.callOnFx(coordinator::lastAppliedEdit), "the Java drag stays undoable");
 
-        // and the text file's Undo Move does not take the Java drag's undo away either (seventh review BS2)
+        // and the text file's Undo Move does not take the Java drag's undo away either
         FxTestSupport.runOnFx(() -> participant.beginMove(0));
         assertTrue(treeMove(participant, docs.resolve("notes.txt"), notes));
         FxTestSupport.runOnFx(() -> participant.endMove(true));
@@ -2123,7 +2135,7 @@ class LspWorkspaceEditFxTest {
 
     /**
      * Saving a tab the move edited runs a nested event loop, which ran the drag's end before the move was recorded:
-     * the drag then lost its last file, and the rename said "Renamed to" (sixth review BS1).
+     * the drag then lost its last file, and the rename said "Renamed to".
      */
     @Test
     void aSaveThatEndsTheDragEarlyStillRecordsTheMove() throws Exception {
@@ -2157,7 +2169,7 @@ class LspWorkspaceEditFxTest {
 
     /**
      * The tree's status said again after the saves never covers the warning that jdtls left a package line as it was
-     * (eighth review BQ4).
+     *.
      */
     @Test
     void theDragsStatusLeavesAPackageWarningShown() throws Exception {

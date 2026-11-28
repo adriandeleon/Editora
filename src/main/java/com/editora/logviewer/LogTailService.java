@@ -1,6 +1,8 @@
 package com.editora.logviewer;
 
+import java.io.IOException;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.concurrent.Executors;
@@ -13,6 +15,7 @@ import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -163,10 +166,10 @@ public final class LogTailService {
                 return;
             }
             if (offset < 0) {
-                com.editora.perf.BlockingSites.enter("LogTailService.fromEnd");
+                BlockingSites.enter("LogTailService.fromEnd");
                 try {
-                    offset = java.nio.file.Files.size(file);
-                } catch (java.io.IOException | RuntimeException e) {
+                    offset = Files.size(file);
+                } catch (IOException | RuntimeException e) {
                     offset = 0; // gone or unreadable: whatever appears under this name is read from its start
                 }
                 handle.delivered.set(offset);

@@ -13,6 +13,8 @@ import java.util.stream.Stream;
 
 import com.editora.install.InstallCatalog.Lang;
 import com.editora.install.InstallCatalog.Step;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -86,7 +88,7 @@ public final class PinnedVersions {
             new Pin(InstallCatalog.KOTLIN_LSP_STEP, InstallCatalog.KOTLIN_LSP_VERSION, "kotlin", null, false),
             new Pin(InstallCatalog.CLOJURE_LSP_ID, InstallCatalog.CLOJURE_LSP_VERSION, "clojure", null, false),
             new Pin(InstallCatalog.LEMMINX_STEP, InstallCatalog.LEMMINX_VERSION, "xml", null, false),
-            // one package for HTML, CSS and JSON: forServer answers all three with it (HTML review A12)
+            // one package for HTML, CSS and JSON: forServer answers all three with it
             new Pin(InstallCatalog.WEB_LS_PACKAGE, InstallCatalog.WEB_LS_VERSION, "html", null, false),
             // npm --prefix with TypeScript 5.9 beside it: a newer server needs a newer Node.js (JS review follow-up)
             new Pin(
@@ -142,7 +144,7 @@ public final class PinnedVersions {
      * "is this already here?" check.
      */
     public static @Nullable Freshness installedFreshness(Pin pin, @Nullable Path configDir) {
-        com.editora.perf.BlockingSites.enter("PinnedVersions.installedFreshness");
+        BlockingSites.enter("PinnedVersions.installedFreshness");
         if (configDir == null) {
             return null;
         }
@@ -304,8 +306,8 @@ public final class PinnedVersions {
      * {@link #canonical} by path: looked at off the FX thread (a Doctor run's look, the Settings status line's, an
      * install's), answered from memory on it (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.Looked<Path, Path> CANONICAL =
-            new com.editora.perf.Looked<>("PinnedVersions.canonical", PinnedVersions::canonicalNow, null);
+    private static final Looked<Path, Path> CANONICAL =
+            new Looked<>("PinnedVersions.canonical", PinnedVersions::canonicalNow, null);
 
     private static Path canonicalNow(Path abs) {
         Path existing = abs;

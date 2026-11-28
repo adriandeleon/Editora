@@ -1,13 +1,30 @@
 package com.editora.install;
 
+import java.io.File;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.Os;
+import com.editora.perf.Looked;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,7 +57,7 @@ public final class InstallCatalog {
         /**
          * {@code npm install --prefix <config>/<destSubpath> <pkgs>}: a private copy under the config dir, not the
          * user's global npm folder. The HTML, CSS and JSON servers ({@link WebServerInstall}): their bundle needs a
-         * link inside its own install that a global one cannot be given (HTML review A2).
+         * link inside its own install that a global one cannot be given.
          */
         NPM_PREFIX,
         /** {@code python -m pip install --upgrade --target <dest> <pkg>}. */
@@ -134,9 +151,9 @@ public final class InstallCatalog {
     /**
      * The TypeScript the language servers that need its {@code tsserver} are installed with, into Editora's own
      * folder ({@link TypeScriptServerInstall}). TypeScript 7 is the native (Go) compiler and ships no {@code
-     * lib/tsserver.js}, so typescript-language-server (and astro-ls) cannot start on it (Node review B1); TypeScript 6
+     * lib/tsserver.js}, so typescript-language-server (and astro-ls) cannot start on it; TypeScript 6
      * no longer includes an installed {@code @types/node} unless a tsconfig lists it, so Node.js code showed false
-     * errors and plain JavaScript had no Node.js types (JS review B101). Pinned to an exact 5.9 release.
+     * errors and plain JavaScript had no Node.js types. Pinned to an exact 5.9 release.
      */
     public static final String TYPESCRIPT_VERSION = "5.9.3";
 
@@ -147,7 +164,7 @@ public final class InstallCatalog {
     public static final String TYPESCRIPT_LS_VERSION = "5.3.0";
 
     /**
-     * The bash-language-server Editora installs: pinned, not npm's {@code latest} (Bash review A6/D4). Editora's shell
+     * The bash-language-server Editora installs: pinned, not npm's {@code latest}. Editora's shell
      * support (its quick fixes, the {@code -} completion trigger, the zsh and re-lint behaviour) is checked against
      * this release, and two users installing a month apart got different servers. 5.8 needs Node.js 20
      * ({@link VersionFloor#NODE_BASH_LS}), which the install checks first: npm only warns about an older one, and the
@@ -160,7 +177,7 @@ public final class InstallCatalog {
 
     /**
      * The vscode-langservers-extracted release Editora installs for HTML, CSS and JSON: pinned, not npm's {@code latest}
-     * (HTML review A12). 4.10.0 (May 2024) is the last release; the pin keeps a later one from arriving untested.
+     *. 4.10.0 (May 2024) is the last release; the pin keeps a later one from arriving untested.
      */
     public static final String WEB_LS_VERSION = "4.10.0";
 
@@ -173,7 +190,7 @@ public final class InstallCatalog {
     /**
      * The SHA-256 of the {@link #JDTLS_VERSION} tarball, as Eclipse publishes it beside the tarball
      * ({@code <tarball URL>.sha256}). Raise it together with the version and build: the pinned version was
-     * downloaded unchecked (HN dry run, 2026-11-27).
+     * downloaded unchecked.
      */
     public static final String JDTLS_SHA256 = "b1f2abe0b3cccb462cf64fb4a5587c7d09df60cf8be7748b152cbd89d018bdc4";
 
@@ -187,7 +204,7 @@ public final class InstallCatalog {
             + ".tar.gz";
 
     /**
-     * The vscode-js-debug release Editora installs: pinned, not "latest" (review D16) — a new release can raise the
+     * The vscode-js-debug release Editora installs: pinned, not "latest" — a new release can raise the
      * Node.js it needs or move its entry point under users, so a newer one is adopted deliberately, after testing.
      * Its download is refused unless its SHA-256 is {@link #JS_DEBUG_SHA256}.
      */
@@ -258,7 +275,7 @@ public final class InstallCatalog {
      * a single request without them: lemminx-maven's pom marks guava, commons-lang3 and jsoup {@code provided}
      * (vscode-xml supplies them from its own lemminx uber-jar), so the bundle starts, says it is ready, and then
      * fails every completion, hover, definition and outline inside the server with
-     * {@code NoClassDefFoundError: com/google/common/cache/CacheBuilder} (Maven review C1). They are downloaded
+     * {@code NoClassDefFoundError: com/google/common/cache/CacheBuilder}. They are downloaded
      * from Maven Central into the same folder — the launch command's {@code <dir>/*} classpath picks them up.
      * Pinned by version <b>and</b> SHA-256 (the hashes Central publishes beside each jar, checked against a
      * downloaded copy); the set was validated against the real server: with exactly these three, local-repo
@@ -325,15 +342,15 @@ public final class InstallCatalog {
      * itself (not a shell), so every jar in {@code dir} is picked up; the directory is quoted so a config path
      * with spaces survives re-tokenizing as one argv element. Pure/unit-testable.
      */
-    public static String jvmClasspathCommand(java.nio.file.Path dir, String mainClass) {
-        return "java -cp \"" + dir + java.io.File.separator + "*\" " + mainClass;
+    public static String jvmClasspathCommand(Path dir, String mainClass) {
+        return "java -cp \"" + dir + File.separator + "*\" " + mainClass;
     }
 
     /**
      * The command stored in Settings for an extracted server {@code binary}: its path — quoted when it needs
      * to be (see {@link #quoteCommandPath}) — followed by {@code suffix} (e.g. {@code " serve"}). Pure.
      */
-    public static String binaryCommand(java.nio.file.Path binary, String suffix) {
+    public static String binaryCommand(Path binary, String suffix) {
         return quoteCommandPath(binary.toString()) + (suffix == null ? "" : suffix);
     }
 
@@ -395,9 +412,9 @@ public final class InstallCatalog {
     public static Plan plan(List<Step> missing, Set<Prereq> present) {
         List<Step> runnable = new ArrayList<>();
         List<Step> blocked = new ArrayList<>();
-        Set<Prereq> need = java.util.EnumSet.noneOf(Prereq.class);
+        Set<Prereq> need = EnumSet.noneOf(Prereq.class);
         for (Step s : missing) {
-            Set<Prereq> lacking = java.util.EnumSet.noneOf(Prereq.class);
+            Set<Prereq> lacking = EnumSet.noneOf(Prereq.class);
             lacking.addAll(s.prereqs());
             lacking.removeAll(present);
             if (lacking.isEmpty()) {
@@ -418,7 +435,7 @@ public final class InstallCatalog {
     /**
      * The npm package {@code serverId}'s install puts on the machine ({@code bash-language-server},
      * {@code pyright}), without a pinned version; null for a server not installed with npm. Doctor reads the
-     * installed version from that package's {@code package.json} (Bash review A12). Pure.
+     * installed version from that package's {@code package.json}. Pure.
      */
     public static @Nullable String npmPackage(@Nullable String serverId) {
         if (serverId == null) {
@@ -492,7 +509,7 @@ public final class InstallCatalog {
      * pattern (a release body is free text), so without this a response could steer the download — of an
      * archive that is then extracted and executed — to any HTTPS host.
      */
-    private static final java.util.Set<String> DOWNLOAD_HOSTS = java.util.Set.of(
+    private static final Set<String> DOWNLOAD_HOSTS = Set.of(
             "api.github.com",
             "github.com",
             "objects.githubusercontent.com",
@@ -516,13 +533,13 @@ public final class InstallCatalog {
             return false;
         }
         try {
-            java.net.URI uri = new java.net.URI(url.strip());
+            URI uri = new URI(url.strip());
             return "https".equalsIgnoreCase(uri.getScheme())
                     && uri.getHost() != null
                     && uri.getRawUserInfo() == null
                     && (uri.getPort() == -1 || uri.getPort() == 443)
-                    && DOWNLOAD_HOSTS.contains(uri.getHost().toLowerCase(java.util.Locale.ROOT));
-        } catch (java.net.URISyntaxException e) {
+                    && DOWNLOAD_HOSTS.contains(uri.getHost().toLowerCase(Locale.ROOT));
+        } catch (URISyntaxException e) {
             return false;
         }
     }
@@ -602,46 +619,45 @@ public final class InstallCatalog {
     }
 
     /** The install steps for an LSP-only server id (empty if it has no installer). Pure. */
-    public static java.util.Optional<List<Step>> serverInstall(String serverId) {
+    public static Optional<List<Step>> serverInstall(String serverId) {
         if (serverId == null) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         return switch (serverId) {
             // --- npm (Node) ---
             // vscode-langservers-extracted ships the JSON, HTML, and CSS servers in one npm package.
             // Pinned, into Editora's own prefix, where the link its embedded JavaScript needs can be made (A2/A12).
-            case "json", "html", "css" -> java.util.Optional.of(List.of(webServersStep()));
+            case "json", "html", "css" -> Optional.of(List.of(webServersStep()));
             case "bash" ->
-                java.util.Optional.of(List.of(npmStepWithId(BASH_LS_PACKAGE, BASH_LS_PACKAGE + "@" + BASH_LS_VERSION)));
-            case "yaml" -> java.util.Optional.of(List.of(npmStep("yaml-language-server")));
-            case "dockerfile" -> java.util.Optional.of(List.of(npmStep("dockerfile-language-server-nodejs")));
-            case "toml" -> java.util.Optional.of(List.of(npmStep("@taplo/cli")));
-            // astro-ls itself from npm; the TypeScript it loads is Editora's own, never a global one (JS review B104)
-            case "astro" -> java.util.Optional.of(List.of(npmStep("@astrojs/language-server"), typescriptLs()));
+                Optional.of(List.of(npmStepWithId(BASH_LS_PACKAGE, BASH_LS_PACKAGE + "@" + BASH_LS_VERSION)));
+            case "yaml" -> Optional.of(List.of(npmStep("yaml-language-server")));
+            case "dockerfile" -> Optional.of(List.of(npmStep("dockerfile-language-server-nodejs")));
+            case "toml" -> Optional.of(List.of(npmStep("@taplo/cli")));
+            // astro-ls itself from npm; the TypeScript it loads is Editora's own, never a global one
+            case "astro" -> Optional.of(List.of(npmStep("@astrojs/language-server"), typescriptLs()));
             // --- language toolchains (install only if the toolchain is already on PATH) ---
             case "go" ->
-                java.util.Optional.of(List.of(
+                Optional.of(List.of(
                         toolStep("gopls", Prereq.GO, List.of("go", "install", "golang.org/x/tools/gopls@latest"))));
             case "sql" ->
-                java.util.Optional.of(List.of(
+                Optional.of(List.of(
                         toolStep("sqls", Prereq.GO, List.of("go", "install", "github.com/sqls-server/sqls@latest"))));
             case "ruby" ->
-                java.util.Optional.of(
-                        List.of(toolStep("ruby-lsp", Prereq.RUBY, List.of("gem", "install", "ruby-lsp"))));
+                Optional.of(List.of(toolStep("ruby-lsp", Prereq.RUBY, List.of("gem", "install", "ruby-lsp"))));
             case "csharp" ->
-                java.util.Optional.of(List.of(toolStep(
+                Optional.of(List.of(toolStep(
                         "csharp-ls", Prereq.DOTNET, List.of("dotnet", "tool", "install", "--global", "csharp-ls"))));
             case "rust" ->
-                java.util.Optional.of(List.of(toolStep(
+                Optional.of(List.of(toolStep(
                         "rust-analyzer", Prereq.RUSTUP, List.of("rustup", "component", "add", "rust-analyzer"))));
             case "php" ->
-                java.util.Optional.of(List.of(toolStep(
+                Optional.of(List.of(toolStep(
                         "phpactor", Prereq.COMPOSER, List.of("composer", "global", "require", "phpactor/phpactor"))));
             // --- per-OS/arch binary archives (download + extract into the config dir) ---
-            case "clangd", "lua", "terraform", "typst" -> java.util.Optional.of(List.of(archiveStep(serverId)));
-            // --- lemminx (XML): vscode-xml's native build, pinned per OS/arch with its SHA-256 (review A2) ---
+            case "clangd", "lua", "terraform", "typst" -> Optional.of(List.of(archiveStep(serverId)));
+            // --- lemminx (XML): vscode-xml's native build, pinned per OS/arch with its SHA-256 ---
             case "xml" ->
-                java.util.Optional.of(List.of(new Step(
+                Optional.of(List.of(new Step(
                         LEMMINX_STEP,
                         Kind.PINNED_TOOL,
                         Set.of(),
@@ -655,7 +671,7 @@ public final class InstallCatalog {
                         null)));
             // --- JetBrains' Kotlin LSP: a pinned per-platform distribution, streamed to disk (needs tar) ---
             case "kotlin" ->
-                java.util.Optional.of(List.of(new Step(
+                Optional.of(List.of(new Step(
                         KOTLIN_LSP_STEP,
                         Kind.PINNED_SERVER,
                         Set.of(Prereq.TAR),
@@ -669,7 +685,7 @@ public final class InstallCatalog {
                         null)));
             // --- JVM lemminx + lemminx-maven (one cross-platform zip; needs java on PATH) ---
             case "maven-pom" ->
-                java.util.Optional.of(List.of(new Step(
+                Optional.of(List.of(new Step(
                         LEMMINX_MAVEN_STEP,
                         Kind.JVM_LSP_ZIP,
                         Set.of(Prereq.JAVA),
@@ -683,7 +699,7 @@ public final class InstallCatalog {
                         null)));
             // --- clojure-lsp: a pinned GraalVM native binary per OS/arch (no JVM needed) ---
             case "clojure" ->
-                java.util.Optional.of(List.of(new Step(
+                Optional.of(List.of(new Step(
                         CLOJURE_LSP_ID,
                         Kind.PINNED_TOOL,
                         Set.of(),
@@ -697,7 +713,7 @@ public final class InstallCatalog {
                         null)));
             // --- gvy's gls: one pinned cross-platform jar (needs java 17+) ---
             case "groovy" ->
-                java.util.Optional.of(List.of(new Step(
+                Optional.of(List.of(new Step(
                         "gls",
                         Kind.JVM_LSP_JAR,
                         Set.of(Prereq.JAVA),
@@ -711,7 +727,7 @@ public final class InstallCatalog {
                         null)));
             // --- Metals: coursier resolves its classpath (needs java 17+ to run, not to install) ---
             case "scala" ->
-                java.util.Optional.of(List.of(new Step(
+                Optional.of(List.of(new Step(
                         "metals",
                         Kind.COURSIER_LSP,
                         Set.of(Prereq.JAVA),
@@ -723,7 +739,7 @@ public final class InstallCatalog {
                         false,
                         "plugins/lsp/scala",
                         null)));
-            default -> java.util.Optional.empty();
+            default -> Optional.empty();
         };
     }
 
@@ -760,8 +776,8 @@ public final class InstallCatalog {
             List.of("-Xss4m", "-Xms100m", "-XX:+UseG1GC", "-XX:+UseStringDeduplication"));
 
     /** The coursier-resolved server a {@link Kind#COURSIER_LSP} step installs, by step id, or empty. Pure. */
-    public static java.util.Optional<CoursierLsp> coursierLsp(String stepId) {
-        return "metals".equals(stepId) ? java.util.Optional.of(METALS) : java.util.Optional.empty();
+    public static Optional<CoursierLsp> coursierLsp(String stepId) {
+        return "metals".equals(stepId) ? Optional.of(METALS) : Optional.empty();
     }
 
     /**
@@ -769,14 +785,14 @@ public final class InstallCatalog {
      * same {@code java -cp} shape as the pom.xml server, so the Settings JDK replaces the bare {@code java}
      * ({@code JvmServerCommand}). Pure.
      */
-    public static String coursierLspCommand(java.nio.file.Path lib, CoursierLsp server) {
+    public static String coursierLspCommand(Path lib, CoursierLsp server) {
         StringBuilder out = new StringBuilder("java");
         for (String option : server.jvmOptions()) {
             out.append(' ').append(option);
         }
         return out.append(" -cp \"")
                 .append(lib)
-                .append(java.io.File.separator)
+                .append(File.separator)
                 .append("*\" ")
                 .append(server.mainClass())
                 .toString();
@@ -797,7 +813,7 @@ public final class InstallCatalog {
     public static final PinnedTool COURSIER_TOOL = new PinnedTool(
             "coursier",
             COURSIER_VERSION,
-            java.util.Map.of(
+            Map.of(
                     Platform.LINUX_X64,
                     new PinnedAsset(
                             COURSIER_BASE + "x86_64-pc-linux.gz",
@@ -831,12 +847,12 @@ public final class InstallCatalog {
     }
 
     /** The pinned jar a {@link Kind#JVM_LSP_JAR} step installs, by step id, or empty. Pure. */
-    public static java.util.Optional<JvmLspJar> jvmLspJar(String stepId) {
-        return "gls".equals(stepId) ? java.util.Optional.of(GLS_JAR) : java.util.Optional.empty();
+    public static Optional<JvmLspJar> jvmLspJar(String stepId) {
+        return "gls".equals(stepId) ? Optional.of(GLS_JAR) : Optional.empty();
     }
 
     /** The command that runs an installed server jar: {@code java -jar "<jar>"} (quoted when needed). Pure. */
-    public static String jvmJarCommand(java.nio.file.Path jar) {
+    public static String jvmJarCommand(Path jar) {
         return "java -jar " + quoteCommandPath(jar.toString());
     }
 
@@ -846,15 +862,15 @@ public final class InstallCatalog {
      * the extracted tree is searched for {@code binaryName} (a prefix when {@code binaryPrefix}) and the
      * server's command is set to that path + {@code commandSuffix}. Pure.
      */
-    public static java.util.Optional<ArchiveSpec> archiveSpec(String serverId) {
+    public static Optional<ArchiveSpec> archiveSpec(String serverId) {
         if (serverId == null) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         return switch (serverId) {
             case "clangd" ->
-                java.util.Optional.of(new ArchiveSpec(
+                Optional.of(new ArchiveSpec(
                         "https://api.github.com/repos/clangd/clangd/releases/latest",
-                        java.util.Map.of(
+                        Map.of(
                                 Platform.MAC_ARM, "clangd-mac",
                                 Platform.MAC_X64, "clangd-mac",
                                 Platform.LINUX_X64, "clangd-linux",
@@ -864,9 +880,9 @@ public final class InstallCatalog {
                         false,
                         ""));
             case "lua" ->
-                java.util.Optional.of(new ArchiveSpec(
+                Optional.of(new ArchiveSpec(
                         "https://api.github.com/repos/LuaLS/lua-language-server/releases/latest",
-                        java.util.Map.of(
+                        Map.of(
                                 Platform.MAC_ARM, "darwin-arm64",
                                 Platform.MAC_X64, "darwin-x64",
                                 Platform.LINUX_X64, "linux-x64",
@@ -876,9 +892,9 @@ public final class InstallCatalog {
                         false,
                         ""));
             case "terraform" ->
-                java.util.Optional.of(new ArchiveSpec(
+                Optional.of(new ArchiveSpec(
                         "https://api.releases.hashicorp.com/v1/releases/terraform-ls/latest",
-                        java.util.Map.of(
+                        Map.of(
                                 Platform.MAC_ARM, "darwin_arm64",
                                 Platform.MAC_X64, "darwin_amd64",
                                 Platform.LINUX_X64, "linux_amd64",
@@ -888,10 +904,10 @@ public final class InstallCatalog {
                         false,
                         " serve"));
             case "typst" ->
-                java.util.Optional.of(new ArchiveSpec(
+                Optional.of(new ArchiveSpec(
                         "https://api.github.com/repos/Myriad-Dreamin/tinymist/releases/latest",
                         // The bare "tinymist-<triple>" binary — distinct from tinymist-docs-tool/-viewer/typlite.
-                        java.util.Map.of(
+                        Map.of(
                                 Platform.MAC_ARM, "tinymist-aarch64-apple-darwin",
                                 Platform.MAC_X64, "tinymist-x86_64-apple-darwin",
                                 Platform.LINUX_X64, "tinymist-x86_64-unknown-linux-gnu",
@@ -901,10 +917,10 @@ public final class InstallCatalog {
                         false,
                         " lsp"));
             case "typst-cli" ->
-                java.util.Optional.of(new ArchiveSpec(
+                Optional.of(new ArchiveSpec(
                         "https://api.github.com/repos/typst/typst/releases/latest",
                         // typst's own release binaries (.tar.xz on unix, .zip on Windows); musl = static/portable.
-                        java.util.Map.of(
+                        Map.of(
                                 Platform.MAC_ARM, "typst-aarch64-apple-darwin",
                                 Platform.MAC_X64, "typst-x86_64-apple-darwin",
                                 Platform.LINUX_X64, "typst-x86_64-unknown-linux-musl",
@@ -913,7 +929,7 @@ public final class InstallCatalog {
                         "typst",
                         false,
                         ""));
-            default -> java.util.Optional.empty();
+            default -> Optional.empty();
         };
     }
 
@@ -945,7 +961,7 @@ public final class InstallCatalog {
     public record PinnedServer(
             String id,
             String version,
-            java.util.Map<Platform, PinnedAsset> assets,
+            Map<Platform, PinnedAsset> assets,
             String launcher,
             String arguments,
             int downloadMegabytes,
@@ -996,7 +1012,7 @@ public final class InstallCatalog {
         return Optional.of(new PinnedServer(
                 KOTLIN_LSP_STEP,
                 KOTLIN_LSP_VERSION,
-                java.util.Map.of(
+                Map.of(
                         Platform.LINUX_X64,
                         new PinnedAsset(
                                 KOTLIN_LSP_BASE + ".tar.gz",
@@ -1038,7 +1054,7 @@ public final class InstallCatalog {
         return new PinnedServer(
                 NETCOREDBG_STEP,
                 NETCOREDBG_VERSION,
-                java.util.Map.of(
+                Map.of(
                         Platform.LINUX_X64,
                         new PinnedAsset(
                                 NETCOREDBG_BASE + "linux-amd64.tar.gz",
@@ -1076,7 +1092,7 @@ public final class InstallCatalog {
                         + "/file/tomblind.local-lua-debugger-vscode-" + LUA_DEBUG_VERSION + ".vsix",
                 "84cd428312459f5f511d98e9bed914fb9cff828cc132cb55ac0587225b2673ba",
                 Packing.ZIP);
-        java.util.Map<Platform, PinnedAsset> assets = new java.util.EnumMap<>(Platform.class);
+        Map<Platform, PinnedAsset> assets = new EnumMap<>(Platform.class);
         for (Platform p : Platform.values()) {
             assets.put(p, vsix);
         }
@@ -1097,7 +1113,7 @@ public final class InstallCatalog {
                         + ELIXIR_LS_VERSION + ".zip",
                 "bac08322ea3698157eb2373bb5b65e38c15df9dd41e1c06f142f874367fa472f",
                 Packing.ZIP);
-        java.util.Map<Platform, PinnedAsset> assets = new java.util.EnumMap<>(Platform.class);
+        Map<Platform, PinnedAsset> assets = new EnumMap<>(Platform.class);
         for (Platform p : Platform.values()) {
             assets.put(p, zip);
         }
@@ -1125,7 +1141,7 @@ public final class InstallCatalog {
                         + "/file/firefox-devtools.vscode-firefox-debug-" + FIREFOX_DEBUG_VERSION + ".vsix",
                 "f72f7443331fa091bb2a7323828c4de5c70b54cf09de9348c37be164e4c4220f",
                 Packing.ZIP);
-        java.util.Map<Platform, PinnedAsset> assets = new java.util.EnumMap<>(Platform.class);
+        Map<Platform, PinnedAsset> assets = new EnumMap<>(Platform.class);
         for (Platform p : Platform.values()) {
             assets.put(p, vsix);
         }
@@ -1143,7 +1159,7 @@ public final class InstallCatalog {
                         + BASH_DEBUG_VERSION + ".vsix",
                 "7fc154642bf3fcfa27a903fd44235bc902d93e737939c7b411ece6fe10f5f458",
                 Packing.ZIP);
-        java.util.Map<Platform, PinnedAsset> assets = new java.util.EnumMap<>(Platform.class);
+        Map<Platform, PinnedAsset> assets = new EnumMap<>(Platform.class);
         for (Platform p : Platform.values()) {
             assets.put(p, vsix);
         }
@@ -1161,7 +1177,7 @@ public final class InstallCatalog {
                         + PHP_DEBUG_VERSION + ".vsix",
                 "17631993fe800083a2fc89a6782c8bf58a79603ad201ddff60d9b59ba2345d5f",
                 Packing.ZIP);
-        java.util.Map<Platform, PinnedAsset> assets = new java.util.EnumMap<>(Platform.class);
+        Map<Platform, PinnedAsset> assets = new EnumMap<>(Platform.class);
         for (Platform p : Platform.values()) {
             assets.put(p, vsix);
         }
@@ -1178,7 +1194,7 @@ public final class InstallCatalog {
         return new PinnedServer(
                 CODELLDB_STEP,
                 CODELLDB_VERSION,
-                java.util.Map.of(
+                Map.of(
                         Platform.LINUX_X64,
                         new PinnedAsset(
                                 CODELLDB_BASE + "linux-x64.vsix",
@@ -1218,7 +1234,7 @@ public final class InstallCatalog {
         return serverInstall(serverId).orElse(List.of()).stream()
                 .filter(s -> s.kind() == Kind.PINNED_SERVER)
                 .map(s -> pinnedServer(s.id()).orElse(null))
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .map(p -> new int[] {p.downloadMegabytes(), p.installedMegabytes()})
                 .findFirst()
                 .orElse(null);
@@ -1244,7 +1260,7 @@ public final class InstallCatalog {
     /**
      * The vscode-xml release whose native lemminx Editora installs for XML (github.com/redhat-developer/vscode-xml,
      * EPL-2.0). <b>Pinned</b>, with a hash per platform, instead of following {@code releases/latest}: a new
-     * lemminx is adopted deliberately, and a replaced or tampered upload is refused (review A2/D10). Bump it with
+     * lemminx is adopted deliberately, and a replaced or tampered upload is refused. Bump it with
      * every hash in {@link #pinnedTool} and {@link #LEMMINX_SERVER_VERSION}.
      */
     public static final String LEMMINX_VERSION = "0.29.3";
@@ -1305,8 +1321,7 @@ public final class InstallCatalog {
      *
      * @param binaryName the program's file name without a Windows {@code .exe}
      */
-    public record PinnedTool(
-            String id, String version, java.util.Map<Platform, PinnedAsset> assets, String binaryName) {
+    public record PinnedTool(String id, String version, Map<Platform, PinnedAsset> assets, String binaryName) {
 
         /** This platform's asset, or null when upstream publishes none for it. */
         public @Nullable PinnedAsset assetFor(Platform platform) {
@@ -1336,7 +1351,7 @@ public final class InstallCatalog {
                 Optional.of(new PinnedTool(
                         "shellcheck",
                         SHELLCHECK_VERSION,
-                        java.util.Map.of(
+                        Map.of(
                                 Platform.LINUX_X64,
                                 new PinnedAsset(
                                         SHELLCHECK_BASE + ".linux.x86_64.tar.gz",
@@ -1367,7 +1382,7 @@ public final class InstallCatalog {
                 Optional.of(new PinnedTool(
                         "shfmt",
                         SHFMT_VERSION,
-                        java.util.Map.of(
+                        Map.of(
                                 Platform.LINUX_X64,
                                 new PinnedAsset(
                                         SHFMT_BASE + "_linux_amd64",
@@ -1403,7 +1418,7 @@ public final class InstallCatalog {
                 Optional.of(new PinnedTool(
                         CLOJURE_LSP_ID,
                         CLOJURE_LSP_VERSION,
-                        java.util.Map.of(
+                        Map.of(
                                 Platform.LINUX_X64,
                                 new PinnedAsset(
                                         CLOJURE_LSP_BASE + "linux-amd64.zip",
@@ -1438,7 +1453,7 @@ public final class InstallCatalog {
                 Optional.of(new PinnedTool(
                         LEMMINX_STEP,
                         LEMMINX_VERSION,
-                        java.util.Map.of(
+                        Map.of(
                                 Platform.LINUX_X64,
                                 new PinnedAsset(
                                         LEMMINX_BASE + "linux-x86_64.zip",
@@ -1731,8 +1746,8 @@ public final class InstallCatalog {
      * check, the Settings status line), answered from memory on it (PERF-01, Pauta 6.2.0). A tab switch onto a shell
      * script asks for both tools.
      */
-    private static final com.editora.perf.Looked<Path, String> INSTALLED_TOOLS = new com.editora.perf.Looked<>(
-            "InstallCatalog.installedToolIfPresent", p -> java.nio.file.Files.isRegularFile(p) ? p.toString() : null);
+    private static final Looked<Path, String> INSTALLED_TOOLS =
+            new Looked<>("InstallCatalog.installedToolIfPresent", p -> Files.isRegularFile(p) ? p.toString() : null);
 
     /** Looks at Editora's copies of the pinned tools now, on this thread (off the FX thread): the warm-up. */
     public static void lookAtInstalledTools(@Nullable Path configDir) {
@@ -1755,38 +1770,38 @@ public final class InstallCatalog {
      * The checksum the release metadata {@code json} (from a step's {@code apiUrl}) publishes for the asset at {@code
      * url}: GitHub lists a {@code "digest": "sha256:…"} on each asset, Open VSX a {@code files.sha256} link beside
      * {@code files.download}, HashiCorp a {@code url_shasums} file for its builds. A download from a "latest" release
-     * was installed unchecked (HN dry run, 2026-11-27). Pure; malformed JSON says nothing.
+     * was installed unchecked. Pure; malformed JSON says nothing.
      */
     public static PublishedSha256 publishedSha256(@Nullable String json, @Nullable String url) {
         PublishedSha256 none = new PublishedSha256(null, null);
         if (json == null || json.isBlank() || url == null) {
             return none;
         }
-        com.fasterxml.jackson.databind.JsonNode root;
+        JsonNode root;
         try {
-            root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
-        } catch (java.io.IOException | RuntimeException e) {
+            root = new ObjectMapper().readTree(json);
+        } catch (IOException | RuntimeException e) {
             return none;
         }
         if (root == null) {
             return none;
         }
-        for (com.fasterxml.jackson.databind.JsonNode asset : root.path("assets")) {
+        for (JsonNode asset : root.path("assets")) {
             if (url.equals(asset.path("browser_download_url").asText())) {
                 String digest = asset.path("digest").asText("");
                 return digest.startsWith("sha256:") && isSha256(digest.substring(7))
-                        ? new PublishedSha256(digest.substring(7).toLowerCase(java.util.Locale.ROOT), null)
+                        ? new PublishedSha256(digest.substring(7).toLowerCase(Locale.ROOT), null)
                         : none;
             }
         }
-        com.fasterxml.jackson.databind.JsonNode files = root.path("files");
+        JsonNode files = root.path("files");
         if (url.equals(files.path("download").asText())
                 && !files.path("sha256").asText("").isBlank()) {
             return new PublishedSha256(null, files.path("sha256").asText());
         }
         String sums = root.path("url_shasums").asText("");
         if (!sums.isBlank()) {
-            for (com.fasterxml.jackson.databind.JsonNode build : root.path("builds")) {
+            for (JsonNode build : root.path("builds")) {
                 if (url.equals(build.path("url").asText())) {
                     return new PublishedSha256(null, sums);
                 }
@@ -1810,10 +1825,10 @@ public final class InstallCatalog {
                 continue;
             }
             if (lines.length == 1 && tokens.length == 1) {
-                return tokens[0].toLowerCase(java.util.Locale.ROOT); // a .sha256 file of one digest
+                return tokens[0].toLowerCase(Locale.ROOT); // a .sha256 file of one digest
             }
             if (tokens.length >= 2 && (tokens[1].equals(fileName) || tokens[1].equals("*" + fileName))) {
-                return tokens[0].toLowerCase(java.util.Locale.ROOT);
+                return tokens[0].toLowerCase(Locale.ROOT);
             }
         }
         return null;
@@ -1826,10 +1841,8 @@ public final class InstallCatalog {
     /** Lower-case hex SHA-256 of {@code data}. Pure. */
     public static String sha256Hex(byte[] data) {
         try {
-            return java.util.HexFormat.of()
-                    .formatHex(
-                            java.security.MessageDigest.getInstance("SHA-256").digest(data));
-        } catch (java.security.NoSuchAlgorithmException e) {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+        } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is always available", e);
         }
     }
@@ -1868,19 +1881,19 @@ public final class InstallCatalog {
     /** A per-OS binary-archive recipe. */
     public record ArchiveSpec(
             String apiUrl,
-            java.util.Map<Platform, String> assetByPlatform,
+            Map<Platform, String> assetByPlatform,
             String binaryName,
             boolean binaryPrefix,
             String commandSuffix) {}
 
     /** The host {@link Platform} for an OS and a processor architecture ({@code os.arch}). Pure. */
-    public static Platform platformKey(com.editora.Os.Kind os, String osArch) {
-        String arch = osArch == null ? "" : osArch.toLowerCase(java.util.Locale.ROOT);
+    public static Platform platformKey(Os.Kind os, String osArch) {
+        String arch = osArch == null ? "" : osArch.toLowerCase(Locale.ROOT);
         boolean arm = arch.contains("aarch64") || arch.contains("arm64") || arch.equals("arm");
-        if (os == com.editora.Os.Kind.WINDOWS) {
+        if (os == Os.Kind.WINDOWS) {
             return Platform.WIN_X64; // Windows-on-ARM runs the x64 build under emulation
         }
-        if (os == com.editora.Os.Kind.MAC) {
+        if (os == Os.Kind.MAC) {
             return arm ? Platform.MAC_ARM : Platform.MAC_X64;
         }
         return arm ? Platform.LINUX_ARM : Platform.LINUX_X64;
@@ -1888,7 +1901,7 @@ public final class InstallCatalog {
 
     /** This machine's {@link Platform}. */
     public static Platform currentPlatform() {
-        return platformKey(com.editora.Os.current(), com.editora.Os.arch());
+        return platformKey(Os.current(), Os.arch());
     }
 
     /** A single {@code npm install -g <pkgs>} step (the step id = the primary package). Pure. */
@@ -2024,7 +2037,7 @@ public final class InstallCatalog {
 
     /**
      * typescript-language-server and its TypeScript, pinned, into Editora's own prefix ({@link
-     * TypeScriptServerInstall#DEST}): not {@code npm -g}, which replaced the user's global {@code tsc} (JS review B104).
+     * TypeScriptServerInstall#DEST}): not {@code npm -g}, which replaced the user's global {@code tsc}.
      */
     private static Step typescriptLs() {
         return new Step(

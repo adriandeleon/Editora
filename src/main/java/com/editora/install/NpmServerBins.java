@@ -4,15 +4,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.Os;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.process.ProcessRunner;
+import com.editora.run.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Where an npm-installed language server's program is found besides PATH: the bin folder of the Node.js chosen in
  * Settings → Build Tools → Node.js. Install runs {@code npm install -g} with the npm beside that Node.js (HTML review
  * 2, A105), and a global install lands in that Node.js's own folder, which need not be on PATH — so detection, Doctor,
- * the launch and Install's "already installed" all look there too, after PATH (HTML review 3, A203).
+ * the launch and Install's "already installed" all look there too, after PATH.
  */
 public final class NpmServerBins {
 
@@ -24,9 +26,7 @@ public final class NpmServerBins {
             return null;
         }
         try {
-            return com.editora.run.NodeRuntimes.resolveLocal(null, null, "", setting)
-                    .binDir()
-                    .orElse(null);
+            return NodeRuntimes.resolveLocal(null, null, "", setting).binDir().orElse(null);
         } catch (RuntimeException e) {
             return null;
         }
@@ -80,6 +80,6 @@ public final class NpmServerBins {
     }
 
     private static boolean windows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 }

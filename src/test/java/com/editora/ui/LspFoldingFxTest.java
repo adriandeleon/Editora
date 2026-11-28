@@ -1,6 +1,8 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.editora.editor.fold.FoldManager;
@@ -39,10 +41,9 @@ class LspFoldingFxTest {
 
     /** The regions once the detection in flight has landed (PERF-01: they are detected off the FX thread). */
     private static List<FoldRegions.Region> regionsOf(FoldManager folds) throws Exception {
-        java.util.concurrent.CompletableFuture<List<FoldRegions.Region>> known =
-                new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<List<FoldRegions.Region>> known = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> folds.whenRegionsKnown(() -> known.complete(folds.regions())));
-        return known.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        return known.get(10, TimeUnit.SECONDS);
     }
 
     private static FoldManager managerOver(String text) throws Exception {

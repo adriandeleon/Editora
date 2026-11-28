@@ -8,10 +8,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import com.editora.lsp.AsyncPipeWriter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -66,9 +69,7 @@ class AcpClientConfigTest {
             assertEquals("session/set_config_option", request.path("method").asText());
             assertEquals("local-model", request.path("params").path("configId").asText());
             assertEquals("model-b", request.path("params").path("value").asText());
-            ((com.fasterxml.jackson.databind.node.ObjectNode)
-                            modern.path("configOptions").get(0))
-                    .put("currentValue", "model-b");
+            ((ObjectNode) modern.path("configOptions").get(0)).put("currentValue", "model-b");
             respond(client, request, modern);
             changed.join();
             assertEquals("model-b", updates.get().currentModelId());
@@ -79,9 +80,7 @@ class AcpClientConfigTest {
                     "permission-mode", request.path("params").path("configId").asText());
             respond(client, request, modern);
             mode.join();
-            ((com.fasterxml.jackson.databind.node.ObjectNode)
-                            modern.path("configOptions").get(0))
-                    .put("currentValue", "model-a");
+            ((ObjectNode) modern.path("configOptions").get(0)).put("currentValue", "model-a");
             var params = mapper.createObjectNode().put("sessionId", "s1");
             params.putObject("update")
                     .put("sessionUpdate", "config_option_update")
@@ -124,12 +123,11 @@ class AcpClientConfigTest {
 
     private final class CapturingProcess extends Process {
         private final ByteArrayOutputStream sent = new ByteArrayOutputStream();
-        final com.editora.lsp.AsyncPipeWriter writer =
-                new com.editora.lsp.AsyncPipeWriter(sent, "acp-test-writer", () -> {});
+        final AsyncPipeWriter writer = new AsyncPipeWriter(sent, "acp-test-writer", () -> {});
 
         JsonNode take() throws Exception {
             // Messages are written by the client's writer thread, not by the call that sent them.
-            assertTrue(writer.awaitDrained(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(writer.awaitDrained(10, TimeUnit.SECONDS));
             JsonNode request = mapper.readTree(sent.toString(StandardCharsets.UTF_8));
             sent.reset();
             return request;

@@ -1,5 +1,7 @@
 package com.editora.editor;
 
+import javafx.collections.ObservableList;
+import javafx.geometry.Insets;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -16,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * {@link BufferInlays#labelAt}: the code lens under the pointer is found by descending only into the nodes whose
- * bounds hold the point, not by walking every node of the area on each mouse move (perf review 2026-11-23 L8).
+ * bounds hold the point, not by walking every node of the area on each mouse move.
  */
 @Tag("fx")
 class BufferInlaysLabelAtFxTest {
@@ -35,7 +37,7 @@ class BufferInlaysLabelAtFxTest {
         }
 
         @Override
-        public javafx.collections.ObservableList<Node> getChildrenUnmodifiable() {
+        public ObservableList<Node> getChildrenUnmodifiable() {
             listed++;
             return super.getChildrenUnmodifiable();
         }
@@ -59,7 +61,7 @@ class BufferInlaysLabelAtFxTest {
             assertNull(BufferInlays.labelAt(root, 50, 10, "code-lens"), "beside the lens, on its line");
             assertNull(BufferInlays.labelAt(root, 120, 30, "code-lens"), "on the next line");
 
-            lens.setPadding(new javafx.geometry.Insets(0, 0, 0, 20));
+            lens.setPadding(new Insets(0, 0, 0, 20));
             assertNull(BufferInlays.labelAt(root, 110, 10, "code-lens"), "the gap before the lens is the code's");
             assertSame(lens, BufferInlays.labelAt(root, 125, 10, "code-lens"));
         });

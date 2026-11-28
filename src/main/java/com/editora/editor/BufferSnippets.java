@@ -1,15 +1,22 @@
 package com.editora.editor;
 
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.editops.Abbrev;
 import com.editora.editor.completion.SnippetFieldOverlay;
 import com.editora.editor.completion.SnippetTyping;
 import com.editora.snippet.ParsedSnippet;
 import com.editora.snippet.Snippet;
+import com.editora.snippet.TabExpansion;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.PlainTextChange;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,14 +34,14 @@ final class BufferSnippets {
     }
 
     /** Resolves (language, prefix) → snippet for Tab-expand; injected by the controller (default: none). */
-    java.util.function.BiFunction<String, String, Snippet> snippetProvider = (lang, prefix) -> null;
+    BiFunction<String, String, Snippet> snippetProvider = (lang, prefix) -> null;
 
     /** As {@link #snippetProvider}, including the triggers a completion offers but Tab alone leaves be. */
-    java.util.function.BiFunction<String, String, Snippet> snippetOfferProvider = (lang, prefix) -> null;
+    BiFunction<String, String, Snippet> snippetOfferProvider = (lang, prefix) -> null;
 
     boolean snippetTabExpansion = true;
-    private java.util.function.UnaryOperator<@Nullable Path> snippetWorkspaceRoot = file -> null;
-    private java.util.function.Consumer<int[]> snippetProgress = progress -> {};
+    private UnaryOperator<@Nullable Path> snippetWorkspaceRoot = file -> null;
+    private Consumer<int[]> snippetProgress = progress -> {};
     private @Nullable SnippetFieldOverlay snippetOverlay; // lazily attached when the first session starts
 
     // Settings: auto-show docs beside the list
@@ -47,14 +54,14 @@ final class BufferSnippets {
      * post-edit {@code plainTextChanges} (the tag-rename pattern) — the first field check short-circuits when
      * off, keeping the per-keystroke cost at one boolean for every buffer that hasn't enabled it.
      */
-    java.util.Map<String, String> abbrevTable = java.util.Map.of();
+    Map<String, String> abbrevTable = Map.of();
 
     boolean abbrevMode;
     boolean applyingAbbrev;
 
     /** Pushes the abbreviation dictionary (lower-cased keys) and the auto-expand mode from Settings. */
-    void setAbbrevs(java.util.Map<String, String> table, boolean autoExpand) {
-        this.abbrevTable = table == null ? java.util.Map.of() : table;
+    void setAbbrevs(Map<String, String> table, boolean autoExpand) {
+        this.abbrevTable = table == null ? Map.of() : table;
         this.abbrevMode = autoExpand;
     }
 
@@ -67,8 +74,7 @@ final class BufferSnippets {
             return false;
         }
         CodeArea a = b.getFocusedArea();
-        com.editora.editops.Abbrev.Edit edit =
-                com.editora.editops.Abbrev.expand(a.getText(), a.getCaretPosition(), abbrevTable);
+        Abbrev.Edit edit = Abbrev.expand(a.getText(), a.getCaretPosition(), abbrevTable);
         if (edit == null) {
             return false;
         }
@@ -84,11 +90,11 @@ final class BufferSnippets {
      * letter/digit), expand the word that ended just before it. The terminator stays. Same guarded
      * {@code plainTextChanges} shape as {@link BufferTyping#maybeAutoFill}; the first field check short-circuits when off.
      */
-    void maybeExpandAbbrev(org.fxmisc.richtext.model.PlainTextChange c) {
+    void maybeExpandAbbrev(PlainTextChange c) {
         if (!abbrevMode || applyingAbbrev || b.hugeFile || !b.isEditable() || abbrevTable.isEmpty()) {
             return;
         }
-        if (!c.getRemoved().isEmpty() || !com.editora.editops.Abbrev.terminates(c.getInserted())) {
+        if (!c.getRemoved().isEmpty() || !Abbrev.terminates(c.getInserted())) {
             return; // not a typed terminator (still inside a word, or a paste)
         }
         if (b.hasActiveSnippet() || b.area.getUndoManager().isPerformingAction()) {
@@ -99,7 +105,7 @@ final class BufferSnippets {
             return;
         }
         // The terminator sits at c.getPosition(), so the word ends there.
-        com.editora.editops.Abbrev.Edit edit = abbrevBefore(a, Math.min(c.getPosition(), a.getLength()));
+        Abbrev.Edit edit = abbrevBefore(a, Math.min(c.getPosition(), a.getLength()));
         if (edit == null) {
             return;
         }
@@ -128,14 +134,13 @@ final class BufferSnippets {
      * bounded window before it, so just that window is sliced instead of the whole document — this runs per
      * word-terminator keystroke and per typing pause.
      */
-    com.editora.editops.Abbrev.@Nullable Edit abbrevBefore(CodeArea a, int point) {
+    Abbrev.@Nullable Edit abbrevBefore(CodeArea a, int point) {
         int windowStart = Math.max(0, point - MAX_ABBREV_LOOKBACK);
         String window = a.getText(windowStart, point);
-        com.editora.editops.Abbrev.Edit edit = com.editora.editops.Abbrev.expand(window, window.length(), abbrevTable);
+        Abbrev.Edit edit = Abbrev.expand(window, window.length(), abbrevTable);
         return edit == null
                 ? null
-                : new com.editora.editops.Abbrev.Edit(
-                        windowStart + edit.from(), windowStart + edit.to(), edit.replacement());
+                : new Abbrev.Edit(windowStart + edit.from(), windowStart + edit.to(), edit.replacement());
     }
 
     private SnippetLoading snippetLoading = new SnippetLoading() {
@@ -194,14 +199,14 @@ final class BufferSnippets {
     }
 
     /** Injects the snippet lookup used by Tab-expand (set by the controller). */
-    void setSnippetProvider(java.util.function.BiFunction<String, String, Snippet> provider) {
+    void setSnippetProvider(BiFunction<String, String, Snippet> provider) {
         if (provider != null) {
             this.snippetProvider = provider;
         }
     }
 
     /** Injects the lookup for every snippet a completion may offer for a typed trigger, list-only ones too. */
-    void setSnippetOfferProvider(java.util.function.BiFunction<String, String, Snippet> provider) {
+    void setSnippetOfferProvider(BiFunction<String, String, Snippet> provider) {
         if (provider != null) {
             this.snippetOfferProvider = provider;
         }
@@ -213,8 +218,7 @@ final class BufferSnippets {
     }
 
     /** A file's project root ({@code WORKSPACE_*}), and who hears the active field's {position, count} (null = ended). */
-    void setSnippetHooks(
-            java.util.function.UnaryOperator<@Nullable Path> root, java.util.function.Consumer<int[]> progress) {
+    void setSnippetHooks(UnaryOperator<@Nullable Path> root, Consumer<int[]> progress) {
         this.snippetWorkspaceRoot = root == null ? file -> null : root;
         this.snippetProgress = progress == null ? p -> {} : progress;
     }
@@ -321,8 +325,7 @@ final class BufferSnippets {
         if (!b.isEditable() || !snippetTabExpansion || a.getSelection().getLength() > 0) {
             return false;
         }
-        com.editora.snippet.TabExpansion.Match m =
-                SnippetTyping.triggerAtCaret(a, b.language, b.isProse(), snippetProvider);
+        TabExpansion.Match m = SnippetTyping.triggerAtCaret(a, b.language, b.isProse(), snippetProvider);
         if (m != null) {
             startSnippet(a, m.snippet(), m.start(), a.getCaretPosition());
         }

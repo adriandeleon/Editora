@@ -46,7 +46,7 @@ final class ProjectMapOutputPlan {
     static final double MIN_PIXELS_PER_POINT = 96.0 / 72.0;
 
     /**
-     * The most pages one output makes (Map review 4 D1): a map that needs more at readable labels is shrunk until it
+     * The most pages one output makes: a map that needs more at readable labels is shrunk until it
      * fits on this many, and says so ({@link Plan#pageCapped()}), rather than painting hundreds of pages.
      */
     static final int MAX_PAGES = 40;

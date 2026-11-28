@@ -14,13 +14,16 @@ import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
+import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
 import com.editora.config.HistoryRevision;
 import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryBlobStore;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -121,10 +124,7 @@ class LocalHistoryMaintenanceFxTest {
             // The same file was also recorded from another project's window.
             FxTestSupport.runOnFx(() -> fx.shared
                     .historyBucket("/another/project")
-                    .put(
-                            key,
-                            new java.util.ArrayList<>(
-                                    fx.shared.historyBucket("").get(key))));
+                    .put(key, new ArrayList<>(fx.shared.historyBucket("").get(key))));
 
             CountDownLatch confirmed = new CountDownLatch(1);
             FxTestSupport.runOnFx(() -> {
@@ -180,7 +180,7 @@ class LocalHistoryMaintenanceFxTest {
             assertTrue(FxTestSupport.callOnFx(() -> fx.shared.historyBucket("").isEmpty()));
             assertNull(blobs.get(HistoryBlobStore.sha256("first body\n")));
             assertNull(blobs.get(HistoryBlobStore.sha256("second body\n")));
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+            CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
             assertTrue(registry.get("localHistory.purgeProject").isPresent(), "the purge commands are registered");
             assertTrue(registry.get("localHistory.purgeFile").isPresent());
         }
@@ -245,7 +245,7 @@ class LocalHistoryMaintenanceFxTest {
             var restored = FxTestSupport.callOnFx(() -> history.restoreRevisionToDisk(deleted));
 
             assertEquals(HistoryCoordinator.RestoreResult.RESTORED, async.await(restored));
-            org.junit.jupiter.api.Assertions.assertArrayEquals(
+            Assertions.assertArrayEquals(
                     bytes, Files.readAllBytes(file), "restored as BOM-less UTF-8 instead of the deleted bytes");
         }
     }
@@ -283,7 +283,7 @@ class LocalHistoryMaintenanceFxTest {
             if (window.getScene() == null || !(window.getScene().getRoot() instanceof DialogPane pane)) {
                 continue;
             }
-            assertEquals(tr("dialog.history.purge.title"), ((javafx.stage.Stage) window).getTitle());
+            assertEquals(tr("dialog.history.purge.title"), ((Stage) window).getTitle());
             pane.getButtonTypes().stream()
                     .filter(type -> type.getButtonData() == buttonData)
                     .findFirst()

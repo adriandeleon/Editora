@@ -4,6 +4,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,9 +35,9 @@ final class DocumentUris {
 
     /** {@code file.toUri().toString()}, computed once per path. */
     static String of(Path file) {
-        if (com.editora.vfs.Vfs.isRemote(file)) {
+        if (Vfs.isRemote(file)) {
             // A remote file's key says which host it is on: its sftp:// URI (Path.toUri() throws for it).
-            return com.editora.vfs.Vfs.toStorableString(file);
+            return Vfs.toStorableString(file);
         }
         String spelling = file.toString();
         Entry cached = CACHE.get(file);
@@ -63,8 +64,8 @@ final class DocumentUris {
         if (key == null) {
             return null;
         }
-        if (com.editora.vfs.Vfs.isRemoteUri(key)) {
-            return com.editora.vfs.Vfs.parseStorable(key); // null while that host is not connected
+        if (Vfs.isRemoteUri(key)) {
+            return Vfs.parseStorable(key); // null while that host is not connected
         }
         try {
             return Path.of(URI.create(key));
@@ -75,8 +76,8 @@ final class DocumentUris {
 
     /** The key of a folder (a session's root): with a trailing slash, as {@link Path#toUri()} gives one. */
     static String ofDirectory(Path dir) {
-        if (com.editora.vfs.Vfs.isRemote(dir)) {
-            String key = com.editora.vfs.Vfs.toStorableString(dir);
+        if (Vfs.isRemote(dir)) {
+            String key = Vfs.toStorableString(dir);
             return key.endsWith("/") ? key : key + "/";
         }
         return dir.toUri().toString();

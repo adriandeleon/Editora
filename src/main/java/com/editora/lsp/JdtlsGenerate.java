@@ -138,7 +138,7 @@ public final class JdtlsGenerate {
             }
             JsonObject o = e.getAsJsonObject();
             // jdtls marks nothing selected for hashCode/equals, and Enter with nothing ticked generated nothing:
-            // every field takes part, as vscode-java preselects them (Java review B9).
+            // every field takes part, as vscode-java preselects them.
             out.add(new Candidate(label(o), kind == Kind.HASH_CODE_EQUALS || bool(o, "isSelected"), e));
         }
         return out;

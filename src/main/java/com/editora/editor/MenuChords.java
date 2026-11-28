@@ -2,9 +2,12 @@ package com.editora.editor;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import javafx.collections.ListChangeListener;
+import javafx.scene.Node;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
@@ -90,7 +93,7 @@ public final class MenuChords {
      * while the keyboard is in {@code owner} or the window shows it ({@code ui.FocusCommands}). Kept in the node's own
      * properties, never in a static map.
      */
-    public static void offerRows(javafx.scene.Node owner, Supplier<? extends @Nullable List<MenuItem>> rows) {
+    public static void offerRows(Node owner, Supplier<? extends @Nullable List<MenuItem>> rows) {
         owner.getProperties().put(ROWS, rows);
     }
 
@@ -99,8 +102,8 @@ public final class MenuChords {
      * window shows it ({@code ui.FocusCommands}, which binds a ui button the same way): refused while the button is
      * hidden or disabled, when a click would do nothing. Kept in the node's own properties.
      */
-    public static void offerButton(javafx.scene.Node owner, String commandId, javafx.scene.control.ButtonBase button) {
-        owner.getProperties().put(commandId, (java.util.function.BooleanSupplier) () -> {
+    public static void offerButton(Node owner, String commandId, ButtonBase button) {
+        owner.getProperties().put(commandId, (BooleanSupplier) () -> {
             if (!button.isVisible() || button.isDisabled()) {
                 return false;
             }

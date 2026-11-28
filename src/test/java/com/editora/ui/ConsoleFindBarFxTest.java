@@ -4,6 +4,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Popup;
 import javafx.stage.Stage;
@@ -11,6 +12,7 @@ import javafx.stage.Window;
 
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
+import com.editora.text.SearchMatches;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -156,7 +158,7 @@ class ConsoleFindBarFxTest {
         });
     }
 
-    private static com.editora.text.SearchMatches painted(Object marks) {
+    private static SearchMatches painted(Object marks) {
         return FxTestSupport.field(marks, "matches");
     }
 
@@ -169,7 +171,7 @@ class ConsoleFindBarFxTest {
         Object[] kept = new Object[2];
         FxTestSupport.runOnFx(() -> {
             CodeArea console = new CodeArea("warn one\nok\nwarn two\n");
-            javafx.scene.layout.StackPane body = ConsoleFindBar.withMarks(console, console);
+            StackPane body = ConsoleFindBar.withMarks(console, console);
             Object marks = body.getChildren().get(1);
             ConsoleFindBar bar = ConsoleFindBar.install(console);
             Stage stage = new Stage();
@@ -194,10 +196,9 @@ class ConsoleFindBarFxTest {
             Stage stage = (Stage) kept[0];
             ConsoleFindBar bar = (ConsoleFindBar) kept[1];
             try {
-                Object marks = ((javafx.scene.layout.StackPane)
-                                ((VBox) stage.getScene().getRoot())
-                                        .getChildren()
-                                        .get(1))
+                Object marks = ((StackPane) ((VBox) stage.getScene().getRoot())
+                                .getChildren()
+                                .get(1))
                         .getChildren()
                         .get(1);
                 assertEquals(3, painted(marks).size(), "the new line's match is painted");

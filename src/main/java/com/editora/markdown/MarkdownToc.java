@@ -1,9 +1,12 @@
 package com.editora.markdown;
 
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -38,12 +41,9 @@ public final class MarkdownToc {
         public static final Style DEFAULT = new Style(1, 6, false, false);
     }
 
-    private static final java.util.regex.Pattern BEGIN_MARK =
-            java.util.regex.Pattern.compile("<!--\\s*toc\\s*-->", java.util.regex.Pattern.CASE_INSENSITIVE);
-    private static final java.util.regex.Pattern END_MARK =
-            java.util.regex.Pattern.compile("<!--\\s*/toc\\s*-->", java.util.regex.Pattern.CASE_INSENSITIVE);
-    private static final java.util.regex.Pattern ENTRY =
-            java.util.regex.Pattern.compile("^\\s*(?:[-*+]|\\d+\\.) \\[.*\\]\\(#[^)]*\\)\\s*$");
+    private static final Pattern BEGIN_MARK = Pattern.compile("<!--\\s*toc\\s*-->", Pattern.CASE_INSENSITIVE);
+    private static final Pattern END_MARK = Pattern.compile("<!--\\s*/toc\\s*-->", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ENTRY = Pattern.compile("^\\s*(?:[-*+]|\\d+\\.) \\[.*\\]\\(#[^)]*\\)\\s*$");
 
     /** The TOC body (no markers) for {@code markdown}, all heading levels — or {@code ""} when there are none. */
     public static String build(String markdown) {
@@ -82,7 +82,7 @@ public final class MarkdownToc {
                 && all.get(0).level() == 1
                 && all.stream().filter(h -> h.level() == 1).count() == 1;
         Map<String, Integer> seen = new HashMap<>();
-        java.util.ArrayDeque<Integer> open = new java.util.ArrayDeque<>(); // levels of the entries we are inside
+        ArrayDeque<Integer> open = new ArrayDeque<>(); // levels of the entries we are inside
         Map<Integer, Long> counters = new HashMap<>(); // nesting depth → entries so far at that depth
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < all.size(); i++) {
@@ -161,14 +161,14 @@ public final class MarkdownToc {
         if (doc == null) {
             return null;
         }
-        java.util.regex.Matcher begin = BEGIN_MARK.matcher(doc);
+        Matcher begin = BEGIN_MARK.matcher(doc);
         while (begin.find()) {
             int lineStart = doc.lastIndexOf('\n', begin.start() - 1) + 1;
             if (MarkdownLines.insideCode(doc, lineStart)) {
                 continue;
             }
             int end = staleEnd(doc, begin.end());
-            java.util.regex.Matcher close = END_MARK.matcher(doc);
+            Matcher close = END_MARK.matcher(doc);
             if (close.find(begin.end())
                     && !MarkdownLines.insideCode(doc, doc.lastIndexOf('\n', close.start() - 1) + 1)) {
                 end = close.end();

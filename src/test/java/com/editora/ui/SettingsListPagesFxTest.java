@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.function.BiPredicate;
 
@@ -12,11 +13,15 @@ import javafx.event.ActionEvent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
 
+import atlantafx.base.theme.Styles;
+import com.editora.command.KeymapManager;
 import com.editora.config.Abbreviation;
 import com.editora.editor.ControlNames;
 import com.editora.macro.Macro;
@@ -26,6 +31,7 @@ import com.editora.template.Template;
 import com.editora.template.TemplateRegistry;
 import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,10 +58,10 @@ class SettingsListPagesFxTest {
     }
 
     static Region page(SettingsWindow w, String category) {
-        java.util.Map<?, Region> pages = FxTestSupport.field(w, "pages");
+        Map<?, Region> pages = FxTestSupport.field(w, "pages");
         return pages.entrySet().stream()
                 .filter(e -> e.getKey().toString().equals(category))
-                .map(java.util.Map.Entry::getValue)
+                .map(Map.Entry::getValue)
                 .findFirst()
                 .orElseThrow();
     }
@@ -119,7 +125,7 @@ class SettingsListPagesFxTest {
                 button(pg, tr("settings.snippet.remove")).fire();
                 assertEquals(0, manager.userSnippets("global").size());
                 // Removed, the snippet is the bundled one again (or none is selected): the row says why (KBD-04).
-                javafx.scene.control.Button remove = button(pg, tr("settings.snippet.remove"));
+                Button remove = button(pg, tr("settings.snippet.remove"));
                 if (remove.isDisabled()) {
                     String why = ListRowCommands.buttonReason(remove, ListRowCommands.REMOVE);
                     assertTrue(
@@ -184,11 +190,8 @@ class SettingsListPagesFxTest {
             FxTestSupport.runOnFx(() -> {
                 Region pg = page(w, "TEMPLATES");
                 button(pg, tr("settings.template.add")).fire();
-                List<TextField> tfs = all(
-                        all(pg, javafx.scene.layout.GridPane.class, new ArrayList<>())
-                                .get(0),
-                        TextField.class,
-                        new ArrayList<>());
+                List<TextField> tfs =
+                        all(all(pg, GridPane.class, new ArrayList<>()).get(0), TextField.class, new ArrayList<>());
                 TextField id = tfs.get(0);
                 String created = id.getText();
                 CodeArea body = all(pg, CodeArea.class, new ArrayList<>()).get(0);
@@ -270,9 +273,7 @@ class SettingsListPagesFxTest {
                 prefix.setText("ok, my trig");
                 prefix.fireEvent(new ActionEvent());
                 String reason = tr("settings.snippet.triggerSpace", "my trig");
-                assertTrue(
-                        prefix.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER),
-                        "the field is red");
+                assertTrue(prefix.getPseudoClassStates().contains(Styles.STATE_DANGER), "the field is red");
                 assertEquals(reason, ControlNames.tipText(prefix));
                 assertTrue(
                         all(pg, Label.class, new ArrayList<>()).stream()
@@ -286,7 +287,7 @@ class SettingsListPagesFxTest {
 
                 prefix.setText("ok, mytrig");
                 prefix.fireEvent(new ActionEvent());
-                assertFalse(prefix.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+                assertFalse(prefix.getPseudoClassStates().contains(Styles.STATE_DANGER));
                 assertNull(ControlNames.tipText(prefix));
                 assertTrue(
                         manager.userSnippets(none).stream().anyMatch(sn -> "BODY".equals(sn.body())),
@@ -300,8 +301,7 @@ class SettingsListPagesFxTest {
 
     @Test
     void underCuaCtrlAInASnippetBodyIsNotEmacsLineStart() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(
-                com.editora.command.KeymapManager.isMac(), "select all is Cmd+A there");
+        Assumptions.assumeFalse(KeymapManager.isMac(), "select all is Cmd+A there");
         try (var fx = SettingsShortcutsFxTest.cua()) {
             SettingsWindow w = FxTestSupport.callOnFx(() -> shown(fx, "SNIPPETS"));
             FxTestSupport.runOnFx(() -> {
@@ -324,7 +324,7 @@ class SettingsListPagesFxTest {
         try (var fx = FxWindowFixture.create()) {
             SettingsWindow w = FxTestSupport.callOnFx(() -> shown(fx, "KEYMAPS"));
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.ListView<?> scroll = SettingsRig.shortcutList(w);
+                ListView<?> scroll = SettingsRig.shortcutList(w);
                 stage(w).setHeight(760);
                 double small = scroll.getPrefHeight();
                 stage(w).setHeight(1000);
@@ -336,7 +336,7 @@ class SettingsListPagesFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

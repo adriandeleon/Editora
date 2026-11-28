@@ -2,9 +2,12 @@ package com.editora.editor.markdown;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Base64;
 import java.util.List;
 
+import com.editora.pdf.CodeHtml;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -27,9 +30,7 @@ class MarkdownHtmlExportOptionsTest {
                 embed,
                 base,
                 null,
-                MarkdownHtmlExport.painter(
-                        com.editora.pdf.CodeHtml::toClassHtml,
-                        () -> com.editora.pdf.CodeHtml.classCss(".markdown-body")));
+                MarkdownHtmlExport.painter(CodeHtml::toClassHtml, () -> CodeHtml.classCss(".markdown-body")));
     }
 
     @Test
@@ -116,13 +117,13 @@ class MarkdownHtmlExportOptionsTest {
 
     /** A stand-in for mmdc: copies {@code png} to the {@code -o} path, or fails when {@code png} is null. */
     private List<String> fakeMmdc(Path png) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")), "needs a POSIX shell");
+        Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")), "needs a POSIX shell");
         Path script = dir.resolve("fake-mmdc.sh");
         Files.writeString(
                 script,
                 "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"-o\" ]; then out=\"$2\"; fi\n  shift\ndone\n"
                         + (png == null ? "echo 'Parse error' >&2\nexit 1\n" : "cp '" + png + "' \"$out\"\n"));
-        Files.setPosixFilePermissions(script, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+        Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwx------"));
         return List.of(script.toString());
     }
 

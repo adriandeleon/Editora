@@ -228,7 +228,7 @@ class SettingsLayoutFxTest {
             SettingsLanguagePicker languages =
                     FxTestSupport.field(FxTestSupport.field(window, "debugPage"), "languages");
             for (var e : debugFields.entrySet()) {
-                if (!e.getKey().equals("python")) { // on the LSP page's Python card (Python review 2, C101)
+                if (!e.getKey().equals("python")) { // on the LSP page's Python card
                     languages.show(e.getKey()); // one language's card shows (and is laid out) at a time
                     stage.getScene().getRoot().applyCss();
                     stage.getScene().getRoot().layout();

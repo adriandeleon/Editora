@@ -1,12 +1,16 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import javafx.scene.Node;
 import javafx.scene.layout.AnchorPane;
+import javafx.scene.layout.Region;
 
 import com.editora.editor.debug.InlineValuesOverlay;
 import com.editora.editor.logviewer.LogHighlightOverlay;
+import com.editora.editor.logviewer.LogStripe;
 import com.editora.editor.lsp.LspDiagnosticOverlay;
 import com.editora.editor.lsp.LspEditPlacement;
 import com.editora.editor.lsp.OccurrenceHighlightOverlay;
@@ -17,6 +21,7 @@ import com.editora.editor.minimap.Minimap;
 import com.editora.editor.search.SearchHighlightOverlay;
 import com.editora.editor.todo.TodoHighlightOverlay;
 import com.editora.editor.todo.TodoStripe;
+import com.editora.http.HttpScriptLines;
 import com.editora.logviewer.LogLevel;
 import com.editora.text.OccurrenceSpan;
 import com.editora.text.SearchMatches;
@@ -72,12 +77,12 @@ final class BufferOverlays {
      * text-rect anchors. The split's second view, if there is one, gets its twin at once; a split opened
      * later finds it with the rest (see {@link SecondaryPane#follow}).
      */
-    <T extends javafx.scene.layout.Region> T attachLazyOverlay(T overlay, int layer) {
+    <T extends Region> T attachLazyOverlay(T overlay, int layer) {
         anchorOverText(overlay);
         return attachLazy(overlay, layer);
     }
     /** Attaches {@code stripe} docked at the right edge, top to bottom; the caller sets its right inset. */
-    private <T extends javafx.scene.layout.Region> T attachLazyStripe(T stripe, int layer) {
+    private <T extends Region> T attachLazyStripe(T stripe, int layer) {
         AnchorPane.setTopAnchor(stripe, 0d);
         AnchorPane.setBottomAnchor(stripe, 0d);
         AnchorPane.setRightAnchor(stripe, 0d);
@@ -235,9 +240,9 @@ final class BufferOverlays {
         return b.logOverlay;
     }
 
-    com.editora.editor.logviewer.LogStripe logStripe() {
+    LogStripe logStripe() {
         if (logStripe == null) {
-            logStripe = attachLazyStripe(new com.editora.editor.logviewer.LogStripe(b.area), OverlayLayer.LOG_STRIPE);
+            logStripe = attachLazyStripe(new LogStripe(b.area), OverlayLayer.LOG_STRIPE);
             logStripe.setOnActivateIn(b.jumps::revealLine);
             UiZoom.follow(logStripe, b::updateMarkdownLintStripe); // its inset, and the TODO stripe's beside it
         }
@@ -290,12 +295,12 @@ final class BufferOverlays {
      * shaded differently. Positions are converted to offsets against the document as it is NOW, so the
      * caller drops a response whose {@code docVersion} moved. Empty clears + releases the overlay texture.
      */
-    void setOccurrenceSpans(java.util.List<OccurrenceSpan> spans) {
+    void setOccurrenceSpans(List<OccurrenceSpan> spans) {
         if (b.largeFile || spans == null || spans.isEmpty()) {
             clearOccurrenceSpans();
             return;
         }
-        java.util.List<int[]> triples = new java.util.ArrayList<>(spans.size());
+        List<int[]> triples = new ArrayList<>(spans.size());
         for (OccurrenceSpan s : spans) {
             int from = LspEditPlacement.offset(b.area, s.startLine(), s.startCol());
             int to = LspEditPlacement.offset(b.area, s.endLine(), s.endCol());
@@ -308,7 +313,7 @@ final class BufferOverlays {
     /** Clears the occurrence wash (no symbol under the caret / LSP off / buffer deactivated). */
     void clearOccurrenceSpans() {
         if (b.occurrenceOverlay != null) {
-            b.occurrenceOverlay.setSpans(java.util.List.of());
+            b.occurrenceOverlay.setSpans(List.of());
         }
     }
     /** Starts AceJump: the next typed character labels its visible occurrences to jump the caret. */
@@ -357,9 +362,7 @@ final class BufferOverlays {
         double base = minimapShown ? Minimap.WIDTH : 0d;
         double offset = UiZoom.px((b.lspActive ? DiagnosticStripe.WIDTH : 0d)
                 + (b.markdownLintEnabled && !b.largeFile && !minimapShown ? MarkdownLintStripe.WIDTH : 0d)
-                + (b.overlays.logStripe != null && b.overlays.logStripe.isActive()
-                        ? com.editora.editor.logviewer.LogStripe.WIDTH
-                        : 0d));
+                + (b.overlays.logStripe != null && b.overlays.logStripe.isActive() ? LogStripe.WIDTH : 0d));
         if (b.todoStripe != null) { // attached with the first marks (todoStripe()), positioned from then on
             AnchorPane.setRightAnchor(b.todoStripe, base + offset);
             b.todoStripe.setActive(b.todoMarker.todoEnabled && !b.largeFile);
@@ -368,10 +371,10 @@ final class BufferOverlays {
     /** While suspended: the frame's variable name → value map painted as grey end-of-line annotations on the
      *  visible lines of the function stopped at {@code frameLine}; null/empty clears (resume/terminate). */
     void setInlineValues(java.util.@Nullable Map<String, String> values, int frameLine) {
-        java.util.Map<String, String> shown = b.hugeFile ? null : values;
+        Map<String, String> shown = b.hugeFile ? null : values;
         if ((shown != null && !shown.isEmpty()) || b.inlineValues != null) {
             // In a .http file only its script lines are the script's; a request body's "user" is not that variable.
-            com.editora.http.HttpScriptLines.Map script = b.isHttpFile() ? b.httpScriptMap() : null;
+            HttpScriptLines.Map script = b.isHttpFile() ? b.httpScriptMap() : null;
             if (b.isHttpFile() && script == null) {
                 b.whenHttpScriptMap(() -> setInlineValues(values, frameLine)); // its script lines, parsed off FX
                 return;
@@ -384,7 +387,7 @@ final class BufferOverlays {
      * values; null or empty clears them.
      */
     void setPinnedValues(java.util.@Nullable Map<Integer, String> shown) {
-        java.util.Map<Integer, String> pinned = b.hugeFile ? null : shown;
+        Map<Integer, String> pinned = b.hugeFile ? null : shown;
         if ((pinned != null && !pinned.isEmpty()) || b.inlineValues != null) {
             b.inlineValues().setPinned(pinned);
         }

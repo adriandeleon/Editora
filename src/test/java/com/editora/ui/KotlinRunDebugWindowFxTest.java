@@ -2,11 +2,15 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapTestSettings;
 import com.editora.editor.EditorBuffer;
+import com.editora.run.JvmTools;
+import com.editora.run.KotlinRun;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -30,7 +34,7 @@ class KotlinRunDebugWindowFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        Assumptions.assumeTrue(com.editora.run.JvmTools.locate("kotlinc") != null, "Kotlin is not installed here");
+        Assumptions.assumeTrue(JvmTools.locate("kotlinc") != null, "Kotlin is not installed here");
     }
 
     @TempDir
@@ -38,7 +42,7 @@ class KotlinRunDebugWindowFxTest {
 
     private static void await(String what, BooleanSupplier condition) throws Exception {
         // kotlinc starts slowly
-        FxTestSupport.awaitFxCondition(condition::getAsBoolean, what, java.time.Duration.ofSeconds(180));
+        FxTestSupport.awaitFxCondition(condition::getAsBoolean, what, Duration.ofSeconds(180));
     }
 
     private static EditorBuffer open(MainController c, Path file) throws Exception {
@@ -93,7 +97,7 @@ class KotlinRunDebugWindowFxTest {
             FxTestSupport.runOnFx(() -> registry.run("file.run"));
             await("the program's output", () -> output(c).contains("Hello, Kotlin"));
             await("the program to end", () -> !c.runCoordinator.isRunning());
-            Path cache = com.editora.run.KotlinRun.cacheDir(fx.shared.getConfigDir(), Path.of("/unused"));
+            Path cache = KotlinRun.cacheDir(fx.shared.getConfigDir(), Path.of("/unused"));
             long jars;
             try (var files = Files.list(cache)) {
                 jars = files.filter(f -> f.getFileName().toString().startsWith("Hello-"))
@@ -125,7 +129,7 @@ class KotlinRunDebugWindowFxTest {
             MainController c = fx.controller;
             DapManager manager = FxTestSupport.field(c, "dapManager");
             FxTestSupport.runOnFx(() -> fx.shared.getSettings().setDebugSupport(true));
-            FxTestSupport.runOnFx(() -> com.editora.dap.DapTestSettings.set(manager, "enabled", true));
+            FxTestSupport.runOnFx(() -> DapTestSettings.set(manager, "enabled", true));
             EditorBuffer b = open(c, source);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(4)); // `return msg`
             CommandRegistry registry = FxTestSupport.field(c, "registry");

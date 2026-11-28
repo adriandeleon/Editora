@@ -1,9 +1,11 @@
 package com.editora.test;
 
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import com.editora.build.BuildTool;
+import com.editora.maven.PomBuildConfig;
 
 /**
  * The JUnit-XML report directories the coordinator polls for a JVM test run: Maven's
@@ -16,20 +18,20 @@ public final class JvmReportDirs {
     private JvmReportDirs() {}
 
     public static List<Path> reportDirs(BuildTool tool, Path root) {
-        return reportDirs(tool, root, com.editora.maven.PomBuildConfig.DEFAULTS);
+        return reportDirs(tool, root, PomBuildConfig.DEFAULTS);
     }
 
     /**
      * As {@link #reportDirs(BuildTool, Path)}, with a Maven module's own {@code <build><directory>} and the
-     * Surefire/Failsafe {@code reportsDirectory} from {@code pom} (review D17): a pom that writes its reports
+     * Surefire/Failsafe {@code reportsDirectory} from {@code pom}: a pom that writes its reports
      * elsewhere still fills the tree. The standard folders stay in the list, so a module of the reactor that
      * keeps the defaults is found too.
      */
-    public static List<Path> reportDirs(BuildTool tool, Path root, com.editora.maven.PomBuildConfig pom) {
+    public static List<Path> reportDirs(BuildTool tool, Path root, PomBuildConfig pom) {
         return switch (tool) {
             case MAVEN -> {
-                java.util.LinkedHashSet<Path> dirs = new java.util.LinkedHashSet<>();
-                com.editora.maven.PomBuildConfig cfg = pom == null ? com.editora.maven.PomBuildConfig.DEFAULTS : pom;
+                LinkedHashSet<Path> dirs = new LinkedHashSet<>();
+                PomBuildConfig cfg = pom == null ? PomBuildConfig.DEFAULTS : pom;
                 dirs.add(cfg.surefireReports(root));
                 dirs.add(cfg.failsafeReports(root));
                 dirs.add(root.resolve("target").resolve("surefire-reports"));

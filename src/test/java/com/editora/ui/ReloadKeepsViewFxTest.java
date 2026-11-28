@@ -1,11 +1,16 @@
 package com.editora.ui;
 
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 import javafx.scene.control.Tab;
 
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.PlainTextChange;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -53,8 +58,7 @@ class ReloadKeepsViewFxTest {
     private void reload(EditorBuffer b) throws Exception {
         Object workflows = FxTestSupport.field(e.fx.controller, "fileWorkflows");
         FxTestSupport.runOnFx(() -> {
-            Tab tab = (Tab) FxTestSupport.call(
-                    e.fx.controller, "tabForPath", new Class<?>[] {java.nio.file.Path.class}, b.getPath());
+            Tab tab = (Tab) FxTestSupport.call(e.fx.controller, "tabForPath", new Class<?>[] {Path.class}, b.getPath());
             FxTestSupport.call(workflows, "reloadFromDisk", new Class<?>[] {Tab.class, EditorBuffer.class}, tab, b);
         });
     }
@@ -99,8 +103,7 @@ class ReloadKeepsViewFxTest {
         String text = EditingFx.lines("line", 200);
         EditorBuffer b = e.open("span-reload.txt", text);
         CodeArea area = b.getArea();
-        java.util.List<org.fxmisc.richtext.model.PlainTextChange> changes =
-                java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        List<PlainTextChange> changes = Collections.synchronizedList(new ArrayList<>());
         FxTestSupport.runOnFx(() -> area.plainTextChanges().subscribe(changes::add));
 
         String changed = text.replace("line 100\n", "line one hundred\n");

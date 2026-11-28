@@ -4,6 +4,8 @@ import java.util.List;
 
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
@@ -93,7 +95,7 @@ class BranchPopupRowsFxTest {
                 "updateItem", Class.forName("com.editora.ui.BranchPopup$Row"), boolean.class);
         update.setAccessible(true);
         update.invoke(cell, row, false);
-        return ((javafx.scene.control.ListCell<?>) cell).getGraphic();
+        return ((ListCell<?>) cell).getGraphic();
     }
 
     private static Object newActionRow(String label, String accel, String commandId) throws Exception {
@@ -121,8 +123,7 @@ class BranchPopupRowsFxTest {
     /** The width reserved before the first label — the leading {@link StackPane} column. */
     private static double leadingWidth(Node graphic) {
         assertNotNull(graphic, "the cell produced no graphic");
-        Region first =
-                (Region) ((javafx.scene.layout.HBox) graphic).getChildren().get(0);
+        Region first = (Region) ((HBox) graphic).getChildren().get(0);
         assertTrue(first instanceof StackPane, "expected the leading icon column first, got " + first);
         assertTrue(
                 ((StackPane) first).getChildren().stream().noneMatch(n -> n instanceof Label),

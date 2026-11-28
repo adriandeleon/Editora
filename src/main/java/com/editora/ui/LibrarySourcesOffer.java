@@ -7,6 +7,7 @@ import java.util.List;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -14,7 +15,7 @@ import static com.editora.i18n.Messages.tr;
 /**
  * Offers, once, to download Java library sources. Without them jdtls names a library method's parameters {@code
  * arg0, arg1} in completion and shows no Javadoc: a JavaFX developer's first {@code stage.setRes} completed to
- * {@code setResizable(boolean arg0)} (r/JavaFX dry run, 2026-11-27). Downloading every dependency's sources at
+ * {@code setResizable(boolean arg0)}. Downloading every dependency's sources at
  * import is off by default — it fetches from Maven Central — so the first time a Maven project's Java server is
  * ready, its file says so, with Download Sources, which turns the setting on and imports the project afresh (Clean
  * Java Workspace and Restart: a running jdtls applies the setting only at an import) so the sources come now. A
@@ -61,7 +62,7 @@ final class LibrarySourcesOffer {
         }
         Path project = root;
         // Whether the root has a build file is a look at the disk: off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "LibrarySourcesOffer.build",
                 () -> BUILD_FILES.stream().anyMatch(name -> Files.isRegularFile(project.resolve(name))),
                 found -> {

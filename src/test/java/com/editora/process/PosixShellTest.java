@@ -1,9 +1,16 @@
 package com.editora.process;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -132,44 +139,38 @@ class PosixShellTest {
     @Test
     void aTerminalScriptMarksItsPidStartsInTheFolderAndBecomesALoginShell() throws Exception {
         String script = PosixShell.terminalScript("/w/my app", true);
-        org.junit.jupiter.api.Assertions.assertTrue(script.startsWith("printf '\\036EDITORA %s\\n' \"$$\"; "), script);
-        org.junit.jupiter.api.Assertions.assertTrue(script.contains("cd -- '/w/my app' 2>/dev/null || cd; "), script);
-        org.junit.jupiter.api.Assertions.assertTrue(script.endsWith("exec \"$s\" -l"), script);
-        org.junit.jupiter.api.Assertions.assertTrue(
+        Assertions.assertTrue(script.startsWith("printf '\\036EDITORA %s\\n' \"$$\"; "), script);
+        Assertions.assertTrue(script.contains("cd -- '/w/my app' 2>/dev/null || cd; "), script);
+        Assertions.assertTrue(script.endsWith("exec \"$s\" -l"), script);
+        Assertions.assertTrue(
                 !PosixShell.terminalScript(null, false).contains("cd --"), "home when there is no folder");
-        org.junit.jupiter.api.Assertions.assertTrue(
-                !PosixShell.terminalScript(null, false).contains("EDITORA"), "no pid line unless asked");
+        Assertions.assertTrue(!PosixShell.terminalScript(null, false).contains("EDITORA"), "no pid line unless asked");
     }
 
     @Test
     void aTerminalScriptsPidLineIsTheMarkThenThePid() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                java.nio.file.Files.isExecutable(java.nio.file.Path.of("/bin/sh")));
+        Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")));
         // Up to the cd: replace the login shell with a plain exit so the script can be run here.
         String script = PosixShell.terminalScript(null, true).replaceFirst("s=\\$\\{SHELL.*$", "exit 0");
         Process p = new ProcessBuilder("/bin/sh", "-c", script).start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         p.waitFor();
-        org.junit.jupiter.api.Assertions.assertTrue(
-                out.matches(java.util.regex.Pattern.quote(PosixShell.TERMINAL_PID_MARK) + "\\d+\n"), out);
+        Assertions.assertTrue(out.matches(Pattern.quote(PosixShell.TERMINAL_PID_MARK) + "\\d+\n"), out);
     }
 
     @Test
     void aTerminalScriptStartsBashAndZshWithTheIntegrationWhenItIsThere() {
         String script = PosixShell.terminalScript("/w", true, "/home/ana/.cache/editora/shell-integration/abc");
-        org.junit.jupiter.api.Assertions.assertTrue(
-                script.contains("I='/home/ana/.cache/editora/shell-integration/abc'"), script);
-        org.junit.jupiter.api.Assertions.assertTrue(script.contains("--init-file \"$I/editora.bash\" -i"), script);
-        org.junit.jupiter.api.Assertions.assertTrue(script.contains("ZDOTDIR=\"$I/zsh\""), script);
-        org.junit.jupiter.api.Assertions.assertTrue(
-                script.endsWith("exec \"$s\" -l"), "the plain login shell is the fallback");
+        Assertions.assertTrue(script.contains("I='/home/ana/.cache/editora/shell-integration/abc'"), script);
+        Assertions.assertTrue(script.contains("--init-file \"$I/editora.bash\" -i"), script);
+        Assertions.assertTrue(script.contains("ZDOTDIR=\"$I/zsh\""), script);
+        Assertions.assertTrue(script.endsWith("exec \"$s\" -l"), "the plain login shell is the fallback");
     }
 
     @Test
-    void aProgramScriptRunsTheProgramUnderTheLoginShellKeepingTheMarkedPid(
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path home) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                java.nio.file.Files.isExecutable(java.nio.file.Path.of("/bin/sh")));
+    void aProgramScriptRunsTheProgramUnderTheLoginShellKeepingTheMarkedPid(@org.junit.jupiter.api.io.TempDir Path home)
+            throws Exception {
+        Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")));
         Map<String, String> env = new LinkedHashMap<>();
         env.put("FOO", "a b'c");
         env.put("BAR", null);
@@ -192,10 +193,9 @@ class PosixShellTest {
         pb.environment().put("HOME", home.toString());
         pb.environment().put("BAR", "set before");
         Process p = pb.start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(4, p.waitFor(), "the program's exit code is the channel's");
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                        java.util.regex.Pattern.quote(PosixShell.TERMINAL_PID_MARK) + "(\\d+)\n")
+        Matcher m = Pattern.compile(Pattern.quote(PosixShell.TERMINAL_PID_MARK) + "(\\d+)\n")
                 .matcher(out);
         assertTrue(m.find(), out);
         assertTrue(
@@ -216,14 +216,12 @@ class PosixShellTest {
     }
 
     @Test
-    void aProgramsVariablesWinOverTheLoginProfileAsInConsoleRun(
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path home) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                java.nio.file.Files.isExecutable(java.nio.file.Path.of("/bin/sh")));
+    void aProgramsVariablesWinOverTheLoginProfileAsInConsoleRun(@org.junit.jupiter.api.io.TempDir Path home)
+            throws Exception {
+        Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")));
         // A profile that sets what a run configuration also sets: Debian's /etc/profile sets PATH, an
         // installer's ~/.profile sets JAVA_HOME. The run configuration's values are the ones that count.
-        java.nio.file.Files.writeString(
-                home.resolve(".profile"), "export FOO=from-profile\nexport JAVA_HOME=/usr/lib/jvm/profile\n");
+        Files.writeString(home.resolve(".profile"), "export FOO=from-profile\nexport JAVA_HOME=/usr/lib/jvm/profile\n");
         Map<String, String> env = new LinkedHashMap<>();
         env.put("FOO", "from-run-config");
         env.put("JAVA_HOME", "/opt/jdk-from-run-config");
@@ -235,16 +233,15 @@ class PosixShellTest {
         pb.environment().put("SHELL", "/bin/sh");
         pb.environment().put("HOME", home.toString());
         Process p = pb.start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(0, p.waitFor());
         assertTrue(out.contains("foo=from-run-config java=/opt/jdk-from-run-config"), out);
     }
 
     @Test
-    void aProgramWhoseFolderIsGoneDoesNotRunInTheHomeFolder(@org.junit.jupiter.api.io.TempDir java.nio.file.Path home)
+    void aProgramWhoseFolderIsGoneDoesNotRunInTheHomeFolder(@org.junit.jupiter.api.io.TempDir Path home)
             throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                java.nio.file.Files.isExecutable(java.nio.file.Path.of("/bin/sh")));
+        Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")));
         String script = PosixShell.terminalScript(
                 home.resolve("gone").toString(),
                 false,
@@ -253,15 +250,14 @@ class PosixShellTest {
         pb.environment().put("SHELL", "/bin/sh");
         pb.environment().put("HOME", home.toString());
         Process p = pb.start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(126, p.waitFor(), "it fails, as console Run does");
         assertFalse(out.contains("ran in"), out);
     }
 
     @Test
     void aTerminalOnATargetWithNoLocaleGetsUtf8() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                java.nio.file.Files.isExecutable(java.nio.file.Path.of("/bin/sh")));
+        Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")));
         String script = PosixShell.terminalScript(
                 null, false, TerminalSpec.program(null, 80, 24, List.of("/bin/sh", "-c", "echo lang=$LANG"), Map.of()));
         ProcessBuilder pb = new ProcessBuilder("/bin/sh", "-c", script);
@@ -271,7 +267,7 @@ class PosixShellTest {
         pb.environment().put("SHELL", "/bin/sh");
         pb.environment().put("HOME", "/nonexistent");
         Process p = pb.start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         p.waitFor();
         assertTrue(out.contains("lang=C.UTF-8"), out);
     }

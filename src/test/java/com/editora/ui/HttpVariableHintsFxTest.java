@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -97,7 +98,7 @@ class HttpVariableHintsFxTest {
     }
 
     private static void await(BooleanSupplier done) throws Exception {
-        FxTestSupport.awaitFxCondition(done::getAsBoolean, "the marks should settle", java.time.Duration.ofSeconds(20));
+        FxTestSupport.awaitFxCondition(done::getAsBoolean, "the marks should settle", Duration.ofSeconds(20));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.editora.dap;
 import java.nio.file.Path;
 
 import org.eclipse.lsp4j.debug.Source;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,12 +43,12 @@ class DapClientSourcePathTest {
     @Test
     void aJdtSourceKeepsTheAdaptersUriWhichAPathWouldMangle() {
         // B5: as a Path, "jdt://contents/…" became "jdt:/contents/…", which jdtls cannot serve the text of
-        org.eclipse.lsp4j.debug.Source jdt = new org.eclipse.lsp4j.debug.Source();
+        Source jdt = new Source();
         jdt.setPath("jdt://contents/java.base/java.lang/String.class?=p/%3Cjava.lang%28String.class");
-        org.junit.jupiter.api.Assertions.assertEquals(jdt.getPath(), DapClient.sourceUri(jdt));
-        org.eclipse.lsp4j.debug.Source file = new org.eclipse.lsp4j.debug.Source();
+        Assertions.assertEquals(jdt.getPath(), DapClient.sourceUri(jdt));
+        Source file = new Source();
         file.setPath("/work/Main.java");
-        org.junit.jupiter.api.Assertions.assertNull(DapClient.sourceUri(file));
-        org.junit.jupiter.api.Assertions.assertNull(DapClient.sourceUri(null));
+        Assertions.assertNull(DapClient.sourceUri(file));
+        Assertions.assertNull(DapClient.sourceUri(null));
     }
 }

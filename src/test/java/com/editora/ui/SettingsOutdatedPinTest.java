@@ -11,7 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Settings ▸ LSP calls an outdated copy of Editora's own server what it is, not "Installed" (re-review D8). */
+/** Settings ▸ LSP calls an outdated copy of Editora's own server what it is, not "Installed". */
 class SettingsOutdatedPinTest {
 
     private static Path jdtls(Path home, String version) throws Exception {
@@ -38,7 +38,7 @@ class SettingsOutdatedPinTest {
         assertNull(SettingsLspPage.outdatedPin("json", List.of("vscode-json-language-server"), config), "no pin");
     }
 
-    /** An install from before Editora recorded versions is said in Settings too, as Doctor says it (review 2, A7). */
+    /** An install from before Editora recorded versions is said in Settings too, as Doctor says it. */
     @Test
     void anInstallFromBeforeThePinIsSaidToo(@TempDir Path dir) throws Exception {
         Path config = dir.resolve("config");

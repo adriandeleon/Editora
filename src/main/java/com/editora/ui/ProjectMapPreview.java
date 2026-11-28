@@ -7,26 +7,66 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.InvalidationListener;
+import javafx.beans.property.DoubleProperty;
+import javafx.css.PseudoClass;
+import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
+import javafx.scene.AccessibleAttribute;
 import javafx.scene.Cursor;
+import javafx.scene.Node;
 import javafx.scene.TraversalDirection;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Control;
 import javafx.scene.control.IndexRange;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Separator;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
@@ -36,6 +76,7 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.BorderPane;
@@ -43,11 +84,16 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 import javafx.scene.transform.Scale;
+import javafx.stage.Popup;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.command.TextInputKeymap;
 import com.editora.config.NoteScope;
+import com.editora.config.NoteStatus;
 import com.editora.config.PathDisplay;
 import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
@@ -56,17 +102,31 @@ import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
 import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.editor.fold.NarrowLines;
+import com.editora.editor.fold.StickyScrollBar;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
 import com.editora.editor.lsp.LspDiagnosticOverlay;
 import com.editora.editor.markdown.MarkdownFormatBar;
+import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.notes.NoteDraft;
 import com.editora.editor.notes.NoteHighlightOverlay;
+import com.editora.editor.search.SearchHighlightOverlay;
 import com.editora.editorconfig.EditorConfigCharset;
+import com.editora.git.BlameParser;
+import com.editora.git.GitService;
+import com.editora.git.LineHistory;
+import com.editora.lsp.LspManager;
+import com.editora.process.DesktopActions;
+import com.editora.text.FoldRegions;
+import com.editora.text.LanguageRegistry;
 import com.editora.text.LspDiagnostic;
+import com.editora.text.SearchMatches;
+import com.editora.text.SemanticToken;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.Inlay;
 import org.fxmisc.richtext.event.MouseOverTextEvent;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.fxmisc.richtext.model.TwoDimensional;
@@ -85,7 +145,7 @@ final class ProjectMapPreview extends StackPane {
     /**
      * What an outline reads of a file, and a declaration card its file: far more than a whole-file card shows, so
      * the declarations past the card's cap (k8s's {@code core/v1/types.go}: Node, Namespace, Secret…) are listed and
-     * open (Project Map review 3, C2). Plain text only; read off the FX thread.
+     * open. Plain text only; read off the FX thread.
      */
     static final int MAX_OUTLINE_CHARS = 4_000_000;
 
@@ -142,7 +202,7 @@ final class ProjectMapPreview extends StackPane {
             this(text, truncated, true, null);
         }
 
-        private Content(java.util.function.Supplier<String> source, boolean truncated, long version) {
+        private Content(Supplier<String> source, boolean truncated, long version) {
             this.source = source;
             this.truncated = truncated;
             this.open = true;
@@ -154,7 +214,7 @@ final class ProjectMapPreview extends StackPane {
          * An open buffer's text, read from {@code text} when first asked for (on the FX thread, in the same pass);
          * {@code version} changes whenever the buffer's text does.
          */
-        static Content buffer(java.util.function.Supplier<String> text, boolean truncated, long version) {
+        static Content buffer(Supplier<String> text, boolean truncated, long version) {
             return new Content(text, truncated, version);
         }
 
@@ -224,7 +284,7 @@ final class ProjectMapPreview extends StackPane {
     record Range(String symbol, int line, int startLine, int endLine) {}
 
     /**
-     * Following the code from a card (Project Map review 3 C12): Go to Definition, Find Usages and the rest open
+     * Following the code from a card: Go to Definition, Find Usages and the rest open
      * the card's file in the editor at a place of the card and run there; Related Test / Subject is revealed on the
      * Map; File History is the file's Git log.
      */
@@ -249,10 +309,7 @@ final class ProjectMapPreview extends StackPane {
          * startLine >= 0}; null, on the FX thread, when Git knows none (Map explore round, position 9).
          */
         default void lastChange(
-                Path file,
-                int startLine,
-                int endLine,
-                Consumer<com.editora.git.GitService.@Nullable LastChange> found) {
+                Path file, int startLine, int endLine, Consumer<GitService.@Nullable LastChange> found) {
             found.accept(null);
         }
 
@@ -260,15 +317,13 @@ final class ProjectMapPreview extends StackPane {
          * Every commit that changed {@code file}'s 0-based lines {@code startLine..endLine}, newest first, at most
          * {@code max}, with the part of each diff that touched them; on the FX thread (Map gap 12).
          */
-        default void lineHistory(
-                Path file, int startLine, int endLine, int max, Consumer<com.editora.git.LineHistory.Result> found) {
-            found.accept(com.editora.git.LineHistory.Result.unavailable());
+        default void lineHistory(Path file, int startLine, int endLine, int max, Consumer<LineHistory.Result> found) {
+            found.accept(LineHistory.Result.unavailable());
         }
 
         /** Who last changed each line of {@code file} in the repository at {@code root}; on the FX thread. */
-        default void blame(
-                Path root, Path file, Consumer<java.util.List<com.editora.git.BlameParser.BlameLine>> found) {
-            found.accept(java.util.List.of());
+        default void blame(Path root, Path file, Consumer<List<BlameParser.BlameLine>> found) {
+            found.accept(List.of());
         }
 
         /**
@@ -285,7 +340,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** The editor commands a card and a declaration row follow the code with, in their menus' order (C12). */
-    static final java.util.List<String> FOLLOW_COMMANDS = java.util.List.of(
+    static final List<String> FOLLOW_COMMANDS = List.of(
             "lsp.gotoDefinition",
             "lsp.findReferences",
             "lsp.gotoImplementation",
@@ -361,7 +416,7 @@ final class ProjectMapPreview extends StackPane {
          * diagnostics, now and as they change; the handle that stops, or null when no server runs for it.
          */
         default @Nullable Runnable watchProblems(
-                ProjectMapPreview card, Path file, String text, Consumer<java.util.List<LspDiagnostic>> problems) {
+                ProjectMapPreview card, Path file, String text, Consumer<List<LspDiagnostic>> problems) {
             return null;
         }
 
@@ -448,11 +503,11 @@ final class ProjectMapPreview extends StackPane {
 
     private final Button nextDeclaration = new Button();
     /** The title bar, and the find bar under it while it is open (see {@link #showFind}). */
-    private final javafx.scene.layout.VBox header = new javafx.scene.layout.VBox();
+    private final VBox header = new VBox();
     /** Find in the card (position 6): the field, "k of N", previous / next, match case and close. */
     private final HBox findBar = UiZoom.spacing(new HBox(), 4);
 
-    private final javafx.scene.control.TextField findField = new javafx.scene.control.TextField();
+    private final TextField findField = new TextField();
     private final Label findCount = new Label();
     private final Button findPrevious = new Button();
     private final Button findNext = new Button();
@@ -471,8 +526,7 @@ final class ProjectMapPreview extends StackPane {
     /** The wavy underlines an editor tab draws under its server's diagnostics, here for the card's lines. */
     private final LspDiagnosticOverlay problemMarks = new LspDiagnosticOverlay(editor);
     /** Paints every match of the card's find bar over its text, the one the find is on more strongly. */
-    private final com.editora.editor.search.SearchHighlightOverlay findMarks =
-            new com.editora.editor.search.SearchHighlightOverlay(editor);
+    private final SearchHighlightOverlay findMarks = new SearchHighlightOverlay(editor);
 
     /** The text with its note, problem and find marks over it: what the card shows for anything but an image. */
     private final StackPane textPane = new StackPane(editorScroll, noteMarks, problemMarks, findMarks);
@@ -497,7 +551,7 @@ final class ProjectMapPreview extends StackPane {
         }
     });
     /** The notes stuck on the card, whose text {@link #noteMarks} paints (see {@link #markNotes}). */
-    private java.util.List<PersonalNote> marked = java.util.List.of();
+    private List<PersonalNote> marked = List.of();
 
     private final ContextMenu editorContextMenu = new ContextMenu();
     private final ImageView imageView = new ImageView();
@@ -523,7 +577,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** This card's queued background work, run one task at a time on {@link #SHARED_LOADER}. Guarded by itself. */
-    private final java.util.ArrayDeque<Runnable> tasks = new java.util.ArrayDeque<>();
+    private final ArrayDeque<Runnable> tasks = new ArrayDeque<>();
     /** A {@link #drainTasks} pass is queued or running for this card. Guarded by {@link #tasks}. */
     private boolean draining;
 
@@ -574,9 +628,9 @@ final class ProjectMapPreview extends StackPane {
 
     private boolean heldTruncated;
     /** The file's diagnostics, in the file's lines, as its server last gave them (Map code browser gap 8). */
-    private java.util.List<LspDiagnostic> fileProblems = java.util.List.of();
+    private List<LspDiagnostic> fileProblems = List.of();
     /** {@link #fileProblems} on the card's own lines: what {@link #problemMarks} draws. */
-    private java.util.List<LspDiagnostic> cardProblems = java.util.List.of();
+    private List<LspDiagnostic> cardProblems = List.of();
     /** Ends the watch on the file's problems (and its loan to the server); null while none runs. */
     private @Nullable Runnable problemWatch;
     /** What {@link #problemWatch} was started for: the file, from an open buffer or the disk text it was lent. */
@@ -603,33 +657,33 @@ final class ProjectMapPreview extends StackPane {
     private boolean notesSuppressed;
 
     private Runnable onShowSuppressedNotes = () -> {};
-    private Consumer<Path> onReveal = file -> com.editora.process.DesktopActions.reveal(file, false, error -> {});
+    private Consumer<Path> onReveal = file -> DesktopActions.reveal(file, false, error -> {});
     private Runnable onMoveToFreeSpace = () -> {};
     private Runnable onTextShown = () -> {};
     private Runnable onStylesShown = () -> {};
 
-    // --- the editor's reading aids (Map code browser round 2) --------------------------------------------------
+    // --- the editor's reading aids --------------------------------------------------
 
     /** The card's colours as last applied, before the semantic tokens over them; null until coloured. */
     private @Nullable StyleSpans<Collection<String>> baseSpans;
     /** The language server's semantic tokens of {@link #semanticText}, the file's text they were asked for. */
-    private java.util.List<com.editora.text.SemanticToken> semanticTokens = java.util.List.of();
+    private List<SemanticToken> semanticTokens = List.of();
 
     private String semanticText = "";
     /** The server's inlay hints, by the card's own 0-based line. */
-    private java.util.Map<Integer, java.util.List<org.fxmisc.richtext.Inlay>> hintsByLine = java.util.Map.of();
+    private Map<Integer, List<Inlay>> hintsByLine = Map.of();
 
     private boolean inlayFactoryInstalled;
     /** The pinned headers of the scopes scrolled past, over the card's text (sticky scroll). */
-    private final com.editora.editor.fold.StickyScrollBar stickyBar = new com.editora.editor.fold.StickyScrollBar();
+    private final StickyScrollBar stickyBar = new StickyScrollBar();
 
     private boolean stickyOn;
     private boolean stickyPending;
     /** The text {@link #stickyRegions} were found in: found again when the card's text changes. */
     private @Nullable String stickyRegionsText;
 
-    private java.util.List<com.editora.text.FoldRegions.Region> stickyRegions = java.util.List.of();
-    private java.util.function.DoubleConsumer onContentZoomed = zoom -> {};
+    private List<FoldRegions.Region> stickyRegions = List.of();
+    private DoubleConsumer onContentZoomed = zoom -> {};
 
     private java.util.function.@Nullable BiConsumer<Path, Integer> onOpenAt;
     /** A declaration card's Declaration History: the Map's History card opens beside it (gap 12). */
@@ -688,9 +742,9 @@ final class ProjectMapPreview extends StackPane {
 
     private Consumer<Boolean> onPinned = pinned -> {};
     /** Told -1 or +1: a declaration card's ‹ or › (and Alt+Page Up / Alt+Page Down). */
-    private java.util.function.IntConsumer onStep = direction -> {};
+    private IntConsumer onStep = direction -> {};
     /** Told -1 or +1: a file card's Alt+Page Up / Alt+Page Down, the caret to the declaration before or after it. */
-    private java.util.function.IntConsumer onDeclarationMove = direction -> {};
+    private IntConsumer onDeclarationMove = direction -> {};
     /** Whether the file has a declaration before / after the one a declaration card shows. */
     private boolean stepBack;
 
@@ -703,17 +757,17 @@ final class ProjectMapPreview extends StackPane {
     private String lastChangeText = "";
     /** What the status's tooltip adds under it for the last change: its subject and commit. */
     private String lastChangeTip = "";
-    /** Where the gutter's breakpoints, bookmarks, ▶ and change bars come from (Map gaps round 3, 1); null: numbers. */
+    /** Where the gutter's breakpoints, bookmarks, ▶ and change bars come from; null: numbers. */
     private MapCardGutter.@Nullable Source gutterSource;
     /** The card's file's marks as last read. */
     private MapCardGutter.Marks gutterMarks = MapCardGutter.Marks.NONE;
     /** The file's change bars, or null when Git does not track it (or has not said yet). */
     private MapCardGutter.@Nullable Changes gutterChanges;
     /** The ▶ lines of the card's file. */
-    private java.util.Map<Integer, MapCardGutter.Run> gutterRuns = java.util.Map.of();
+    private Map<Integer, MapCardGutter.Run> gutterRuns = Map.of();
     /** The last ask for change bars: a later one wins. */
     private long gutterAsk;
-    /** The file's 0-based line the debugger is stopped on, marked on the card (Map gaps round 3, item 2), or -1. */
+    /** The file's 0-based line the debugger is stopped on, marked on the card, or -1. */
     private int executionLine = -1;
     /** The stop there is on an exception: the line is drawn red, as in the editor. */
     private boolean executionException;
@@ -727,10 +781,9 @@ final class ProjectMapPreview extends StackPane {
         getStyleClass().add("project-map-preview");
         getProperties().put("editora.ownsKeys", Boolean.TRUE);
         // The note and bookmark chords (C-c n, C-c m in Emacs) mark this card's file, not the active tab's.
-        getProperties().put(com.editora.command.KeyDispatcher.HANDLED_COMMANDS, (java.util.function.Predicate<String>)
-                this::runMarkerCommand);
+        getProperties().put(KeyDispatcher.HANDLED_COMMANDS, (Predicate<String>) this::runMarkerCommand);
         // Alt+arrows move the card and Alt+Shift+arrows resize it (history and word moves elsewhere).
-        getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, DECLARATION_CARD_KEYS);
+        getProperties().put(KeyDispatcher.CLAIMED_KEYS, DECLARATION_CARD_KEYS);
         setManaged(false);
         setVisible(false);
 
@@ -741,7 +794,7 @@ final class ProjectMapPreview extends StackPane {
         status.setMinWidth(0);
         status.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(status, Priority.ALWAYS);
-        // The status gives way first: cut short, it is read in full from its tooltip (review 3, C11), with the
+        // The status gives way first: cut short, it is read in full from its tooltip, with the
         // subject of the last change under it (position 9).
         status.textProperty().addListener((obs, old, now) -> updateStatusTip());
         // Read-only is a lock, not a word that took the file's name's room; it says what a card is for: a glance,
@@ -752,7 +805,7 @@ final class ProjectMapPreview extends StackPane {
         readOnly.getStyleClass().add("project-map-preview-readonly");
         readOnly.setMinWidth(Region.USE_PREF_SIZE);
 
-        for (Button button : java.util.List.of(zoomOut, zoomIn)) {
+        for (Button button : List.of(zoomOut, zoomIn)) {
             button.getStyleClass().add("project-map-preview-button");
         }
         MapButtonCommands.bind(this, zoomOut, "projectMap.cardZoomOut", () -> zoomContent(false));
@@ -806,8 +859,8 @@ final class ProjectMapPreview extends StackPane {
         CommandTips.name(notes, "projectMap.cardNotes", this::notesHelp);
         close.getStyleClass().add("project-map-preview-button");
         installPinAndStepping();
-        for (javafx.scene.control.Control button : java.util.List.of(
-                zoomOut, zoomIn, structure, notes, pin, previousDeclaration, nextDeclaration, open, close)) {
+        for (Control button :
+                List.of(zoomOut, zoomIn, structure, notes, pin, previousDeclaration, nextDeclaration, open, close)) {
             button.setMinWidth(Region.USE_PREF_SIZE); // "Open" stays "Open", never "O…"
         }
         MapButtonCommands.bind(this, close, "projectMap.cardClose", () -> onClose.run());
@@ -870,7 +923,7 @@ final class ProjectMapPreview extends StackPane {
         cutFooter.getStyleClass().add("project-map-preview-cut");
         cutFooter.setMaxWidth(Double.MAX_VALUE);
         cutFooter.setOnMouseClicked(event -> {
-            if (event.getButton() == javafx.scene.input.MouseButton.PRIMARY && !open.isDisabled()) {
+            if (event.getButton() == MouseButton.PRIMARY && !open.isDisabled()) {
                 open.fire(); // "Open to read the rest"
                 event.consume();
             }
@@ -926,7 +979,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** Told the card's text zoom after −/+. */
-    void setOnContentZoomed(java.util.function.DoubleConsumer callback) {
+    void setOnContentZoomed(DoubleConsumer callback) {
         onContentZoomed = callback == null ? zoom -> {} : callback;
     }
 
@@ -975,12 +1028,11 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** The marker commands a focused card runs on its own file and caret (see {@code KeyDispatcher}). */
-    static final java.util.Set<String> MARKER_COMMANDS =
-            java.util.Set.of("notes.add", "notes.editNote", "bookmarks.toggle");
+    static final Set<String> MARKER_COMMANDS = Set.of("notes.add", "notes.editNote", "bookmarks.toggle");
 
     /**
      * The Structure tool window's command: typed in a card that has a Structure button, it shows the card's own
-     * Structure column and puts the keyboard there (review 3, D7), whatever key the keymap gives it.
+     * Structure column and puts the keyboard there, whatever key the keymap gives it.
      */
     static final String STRUCTURE_COMMAND = "tool.structure";
 
@@ -1035,7 +1087,7 @@ final class ProjectMapPreview extends StackPane {
     /**
      * Go to Definition, Find Usages and the other code commands typed in the card — F12 and Shift+F12 in most
      * keymaps — follow the code from the card's caret instead of acting on the active editor tab: on the Map, as
-     * cards beside this one (Map code navigation), or, where the Map cannot answer, in the editor (review 3 C12);
+     * cards beside this one (Map code navigation), or, where the Map cannot answer, in the editor;
      * Related File and File History act on the card's file. False for any other command, or with nothing to follow.
      */
     private boolean followRunsCommand(String commandId) {
@@ -1067,7 +1119,7 @@ final class ProjectMapPreview extends StackPane {
      */
     private boolean navigateRunsCommand(String commandId) {
         LinkActions links = linkActions;
-        java.util.List<MapCardLinks.Kind> kinds = MapCardLinks.NAVIGATION_COMMANDS.get(commandId);
+        List<MapCardLinks.Kind> kinds = MapCardLinks.NAVIGATION_COMMANDS.get(commandId);
         MapCardLinks.Kind hierarchy = MapCardLinks.HIERARCHY_COMMANDS.get(commandId);
         boolean back = BACK_COMMAND.equals(commandId);
         boolean step = back || FORWARD_COMMAND.equals(commandId);
@@ -1101,7 +1153,7 @@ final class ProjectMapPreview extends StackPane {
     private void navigationClick(MouseEvent event) {
         LinkActions links = linkActions;
         if (!event.isShortcutDown()
-                || event.getButton() != javafx.scene.input.MouseButton.PRIMARY
+                || event.getButton() != MouseButton.PRIMARY
                 || links == null
                 || path == null
                 || disposed
@@ -1142,18 +1194,17 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** {@code markdown} as the editor's documentation popup shows it; links open through {@code openUrl}. */
-    private static javafx.scene.Node rendered(String markdown, Consumer<String> openUrl) {
+    private static Node rendered(String markdown, Consumer<String> openUrl) {
         // Plain text first, its rendering when the parse made off the FX thread lands (PERF-01, Pauta 6.2.0).
-        return com.editora.editor.markdown.MarkdownRenderer.renderedLater(
-                markdown, ast -> com.editora.editor.markdown.MarkdownRenderer.renderPopup(ast, openUrl));
+        return MarkdownRenderer.renderedLater(markdown, ast -> MarkdownRenderer.renderPopup(ast, openUrl));
     }
 
     /**
      * Shows {@code content} in the documentation popup, sized for {@code text}: at the caret, or under the mouse's
      * screen point {@code mouse} — then it is the mouse's, and goes when the mouse moves off.
      */
-    private void showPopup(javafx.scene.Node content, String text, javafx.geometry.@Nullable Point2D mouse) {
-        javafx.stage.Popup[] shown = new javafx.stage.Popup[1];
+    private void showPopup(Node content, String text, javafx.geometry.@Nullable Point2D mouse) {
+        Popup[] shown = new Popup[1];
         shown[0] = HoverCard.show(
                 editor,
                 content,
@@ -1180,12 +1231,12 @@ final class ProjectMapPreview extends StackPane {
 
     /** Whether Quick Documentation is showing over the card. */
     boolean hoverShown() {
-        javafx.stage.Popup popup = hoverPopup;
+        Popup popup = hoverPopup;
         return popup != null && popup.isShowing();
     }
 
     private void hideHover() {
-        javafx.stage.Popup popup = hoverPopup;
+        Popup popup = hoverPopup;
         hoverPopup = null;
         hoverFromMouse = false;
         mouseHoverText = null;
@@ -1239,21 +1290,21 @@ final class ProjectMapPreview extends StackPane {
             watch.run();
         }
         if (!fileProblems.isEmpty()) {
-            fileProblems = java.util.List.of();
+            fileProblems = List.of();
             showProblems();
         }
     }
 
     /** The file's diagnostics, in its 0-based lines, as its server gave them: marked on the card's lines. */
-    void setProblems(java.util.List<LspDiagnostic> problems) {
-        fileProblems = java.util.List.copyOf(problems); // never after dispose: it ended the watch
+    void setProblems(List<LspDiagnostic> problems) {
+        fileProblems = List.copyOf(problems); // never after dispose: it ended the watch
         showProblems();
     }
 
     private void showProblems() {
         cardProblems = frame.getCenter() == textPane
                 ? onCard(fileProblems, fileLine(0), editor.getParagraphs().size())
-                : java.util.List.of();
+                : List.of();
         problemMarks.setActive(!cardProblems.isEmpty());
         problemMarks.setDiagnostics(cardProblems);
         if (!loading && !disposed) {
@@ -1262,7 +1313,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** The diagnostics the card marks, on its own lines. For tests. */
-    java.util.List<LspDiagnostic> cardProblems() {
+    List<LspDiagnostic> cardProblems() {
         return cardProblems;
     }
 
@@ -1275,8 +1326,8 @@ final class ProjectMapPreview extends StackPane {
      * {@code problems}, in a file's 0-based lines, moved onto a card showing {@code lines} lines from the file's
      * {@code firstLine}: those wholly outside it left out, those that run past its edge cut to it. Pure.
      */
-    static java.util.List<LspDiagnostic> onCard(java.util.List<LspDiagnostic> problems, int firstLine, int lines) {
-        java.util.List<LspDiagnostic> shown = new java.util.ArrayList<>();
+    static List<LspDiagnostic> onCard(List<LspDiagnostic> problems, int firstLine, int lines) {
+        List<LspDiagnostic> shown = new ArrayList<>();
         int lastLine = firstLine + lines - 1;
         for (LspDiagnostic d : problems) {
             if (lines <= 0 || d.endLine() < firstLine || d.startLine() > lastLine) {
@@ -1297,11 +1348,11 @@ final class ProjectMapPreview extends StackPane {
                     d.unnecessary(),
                     d.deprecated()));
         }
-        return java.util.List.copyOf(shown);
+        return List.copyOf(shown);
     }
 
     /** "2 errors, 1 warning" for {@code problems}, faded tags left out; null with no error or warning. Pure. */
-    static @Nullable String problemsSummary(java.util.List<LspDiagnostic> problems) {
+    static @Nullable String problemsSummary(List<LspDiagnostic> problems) {
         int errors = 0;
         int warnings = 0;
         for (LspDiagnostic d : problems) {
@@ -1335,18 +1386,17 @@ final class ProjectMapPreview extends StackPane {
         if (!forward && !PREVIOUS_PROBLEM_COMMAND.equals(commandId)) {
             return false;
         }
-        java.util.List<LspDiagnostic> listed =
+        List<LspDiagnostic> listed =
                 cardProblems.stream().filter(d -> !d.tagOnlyHint()).toList();
-        java.util.List<LspDiagnostic> errors = listed.stream()
+        List<LspDiagnostic> errors = listed.stream()
                 .filter(d -> d.severity() == LspDiagnostic.Severity.ERROR)
                 .toList();
-        java.util.List<LspDiagnostic> candidates = new java.util.ArrayList<>(errors.isEmpty() ? listed : errors);
+        List<LspDiagnostic> candidates = new ArrayList<>(errors.isEmpty() ? listed : errors);
         if (candidates.isEmpty()) {
             say(tr("project.map.preview.noProblems")); // no text shown: none marked
             return true;
         }
-        candidates.sort(
-                java.util.Comparator.comparingInt(LspDiagnostic::startLine).thenComparingInt(LspDiagnostic::startCol));
+        candidates.sort(Comparator.comparingInt(LspDiagnostic::startLine).thenComparingInt(LspDiagnostic::startCol));
         LspDiagnostic target =
                 LspCoordinator.nextProblem(candidates, editor.getCurrentParagraph(), editor.getCaretColumn(), forward);
         int line = Math.min(target.startLine(), editor.getParagraphs().size() - 1);
@@ -1388,8 +1438,8 @@ final class ProjectMapPreview extends StackPane {
         int lineStart = offset - column;
         mouseSpan =
                 word == null ? new int[] {offset, offset + 1} : new int[] {lineStart + word[0], lineStart + word[1]};
-        java.util.List<LspDiagnostic> here = problemMarks.at(paragraph, column);
-        javafx.geometry.Point2D screen = event.getScreenPosition();
+        List<LspDiagnostic> here = problemMarks.at(paragraph, column);
+        Point2D screen = event.getScreenPosition();
         if (!here.isEmpty()) {
             showMouseHover(here, null, screen);
         } else if (hoverFromMouse) {
@@ -1433,7 +1483,7 @@ final class ProjectMapPreview extends StackPane {
         if (mouseHoverText == null) {
             return; // nothing shows for the mouse (or the popup went by itself)
         }
-        var later = new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+        var later = new PauseTransition(javafx.util.Duration.millis(300));
         // Unless it rests again meanwhile, Quick Documentation replaced it (no mouse text), or the pointer is on it.
         later.setOnFinished(event -> {
             if (mouseSpan == null && mouseHoverText != null && !mousePopupHovered()) {
@@ -1450,14 +1500,13 @@ final class ProjectMapPreview extends StackPane {
 
     /** Whether the pointer is over the mouse's popup, which then stays. For tests. */
     boolean mousePopupHovered() {
-        javafx.stage.Popup popup = hoverPopup;
+        Popup popup = hoverPopup;
         return popup != null && hoverFromMouse && popup.getContent().get(0).isHover();
     }
 
     /** {@code here}'s problems, then {@code docs} rendered, in the popup under the mouse's {@code screen} point. */
-    private void showMouseHover(
-            java.util.List<LspDiagnostic> here, @Nullable String docs, javafx.geometry.Point2D screen) {
-        javafx.scene.layout.VBox content = UiZoom.spacing(new javafx.scene.layout.VBox(), 6);
+    private void showMouseHover(List<LspDiagnostic> here, @Nullable String docs, Point2D screen) {
+        VBox content = UiZoom.spacing(new VBox(), 6);
         content.getStyleClass().add("project-map-hover");
         StringBuilder sizing = new StringBuilder();
         for (LspDiagnostic d : ListCap.head(here, CaretProblems.MAX_SHOWN)) {
@@ -1465,8 +1514,7 @@ final class ProjectMapPreview extends StackPane {
             problem.setWrapText(true);
             problem.getStyleClass().add("project-map-hover-problem");
             problem.pseudoClassStateChanged(
-                    javafx.css.PseudoClass.getPseudoClass(d.severity().name().toLowerCase(java.util.Locale.ROOT)),
-                    true);
+                    PseudoClass.getPseudoClass(d.severity().name().toLowerCase(Locale.ROOT)), true);
             problem.setAccessibleText(severityWord(d.severity()) + ": " + problemText(d));
             content.getChildren().add(problem);
             sizing.append(problemText(d)).append('\n');
@@ -1478,7 +1526,7 @@ final class ProjectMapPreview extends StackPane {
         }
         if (docs != null) {
             if (!here.isEmpty()) {
-                content.getChildren().add(new javafx.scene.control.Separator());
+                content.getChildren().add(new Separator());
             }
             FollowActions actions = followActions;
             content.getChildren().add(rendered(docs, url -> {
@@ -1557,7 +1605,7 @@ final class ProjectMapPreview extends StackPane {
         editor.requestFollowCaret();
     }
 
-    /** Where the card's follow actions go (review 3 C12); null leaves the code commands to the keymap. */
+    /** Where the card's follow actions go; null leaves the code commands to the keymap. */
     void setFollowActions(@Nullable FollowActions actions) {
         followActions = actions;
     }
@@ -1577,13 +1625,13 @@ final class ProjectMapPreview extends StackPane {
      * from ("BookService.add calls save"); null when nothing does any more.
      */
     void setLinkDescription(@Nullable String description) {
-        if (!java.util.Objects.equals(linkDescription, description)) {
+        if (!Objects.equals(linkDescription, description)) {
             linkDescription = description;
             updateRangeChrome();
         }
     }
 
-    // --- links: the place a result card was opened for (Map review 4, links group) ---
+    // --- links: the place a result card was opened for (links group) ---
 
     /**
      * A place a result card is to show: the file's 0-based line and what marks the place from there on — or, for a
@@ -1602,7 +1650,7 @@ final class ProjectMapPreview extends StackPane {
     private boolean linksStyled;
 
     /**
-     * Linked cards (review 4, C2): scrolls the card — a file card or a declaration card — to the file's 0-based line
+     * Linked cards: scrolls the card — a file card or a declaration card — to the file's 0-based line
      * {@code fileLine} and selects the first match of {@code mark} from that line on (the call or the use, as find
      * selects a match), else that line, now if its text is laid out and again once it is coloured, which a new card's
      * opening scroll would otherwise undo. The user's own scroll or key first cancels the wait.
@@ -1660,9 +1708,9 @@ final class ProjectMapPreview extends StackPane {
         }
         int start = editor.getAbsolutePosition(line, 0);
         int end = editor.getAbsolutePosition(line, editor.getParagraph(line).length());
-        java.util.regex.Pattern mark = place.mark();
+        Pattern mark = place.mark();
         if (mark != null) {
-            java.util.regex.Matcher found = mark.matcher(editor.getText());
+            Matcher found = mark.matcher(editor.getText());
             if (found.find(start)) {
                 start = found.start();
                 end = found.end();
@@ -1700,8 +1748,8 @@ final class ProjectMapPreview extends StackPane {
     static final double KEYBOARD_STEP = 16;
 
     /** The keys a card takes for moving and resizing itself, whatever the keymap binds them to. */
-    static final java.util.Set<String> GEOMETRY_KEYS =
-            java.util.Set.of("M-left", "M-right", "M-up", "M-down", "M-S-left", "M-S-right", "M-S-up", "M-S-down");
+    static final Set<String> GEOMETRY_KEYS =
+            Set.of("M-left", "M-right", "M-up", "M-down", "M-S-left", "M-S-right", "M-S-up", "M-S-down");
 
     /**
      * {@code {dx, dy, dWidth, dHeight}} in panel pixels for a card's move and resize keys — Alt+arrows move it
@@ -1757,7 +1805,7 @@ final class ProjectMapPreview extends StackPane {
                 Math.round(card.getLayoutY()),
                 Math.round(card.getWidth() * scale),
                 Math.round(card.getHeight() * scale)));
-        card.notifyAccessibleAttributeChanged(javafx.scene.AccessibleAttribute.HELP);
+        card.notifyAccessibleAttributeChanged(AccessibleAttribute.HELP);
     }
 
     void showFile(Path file, @Nullable Content content, PlacementResolver placementResolver) {
@@ -1826,7 +1874,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** Where a declaration card's Open goes when its declaration is gone: its file, at the declaration's line. */
-    void setOnOpenAt(java.util.function.BiConsumer<Path, Integer> callback) {
+    void setOnOpenAt(BiConsumer<Path, Integer> callback) {
         onOpenAt = callback;
     }
 
@@ -1846,7 +1894,7 @@ final class ProjectMapPreview extends StackPane {
         Range shown = range;
         // Alt+Page Up / Alt+Page Down: a declaration card steps to another declaration, a file card's caret moves to
         // one.
-        getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, DECLARATION_CARD_KEYS);
+        getProperties().put(KeyDispatcher.CLAIMED_KEYS, DECLARATION_CARD_KEYS);
         updateStepButtons();
         if (shown == null) {
             title.setText(name);
@@ -1874,7 +1922,7 @@ final class ProjectMapPreview extends StackPane {
 
     /** The status line when nothing is happening: truncated, a declaration that went, or a card's lines. */
     private String idleStatus(boolean truncated) {
-        java.util.List<String> parts = new java.util.ArrayList<>(3);
+        List<String> parts = new ArrayList<>(3);
         Range shown = range;
         if (truncated && shown == null && fullLines > 0) {
             // How much of the file the card holds, not only that it is cut (C2).
@@ -1923,7 +1971,7 @@ final class ProjectMapPreview extends StackPane {
         }
     }
 
-    // --- Gutter (Map gaps round 3, item 1) ---
+    // --- Gutter ---
 
     /** Where the card's gutter marks come from; null leaves it numbers only. */
     void setGutterSource(MapCardGutter.@Nullable Source source) {
@@ -1946,7 +1994,7 @@ final class ProjectMapPreview extends StackPane {
         if (file == null || source == null) {
             gutterMarks = MapCardGutter.Marks.NONE;
             gutterChanges = null;
-            gutterRuns = java.util.Map.of();
+            gutterRuns = Map.of();
             installGutter();
             return;
         }
@@ -1956,11 +2004,10 @@ final class ProjectMapPreview extends StackPane {
             ProjectMapLog.unexpected("reading a card's gutter marks", failed);
             gutterMarks = MapCardGutter.Marks.NONE;
         }
-        boolean javaFile =
-                PathDisplay.fileName(file).toLowerCase(java.util.Locale.ROOT).endsWith(".java");
+        boolean javaFile = PathDisplay.fileName(file).toLowerCase(Locale.ROOT).endsWith(".java");
         gutterRuns = javaFile && (gutterMarks.tests() || gutterMarks.mains())
                 ? MapCardGutter.runs(fullText, gutterMarks.tests(), gutterMarks.mains())
-                : java.util.Map.of();
+                : Map.of();
         installGutter();
         if (askGit) {
             long ask = ++gutterAsk;
@@ -1989,7 +2036,7 @@ final class ProjectMapPreview extends StackPane {
                 this::gutterRun));
     }
 
-    // --- The debugger's stop (Map gaps round 3, item 2) ---
+    // --- The debugger's stop ---
 
     /**
      * Marks the file's 0-based {@code fileLine} as where the debugger is stopped — the editor's execution line and its
@@ -2037,7 +2084,7 @@ final class ProjectMapPreview extends StackPane {
     private void applyExecutionStyle() {
         int paragraphs = editor.getParagraphs().size();
         if (executionParagraph >= 0 && executionParagraph < paragraphs) {
-            editor.setParagraphStyle(executionParagraph, java.util.List.of());
+            editor.setParagraphStyle(executionParagraph, List.of());
         }
         executionParagraph = -1;
         if (executionLine < 0) {
@@ -2047,10 +2094,7 @@ final class ProjectMapPreview extends StackPane {
         int at = executionLine - (shown == null ? 0 : shown.startLine());
         if (at >= 0 && at < paragraphs && !shownText.isEmpty()) {
             editor.setParagraphStyle(
-                    at,
-                    executionException
-                            ? java.util.List.of("exec-line", "exec-exception")
-                            : java.util.List.of("exec-line"));
+                    at, executionException ? List.of("exec-line", "exec-exception") : List.of("exec-line"));
             executionParagraph = at;
         }
     }
@@ -2110,7 +2154,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** The ▶ lines. For tests. */
-    java.util.Map<Integer, MapCardGutter.Run> gutterRuns() {
+    Map<Integer, MapCardGutter.Run> gutterRuns() {
         return gutterRuns;
     }
 
@@ -2131,8 +2175,8 @@ final class ProjectMapPreview extends StackPane {
         }
         int first = Math.max(0, Math.min(shown.startLine(), fullLines - 1));
         int last = Math.max(first, Math.min(shown.endLine(), fullLines - 1));
-        int start = com.editora.editor.fold.NarrowLines.offsetOfLine(text, first);
-        int lastStart = com.editora.editor.fold.NarrowLines.offsetOfLine(text, last);
+        int start = NarrowLines.offsetOfLine(text, first);
+        int lastStart = NarrowLines.offsetOfLine(text, last);
         int end = text.indexOf('\n', lastStart);
         sliceOffset = start;
         return text.substring(start, end < 0 ? text.length() : end);
@@ -2158,7 +2202,7 @@ final class ProjectMapPreview extends StackPane {
         missing = false;
         loadedStamp = null;
         gutterChanges = null; // another file's bars
-        gutterRuns = java.util.Map.of();
+        gutterRuns = Map.of();
         executionLine = -1; // another file: the debugger's line is put back by whoever shows it
         executionException = false;
         executionParagraph = -1;
@@ -2318,7 +2362,7 @@ final class ProjectMapPreview extends StackPane {
 
     /**
      * Scrolls a whole-file card to {@code shown}'s lines and marks them as a selection, the declaration line first
-     * on screen, as an outline beside a code view moves the view (review 3, E8). False — nothing moved — for a
+     * on screen, as an outline beside a code view moves the view. False — nothing moved — for a
      * declaration card, a card that shows no text, or lines past what the card holds (the preview's read cap).
      */
     boolean revealRange(Range shown) {
@@ -2584,8 +2628,8 @@ final class ProjectMapPreview extends StackPane {
      * Marks the text of {@code notes} — the ones stuck on the card — as an editor tab marks a note's: an amber wash
      * over it and a marker at its start, the sheet's colour. Empty clears the marks.
      */
-    void markNotes(java.util.List<PersonalNote> notes) {
-        marked = notes == null ? java.util.List.of() : java.util.List.copyOf(notes);
+    void markNotes(List<PersonalNote> notes) {
+        marked = notes == null ? List.of() : List.copyOf(notes);
         noteMarks.refresh();
     }
 
@@ -2594,15 +2638,15 @@ final class ProjectMapPreview extends StackPane {
      * a line note (a first-line note from the Project tree has no columns). A declaration card's lines are the
      * file's from its first; a note past what is shown is left out, and one partly shown is cut to it.
      */
-    java.util.List<int[]> noteSpans() {
+    List<int[]> noteSpans() {
         int lines = editor.getParagraphs().size();
         if (marked.isEmpty() || lines == 0 || frame.getCenter() != textPane) {
-            return java.util.List.of();
+            return List.of();
         }
         int base = range == null ? 0 : range.startLine();
-        java.util.List<int[]> spans = new java.util.ArrayList<>(marked.size());
+        List<int[]> spans = new ArrayList<>(marked.size());
         for (PersonalNote note : marked) {
-            if (note.status() == com.editora.config.NoteStatus.ORPHANED) {
+            if (note.status() == NoteStatus.ORPHANED) {
                 continue; // its text is not in the file any more: nothing to mark
             }
             TextAnchor anchor = note.anchor();
@@ -2627,7 +2671,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** The map's zoom the card is drawn at, to follow: its sticky notes are drawn at it too. */
-    javafx.beans.property.DoubleProperty mapScaleProperty() {
+    DoubleProperty mapScaleProperty() {
         return mapZoom.xProperty();
     }
 
@@ -2640,7 +2684,7 @@ final class ProjectMapPreview extends StackPane {
         if (frame.getCenter() != textPane || editor.getParagraphs().isEmpty()) {
             return Double.NaN;
         }
-        javafx.geometry.Bounds view = localToParent(frame.localToParent(textPane.getBoundsInParent()));
+        Bounds view = localToParent(frame.localToParent(textPane.getBoundsInParent()));
         double top = view.getMinY() + 4;
         double bottom = Math.max(top, view.getMaxY() - 4);
         Range shown = range;
@@ -2660,8 +2704,8 @@ final class ProjectMapPreview extends StackPane {
         if (line > last) {
             return bottom;
         }
-        javafx.geometry.Bounds screen = editor.getParagraphBoundsOnScreen(line).orElse(null);
-        javafx.geometry.Bounds local = screen == null ? null : screenToLocal(screen);
+        Bounds screen = editor.getParagraphBoundsOnScreen(line).orElse(null);
+        Bounds local = screen == null ? null : screenToLocal(screen);
         if (local != null) {
             return clamp(
                     localToParent(0, (local.getMinY() + local.getMaxY()) / 2).getY(), top, bottom);
@@ -2784,15 +2828,15 @@ final class ProjectMapPreview extends StackPane {
                 && editor.isFocused()
                 && frame.getCenter() == textPane
                 && MarkdownFormatBar.wanted(editor);
-        javafx.geometry.Bounds caret = wanted ? editor.getCaretBounds().orElse(null) : null;
-        javafx.geometry.Bounds local = caret == null ? null : screenToLocal(caret);
+        Bounds caret = wanted ? editor.getCaretBounds().orElse(null) : null;
+        Bounds local = caret == null ? null : screenToLocal(caret);
         if (local == null) {
             selectionBar.setVisible(false);
             return;
         }
         // The bar sits inside the text, next to the caret on the side the selection is not on (as a Markdown
         // buffer's does), in the card's own unzoomed units: it is drawn at the map's zoom with the card.
-        javafx.geometry.Bounds text = frame.localToParent(textPane.getBoundsInParent());
+        Bounds text = frame.localToParent(textPane.getBoundsInParent());
         boolean shownNow = !selectionBar.isVisible();
         selectionBar.setVisible(true);
         if (shownNow) { // while it stays up and follows the selection, the pulse keeps its styles (PERF-10)
@@ -2840,7 +2884,7 @@ final class ProjectMapPreview extends StackPane {
                 : clickPositionAt(event.getX(), event.getY());
         if (event.isKeyboardTrigger()) {
             rebuildEditorContextMenu(editor.getCurrentParagraph());
-            javafx.geometry.Bounds caret = editor.getCaretBounds().orElse(null);
+            Bounds caret = editor.getCaretBounds().orElse(null);
             if (caret != null) {
                 editorContextMenu.show(editor, caret.getMinX(), caret.getMaxY());
             } else {
@@ -2854,7 +2898,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** The card's menu as the Menu key opens it, at the caret: what the card's row commands fire a row of. */
-    private java.util.List<MenuItem> menuAtCaret() {
+    private List<MenuItem> menuAtCaret() {
         followAt = new int[] {editor.getCurrentParagraph(), editor.getCaretColumn()};
         rebuildEditorContextMenu(editor.getCurrentParagraph());
         return editorContextMenu.getItems();
@@ -2885,7 +2929,7 @@ final class ProjectMapPreview extends StackPane {
         MenuItem goToLine = MenuChords.tag(new MenuItem(tr("project.map.preview.goToLine.menu")), "nav.goToLine");
         RowReasons.when(goToLine, !empty, "row.unavailable.emptyView");
         goToLine.setOnAction(ignored -> moves.showLineBar());
-        java.util.List<MenuItem> items = new java.util.ArrayList<>(java.util.List.of(copy, selectAll, find, goToLine));
+        List<MenuItem> items = new ArrayList<>(List.of(copy, selectAll, find, goToLine));
         Path selected = path;
         Range shown = range;
         Runnable narrowed = onOpenNarrowed;
@@ -2899,13 +2943,13 @@ final class ProjectMapPreview extends StackPane {
         }
         // The code questions — the common ones first, the rest one submenu away — each enabled only where the file's
         // language can answer it: a pom.xml has no callers.
-        java.util.List<MenuItem> code = new java.util.ArrayList<>(linkMenuItems());
+        List<MenuItem> code = new ArrayList<>(linkMenuItems());
         code.addAll(editorFollowItems());
         if (!code.isEmpty()) {
             items.add(new SeparatorMenuItem());
             items.addAll(code);
         }
-        java.util.List<MenuItem> follow = followMenuItems();
+        List<MenuItem> follow = followMenuItems();
         if (!follow.isEmpty()) {
             items.add(new SeparatorMenuItem());
             items.addAll(follow);
@@ -2931,9 +2975,9 @@ final class ProjectMapPreview extends StackPane {
             items.add(note);
         }
         // The card itself — its Structure column, its declarations, pinning, placing — in a submenu of its own.
-        java.util.List<MenuItem> card = new java.util.ArrayList<>();
+        List<MenuItem> card = new ArrayList<>();
         if (structure.isVisible()) {
-            // The keyboard way to the card's Structure column (review 3, D7); Hide takes it off again.
+            // The keyboard way to the card's Structure column; Hide takes it off again.
             boolean out = structure.isSelected();
             MenuItem column = new MenuItem(
                     tr(out ? "project.map.preview.hideStructure" : "project.map.preview.showStructure"),
@@ -3008,7 +3052,7 @@ final class ProjectMapPreview extends StackPane {
         card.add(freeSpace);
         items.add(new SeparatorMenuItem());
         items.add(submenu(tr("project.map.preview.menu.card"), card));
-        java.util.List<MenuItem> views = viewsMenu.get();
+        List<MenuItem> views = viewsMenu.get();
         if (!views.isEmpty()) {
             items.add(new SeparatorMenuItem());
             items.addAll(views);
@@ -3020,11 +3064,11 @@ final class ProjectMapPreview extends StackPane {
      * A submenu of {@code items}, unavailable when none of them can be chosen — so a group that does not fit the file
      * (a pom.xml's Hierarchy) says so without being opened: with its rows' reason when they all give the same one.
      */
-    static javafx.scene.control.Menu submenu(String label, java.util.List<MenuItem> items) {
-        javafx.scene.control.Menu menu = new javafx.scene.control.Menu(label);
+    static Menu submenu(String label, List<MenuItem> items) {
+        Menu menu = new Menu(label);
         menu.getItems().setAll(items);
         boolean none = items.stream().allMatch(item -> item instanceof SeparatorMenuItem || item.isDisable());
-        java.util.Set<@Nullable String> reasons = new java.util.HashSet<>();
+        Set<@Nullable String> reasons = new HashSet<>();
         items.stream()
                 .filter(item -> !(item instanceof SeparatorMenuItem))
                 .forEach(item -> reasons.add(RowReasons.reasonOf(item)));
@@ -3055,11 +3099,11 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** {@code items} with every submenu's items in its place, in menu order: what a reader can reach. */
-    static java.util.List<MenuItem> flatten(java.util.List<MenuItem> items) {
-        java.util.List<MenuItem> all = new java.util.ArrayList<>();
+    static List<MenuItem> flatten(List<MenuItem> items) {
+        List<MenuItem> all = new ArrayList<>();
         for (MenuItem item : items) {
             all.add(item);
-            if (item instanceof javafx.scene.control.Menu menu) {
+            if (item instanceof Menu menu) {
                 all.addAll(flatten(menu.getItems()));
             }
         }
@@ -3069,16 +3113,16 @@ final class ProjectMapPreview extends StackPane {
     // --- views: trails (Map explore, views group) -------------------------------------------------------------
 
     /** What the owner adds at the end of the card menu (Add this card as a stop), built as the menu opens. */
-    private java.util.function.Supplier<java.util.List<MenuItem>> viewsMenu = java.util.List::of;
+    private Supplier<List<MenuItem>> viewsMenu = List::of;
     /** Lines a trail stop asked for before the text was laid out: {@code {first, last}}, 0-based file lines. */
     private int @Nullable [] viewsRevealPending;
-    /** What to run when the lines asked for are past the end of the file the card shows (review 4 A9). */
+    /** What to run when the lines asked for are past the end of the file the card shows. */
     private Runnable viewsPastEnd = () -> {};
     /** Whether the card's text has been laid out and coloured once: a line past its end is then known to be. */
     private boolean viewsStyled;
 
-    void setViewsMenu(java.util.function.@Nullable Supplier<java.util.List<MenuItem>> items) {
-        viewsMenu = items == null ? java.util.List::of : items;
+    void setViewsMenu(java.util.function.@Nullable Supplier<List<MenuItem>> items) {
+        viewsMenu = items == null ? List::of : items;
     }
 
     /**
@@ -3092,7 +3136,7 @@ final class ProjectMapPreview extends StackPane {
 
     /**
      * As {@link #viewsRevealLines(int, int)}; {@code pastEnd} runs instead when the file the card shows (all of it,
-     * not a truncated start) ends before line {@code first}, so the caller can say so (review 4 A9).
+     * not a truncated start) ends before line {@code first}, so the caller can say so.
      */
     void viewsRevealLines(int first, int last, @Nullable Runnable pastEnd) {
         if (disposed || range != null) {
@@ -3144,11 +3188,9 @@ final class ProjectMapPreview extends StackPane {
         int first;
         int last;
         if (editor.getSelection().getLength() > 0) {
-            first = editor.offsetToPosition(
-                            editor.getSelection().getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+            first = editor.offsetToPosition(editor.getSelection().getStart(), TwoDimensional.Bias.Forward)
                     .getMajor();
-            last = editor.offsetToPosition(
-                            editor.getSelection().getEnd(), org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
+            last = editor.offsetToPosition(editor.getSelection().getEnd(), TwoDimensional.Bias.Backward)
                     .getMajor();
         } else {
             try {
@@ -3178,11 +3220,11 @@ final class ProjectMapPreview extends StackPane {
      * The language server's semantic tokens of the card's file, asked when its text was {@code forText}: laid over
      * the card's colours, as in the editor; dropped when the text has changed since. Empty tokens take them away.
      */
-    void setSemanticTokens(String forText, java.util.List<com.editora.text.SemanticToken> tokens) {
+    void setSemanticTokens(String forText, List<SemanticToken> tokens) {
         if (disposed || !forText.equals(fullText)) {
             return;
         }
-        semanticTokens = java.util.List.copyOf(tokens);
+        semanticTokens = List.copyOf(tokens);
         semanticText = forText;
         StyleSpans<Collection<String>> base = baseSpans;
         if (base != null && base.length() <= editor.getLength()) {
@@ -3194,21 +3236,21 @@ final class ProjectMapPreview extends StackPane {
      * The server's inlay hints of the card's file (its lines), asked when its text was {@code forText}: drawn between
      * the card's characters at their columns, as the editor draws them; dropped when the text has changed since.
      */
-    void setInlayHints(String forText, java.util.List<com.editora.lsp.LspManager.InlayHintSpan> hints) {
+    void setInlayHints(String forText, List<LspManager.InlayHintSpan> hints) {
         if (disposed || !forText.equals(fullText)) {
             return;
         }
         int first = fileLine(0);
         int lines = editor.getParagraphs().size();
-        java.util.Map<Integer, java.util.List<org.fxmisc.richtext.Inlay>> byLine = new java.util.HashMap<>();
-        java.util.List<com.editora.lsp.LspManager.InlayHintSpan> sorted = new java.util.ArrayList<>(hints);
-        sorted.sort(java.util.Comparator.comparingInt(com.editora.lsp.LspManager.InlayHintSpan::line)
-                .thenComparingInt(com.editora.lsp.LspManager.InlayHintSpan::col));
-        for (com.editora.lsp.LspManager.InlayHintSpan hint : sorted) {
+        Map<Integer, List<Inlay>> byLine = new HashMap<>();
+        List<LspManager.InlayHintSpan> sorted = new ArrayList<>(hints);
+        sorted.sort(Comparator.comparingInt(LspManager.InlayHintSpan::line)
+                .thenComparingInt(LspManager.InlayHintSpan::col));
+        for (LspManager.InlayHintSpan hint : sorted) {
             int line = hint.line() - first;
             if (line >= 0 && line < lines && hint.col() <= editor.getParagraphLength(line)) {
-                byLine.computeIfAbsent(line, k -> new java.util.ArrayList<>())
-                        .add(new org.fxmisc.richtext.Inlay(hint.col(), hint.paddedLabel(), "inlay-hint"));
+                byLine.computeIfAbsent(line, k -> new ArrayList<>())
+                        .add(new Inlay(hint.col(), hint.paddedLabel(), "inlay-hint"));
             }
         }
         if (byLine.isEmpty() && hintsByLine.isEmpty()) {
@@ -3223,11 +3265,9 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** The inlay hints drawn on the card's 0-based {@code line}, as labels. For tests. */
-    java.util.List<String> inlayLabels(int line) {
-        java.util.List<org.fxmisc.richtext.Inlay> on = hintsByLine.get(line);
-        return on == null
-                ? java.util.List.of()
-                : on.stream().map(org.fxmisc.richtext.Inlay::getText).toList();
+    List<String> inlayLabels(int line) {
+        List<Inlay> on = hintsByLine.get(line);
+        return on == null ? List.of() : on.stream().map(Inlay::getText).toList();
     }
 
     /**
@@ -3240,7 +3280,7 @@ final class ProjectMapPreview extends StackPane {
         }
         stickyOn = on;
         if (on) {
-            javafx.scene.Node bar = stickyBar.node();
+            Node bar = stickyBar.node();
             if (!textPane.getChildren().contains(bar)) {
                 ((Region) bar).setMaxHeight(Region.USE_PREF_SIZE);
                 StackPane.setAlignment(bar, Pos.TOP_LEFT);
@@ -3271,20 +3311,20 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** The pinned headers for the card scrolled to its 0-based line {@code firstVisible}, shown; their lines. */
-    java.util.List<Integer> stickyLinesFor(int firstVisible) {
+    List<Integer> stickyLinesFor(int firstVisible) {
         if (!stickyOn || disposed) {
             stickyBar.hide();
-            return java.util.List.of();
+            return List.of();
         }
         String text = shownText;
         if (!text.equals(stickyRegionsText)) {
             Path file = path;
             Path name = file == null ? null : file.getFileName();
-            String language = com.editora.text.LanguageRegistry.forFileName(name == null ? "" : name.toString());
-            stickyRegions = com.editora.text.FoldRegions.detect(text, language);
+            String language = LanguageRegistry.forFileName(name == null ? "" : name.toString());
+            stickyRegions = FoldRegions.detect(text, language);
             stickyRegionsText = text;
         }
-        java.util.List<Integer> lines = stickyBar.pinnedLines(stickyRegions, firstVisible);
+        List<Integer> lines = stickyBar.pinnedLines(stickyRegions, firstVisible);
         stickyBar.update(editor, lines, 4, line -> editor.showParagraphAtTop(line));
         return lines;
     }
@@ -3327,20 +3367,20 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /**
-     * The editor's own code navigation on the card's place (review 3 C12), acting at {@link #followAt}: a submenu
+     * The editor's own code navigation on the card's place, acting at {@link #followAt}: a submenu
      * when the Map answers the same questions as cards, else the items themselves; empty without actions.
      */
-    private java.util.List<MenuItem> editorFollowItems() {
+    private List<MenuItem> editorFollowItems() {
         FollowActions actions = followActions;
         Path file = path;
         if (actions == null || file == null || missing) {
-            return java.util.List.of();
+            return List.of();
         }
         boolean text = !symbolMissing && frame.getCenter() == textPane && editor.getLength() > 0;
         int line = fileLine(followAt[0]);
         int column = followAt[1];
         LinkActions links = linkActions;
-        java.util.List<MenuItem> inEditor = new java.util.ArrayList<>();
+        List<MenuItem> inEditor = new ArrayList<>();
         for (String commandId : FOLLOW_COMMANDS) {
             MenuItem item = new MenuItem(followLabel(commandId));
             RowReasons.because(
@@ -3354,19 +3394,19 @@ final class ProjectMapPreview extends StackPane {
         }
         if (links != null) {
             // The Map answers them as cards (above): the editor's own run stays one submenu away.
-            return java.util.List.of(submenu(tr("project.map.follow.inEditor"), inEditor));
+            return List.of(submenu(tr("project.map.follow.inEditor"), inEditor));
         }
         return inEditor;
     }
 
     /** The card menu's file items: Related Test / Subject, its dependencies, and its Git submenu; empty without actions. */
-    private java.util.List<MenuItem> followMenuItems() {
+    private List<MenuItem> followMenuItems() {
         FollowActions actions = followActions;
         Path file = path;
         if (actions == null || file == null || missing) {
-            return java.util.List.of();
+            return List.of();
         }
-        java.util.List<MenuItem> items = new java.util.ArrayList<>();
+        List<MenuItem> items = new ArrayList<>();
         MenuItem related = MapButtonCommands.row(
                 MenuChords.tag(new MenuItem(tr("project.map.follow.related")), RELATED_COMMAND), "projectMap.related");
         related.setOnAction(ignored -> actions.related(file));
@@ -3379,7 +3419,7 @@ final class ProjectMapPreview extends StackPane {
             uses.setOnAction(ignored -> dependencies.run());
             items.add(uses);
         }
-        java.util.List<MenuItem> git = new java.util.ArrayList<>();
+        List<MenuItem> git = new ArrayList<>();
         Range shown = range;
         Runnable declarationHistory = onHistory;
         if (shown != null && declarationHistory != null) {
@@ -3399,7 +3439,7 @@ final class ProjectMapPreview extends StackPane {
         // 9).
         MenuItem annotate =
                 MapButtonCommands.row(new MenuItem(tr("project.map.preview.annotate")), "projectMap.annotate");
-        java.util.function.BiConsumer<Path, Integer> openAt = onOpenAt;
+        BiConsumer<Path, Integer> openAt = onOpenAt;
         annotate.setOnAction(ignored -> {
             if (shown != null && openAt != null && !symbolMissing) {
                 openAt.accept(file, shown.line());
@@ -3439,22 +3479,22 @@ final class ProjectMapPreview extends StackPane {
      * as Cards, a Navigate and a Hierarchy submenu, and Quick Documentation — each enabled only when the file's
      * language can answer it ({@link LinkActions#offers}).
      */
-    private java.util.List<MenuItem> linkMenuItems() {
+    private List<MenuItem> linkMenuItems() {
         LinkActions actions = linkActions;
         Path file = path;
         if (actions == null || file == null || missing) {
-            return java.util.List.of();
+            return List.of();
         }
         boolean text = !symbolMissing && frame.getCenter() == textPane && editor.getLength() > 0;
         int line = fileLine(followAt[0]);
         int column = followAt[1];
-        java.util.Set<MapCardLinks.Kind> offered = java.util.EnumSet.noneOf(MapCardLinks.Kind.class);
+        Set<MapCardLinks.Kind> offered = EnumSet.noneOf(MapCardLinks.Kind.class);
         for (MapCardLinks.Kind kind : MapCardLinks.Kind.values()) {
             if (text && actions.offers(file, kind)) {
                 offered.add(kind);
             }
         }
-        java.util.Map<MapCardLinks.Kind, MenuItem> asCards = new java.util.EnumMap<>(MapCardLinks.Kind.class);
+        Map<MapCardLinks.Kind, MenuItem> asCards = new EnumMap<>(MapCardLinks.Kind.class);
         for (MapCardLinks.Kind kind : MapCardLinks.MENU_KINDS) {
             MenuItem item = new MenuItem(MapCardLinks.menuLabel(kind));
             RowReasons.because(item, answerReason(text, offered.contains(kind)));
@@ -3472,7 +3512,7 @@ final class ProjectMapPreview extends StackPane {
             }
             asCards.put(kind, linkRow(item, kind));
         }
-        java.util.List<MenuItem> trees = new java.util.ArrayList<>();
+        List<MenuItem> trees = new ArrayList<>();
         for (MapCardLinks.Kind kind : MapCardLinks.HIERARCHY_MENU_KINDS) {
             MenuItem item = new MenuItem(MapCardLinks.hierarchyMenuLabel(kind));
             RowReasons.because(item, answerReason(text, offered.contains(kind)));
@@ -3485,7 +3525,7 @@ final class ProjectMapPreview extends StackPane {
             }
             trees.add(MapButtonCommands.row(item, hierarchyRowCommand(kind)));
         }
-        // Its callers, callees, supertypes and subtypes around it, walked as in a code browser (round 2).
+        // Its callers, callees, supertypes and subtypes around it, walked as in a code browser.
         MenuItem graph = MapButtonCommands.row(
                 new MenuItem(tr("project.map.graph.menu"), Icons.symbolGraph()), "projectMap.showSymbolGraph");
         RowReasons.because(
@@ -3505,11 +3545,11 @@ final class ProjectMapPreview extends StackPane {
             actions.hover(this, line, column);
         });
 
-        java.util.List<MenuItem> items = new java.util.ArrayList<>();
+        List<MenuItem> items = new ArrayList<>();
         items.add(asCards.get(MapCardLinks.Kind.DEFINITION));
         items.add(asCards.get(MapCardLinks.Kind.REFERENCES));
-        java.util.List<MenuItem> navigate = new java.util.ArrayList<>();
-        java.util.List<MenuItem> hierarchy = new java.util.ArrayList<>();
+        List<MenuItem> navigate = new ArrayList<>();
+        List<MenuItem> hierarchy = new ArrayList<>();
         for (MapCardLinks.Kind kind : MapCardLinks.MENU_KINDS) {
             switch (kind) {
                 case DEFINITION, REFERENCES -> {} // above, on the menu itself
@@ -3532,9 +3572,8 @@ final class ProjectMapPreview extends StackPane {
      * row of that kind shows the key of (Go to Definition before Peek Definition); null when no command does.
      */
     static @Nullable String linkCommand(MapCardLinks.Kind kind) {
-        for (java.util.Map.Entry<String, java.util.List<MapCardLinks.Kind>> command :
-                MapCardLinks.NAVIGATION_COMMANDS.entrySet()) {
-            if (command.getValue().equals(java.util.List.of(kind))) {
+        for (Map.Entry<String, List<MapCardLinks.Kind>> command : MapCardLinks.NAVIGATION_COMMANDS.entrySet()) {
+            if (command.getValue().equals(List.of(kind))) {
                 return command.getKey();
             }
         }
@@ -3543,7 +3582,7 @@ final class ProjectMapPreview extends StackPane {
 
     /** The command that, typed in a card or on a declaration row, shows {@code kind}'s hierarchy; null when none. */
     static @Nullable String hierarchyCommand(MapCardLinks.Kind kind) {
-        for (java.util.Map.Entry<String, MapCardLinks.Kind> command : MapCardLinks.HIERARCHY_COMMANDS.entrySet()) {
+        for (Map.Entry<String, MapCardLinks.Kind> command : MapCardLinks.HIERARCHY_COMMANDS.entrySet()) {
             if (command.getValue() == kind) {
                 return command.getKey();
             }
@@ -3651,12 +3690,11 @@ final class ProjectMapPreview extends StackPane {
     // --- Map explore round, cards: pin, declaration stepping, find, Git context ----------------------------
 
     /** The find commands a focused card runs on its own text (position 6), whatever keys the keymap gives them. */
-    static final java.util.Set<String> FIND_COMMANDS =
-            java.util.Set.of("find.show", "find.showBackward", "find.next", "find.previous");
+    static final Set<String> FIND_COMMANDS = Set.of("find.show", "find.showBackward", "find.next", "find.previous");
 
     /** A declaration card's keys: its moves and resizes, and Alt+Page Up / Alt+Page Down to step (position 8). */
-    static final java.util.Set<String> DECLARATION_CARD_KEYS = java.util.Set.copyOf(
-            java.util.stream.Stream.concat(GEOMETRY_KEYS.stream(), java.util.stream.Stream.of("M-pageup", "M-pagedown"))
+    static final Set<String> DECLARATION_CARD_KEYS =
+            Set.copyOf(Stream.concat(GEOMETRY_KEYS.stream(), Stream.of("M-pageup", "M-pagedown"))
                     .toList());
 
     /** The status line's room, past a whole title, under which a card's −/+ give way to it. */
@@ -3679,7 +3717,7 @@ final class ProjectMapPreview extends StackPane {
                 () -> pin.isSelected() ? tr("project.map.preview.unpin") : tr("project.map.preview.pin"));
         previousDeclaration.setGraphic(Icons.chevronLeft());
         nextDeclaration.setGraphic(Icons.chevronRight());
-        for (Button button : java.util.List.of(previousDeclaration, nextDeclaration)) {
+        for (Button button : List.of(previousDeclaration, nextDeclaration)) {
             button.getStyleClass().addAll("project-map-preview-button", "project-map-preview-step");
         }
         MapButtonCommands.bind(
@@ -3713,7 +3751,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** Where a declaration card's ‹ › go: told -1 for the previous declaration of its file, +1 for the next. */
-    void setOnStep(java.util.function.IntConsumer callback) {
+    void setOnStep(IntConsumer callback) {
         onStep = callback == null ? direction -> {} : callback;
     }
 
@@ -3767,7 +3805,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** Where a file card's Alt+Page Up / Alt+Page Down go: told -1 for the declaration before the caret, +1 after. */
-    void setOnDeclarationMove(java.util.function.IntConsumer callback) {
+    void setOnDeclarationMove(IntConsumer callback) {
         onDeclarationMove = callback == null ? direction -> {} : callback;
     }
 
@@ -3858,7 +3896,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /**
-     * Fits the title bar to the card: the title keeps {@code titleMin} (review 3, C11) and the status gives way first;
+     * Fits the title bar to the card: the title keeps {@code titleMin} and the status gives way first;
      * then, when even an empty status leaves too little room, the optional buttons go in turn — −/+, then the pin
      * (unless pressed), then ‹ ›, then Notes (unless pressed). The card menu has every one of them. Returns the title's
      * minimum width: {@code titleMin}, raised by what room is left up to the whole title, so the status has room only
@@ -3867,14 +3905,13 @@ final class ProjectMapPreview extends StackPane {
     private double fitTitleBar(double titleMin) {
         boolean declaration = range != null;
         boolean notesPressed = notesOn && !notesSuppressed;
-        java.util.List<java.util.List<javafx.scene.control.Control>> optional = java.util.List.of(
-                java.util.List.of(zoomOut, zoomIn),
-                pin.isSelected() ? java.util.List.of() : java.util.List.of(pin),
-                declaration ? java.util.List.of(previousDeclaration, nextDeclaration) : java.util.List.of(),
-                notesEnabled && !notesPressed ? java.util.List.of(notes) : java.util.List.of());
-        java.util.Set<javafx.scene.Node> wanted =
-                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        wanted.addAll(java.util.List.of(readOnly, open, close));
+        List<List<Control>> optional = List.of(
+                List.of(zoomOut, zoomIn),
+                pin.isSelected() ? List.of() : List.of(pin),
+                declaration ? List.of(previousDeclaration, nextDeclaration) : List.of(),
+                notesEnabled && !notesPressed ? List.of(notes) : List.of());
+        Set<Node> wanted = Collections.newSetFromMap(new IdentityHashMap<>());
+        wanted.addAll(List.of(readOnly, open, close));
         if (structure.isVisible()) {
             wanted.add(structure);
         }
@@ -3898,7 +3935,7 @@ final class ProjectMapPreview extends StackPane {
         }
         double left = width - titleBarWidth(titleMin, wanted, optional, dropped);
         for (int group = 0; group < optional.size(); group++) {
-            for (javafx.scene.control.Control control : optional.get(group)) {
+            for (Control control : optional.get(group)) {
                 boolean shown = group >= dropped;
                 if (control.isVisible() != shown) {
                     control.setVisible(shown);
@@ -3907,8 +3944,7 @@ final class ProjectMapPreview extends StackPane {
             }
         }
         // Outside the groups: a pressed pin and pressed Notes stay, a file card has no ‹ ›, Notes go with notes off.
-        for (javafx.scene.control.Control control :
-                java.util.List.of(pin, previousDeclaration, nextDeclaration, notes)) {
+        for (Control control : List.of(pin, previousDeclaration, nextDeclaration, notes)) {
             boolean shown = control == pin ? pin.isSelected() : control == notes && notesEnabled;
             boolean inGroup = optional.stream().anyMatch(group -> group.contains(control));
             if (!inGroup && control.isVisible() != shown) {
@@ -3920,19 +3956,15 @@ final class ProjectMapPreview extends StackPane {
     }
 
     /** The title bar's width with the first {@code dropped} groups of {@code optional} left out. */
-    private double titleBarWidth(
-            double titleMin,
-            java.util.Set<javafx.scene.Node> wanted,
-            java.util.List<java.util.List<javafx.scene.control.Control>> optional,
-            int dropped) {
-        java.util.Set<javafx.scene.Node> out = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private double titleBarWidth(double titleMin, Set<Node> wanted, List<List<Control>> optional, int dropped) {
+        Set<Node> out = Collections.newSetFromMap(new IdentityHashMap<>());
         for (int group = 0; group < dropped; group++) {
             out.addAll(optional.get(group));
         }
-        javafx.geometry.Insets insets = titleBar.getInsets();
+        Insets insets = titleBar.getInsets();
         double total = insets.getLeft() + insets.getRight() + titleMin;
         int children = 2; // the title and the status
-        for (javafx.scene.Node node : wanted) {
+        for (Node node : wanted) {
             if (!out.contains(node)) {
                 total += node.prefWidth(-1);
                 children++;
@@ -3960,7 +3992,7 @@ final class ProjectMapPreview extends StackPane {
         Icons.name(findNext, tr("project.map.preview.find.next"));
         Icons.name(findCase, tr("project.map.preview.find.matchCase"));
         Icons.name(findClose, tr("project.map.preview.find.close"));
-        for (javafx.scene.control.Control control : java.util.List.of(findPrevious, findNext, findCase, findClose)) {
+        for (Control control : List.of(findPrevious, findNext, findCase, findClose)) {
             control.getStyleClass().add("project-map-preview-button");
             control.setMinWidth(Region.USE_PREF_SIZE);
             // Previous, Next and Close leave the Tab order: Shift+Enter, Enter and Escape in the field do the
@@ -3972,7 +4004,7 @@ final class ProjectMapPreview extends StackPane {
         findCase.setOnAction(event -> findStep(0));
         findClose.setOnAction(event -> closeFind());
         // Each is a command too, which presses it while the bar is open (KBD-01): Match case has no key of its own.
-        for (var button : java.util.Map.of(
+        for (var button : Map.of(
                         "projectMap.cardFindPrevious", findPrevious,
                         "projectMap.cardFindNext", findNext,
                         "projectMap.cardFindMatchCase", findCase,
@@ -3988,8 +4020,8 @@ final class ProjectMapPreview extends StackPane {
         }
         findField.textProperty().addListener((obs, old, now) -> findStep(0));
         // F3 / Shift+F3 step through the matches whatever the keymap binds them to (Emacs: macro recording), as
-        // the spec promises (review 4, C10).
-        findField.getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, LINKS_FIND_KEYS);
+        // the spec promises.
+        findField.getProperties().put(KeyDispatcher.CLAIMED_KEYS, LINKS_FIND_KEYS);
         findField.addEventHandler(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.ENTER && !event.isControlDown() && !event.isMetaDown()) {
                 findStep(event.isShiftDown() ? -1 : 1);
@@ -4000,12 +4032,12 @@ final class ProjectMapPreview extends StackPane {
             }
         });
         // The keymap's caret and editing chords (C-a, C-e, C-k, C-y; Ctrl+V/X/C/Z) act on the field.
-        com.editora.command.TextInputKeymap.installShared(findField);
+        TextInputKeymap.installShared(findField);
         findBar.getChildren().setAll(findField, findCount, findPrevious, findNext, findCase, findClose);
     }
 
     /** The keys the find field takes from the keymap: F3 and Shift+F3 step through the matches. */
-    static final java.util.Set<String> LINKS_FIND_KEYS = java.util.Set.of("f3", "S-f3");
+    static final Set<String> LINKS_FIND_KEYS = Set.of("f3", "S-f3");
 
     /** Whether the card's find bar is open. */
     boolean findShown() {
@@ -4040,12 +4072,12 @@ final class ProjectMapPreview extends StackPane {
             return;
         }
         header.getChildren().remove(findBar);
-        findMarks.setMatches(com.editora.text.SearchMatches.EMPTY, -1); // the selected match stays; the rest go
+        findMarks.setMatches(SearchMatches.EMPTY, -1); // the selected match stays; the rest go
         editor.requestFocus();
     }
 
     /** The find bar's field and its "k of N". For tests. */
-    javafx.scene.control.TextField findField() {
+    TextField findField() {
         return findField;
     }
 
@@ -4095,14 +4127,14 @@ final class ProjectMapPreview extends StackPane {
         if (query == null || query.isEmpty()) {
             findCount.setText("");
             findField.pseudoClassStateChanged(FIND_MISSING, false);
-            findMarks.setMatches(com.editora.text.SearchMatches.EMPTY, -1);
+            findMarks.setMatches(SearchMatches.EMPTY, -1);
             return;
         }
         int[] starts = findMatches(text, query, findCase.isSelected(), MAX_FIND_MATCHES);
         if (starts.length == 0) {
             findCount.setText(tr("project.map.preview.find.none"));
             findField.pseudoClassStateChanged(FIND_MISSING, true);
-            findMarks.setMatches(com.editora.text.SearchMatches.EMPTY, -1);
+            findMarks.setMatches(SearchMatches.EMPTY, -1);
             return;
         }
         findField.pseudoClassStateChanged(FIND_MISSING, false);
@@ -4119,15 +4151,15 @@ final class ProjectMapPreview extends StackPane {
                         : tr("project.map.preview.find.count", index + 1, starts.length));
     }
 
-    private static final javafx.css.PseudoClass FIND_MISSING = javafx.css.PseudoClass.getPseudoClass("missing");
+    private static final PseudoClass FIND_MISSING = PseudoClass.getPseudoClass("missing");
 
     /** The matches that start at {@code starts}, each {@code length} long, for the layer that paints them. Pure. */
-    static com.editora.text.SearchMatches findSpans(int[] starts, int length) {
-        java.util.List<int[]> spans = new java.util.ArrayList<>(starts.length);
+    static SearchMatches findSpans(int[] starts, int length) {
+        List<int[]> spans = new ArrayList<>(starts.length);
         for (int start : starts) {
             spans.add(new int[] {start, start + length});
         }
-        return com.editora.text.SearchMatches.ofPairs(spans);
+        return SearchMatches.ofPairs(spans);
     }
 
     /** Where {@code query} starts in {@code text}, in order, at most {@code max} of them; overlaps count. Pure. */
@@ -4135,8 +4167,8 @@ final class ProjectMapPreview extends StackPane {
         if (text == null || query == null || query.isEmpty() || text.length() < query.length()) {
             return new int[0];
         }
-        String haystack = matchCase ? text : text.toLowerCase(java.util.Locale.ROOT);
-        String needle = matchCase ? query : query.toLowerCase(java.util.Locale.ROOT);
+        String haystack = matchCase ? text : text.toLowerCase(Locale.ROOT);
+        String needle = matchCase ? query : query.toLowerCase(Locale.ROOT);
         if (haystack.length() != text.length() || needle.length() != query.length()) {
             haystack = text; // a case fold that changed lengths: offsets must stay the text's
             needle = query;
@@ -4179,12 +4211,12 @@ final class ProjectMapPreview extends StackPane {
      * The commit that last changed what the card shows — its file, or a declaration card's lines — at the end of its
      * status line ("Last change: Ada, 3 days ago") with its subject in the status's tooltip; null takes it away.
      */
-    void setLastChange(com.editora.git.GitService.@Nullable LastChange change) {
+    void setLastChange(GitService.@Nullable LastChange change) {
         if (change == null) {
             lastChangeText = "";
             lastChangeTip = "";
         } else if (change.shallow()) {
-            // The clone's cut, not a change: what changed it last is older than the history here (Map review 4 C7).
+            // The clone's cut, not a change: what changed it last is older than the history here.
             lastChangeText = tr("project.map.preview.lastChangeShallow");
             lastChangeTip = tr("project.map.preview.lastChangeShallowTip");
         } else {
@@ -4246,7 +4278,7 @@ final class ProjectMapPreview extends StackPane {
     /**
      * The title's minimum width: room for the file's name, or a declaration card's file and declaration name up to its
      * parameters ({@code kubelet.go › Run}), with its icon — at most half the card. The status line and the buttons
-     * give way before it does, so several cards can be told apart (review 3, C11).
+     * give way before it does, so several cards can be told apart.
      */
     private double titleMinWidth(String text, boolean declaration, double cardWidth) {
         if (text == null || text.isEmpty() || cardWidth <= 0) {
@@ -4256,7 +4288,7 @@ final class ProjectMapPreview extends StackPane {
             measuredTitle = text;
             Text measure = new Text(titleKey(text, declaration));
             measure.setFont(title.getFont());
-            javafx.scene.Node icon = title.getGraphic();
+            Node icon = title.getGraphic();
             double iconWidth = icon == null ? 0 : icon.prefWidth(-1) + title.getGraphicTextGap();
             measuredTitleWidth = Math.ceil(measure.getLayoutBounds().getWidth() + iconWidth + UiZoom.px(4));
         }
@@ -4351,7 +4383,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     private void stopWaitingForSize() {
-        javafx.beans.InvalidationListener listener = sizeWait;
+        InvalidationListener listener = sizeWait;
         if (listener == null) {
             return;
         }
@@ -4370,7 +4402,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     private void dragPressed(MouseEvent event) {
-        if (event.getTarget() instanceof Button || event.getButton() != javafx.scene.input.MouseButton.PRIMARY) {
+        if (event.getTarget() instanceof Button || event.getButton() != MouseButton.PRIMARY) {
             return;
         }
         dragScreenX = event.getScreenX();
@@ -4393,7 +4425,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     private void resizePressed(MouseEvent event) {
-        if (event.getButton() != javafx.scene.input.MouseButton.PRIMARY) {
+        if (event.getButton() != MouseButton.PRIMARY) {
             return;
         }
         resizeScreenX = event.getScreenX();
@@ -4565,7 +4597,7 @@ final class ProjectMapPreview extends StackPane {
         }
         String name = PathDisplay.fileName(file);
         int dot = name.lastIndexOf('.');
-        return dot > 0 && dot < name.length() - 1 ? name.substring(dot + 1).toUpperCase(java.util.Locale.ROOT) : "";
+        return dot > 0 && dot < name.length() - 1 ? name.substring(dot + 1).toUpperCase(Locale.ROOT) : "";
     }
 
     private static @Nullable Stamp stamp(@Nullable Path file) {
@@ -4667,7 +4699,7 @@ final class ProjectMapPreview extends StackPane {
         }
         try {
             SHARED_LOADER.execute(this::drainTasks);
-        } catch (java.util.concurrent.RejectedExecutionException never) {
+        } catch (RejectedExecutionException never) {
             synchronized (tasks) {
                 draining = false;
             }
@@ -4751,7 +4783,7 @@ final class ProjectMapPreview extends StackPane {
         }
         if (first) {
             // A whole-file card opens past a leading licence header, on the package or first declaration line;
-            // the numbers stay the file's (review 3, B18).
+            // the numbers stay the file's.
             int opening = range == null ? openingLine(shownText) : 0;
             editor.moveTo(opening, 0);
             if (opening == 0) {
@@ -4806,7 +4838,7 @@ final class ProjectMapPreview extends StackPane {
                 }
             }
         } else {
-            String prefix = java.util.stream.Stream.of("//", "#", "--", ";")
+            String prefix = Stream.of("//", "#", "--", ";")
                     .filter(head::startsWith)
                     .findFirst()
                     .orElse(null);
@@ -4820,8 +4852,8 @@ final class ProjectMapPreview extends StackPane {
         if (end < 0 || end - start < 2) {
             return 0; // not a comment, an unclosed one, or a line or two that is worth reading
         }
-        String block = String.join("\n", java.util.Arrays.asList(lines).subList(start, end + 1))
-                .toLowerCase(java.util.Locale.ROOT);
+        String block =
+                String.join("\n", Arrays.asList(lines).subList(start, end + 1)).toLowerCase(Locale.ROOT);
         if (!block.contains("copyright") && !block.contains("licen") && !block.contains("spdx")) {
             return 0; // a file's own doc comment is its opening, not boilerplate
         }
@@ -4851,17 +4883,16 @@ final class ProjectMapPreview extends StackPane {
                         : tr("project.map.preview.binaryTitle"));
         heading.getStyleClass().add("project-map-preview-info-heading");
         heading.setWrapText(true);
-        javafx.scene.layout.VBox info = UiZoom.spacing(new javafx.scene.layout.VBox(heading), 4);
+        VBox info = UiZoom.spacing(new VBox(heading), 4);
         if (size >= 0) {
             info.getChildren().add(new Label(tr("project.map.preview.infoSize", StatusBar.formatSize(size))));
         }
         String type = loaded.text().isBlank() ? tr("project.map.preview.infoTypeUnknown") : loaded.text();
         info.getChildren().add(new Label(tr("project.map.preview.infoType", type)));
         if (stamp != null && stamp.modifiedMillis() > 0) {
-            String when = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM)
-                    .withLocale(java.util.Locale.getDefault())
-                    .format(java.time.Instant.ofEpochMilli(stamp.modifiedMillis())
-                            .atZone(java.time.ZoneId.systemDefault()));
+            String when = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
+                    .withLocale(Locale.getDefault())
+                    .format(Instant.ofEpochMilli(stamp.modifiedMillis()).atZone(ZoneId.systemDefault()));
             info.getChildren().add(new Label(tr("project.map.preview.infoModified", when)));
         }
         Button reveal = new Button(tr("project.menu.revealInFileManager"), Icons.revealInFiles());
@@ -5033,7 +5064,7 @@ final class ProjectMapPreview extends StackPane {
         if (line < 0) {
             return "";
         }
-        int start = com.editora.editor.fold.NarrowLines.offsetOfLine(text, line);
+        int start = NarrowLines.offsetOfLine(text, line);
         if (start >= text.length()) {
             return ""; // past the last line (or the empty last line)
         }
@@ -5168,7 +5199,7 @@ final class ProjectMapPreview extends StackPane {
             editor.showParagraphAtTop(line);
         }
         viewsApplyPendingReveal(); // a trail stop's lines, once the text can be scrolled
-        linksApplyPendingPlace(); // a linked card's place (review 4, C2)
+        linksApplyPendingPlace(); // a linked card's place
     }
 
     private static boolean looksBinary(byte[] bytes) {
@@ -5185,7 +5216,7 @@ final class ProjectMapPreview extends StackPane {
     }
 
     private static boolean isImage(Path path) {
-        String name = PathDisplay.fileName(path).toLowerCase(java.util.Locale.ROOT);
+        String name = PathDisplay.fileName(path).toLowerCase(Locale.ROOT);
         return name.endsWith(".png")
                 || name.endsWith(".jpg")
                 || name.endsWith(".jpeg")

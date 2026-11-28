@@ -1,28 +1,38 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
+import javafx.application.Platform;
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.CustomMenuItem;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
+import javafx.scene.control.TextField;
 import javafx.scene.input.DragEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.TransferMode;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.text.SearchMatcher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -106,7 +116,7 @@ class MainControllerTabsFxTest {
 
     private void setDragged(Tab tab) {
         try {
-            java.lang.reflect.Field f = TabHeaders.class.getDeclaredField("draggedTab");
+            Field f = TabHeaders.class.getDeclaredField("draggedTab");
             f.setAccessible(true);
             f.set(FxTestSupport.field(controller, "tabHeaders"), tab);
         } catch (ReflectiveOperationException e) {
@@ -115,7 +125,7 @@ class MainControllerTabsFxTest {
     }
 
     /** A drag event over {@code header}: on its right half when {@code rightHalf}. */
-    private static DragEvent drag(javafx.event.EventType<DragEvent> type, Node header, boolean rightHalf) {
+    private static DragEvent drag(EventType<DragEvent> type, Node header, boolean rightHalf) {
         Bounds inScene = header.localToScene(header.getBoundsInLocal());
         double x = rightHalf ? inScene.getMaxX() + 1 : inScene.getMinX() - 1;
         double y = inScene.getMinY() + inScene.getHeight() / 2;
@@ -386,11 +396,11 @@ class MainControllerTabsFxTest {
      * behind it and runs inside the dialog's own event loop.
      */
     private static void answerNextDialog(ButtonBar.ButtonData kind, List<SettingsRig.Shown> asked) {
-        javafx.application.Platform.runLater(() -> {
-            for (javafx.stage.Window window : List.copyOf(javafx.stage.Window.getWindows())) {
+        Platform.runLater(() -> {
+            for (Window window : List.copyOf(Window.getWindows())) {
                 if (window.isShowing()
                         && window.getScene() != null
-                        && window.getScene().getRoot() instanceof javafx.scene.control.DialogPane pane) {
+                        && window.getScene().getRoot() instanceof DialogPane pane) {
                     asked.add(new SettingsRig.Shown(
                             window instanceof Stage s ? s.getTitle() : null,
                             pane.getHeaderText(),
@@ -440,8 +450,8 @@ class MainControllerTabsFxTest {
             Path second = dir.resolve("second.txt");
             try {
                 Files.writeString(second, "second\n");
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
             EditorBuffer sync =
                     (EditorBuffer) FxTestSupport.invokeWith(controller, "openBackgroundBuffer", Path.class, second);
@@ -453,11 +463,9 @@ class MainControllerTabsFxTest {
 
     private void openInBackground(Path file, List<EditorBuffer> results) {
         FxTestSupport.call(
-                controller,
-                "openBackgroundBufferAsync",
-                new Class<?>[] {Path.class, java.util.function.Consumer.class},
-                file,
-                (java.util.function.Consumer<EditorBuffer>) results::add);
+                controller, "openBackgroundBufferAsync", new Class<?>[] {Path.class, Consumer.class}, file, (Consumer<
+                                EditorBuffer>)
+                        results::add);
     }
 
     @Test
@@ -465,11 +473,11 @@ class MainControllerTabsFxTest {
         FxTestSupport.runOnFx(() -> {
             EditorBuffer buffer = addBuffer("text", "cat dog cat bird cat\n");
             FindReplaceBar find = FxTestSupport.field(controller, "findBar");
-            find.searchOn(Runnable::run, Runnable::run, com.editora.text.SearchMatcher.DEFAULT_PAGE); // in place
+            find.searchOn(Runnable::run, Runnable::run, SearchMatcher.DEFAULT_PAGE); // in place
 
             FxTestSupport.invoke(controller, "findNextMatch");
             assertTrue(find.isShown(), "with the bar closed, Find Next opens it");
-            javafx.scene.control.TextField query = FxTestSupport.field(find, "findField");
+            TextField query = FxTestSupport.field(find, "findField");
             query.setText("cat");
             FxTestSupport.invoke(find, "recompute");
             buffer.getArea().moveTo(0);
@@ -483,7 +491,7 @@ class MainControllerTabsFxTest {
             FxTestSupport.invoke(controller, "findPreviousMatch");
             assertEquals(first, buffer.getArea().getSelection().getStart(), "and Find Previous back");
 
-            javafx.scene.control.TextField replacement = FxTestSupport.field(find, "replaceField");
+            TextField replacement = FxTestSupport.field(find, "replaceField");
             replacement.setText("cow");
             FxTestSupport.invoke(controller, "findReplaceCurrentMatch");
             assertEquals(1, count(buffer.getContent(), "cow"), "one match replaced");

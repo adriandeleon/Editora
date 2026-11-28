@@ -4,6 +4,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 
+import com.editora.git.SshHosts;
+
 /**
  * Pure classifier for a git remote URL: is it a GitHub host, and what is that host? Used as the fourth
  * self-gating check for the GitHub integration (beyond the {@code githubSupport} setting, {@code gh} being
@@ -46,7 +48,7 @@ public final class GitHubRemote {
         if (ghHosts == null || ghHosts.isEmpty()) {
             return isGitHub(remoteUrl);
         }
-        String host = com.editora.git.SshHosts.canonical(hostOf(remoteUrl));
+        String host = SshHosts.canonical(hostOf(remoteUrl));
         if (host.isEmpty()) {
             return false;
         }
@@ -84,7 +86,7 @@ public final class GitHubRemote {
             return "";
         }
         for (String url : remoteUrls) {
-            String host = com.editora.git.SshHosts.canonical(hostOf(url));
+            String host = SshHosts.canonical(hostOf(url));
             if (!host.isEmpty() && hosts.contains(host)) {
                 return host;
             }
@@ -113,7 +115,7 @@ public final class GitHubRemote {
         int best = Integer.MAX_VALUE;
         boolean anySignedIn = false;
         for (int i = 0; i < urls.size(); i++) {
-            String host = com.editora.git.SshHosts.canonical(hostOf(urls.get(i)));
+            String host = SshHosts.canonical(hostOf(urls.get(i)));
             boolean onSignedIn = signedIn.contains(host);
             anySignedIn |= onSignedIn;
             if (host.isEmpty() || !onSignedIn && !rejected.contains(host)) {

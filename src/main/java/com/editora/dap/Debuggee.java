@@ -1,9 +1,12 @@
 package com.editora.dap;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
+import com.editora.i18n.Messages;
 import com.editora.run.RunService;
 import org.jspecify.annotations.Nullable;
 
@@ -49,7 +52,7 @@ final class Debuggee {
 
     /**
      * As above; {@code ordered}: its stderr shares stdout's pipe, so the Debug console shows its lines in the order
-     * they were written (review D102), all as standard output.
+     * they were written, all as standard output.
      */
     Debuggee(@Nullable ProgramTerminal terminal, String title, boolean ordered) {
         this.terminal = terminal;
@@ -69,14 +72,13 @@ final class Debuggee {
      * id (-1 when it is not known yet, a program on another machine), or fails with why the program could not be
      * started. Its output only comes after that.
      */
-    java.util.concurrent.CompletableFuture<Long> start(
-            @Nullable Path dir, List<String> argv, Map<String, String> env, Sink sink) {
-        java.util.concurrent.CompletableFuture<Long> started = new java.util.concurrent.CompletableFuture<>();
+    CompletableFuture<Long> start(@Nullable Path dir, List<String> argv, Map<String, String> env, Sink sink) {
+        CompletableFuture<Long> started = new CompletableFuture<>();
         if (terminal != null) {
             try {
                 run = terminal.start(title, dir, argv, env == null ? Map.of() : env, sink::exited);
                 started.complete(run.pid()); // -1 until the program has started: the reply then names none
-            } catch (java.io.IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 started.completeExceptionally(e);
             }
             return started;
@@ -104,15 +106,12 @@ final class Debuggee {
 
             @Override
             public void onError(String message) {
-                started.completeExceptionally(new java.io.IOException(
-                        message == null || message.isBlank()
-                                ? com.editora.i18n.Messages.tr("debug.error.programNotStarted")
-                                : message));
+                started.completeExceptionally(new IOException(
+                        message == null || message.isBlank() ? Messages.tr("debug.error.programNotStarted") : message));
             }
         });
         if (!service.isRunning() && !started.isDone()) {
-            started.completeExceptionally(
-                    new java.io.IOException(com.editora.i18n.Messages.tr("debug.error.programNotStarted")));
+            started.completeExceptionally(new IOException(Messages.tr("debug.error.programNotStarted")));
         }
         return started;
     }

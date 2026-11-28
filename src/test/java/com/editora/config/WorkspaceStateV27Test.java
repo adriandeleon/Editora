@@ -2,6 +2,7 @@ package com.editora.config;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,8 +32,8 @@ class WorkspaceStateV27Test {
         assertTrue(state.isProjectMapCompactChains());
         assertFalse(state.isProjectMapFollowActiveFile());
         assertEquals(WorkspaceState.PROJECT_VIEW_MAP, state.getProjectViewMode());
-        assertEquals(java.util.List.of(10.0, 20.0, 900.0, 600.0), state.getProjectMapWindowBounds());
-        assertEquals(java.util.List.of("kept"), state.getDebugWatches());
+        assertEquals(List.of(10.0, 20.0, 900.0, 600.0), state.getProjectMapWindowBounds());
+        assertEquals(List.of("kept"), state.getDebugWatches());
         assertEquals(WorkspaceState.SCHEMA_VERSION, state.getSchemaVersion());
     }
 

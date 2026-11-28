@@ -1,6 +1,7 @@
 package com.editora.index;
 
 import com.editora.editops.Commenter.CommentStyle;
+import com.editora.editops.RegexLiterals;
 import com.editora.editops.ShellScan;
 import org.jspecify.annotations.Nullable;
 
@@ -47,7 +48,7 @@ final class SourceBlanker {
         boolean scala = "scala".equals(language);
         boolean dart = "dart".equals(language);
         boolean elixir = "elixir".equals(language);
-        boolean regexLiterals = com.editora.editops.RegexLiterals.in(language);
+        boolean regexLiterals = RegexLiterals.in(language);
         char[] out = text.toCharArray();
         String lineComment = clojure ? ";" : style != null && style.hasLine() ? style.line() : null;
         String blockStart = style != null && style.hasBlock() ? style.blockStart() : null;
@@ -90,7 +91,7 @@ final class SourceBlanker {
                 continue;
             }
             if (c == '/' && regexLiterals) {
-                int end = com.editora.editops.RegexLiterals.end(text, i);
+                int end = RegexLiterals.end(text, i);
                 if (end > i) {
                     blankRange(out, i, end + 1);
                     i = end + 1;

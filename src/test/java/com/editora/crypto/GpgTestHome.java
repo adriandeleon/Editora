@@ -3,10 +3,12 @@ package com.editora.crypto;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -24,7 +26,7 @@ public final class GpgTestHome implements AutoCloseable {
 
     /** Windows: Git for Windows' gpg is an MSYS build, which only takes POSIX paths in {@code GNUPGHOME}. */
     public static final boolean WINDOWS =
-            System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+            System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
 
     private GpgTestHome(Path home, String gpg) {
         this.home = home;
@@ -42,7 +44,7 @@ public final class GpgTestHome implements AutoCloseable {
                 ? Files.createTempDirectory(tmp, "eg")
                 : Files.createTempDirectory("eg");
         try {
-            Files.setPosixFilePermissions(home, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+            Files.setPosixFilePermissions(home, PosixFilePermissions.fromString("rwx------"));
         } catch (UnsupportedOperationException windows) {
             // no POSIX permissions: gpg only warns
         }
@@ -56,7 +58,7 @@ public final class GpgTestHome implements AutoCloseable {
 
     /** Whether {@code gpg} is an MSYS build (Git for Windows' {@code usr\bin}), which reads paths as POSIX. */
     static boolean msys(String gpg) {
-        String g = gpg.toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
+        String g = gpg.toLowerCase(Locale.ROOT).replace('\\', '/');
         return WINDOWS && g.contains("/usr/bin/");
     }
 

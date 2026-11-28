@@ -2,7 +2,10 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -102,7 +105,7 @@ public final class NavigationHistory {
      */
     public List<Location> recent() {
         List<Location> out = new ArrayList<>();
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        Set<String> seen = new HashSet<>();
         for (int i = entries.size() - 1; i >= 0; i--) {
             Location loc = entries.get(i);
             if (seen.add(loc.path() + "\0" + loc.line())) {
@@ -122,6 +125,6 @@ public final class NavigationHistory {
     }
 
     private static boolean sameLine(Location a, Location b) {
-        return java.util.Objects.equals(a.path(), b.path()) && a.line() == b.line();
+        return Objects.equals(a.path(), b.path()) && a.line() == b.line();
     }
 }

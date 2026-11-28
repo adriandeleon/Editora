@@ -1,6 +1,9 @@
 package com.editora.sshconfig;
 
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
 
@@ -15,8 +18,7 @@ public final class SshConfigDescribe {
 
     /** What a host's summary names: read in one walk of the file ({@link SshConfig#effective(java.util.List,
      *  String, java.util.List)}). */
-    private static final java.util.List<String> SUMMARY_KEYS =
-            java.util.List.of("HostName", "Port", "User", "IdentityFile", "ProxyJump");
+    private static final List<String> SUMMARY_KEYS = List.of("HostName", "Port", "User", "IdentityFile", "ProxyJump");
 
     /**
      * A one-line summary of {@code b}'s intent within the whole config {@code blocks}. For a {@code Host} block
@@ -26,7 +28,7 @@ public final class SshConfigDescribe {
      * multi-pattern block — which describes a class of hosts, not one connection — the block's own declared
      * values are shown (there is no single host to resolve).
      */
-    public static String summary(java.util.List<SshConfig.Block> blocks, SshConfig.Block b) {
+    public static String summary(List<SshConfig.Block> blocks, SshConfig.Block b) {
         if (b.type().equals("global")) {
             return "Applies to all hosts";
         }
@@ -35,9 +37,9 @@ public final class SshConfigDescribe {
         }
         boolean concrete = SshConfig.isConcreteHost(b.argument());
         String host = b.argument().strip();
-        java.util.function.Function<String, @Nullable String> value;
+        Function<String, @Nullable String> value;
         if (concrete) {
-            java.util.Map<String, String> effective = SshConfig.effective(blocks, host, SUMMARY_KEYS);
+            Map<String, String> effective = SshConfig.effective(blocks, host, SUMMARY_KEYS);
             value = effective::get;
         } else {
             value = b::first;
@@ -69,7 +71,7 @@ public final class SshConfigDescribe {
      *  full config. Prefer {@link #summary(java.util.List, SshConfig.Block)} so an earlier block's overrides
      *  are reflected. */
     public static String summary(SshConfig.Block b) {
-        return summary(java.util.List.of(b), b);
+        return summary(List.of(b), b);
     }
 
     /** A plain-English gloss for an option, or {@code null} if the keyword isn't recognized. */

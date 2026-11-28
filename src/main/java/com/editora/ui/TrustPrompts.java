@@ -9,6 +9,7 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.stage.Window;
 
+import com.editora.build.BuildTrust;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
@@ -66,7 +67,7 @@ final class TrustPrompts {
      * {@code .mvn/} files, an {@code .editora/settings.json} build command — {@link com.editora.build.BuildTrust}),
      * one line each.
      */
-    static Prompt buildProject(Window owner, @Nullable Path root, com.editora.build.BuildTrust.Summary summary) {
+    static Prompt buildProject(Window owner, @Nullable Path root, BuildTrust.Summary summary) {
         // root is a folder (the wrapper's, or the project's) at every caller; typed nullable by Path.getParent()
         Path name = root == null ? null : root.getFileName();
         String shown = String.valueOf(root);

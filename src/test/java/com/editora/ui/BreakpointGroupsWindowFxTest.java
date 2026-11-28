@@ -1,14 +1,19 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.Breakpoint;
@@ -64,7 +69,7 @@ class BreakpointGroupsWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -130,7 +135,7 @@ class BreakpointGroupsWindowFxTest {
     }
 
     private static void await(String what, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(20));
+        Await.until(condition, what, Duration.ofSeconds(20));
     }
 
     private DebugCoordinator.Ops ops() {
@@ -144,7 +149,7 @@ class BreakpointGroupsWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
@@ -293,8 +298,7 @@ class BreakpointGroupsWindowFxTest {
         Path all = fx.configDir.resolve("all.json");
         Path setup = fx.configDir.resolve("setup.json");
         BreakpointGroups groups = call(debug::groups);
-        java.util.concurrent.atomic.AtomicReference<String> suggested =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<String> suggested = new AtomicReference<>();
 
         // With groups there are, Export asks which: every breakpoint, or a group's.
         groups.chooseSave = chooser -> {
@@ -358,7 +362,7 @@ class BreakpointGroupsWindowFxTest {
 
         // A file far too large to be an export is refused by its size, before any of it is read.
         Path huge = fx.configDir.resolve("huge.json");
-        try (java.io.RandomAccessFile sparse = new java.io.RandomAccessFile(huge.toFile(), "rw")) {
+        try (RandomAccessFile sparse = new RandomAccessFile(huge.toFile(), "rw")) {
             sparse.setLength(BreakpointGroups.MAX_IMPORT_BYTES + 1);
         }
         groups.chooseOpen = chooser -> huge.toFile();

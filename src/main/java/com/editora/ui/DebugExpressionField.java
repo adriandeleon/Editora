@@ -2,22 +2,31 @@ package com.editora.ui;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.css.PseudoClass;
+import javafx.geometry.Pos;
+import javafx.scene.AccessibleRole;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.util.Duration;
 
 import com.editora.command.KeyDispatcher;
+import com.editora.command.TextInputKeymap;
 import com.editora.dap.DapModels;
 import com.editora.editor.UiZoom;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
+import com.editora.perf.OffFx;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
@@ -60,13 +69,13 @@ final class DebugExpressionField {
     static final int MAX_HIGHLIGHTED = 8_000;
 
     /** The keys the field handles itself even where the keymap binds them to a global command. */
-    static final java.util.Set<String> CLAIMED =
-            java.util.Set.of("enter", "S-enter", "C-enter", "Cmd-enter", "up", "down", "M-p", "M-n", "tab", "S-tab");
+    static final Set<String> CLAIMED =
+            Set.of("enter", "S-enter", "C-enter", "Cmd-enter", "up", "down", "M-p", "M-n", "tab", "S-tab");
 
     private final CodeArea area = AreaUndo.bounded(new CodeArea());
     private final VirtualizedScrollPane<CodeArea> scroll = new VirtualizedScrollPane<>(area);
     /** Carries the frame: the scroll pane lays the area over its own insets, which would cover a border of its own. */
-    private final javafx.scene.layout.StackPane frame = new javafx.scene.layout.StackPane(scroll);
+    private final StackPane frame = new StackPane(scroll);
 
     private final Owner owner;
     private final DebugPanelText.History history;
@@ -81,21 +90,18 @@ final class DebugExpressionField {
     /** How long typing must pause before the text is highlighted again. */
     static final int HIGHLIGHT_PAUSE_MS = 120;
 
-    private final javafx.animation.PauseTransition highlightPause =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(HIGHLIGHT_PAUSE_MS));
+    private final PauseTransition highlightPause = new PauseTransition(Duration.millis(HIGHLIGHT_PAUSE_MS));
     private String languageFile = "";
     private double lineHeight = 18;
     private @Nullable Consumer<Boolean> onTab;
 
     DebugExpressionField(Owner owner, DebugPanelText.History history) {
-        this(owner, history, com.editora.command.TextInputKeymap::sharedKeymap);
+        this(owner, history, TextInputKeymap::sharedKeymap);
     }
 
     /** As the field of the app, its keys from {@code keymap} (read at each key press) — a test's own keymap. */
     DebugExpressionField(
-            Owner owner,
-            DebugPanelText.History history,
-            java.util.function.Supplier<com.editora.command.@Nullable KeymapManager> keymap) {
+            Owner owner, DebugPanelText.History history, Supplier<com.editora.command.@Nullable KeymapManager> keymap) {
         this.owner = owner;
         this.history = history;
         area.getStyleClass().addAll("editor-area", "debug-expression");
@@ -107,9 +113,9 @@ final class DebugExpressionField {
         // ends in "…" in a narrow panel instead of running past the field and under its buttons.
         placeholder.setMinWidth(0);
         placeholder.maxWidthProperty().bind(area.widthProperty());
-        area.setPlaceholder(placeholder, javafx.geometry.Pos.CENTER_LEFT);
+        area.setPlaceholder(placeholder, Pos.CENTER_LEFT);
         area.getProperties().put(KeyDispatcher.CLAIMED_KEYS, CLAIMED);
-        area.setAccessibleRole(javafx.scene.AccessibleRole.TEXT_AREA);
+        area.setAccessibleRole(AccessibleRole.TEXT_AREA);
         // Its own keys first (Enter, history), then the keymap's; completion's list keys run before both, on the scene.
         area.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
         CodeFieldKeymap.install(
@@ -306,7 +312,7 @@ final class DebugExpressionField {
         }
         String text = area.getText();
         long version = edits;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 HIGHLIGHT_SITE,
                 () -> {
                     try {
@@ -406,7 +412,7 @@ final class DebugExpressionField {
     private void newLine() {
         String text = area.getText();
         int caret = area.getCaretPosition();
-        int start = com.editora.command.TextInputKeymap.lineStart(text, caret);
+        int start = TextInputKeymap.lineStart(text, caret);
         int indent = start;
         while (indent < caret && (text.charAt(indent) == ' ' || text.charAt(indent) == '\t')) {
             indent++;

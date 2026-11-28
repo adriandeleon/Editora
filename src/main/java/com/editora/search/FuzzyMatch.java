@@ -1,6 +1,7 @@
 package com.editora.search;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -182,7 +183,7 @@ public final class FuzzyMatch {
      *
      * <p>A path without a separator is all basename and earns the bonus too: without it the project's own
      * {@code README.md}, {@code go.mod} and {@code Makefile} ranked below every nested file of the same name
-     * (Project Map review 3 A6).
+     *.
      */
     public static @Nullable Match ofPath(String path, String query) {
         if (path == null || path.isEmpty()) {
@@ -286,7 +287,7 @@ public final class FuzzyMatch {
         int[][] best = new int[m][w]; // best[i][j] = score of matching query[..i] with query[i] at lo+j
         int[][] from = new int[m][w]; // the column of query[i-1] that produced it, or -1
         for (int i = 0; i < m; i++) {
-            java.util.Arrays.fill(best[i], UNREACHABLE);
+            Arrays.fill(best[i], UNREACHABLE);
         }
 
         for (int i = 0; i < m; i++) {

@@ -89,7 +89,7 @@ class TypeScriptServerTest {
         assertEquals("7.0.2", TypeScriptServer.sdkVersion(pkg.resolve("tsserver.js")));
     }
 
-    /** The LSP segment names the TypeScript a file runs on once the server says it (JS review B109). */
+    /** The LSP segment names the TypeScript a file runs on once the server says it. */
     @Test
     void theSegmentNamesTheRunningTypescriptAndAnIgnoredFolderVersionIsSeen() {
         assertEquals("TypeScript 5.9.3", TypeScriptServer.segmentName("typescript-language-server", "5.9.3"));
@@ -128,7 +128,7 @@ class TypeScriptServerTest {
         assertFalse(TypeScriptServer.renamesImports(null));
     }
 
-    /** typescript-language-server outlives a killed tsserver; its log line is how Editora knows (JS review B102). */
+    /** typescript-language-server outlives a killed tsserver; its log line is how Editora knows. */
     @Test
     void aKilledOrFailedTsserverIsSeenInTheServersLog() {
         assertTrue(

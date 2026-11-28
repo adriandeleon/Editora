@@ -1,7 +1,9 @@
 package com.editora.editor;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
@@ -71,7 +73,7 @@ class OverlaysFollowTheTextFxTest {
             double offset = settledOffset(b, field, column);
             assertFalse(Double.isNaN(offset), field + " paints on the first line");
             Object overlay = EditorFx.callFx(() -> EditorFx.field(b, field));
-            java.util.function.Supplier<String> check = () -> {
+            Supplier<String> check = () -> {
                 double now = paintedLeft(b, field) - charX(b, field, column);
                 return Math.abs(now - offset) <= 1.5
                         ? null
@@ -113,7 +115,7 @@ class OverlaysFollowTheTextFxTest {
                     last[0] = now;
                     return settled;
                 }),
-                java.time.Duration.ofSeconds(3));
+                Duration.ofSeconds(3));
         return last[0];
     }
 

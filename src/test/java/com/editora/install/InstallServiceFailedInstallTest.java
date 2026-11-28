@@ -4,6 +4,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -187,14 +190,10 @@ class InstallServiceFailedInstallTest {
         Path dead = Files.createDirectories(lsp.resolve(InstallService.STAGING_PREFIX + "maven-dead/lib"))
                 .getParent();
         Files.writeString(dead.resolve("lib/half.jar"), "half");
-        Files.setLastModifiedTime(
-                dead,
-                java.nio.file.attribute.FileTime.from(java.time.Instant.now().minus(java.time.Duration.ofDays(3))));
+        Files.setLastModifiedTime(dead, FileTime.from(Instant.now().minus(Duration.ofDays(3))));
         Path running = Files.createDirectories(lsp.resolve(InstallService.STAGING_PREFIX + "maven-running"));
         Path otherTool = Files.createDirectories(lsp.resolve(InstallService.STAGING_PREFIX + "java-dead"));
-        Files.setLastModifiedTime(
-                otherTool,
-                java.nio.file.attribute.FileTime.from(java.time.Instant.now().minus(java.time.Duration.ofDays(3))));
+        Files.setLastModifiedTime(otherTool, FileTime.from(Instant.now().minus(Duration.ofDays(3))));
 
         installedMavenServer();
 

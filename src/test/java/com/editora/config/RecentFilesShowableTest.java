@@ -1,6 +1,7 @@
 package com.editora.config;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -59,7 +60,7 @@ class RecentFilesShowableTest {
     /** Filtering is a view: the caller's list is never modified, so nothing is pruned from the store. */
     @Test
     void theInputListIsNotMutated() {
-        List<Path> entries = new java.util.ArrayList<>(List.of(GONE, HERE));
+        List<Path> entries = new ArrayList<>(List.of(GONE, HERE));
         RecentFiles.showable(entries, LOCAL, EXISTS);
         assertEquals(List.of(GONE, HERE), entries, "a temporarily-unreachable file must not be pruned");
     }

@@ -3,9 +3,11 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -149,7 +151,7 @@ class ProjectMapOverviewCardFxTest {
                 double right = x + card.getWidth() * scale;
                 double bottom = y + card.getHeight() * scale;
                 String where = flow + ": card " + x + "," + y + " → " + right + "," + bottom + ", column "
-                        + java.util.Arrays.toString(column);
+                        + Arrays.toString(column);
                 switch (flow) {
                     case LEFT_TO_RIGHT -> {
                         assertTrue(right <= column[0] + 0.5, "left of the column: " + where);
@@ -175,18 +177,18 @@ class ProjectMapOverviewCardFxTest {
         }
     }
 
-    private static Labeled labelled(javafx.scene.Parent parent, String styleClass) {
+    private static Labeled labelled(Parent parent, String styleClass) {
         Labeled found = find(parent, styleClass);
         assertNotNull(found, styleClass);
         return found;
     }
 
-    private static @org.jspecify.annotations.Nullable Labeled find(javafx.scene.Parent parent, String styleClass) {
+    private static @org.jspecify.annotations.Nullable Labeled find(Parent parent, String styleClass) {
         for (Node child : parent.getChildrenUnmodifiable()) {
             if (child instanceof Labeled labeled && child.getStyleClass().contains(styleClass)) {
                 return labeled;
             }
-            if (child instanceof javafx.scene.Parent inner) {
+            if (child instanceof Parent inner) {
                 Labeled found = find(inner, styleClass);
                 if (found != null) {
                     return found;

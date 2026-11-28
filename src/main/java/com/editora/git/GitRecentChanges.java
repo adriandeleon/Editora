@@ -1,9 +1,12 @@
 package com.editora.git;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -232,7 +235,7 @@ public final class GitRecentChanges {
             Set<String> above = new HashSet<>();
             Set<String> own = new HashSet<>();
             above.add("");
-            for (String rel : new java.util.LinkedHashSet<>(current)) { // a path named twice is one change
+            for (String rel : new LinkedHashSet<>(current)) { // a path named twice is one change
                 add(files, rel, who);
                 int slash = rel.lastIndexOf('/');
                 own.add(slash < 0 ? "" : rel.substring(0, slash));
@@ -278,13 +281,13 @@ public final class GitRecentChanges {
             if (text.length() < 2 || text.charAt(0) != '"' || text.charAt(text.length() - 1) != '"') {
                 return text;
             }
-            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream(text.length());
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream(text.length());
             for (int i = 1; i < text.length() - 1; i++) {
                 char c = text.charAt(i);
                 if (c != '\\') {
-                    byte[] utf8 = String.valueOf(c).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    byte[] utf8 = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
                     if (Character.isHighSurrogate(c) && i + 2 < text.length()) {
-                        utf8 = text.substring(i, i + 2).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                        utf8 = text.substring(i, i + 2).getBytes(StandardCharsets.UTF_8);
                         i++;
                     }
                     bytes.writeBytes(utf8);
@@ -317,7 +320,7 @@ public final class GitRecentChanges {
                     }
                 }
             }
-            return bytes.toString(java.nio.charset.StandardCharsets.UTF_8);
+            return bytes.toString(StandardCharsets.UTF_8);
         }
 
         private static long parseLong(String text) {

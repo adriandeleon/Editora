@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -177,7 +178,7 @@ public final class PomInheritance {
                 List.copyOf(plugins.values()),
                 List.copyOf(profiles.values()),
                 child.parent(),
-                java.util.Collections.unmodifiableMap(properties),
+                Collections.unmodifiableMap(properties),
                 List.copyOf(managed.values()),
                 List.copyOf(inherited));
         return resolveVersions(merged);

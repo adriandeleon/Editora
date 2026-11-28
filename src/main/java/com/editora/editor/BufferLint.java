@@ -1,6 +1,11 @@
 package com.editora.editor;
 
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
 import com.editora.markdown.MarkdownLint;
+import com.editora.mermaid.MaidOutput;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,21 +24,14 @@ final class BufferLint {
     }
 
     /** Async maid validator (text, callback) injected by the controller; null = no linting. */
-    private java.util.function.@Nullable BiConsumer<
-                    String, java.util.function.Consumer<java.util.List<com.editora.mermaid.MaidOutput.Diagnostic>>>
-            mermaidValidator;
+    private java.util.function.@Nullable BiConsumer<String, Consumer<List<MaidOutput.Diagnostic>>> mermaidValidator;
     /** Async Markdown linter (text, callback) injected by the controller; null = no linting. */
-    private java.util.function.@Nullable BiConsumer<
-                    String, java.util.function.Consumer<java.util.List<MarkdownLint.Diagnostic>>>
+    private java.util.function.@Nullable BiConsumer<String, Consumer<List<MarkdownLint.Diagnostic>>>
             markdownLintValidator;
     /** What the controller last asked for Markdown lint (the setting), re-applied when the language changes. */
     boolean markdownLintWanted;
     /** Injects the async maid validator: {@code accept(text, diagnostics->…)}; null disables linting. */
-    void setMermaidValidator(
-            java.util.function.BiConsumer<
-                            String,
-                            java.util.function.Consumer<java.util.List<com.editora.mermaid.MaidOutput.Diagnostic>>>
-                    validator) {
+    void setMermaidValidator(BiConsumer<String, Consumer<List<MaidOutput.Diagnostic>>> validator) {
         this.mermaidValidator = validator;
     }
     /** Turns live linting on/off for this buffer (controller gates on mermaid enabled + maid detected). */
@@ -54,9 +52,7 @@ final class BufferLint {
         mermaidValidator.accept(b.documentTextSnapshot(), b.lintOverlay()::setDiagnostics);
     }
     /** Injects the async Markdown linter: {@code accept(text, diagnostics->…)}; null disables linting. */
-    void setMarkdownLintValidator(
-            java.util.function.BiConsumer<String, java.util.function.Consumer<java.util.List<MarkdownLint.Diagnostic>>>
-                    validator) {
+    void setMarkdownLintValidator(BiConsumer<String, Consumer<List<MarkdownLint.Diagnostic>>> validator) {
         this.markdownLintValidator = validator;
     }
     /** Turns Markdown linting on/off for this buffer (controller gates on the setting; Markdown buffers only). */
@@ -73,9 +69,9 @@ final class BufferLint {
             scheduleMarkdownLint();
         } else {
             if (b.mdLintStripe != null) {
-                b.mdLintStripe.setDiagnostics(java.util.List.of());
+                b.mdLintStripe.setDiagnostics(List.of());
             }
-            b.minimap.setLintMarks(java.util.List.of());
+            b.minimap.setLintMarks(List.of());
         }
     }
 
@@ -86,7 +82,7 @@ final class BufferLint {
         markdownLintValidator.accept(b.documentTextSnapshot(), this::applyMarkdownLintDiagnostics);
     }
     /** Pushes fresh lint diagnostics to the squiggle overlay + the scrollbar stripe + the minimap ticks. */
-    private void applyMarkdownLintDiagnostics(java.util.List<MarkdownLint.Diagnostic> diags) {
+    private void applyMarkdownLintDiagnostics(List<MarkdownLint.Diagnostic> diags) {
         if (!b.markdownLintEnabled) {
             return; // a result that arrived after linting was turned off (the overlay may not even exist)
         }
@@ -95,7 +91,7 @@ final class BufferLint {
         b.minimap.setLintMarks(diags);
     }
     /** The diagnostics currently underlined in this buffer (empty while linting is off). */
-    java.util.List<MarkdownLint.Diagnostic> markdownLintDiagnostics() {
-        return b.markdownLintEnabled && b.mdLintOverlay != null ? b.mdLintOverlay.diagnostics() : java.util.List.of();
+    List<MarkdownLint.Diagnostic> markdownLintDiagnostics() {
+        return b.markdownLintEnabled && b.mdLintOverlay != null ? b.mdLintOverlay.diagnostics() : List.of();
     }
 }

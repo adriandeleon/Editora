@@ -4,7 +4,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import javafx.css.PseudoClass;
+import javafx.event.ActionEvent;
 import javafx.event.Event;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
@@ -315,10 +318,10 @@ class CsvGridPanelFxTest {
             TextField editor = (TextField) qty.getGraphic();
             assertEquals("qty", editor.getText());
             editor.setText("amount");
-            Event.fireEvent(editor, new javafx.event.ActionEvent());
+            Event.fireEvent(editor, new ActionEvent());
             assertEquals(List.of("commit -1,1=amount"), calls, "row -1 is the header line");
             assertEquals("amount", ((Label) qty.getGraphic()).getText());
-            Event.fireEvent(editor, new javafx.event.ActionEvent()); // the focus-loss twin of Enter
+            Event.fireEvent(editor, new ActionEvent()); // the focus-loss twin of Enter
             assertEquals(1, calls.size(), "committed once");
 
             // Escape leaves the name alone.
@@ -334,7 +337,7 @@ class CsvGridPanelFxTest {
             Event.fireEvent(qty.getGraphic(), click(2));
             TextField third = (TextField) qty.getGraphic();
             third.setText(" ");
-            Event.fireEvent(third, new javafx.event.ActionEvent());
+            Event.fireEvent(third, new ActionEvent());
             assertEquals(tr("csvgrid.column", 2), ((Label) qty.getGraphic()).getText());
             assertEquals("commit -1,1= ", calls.getLast());
         });
@@ -359,7 +362,7 @@ class CsvGridPanelFxTest {
     void aRowWithTheWrongNumberOfFieldsIsMarkedAndTheGutterNumbersRowsAsInTheFile() throws Exception {
         FxTestSupport.runOnFx(() -> {
             panel.setData(rows());
-            javafx.css.PseudoClass ragged = javafx.css.PseudoClass.getPseudoClass("csv-ragged");
+            PseudoClass ragged = PseudoClass.getPseudoClass("csv-ragged");
             TableRow<Object> row = table().getRowFactory().call(table());
             row.updateTableView(table());
             row.updateIndex(2); // fig,100
@@ -389,7 +392,7 @@ class CsvGridPanelFxTest {
             TableColumn<Object, String> qty =
                     (TableColumn<Object, String>) table().getColumns().get(2);
             TableCell<Object, String> number = qty.getCellFactory().call(qty);
-            assertEquals(javafx.geometry.Pos.CENTER_RIGHT, number.getAlignment(), "a numeric column is right-aligned");
+            assertEquals(Pos.CENTER_RIGHT, number.getAlignment(), "a numeric column is right-aligned");
             number.updateTableView(table());
             number.updateTableColumn(qty);
             number.updateIndex(0);
@@ -466,7 +469,7 @@ class CsvGridPanelFxTest {
         assertEquals(10 * 7.5 + 22, CsvGridPanel.columnWidthFor(10));
     }
 
-    /** The filter lower-cases a row's cells once, and again after a cell of it is edited (perf review P3). */
+    /** The filter lower-cases a row's cells once, and again after a cell of it is edited. */
     @Test
     void aRowLowerCasesItsCellsOnceForTheFilter() {
         List<String> cells = new ArrayList<>(List.of("Apple", "GREEN"));

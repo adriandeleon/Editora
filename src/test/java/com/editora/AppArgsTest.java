@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import com.editora.ui.MainController.OpenTarget;
+import com.editora.ui.WindowManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -410,7 +411,7 @@ class AppArgsTest {
     void aLaunchWithNoFilesIsHandedToTheRunningEditorToo() {
         // The launcher clicked a second time, or `editora` typed in a terminal. This used to start a second
         // process on the same config directory, whose next incidental save reverted the first one's settings,
-        // session and stores (data-loss review C1); now the running editor is brought forward instead.
+        // session and stores; now the running editor is brought forward instead.
         assertTrue(App.shouldForwardLaunch(List.of()));
         assertTrue(App.shouldForwardLaunch(List.of("--expert")));
         assertTrue(App.shouldForwardLaunch(List.of("--single-window", "--no-session")));
@@ -472,7 +473,7 @@ class AppArgsTest {
                 diff);
         // …and the receiving process reads the same request back out of it.
         assertEquals(
-                new com.editora.ui.WindowManager.DiffUiRequest(cwd.resolve("old.java"), cwd.resolve("sub/new.java")),
+                new WindowManager.DiffUiRequest(cwd.resolve("old.java"), cwd.resolve("sub/new.java")),
                 App.diffUiArg(diff));
         assertEquals(List.of(), App.fileTargets(diff, NOTHING_EXISTS), "the sides are not editor tabs");
     }
@@ -579,10 +580,10 @@ class AppArgsTest {
      * operands; files and a folder:line stay targets.
      */
     @Test
-    void aFolderArgumentOpensAsAProject(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tmp) throws Exception {
-        java.nio.file.Path dir = java.nio.file.Files.createDirectories(tmp.resolve("proj"));
-        java.nio.file.Path file = java.nio.file.Files.writeString(tmp.resolve("a.txt"), "");
-        java.util.function.Predicate<java.nio.file.Path> isDir = java.nio.file.Files::isDirectory;
+    void aFolderArgumentOpensAsAProject(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+        Path dir = Files.createDirectories(tmp.resolve("proj"));
+        Path file = Files.writeString(tmp.resolve("a.txt"), "");
+        Predicate<Path> isDir = Files::isDirectory;
 
         List<String> rewritten = App.folderAsProject(List.of("--zen", dir.toString(), file.toString()), isDir);
         assertEquals(List.of("--project=" + dir, "--zen", file.toString()), rewritten);

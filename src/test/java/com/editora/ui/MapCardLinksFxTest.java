@@ -13,15 +13,21 @@ import java.util.function.Consumer;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Label;
+import javafx.scene.control.TreeCell;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import com.editora.search.ProjectFileList;
+import com.editora.testkit.Await;
 import com.editora.ui.ProjectMapView.FlowDirection;
 import org.eclipse.lsp4j.CallHierarchyIncomingCall;
 import org.eclipse.lsp4j.CallHierarchyItem;
@@ -31,6 +37,7 @@ import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -62,7 +69,7 @@ class MapCardLinksFxTest {
     @BeforeAll
     void setUp() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static final String APP = """
@@ -245,9 +252,7 @@ class MapCardLinksFxTest {
                 assertTrue(h.last().endsWith(tr("project.map.links.partial")), "it says it stopped short");
                 ProjectMapPreview t0 = h.cards().codeCard(first);
                 int line = t0.editor()
-                        .offsetToPosition(
-                                t0.editor().getSelection().getStart(),
-                                org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+                        .offsetToPosition(t0.editor().getSelection().getStart(), TwoDimensional.Bias.Forward)
                         .getMajor();
                 assertEquals(2, line, "a file card opens at its first place");
                 assertTrue(h.links().isResult(t0));
@@ -424,27 +429,27 @@ class MapCardLinksFxTest {
             FxTestSupport.drainFx();
             // Its rows laid out (on a loaded machine a pulse or two later).
             waitForFx(() -> set.list.tree().lookupAll(".tree-cell").stream()
-                    .anyMatch(node -> node instanceof javafx.scene.control.TreeCell<?> found
+                    .anyMatch(node -> node instanceof TreeCell<?> found
                             && found.getItem() instanceof MapResultsList.Row row
                             && row.place() != null));
             FxTestSupport.runOnFx(() -> {
                 // A double-click on a place opens it, as Enter does.
                 MapResultsList list = set.list;
                 @SuppressWarnings("unchecked")
-                javafx.scene.control.TreeCell<MapResultsList.Row> cell = list.tree().lookupAll(".tree-cell").stream()
-                        .map(node -> (javafx.scene.control.TreeCell<MapResultsList.Row>) node)
+                TreeCell<MapResultsList.Row> cell = list.tree().lookupAll(".tree-cell").stream()
+                        .map(node -> (TreeCell<MapResultsList.Row>) node)
                         .filter(found ->
                                 found.getItem() != null && found.getItem().place() != null)
                         .findFirst()
                         .orElseThrow();
                 list.tree().getSelectionModel().select(cell.getTreeItem());
-                cell.fireEvent(new javafx.scene.input.MouseEvent(
-                        javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                cell.fireEvent(new MouseEvent(
+                        MouseEvent.MOUSE_CLICKED,
                         0,
                         0,
                         0,
                         0,
-                        javafx.scene.input.MouseButton.PRIMARY,
+                        MouseButton.PRIMARY,
                         2,
                         false,
                         false,
@@ -465,9 +470,8 @@ class MapCardLinksFxTest {
         }
     }
 
-    private static javafx.scene.input.KeyEvent key(KeyCode code) {
-        return new javafx.scene.input.KeyEvent(
-                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false);
+    private static KeyEvent key(KeyCode code) {
+        return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false);
     }
 
     @Test
@@ -647,7 +651,7 @@ class MapCardLinksFxTest {
         String text = Files.readString(file);
         FxTestSupport.runOnFx(
                 () -> search.find(root, new MapCardLinks.Request(kind, file, line, column, null, text), answers::add));
-        com.editora.testkit.Await.holdsWithin(() -> !answers.isEmpty(), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> !answers.isEmpty(), Duration.ofSeconds(10));
         FxTestSupport.drainFx();
         assertEquals(1, answers.size(), "one answer");
         return answers.getFirst();
@@ -657,12 +661,7 @@ class MapCardLinksFxTest {
         return new ProjectIndex() {
             @Override
             public ProjectMapSearchResult search(
-                    Path at,
-                    String query,
-                    Kinds kinds,
-                    int max,
-                    Freshness freshness,
-                    java.util.function.BooleanSupplier cancelled) {
+                    Path at, String query, Kinds kinds, int max, Freshness freshness, BooleanSupplier cancelled) {
                 return ProjectMapSearchResult.EMPTY;
             }
 

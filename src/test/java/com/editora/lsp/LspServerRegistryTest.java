@@ -1,8 +1,10 @@
 package com.editora.lsp;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -78,7 +80,7 @@ class LspServerRegistryTest {
         assertEquals("python", spec.serverId());
         assertEquals(List.of("pyright-langserver", "--stdio"), spec.command());
         assertTrue(spec.rootMarkers().contains("pyproject.toml"));
-        // a pyrightconfig.json makes a Python project of its own too (Python review 2, B101)
+        // a pyrightconfig.json makes a Python project of its own too
         assertTrue(spec.rootMarkers().contains("pyrightconfig.json"));
         assertEquals(
                 LspServerRegistry.PYTHON_PROJECT_MARKERS,
@@ -272,12 +274,12 @@ class LspServerRegistryTest {
 
     @Test
     void workspaceDirNameIsStablePerRootAndDistinctAcrossRoots() {
-        java.nio.file.Path a = java.nio.file.Path.of("/home/u/projA");
+        Path a = Path.of("/home/u/projA");
         String na = LspServerRegistry.workspaceDirName(a);
         assertEquals(na, LspServerRegistry.workspaceDirName(a)); // stable for the same root
         assertEquals(16, na.length());
         assertTrue(na.matches("[0-9a-f]{16}")); // filesystem-safe hex
-        assertFalse(na.equals(LspServerRegistry.workspaceDirName(java.nio.file.Path.of("/home/u/projB"))));
+        assertFalse(na.equals(LspServerRegistry.workspaceDirName(Path.of("/home/u/projB"))));
     }
 
     @Test
@@ -325,7 +327,7 @@ class LspServerRegistryTest {
         assertEquals("shellscript", LspServerRegistry.protocolLanguageId("shell"), "LSP's id for shell scripts");
     }
 
-    /** A file ending in a line break has an empty last paragraph, which is not a line (Python review 2 E109). */
+    /** A file ending in a line break has an empty last paragraph, which is not a line. */
     @Test
     void aFinalLineBreakIsNotALine() {
         assertEquals(49_999, LspServerRegistry.lineCount(50_000, true));
@@ -338,7 +340,7 @@ class LspServerRegistryTest {
 
     /**
      * The large-source tier (10,000 lines by default) turns language servers off; Python keeps Pyright to
-     * 50,000 lines, which it checks in seconds (Python review B10).
+     * 50,000 lines, which it checks in seconds.
      */
     @Test
     void pythonKeepsItsServerInTheLargeFileTier() {
@@ -359,16 +361,15 @@ class LspServerRegistryTest {
     @org.junit.jupiter.api.Test
     void aRemoteHostIsNotSentALocalClasspath() {
         String local = "java -cp \"/home/u/.editora/plugins/lsp/maven/*\" org.eclipse.lemminx.XMLServerLauncher";
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of(), LspServerRegistry.remoteCommandFor("maven-pom", local, null));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of("lemminx"), LspServerRegistry.remoteCommandFor("xml", local, null), "the host's own");
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of("java", "-jar", "server.jar"),
+        Assertions.assertEquals(List.of(), LspServerRegistry.remoteCommandFor("maven-pom", local, null));
+        Assertions.assertEquals(
+                List.of("lemminx"), LspServerRegistry.remoteCommandFor("xml", local, null), "the host's own");
+        Assertions.assertEquals(
+                List.of("java", "-jar", "server.jar"),
                 LspServerRegistry.remoteCommandFor("groovy", "java -jar server.jar", null),
                 "a jar named without a path is still the host's");
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of("lemminx-maven"),
+        Assertions.assertEquals(
+                List.of("lemminx-maven"),
                 LspServerRegistry.remoteCommandFor("maven-pom", local, "lemminx-maven"),
                 "the host's configured tool wins");
     }

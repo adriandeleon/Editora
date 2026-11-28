@@ -1,13 +1,39 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.lang.ref.WeakReference;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
+import javafx.application.Platform;
 
 import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.JavaTypeAtLine;
+import com.editora.lsp.JavadocSkip;
 import com.editora.lsp.LspManager;
+import com.editora.perf.OffFx;
+import com.editora.search.FuzzyMatch;
+import com.editora.search.SearchEverywhere;
+import com.editora.text.LanguageRegistry;
+import com.editora.vfs.Vfs;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -72,9 +98,7 @@ final class LspNavigation {
         this.hierarchyLoader = new HierarchyPanel.Loader() {
             @Override
             public void children(
-                    com.editora.lsp.LspManager.HierarchyNode node,
-                    boolean primary,
-                    java.util.function.Consumer<List<com.editora.lsp.LspManager.HierarchyNode>> cb) {
+                    LspManager.HierarchyNode node, boolean primary, Consumer<List<LspManager.HierarchyNode>> cb) {
                 Path anchor = hierarchyAnchor;
                 if (anchor == null) {
                     cb.accept(List.of());
@@ -152,7 +176,7 @@ final class LspNavigation {
         long version = b.docVersion();
         long generation = ++navigationRequestGeneration;
         syncForRequest(origin); // sync latest text before the request
-        java.util.function.Consumer<List<com.editora.lsp.LspManager.HierarchyNode>> onRoots = roots -> {
+        Consumer<List<LspManager.HierarchyNode>> onRoots = roots -> {
             if (!navigationRequestCurrent(b, origin.ownPath(), version, generation)) {
                 return;
             }
@@ -178,7 +202,7 @@ final class LspNavigation {
      * Where a position request from the active tab goes: a workspace file to its own session, or a library
      * ({@code jdt://}) source tab to the session that handed the source out, about its URI. Only Go to
      * Definition did that; hover, references, implementation and the hierarchies said "No language server
-     * for this file" inside {@code ArrayList.java} (Java review B7). Null, with that status said, when neither.
+     * for this file" inside {@code ArrayList.java}. Null, with that status said, when neither.
      */
     @Nullable
     NavOrigin navOrigin() {
@@ -217,12 +241,11 @@ final class LspNavigation {
     }
 
     /** Reads a peeked file off the FX thread; peek is user-initiated, so one lazy thread is plenty. */
-    private static final java.util.concurrent.ExecutorService PEEK_READ =
-            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "peek-read");
-                t.setDaemon(true);
-                return t;
-            });
+    private static final ExecutorService PEEK_READ = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "peek-read");
+        t.setDaemon(true);
+        return t;
+    });
 
     private @Nullable PeekPopup peekPopup;
 
@@ -270,10 +293,10 @@ final class LspNavigation {
 
     /**
      * Peeks a {@code jdt://} definition — a JDK or dependency member — in the peek window like any other
-     * (Java review B7), its source asked of {@code anchor}'s session; Open there opens it as library source.
+     *, its source asked of {@code anchor}'s session; Open there opens it as library source.
      * Before, peek gave up and opened a tab.
      */
-    private void peekLibrary(Path anchor, LspManager.Target t, java.util.function.BooleanSupplier current) {
+    private void peekLibrary(Path anchor, LspManager.Target t, BooleanSupplier current) {
         String uri = t.classFileUri();
         if (uri == null) {
             host.setStatus(tr("status.lsp.noDefinition"));
@@ -287,7 +310,7 @@ final class LspNavigation {
                 host.setStatus(tr("status.lsp.libraryUnavailable"));
                 return;
             }
-            int line = com.editora.lsp.JavadocSkip.declarationLine(content, t.line());
+            int line = JavadocSkip.declarationLine(content, t.line());
             showPeek(
                     LspManager.classFileTitle(uri),
                     content,
@@ -313,16 +336,16 @@ final class LspNavigation {
         PEEK_READ.submit(() -> {
             String text;
             try {
-                text = java.nio.file.Files.readString(file);
-            } catch (java.io.IOException | RuntimeException ex) {
-                javafx.application.Platform.runLater(() -> {
+                text = Files.readString(file);
+            } catch (IOException | RuntimeException ex) {
+                Platform.runLater(() -> {
                     if (navigationRequestCurrent(origin, originPath, originVersion, requestGeneration)) {
                         host.setStatus(tr("status.lsp.peekUnreadable"));
                     }
                 });
                 return;
             }
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 if (navigationRequestCurrent(origin, originPath, originVersion, requestGeneration)) {
                     showPeek(t, file, text);
                 }
@@ -336,7 +359,7 @@ final class LspNavigation {
                 name,
                 text,
                 t.line(),
-                com.editora.text.LanguageRegistry.forFileName(name),
+                LanguageRegistry.forFileName(name),
                 () -> ops.openAndGoto(file, t.line(), t.character()));
     }
 
@@ -415,7 +438,7 @@ final class LspNavigation {
                             if (afterJump != null) {
                                 // openAndGoto finishes its work in a runLater of its own, so the hook has to queue
                                 // behind it or it would act on the tab we are leaving.
-                                javafx.application.Platform.runLater(afterJump);
+                                Platform.runLater(afterJump);
                             }
                         } else {
                             openLibraryDefinition(
@@ -434,11 +457,11 @@ final class LspNavigation {
      * {@code M-.} on the same class re-selects its tab instead of spawning another. Weak values: a closed
      * tab's buffer is disposed and must be collectable; a stale entry just falls through to a re-fetch.
      */
-    private final Map<String, java.lang.ref.WeakReference<EditorBuffer>> libraryBuffers = new java.util.HashMap<>();
+    private final Map<String, WeakReference<EditorBuffer>> libraryBuffers = new HashMap<>();
 
     /** What a library-source (jdt://) tab was opened from: its own URI + the workspace file whose session
      *  produced it — lets navigation chain from inside library code (#684). Weak keys: dies with the tab. */
-    private final Map<EditorBuffer, LibrarySource> librarySources = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, LibrarySource> librarySources = new WeakHashMap<>();
 
     private record LibrarySource(
             @Nullable String uri, @Nullable Path anchor) {}
@@ -453,7 +476,7 @@ final class LspNavigation {
     }
 
     /** As above, handing the library-source tab to {@code opened} once it shows (a debugger frame paints it). */
-    void openLibraryFrame(Path anchorPath, String jdtUri, int line0, java.util.function.Consumer<EditorBuffer> opened) {
+    void openLibraryFrame(Path anchorPath, String jdtUri, int line0, Consumer<EditorBuffer> opened) {
         openLibraryDefinition(
                 anchorPath, new LspManager.Target(null, Math.max(0, line0), 0, jdtUri), () -> true, opened);
     }
@@ -469,16 +492,15 @@ final class LspNavigation {
         openLibraryDefinition(anchorPath, t, () -> true);
     }
 
-    private void openLibraryDefinition(
-            @Nullable Path anchorPath, LspManager.Target t, java.util.function.BooleanSupplier stillCurrent) {
+    private void openLibraryDefinition(@Nullable Path anchorPath, LspManager.Target t, BooleanSupplier stillCurrent) {
         openLibraryDefinition(anchorPath, t, stillCurrent, b -> {});
     }
 
     private void openLibraryDefinition(
             @Nullable Path anchorPath,
             LspManager.Target t,
-            java.util.function.BooleanSupplier stillCurrent,
-            java.util.function.Consumer<EditorBuffer> onOpened) {
+            BooleanSupplier stillCurrent,
+            Consumer<EditorBuffer> onOpened) {
         if (!stillCurrent.getAsBoolean()) {
             return;
         }
@@ -505,26 +527,23 @@ final class LspNavigation {
             }
             // jdtls's class-file range starts at the member's Javadoc: land on the declaration (B16). Its line is
             // looked for off the FX thread, and the tab's text made ready there too (PERF-01, Pauta 6.2.0).
-            com.editora.perf.OffFx.then(
-                    DECLARATION_LINE_SITE,
-                    () -> com.editora.lsp.JavadocSkip.declarationLine(content, t.line()),
-                    found -> {
-                        if (!stillCurrent.getAsBoolean()) {
-                            return;
-                        }
-                        int line = found.or(t.line());
-                        EditorBuffer opened = ops.openReadOnlyDoc(LspManager.classFileTitle(uri), content, "java");
-                        if (opened != null) {
-                            libraryBuffers.put(uri, new java.lang.ref.WeakReference<>(opened));
-                            librarySources.put(opened, new LibrarySource(uri, anchorPath)); // chain point (#684)
-                            librarySourcesBar.opened(opened, uri, anchorPath);
-                            host.setStatus(""); // the "Loading library source…" it said is over
-                            opened.whenTextInstalled(() -> {
-                                gotoInBuffer(opened, line, line == t.line() ? t.character() : -1);
-                                onOpened.accept(opened);
-                            });
-                        }
+            OffFx.then(DECLARATION_LINE_SITE, () -> JavadocSkip.declarationLine(content, t.line()), found -> {
+                if (!stillCurrent.getAsBoolean()) {
+                    return;
+                }
+                int line = found.or(t.line());
+                EditorBuffer opened = ops.openReadOnlyDoc(LspManager.classFileTitle(uri), content, "java");
+                if (opened != null) {
+                    libraryBuffers.put(uri, new WeakReference<>(opened));
+                    librarySources.put(opened, new LibrarySource(uri, anchorPath)); // chain point (#684)
+                    librarySourcesBar.opened(opened, uri, anchorPath);
+                    host.setStatus(""); // the "Loading library source…" it said is over
+                    opened.whenTextInstalled(() -> {
+                        gotoInBuffer(opened, line, line == t.line() ? t.character() : -1);
+                        onOpened.accept(opened);
                     });
+                }
+            });
         });
     }
 
@@ -538,7 +557,7 @@ final class LspNavigation {
         CodeArea area = buffer.getFocusedArea();
         long version = buffer.docVersion();
         long generation = ++navigationRequestGeneration;
-        java.util.function.BooleanSupplier current = () -> generation == navigationRequestGeneration
+        BooleanSupplier current = () -> generation == navigationRequestGeneration
                 && buffer == host.activeBuffer()
                 && version == buffer.docVersion();
         Path anchor = lib.anchor();
@@ -577,7 +596,7 @@ final class LspNavigation {
                 : text.length() - text.stripLeading().length();
         a.moveTo(par, col);
         // At the top below the pinned rows, as every jump shows its target; followed only, the line sat under the
-        // sticky header and a library tab's View Mode bar (Java review B16). A tab just opened anchors after layout.
+        // sticky header and a library tab's View Mode bar. A tab just opened anchors after layout.
         buffer.jumps().reveal(a, par, false);
         a.requestFocus();
     }
@@ -664,11 +683,11 @@ final class LspNavigation {
                         return;
                     }
                     // The References window is keyed by file and a library target has none: list them all in a
-                    // picker instead of opening one unexplained class (re-review BN4).
+                    // picker instead of opening one unexplained class.
                     nestedImplementationNames(anchor, targets, names -> {
-                        java.nio.file.Path base = ops.lspProjectRoot();
+                        Path base = ops.lspProjectRoot();
                         List<String> excluded = lspManager.javaFilteredTypes();
-                        java.util.function.Function<LspManager.Target, String> label =
+                        Function<LspManager.Target, String> label =
                                 t -> names.getOrDefault(t, ImplementationTargets.implementationLabel(t));
                         List<LspManager.Target> listed = targets.stream() // no sun.awt.util.IdentityArrayList (BN4)
                                 .filter(t -> t.file() != null
@@ -676,8 +695,8 @@ final class LspNavigation {
                                                 ImplementationTargets.libraryPackage(t) + "."
                                                         + ImplementationTargets.implementationLabel(t),
                                                 excluded))
-                                // by class and line, so a class's own rows sit together in order (fourth review BN4)
-                                .sorted(java.util.Comparator.comparing(label).thenComparingInt(LspManager.Target::line))
+                                // by class and line, so a class's own rows sit together in order
+                                .sorted(Comparator.comparing(label).thenComparingInt(LspManager.Target::line))
                                 .toList();
                         LspCoordinator.pickOne(
                                 host,
@@ -695,21 +714,19 @@ final class LspNavigation {
 
     /**
      * Each library target's type by its own name, nested ones dotted ({@code AbstractList.SubList}), read from its
-     * class's source; a target whose source is not had keeps its file's name (fifth review BN4). One request per
+     * class's source; a target whose source is not had keeps its file's name. One request per
      * class file, at most {@link #NESTED_NAME_FILES}.
      */
     private void nestedImplementationNames(
-            Path anchor,
-            List<LspManager.Target> targets,
-            java.util.function.Consumer<Map<LspManager.Target, String>> cb) {
-        Map<String, List<LspManager.Target>> byClass = new java.util.LinkedHashMap<>();
+            Path anchor, List<LspManager.Target> targets, Consumer<Map<LspManager.Target, String>> cb) {
+        Map<String, List<LspManager.Target>> byClass = new LinkedHashMap<>();
         for (LspManager.Target t : targets) {
             if (t.file() == null && t.classFileUri() != null && byClass.size() < NESTED_NAME_FILES) {
-                byClass.computeIfAbsent(t.classFileUri(), k -> new java.util.ArrayList<>())
+                byClass.computeIfAbsent(t.classFileUri(), k -> new ArrayList<>())
                         .add(t);
             }
         }
-        Map<LspManager.Target, String> names = new java.util.HashMap<>();
+        Map<LspManager.Target, String> names = new HashMap<>();
         if (byClass.isEmpty()) {
             cb.accept(names);
             return;
@@ -718,7 +735,7 @@ final class LspNavigation {
         byClass.forEach((uri, rows) -> lspManager.classFileContents(anchor, uri, source -> {
             if (source != null) {
                 for (LspManager.Target t : rows) {
-                    String name = com.editora.lsp.JavaTypeAtLine.at(source, t.line());
+                    String name = JavaTypeAtLine.at(source, t.line());
                     if (name != null) {
                         names.put(t, name);
                     }
@@ -778,9 +795,9 @@ final class LspNavigation {
      */
     private void withNavRequest(
             String unsupportedKey,
-            java.util.function.Predicate<Path> supported,
+            Predicate<Path> supported,
             NavRequest request,
-            java.util.function.BiConsumer<Path, List<LspManager.Target>> onTargets) {
+            BiConsumer<Path, List<LspManager.Target>> onTargets) {
         NavOrigin origin = navOrigin();
         if (origin == null) {
             return;
@@ -805,7 +822,7 @@ final class LspNavigation {
                         onTargets.accept(path, targets);
                     }
                 },
-                why -> { // a failed request said "No implementations found" (Java review B13)
+                why -> { // a failed request said "No implementations found"
                     if (navigationRequestCurrent(b, origin.ownPath(), version, generation)) {
                         host.setError(
                                 "timeout".equals(why)
@@ -818,7 +835,7 @@ final class LspNavigation {
     boolean navigationRequestCurrent(EditorBuffer buffer, @Nullable Path path, long version, long requestGeneration) {
         return requestGeneration == navigationRequestGeneration
                 && buffer == host.activeBuffer()
-                && java.util.Objects.equals(path, lsp.lspPath(buffer))
+                && Objects.equals(path, lsp.lspPath(buffer))
                 && version == buffer.docVersion();
     }
 
@@ -841,7 +858,7 @@ final class LspNavigation {
             long version = origin == null ? -1 : origin.docVersion();
             long generation = navigationRequestGeneration;
             // the tab's own path, none for a library tab: comparing the anchor (the project file a library tab is
-            // served through) dropped every library target opened from a library tab (eighth review BQ3)
+            // served through) dropped every library target opened from a library tab
             Path originPath = origin == null ? null : lsp.lspPath(origin);
             openLibraryDefinition(
                     anchor,
@@ -849,7 +866,7 @@ final class LspNavigation {
                     () -> origin != null
                             && generation == navigationRequestGeneration
                             && origin == host.activeBuffer()
-                            && java.util.Objects.equals(originPath, lsp.lspPath(origin))
+                            && Objects.equals(originPath, lsp.lspPath(origin))
                             && version == origin.docVersion());
         }
     }
@@ -864,15 +881,15 @@ final class LspNavigation {
         showInReferencesWindow(targets, symbol, false);
     }
 
-    /** As above; {@code implementations} titles the list "2 implementations of area()" (re-review BN9). */
+    /** As above; {@code implementations} titles the list "2 implementations of area()". */
     private void showInReferencesWindow(
             List<LspManager.Target> targets, @Nullable String symbol, boolean implementations) {
         List<String> previews = ReferencePreviews.previewLines(targets, f -> {
             EditorBuffer buffer = lsp.bufferForLspPath(f);
             return buffer == null ? null : buffer.getContent();
         });
-        List<ReferencesPanel.Reference> refs = new java.util.ArrayList<>(targets.size());
-        java.util.Set<Path> unread = new java.util.LinkedHashSet<>();
+        List<ReferencesPanel.Reference> refs = new ArrayList<>(targets.size());
+        Set<Path> unread = new LinkedHashSet<>();
         for (int i = 0; i < targets.size(); i++) {
             LspManager.Target t = targets.get(i);
             refs.add(new ReferencesPanel.Reference(
@@ -912,24 +929,24 @@ final class LspNavigation {
     /**
      * The previews of references into files without a tab, read off the FX thread (the Peek reader) and filled
      * into the list when it is still the one shown. Before, those rows showed only {@code 13:19}, and in a
-     * real project most references are in closed files (Java review B6). Remote and huge files stay bare.
+     * real project most references are in closed files. Remote and huge files stay bare.
      */
-    private void readPreviewsFromDisk(ReferencesPanel panel, long generation, java.util.Set<Path> files) {
+    private void readPreviewsFromDisk(ReferencesPanel panel, long generation, Set<Path> files) {
         PEEK_READ.submit(() -> {
-            java.util.Map<Path, String[]> lines = new java.util.HashMap<>();
+            Map<Path, String[]> lines = new HashMap<>();
             for (Path f : files) {
                 try {
-                    if (!com.editora.vfs.Vfs.isRemote(f) && java.nio.file.Files.size(f) <= PREVIEW_READ_LIMIT) {
-                        lines.put(f, java.nio.file.Files.readString(f).split("\n", -1));
+                    if (!Vfs.isRemote(f) && Files.size(f) <= PREVIEW_READ_LIMIT) {
+                        lines.put(f, Files.readString(f).split("\n", -1));
                     }
-                } catch (java.io.IOException | RuntimeException unreadable) {
+                } catch (IOException | RuntimeException unreadable) {
                     // left without a preview, as before
                 }
             }
             if (lines.isEmpty()) {
                 return;
             }
-            javafx.application.Platform.runLater(() -> panel.fillPreviews(generation, r -> {
+            Platform.runLater(() -> panel.fillPreviews(generation, r -> {
                 String[] in = r.file() == null ? null : lines.get(r.file());
                 return in != null && r.line() >= 0 && r.line() < in.length ? in[r.line()] : "";
             }));
@@ -982,8 +999,7 @@ final class LspNavigation {
         String seed = sel != null && !sel.isBlank() && !sel.contains("\n") ? sel.trim() : "";
         WorkspaceSymbolPopup popup = new WorkspaceSymbolPopup(host.overlayHost(), new WorkspaceSymbolPopup.Ops() {
             @Override
-            public void query(
-                    String text, java.util.function.Consumer<java.util.List<LspManager.WorkspaceSymbolMatch>> cb) {
+            public void query(String text, Consumer<List<LspManager.WorkspaceSymbolMatch>> cb) {
                 lspManager.workspaceSymbols(
                         anchor,
                         text,
@@ -1026,8 +1042,8 @@ final class LspNavigation {
         return own != null && lspManager.hasJavaSession(own) ? own : ops.lspProjectRoot();
     }
 
-    /** Search Everywhere's JDK and dependency classes from jdtls (Java review E8); empty without a Java server. */
-    void libraryTypes(String query, java.util.function.Consumer<List<LspManager.WorkspaceSymbolMatch>> cb) {
+    /** Search Everywhere's JDK and dependency classes from jdtls; empty without a Java server. */
+    void libraryTypes(String query, Consumer<List<LspManager.WorkspaceSymbolMatch>> cb) {
         Path anchor = javaAnchor();
         if (anchor == null || query.isBlank()) {
             cb.accept(List.of());
@@ -1041,25 +1057,23 @@ final class LspNavigation {
      * {@link #libraryTypes} as Search Everywhere rows: fuzzy-matched like the index's symbols, one point below an
      * equal project match, so the project's own class is listed first.
      */
-    void libraryTypeItems(
-            String query, java.util.function.Consumer<List<com.editora.search.SearchEverywhere.Item>> cb) {
+    void libraryTypeItems(String query, Consumer<List<SearchEverywhere.Item>> cb) {
         libraryTypes(query, matches -> cb.accept(libraryRows(matches, query)));
     }
 
     /**
      * {@code matches} as Search Everywhere rows, in Ctrl+N's tie order: Search Everywhere keeps the arrival order of
-     * rows with an equal score and label, so "Entry" listed {@code Map.Entry} 16th, past its group (fifth review EV3).
+     * rows with an equal score and label, so "Entry" listed {@code Map.Entry} 16th, past its group.
      */
-    static List<com.editora.search.SearchEverywhere.Item> libraryRows(
-            List<LspManager.WorkspaceSymbolMatch> matches, String query) {
-        List<LspManager.WorkspaceSymbolMatch> ordered = new java.util.ArrayList<>(matches);
+    static List<SearchEverywhere.Item> libraryRows(List<LspManager.WorkspaceSymbolMatch> matches, String query) {
+        List<LspManager.WorkspaceSymbolMatch> ordered = new ArrayList<>(matches);
         ordered.sort(SymbolRanking.TIE_BREAK);
-        List<com.editora.search.SearchEverywhere.Item> out = new java.util.ArrayList<>();
+        List<SearchEverywhere.Item> out = new ArrayList<>();
         for (LspManager.WorkspaceSymbolMatch m : ordered) {
             int score = SymbolRanking.score(m, query);
-            if (score != com.editora.search.FuzzyMatch.NO_SCORE) {
-                out.add(new com.editora.search.SearchEverywhere.Item(
-                        com.editora.search.SearchEverywhere.Kind.SYMBOL,
+            if (score != FuzzyMatch.NO_SCORE) {
+                out.add(new SearchEverywhere.Item(
+                        SearchEverywhere.Kind.SYMBOL,
                         m.name(),
                         m.container().isEmpty() ? LspManager.classFileTitle(m.libraryUri()) : m.container(),
                         score - 1,

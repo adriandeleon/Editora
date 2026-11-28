@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
 
@@ -21,8 +22,7 @@ public final class ActiveFileOrder {
     }
 
     /** A comparator that orders the active file first, then falls back to {@code tie} for everything else. */
-    public static <T> Comparator<T> activeFirst(
-            java.util.function.Function<T, Path> pathOf, @Nullable Path active, Comparator<T> tie) {
+    public static <T> Comparator<T> activeFirst(Function<T, Path> pathOf, @Nullable Path active, Comparator<T> tie) {
         return Comparator.comparingInt((T t) -> isActive(pathOf.apply(t), active) ? 0 : 1)
                 .thenComparing(tie);
     }

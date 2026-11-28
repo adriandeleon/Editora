@@ -2,11 +2,16 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.completion.Completion;
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.Position;
 import org.junit.jupiter.api.Assumptions;
@@ -80,7 +85,7 @@ class JdtlsSmartTypeProbeTest {
             throws Exception {
         var help = get(s.signatureHelp(uri, position(marker), null, false, null));
         String target = JavaExpectedType.declaredTarget(line, line.length());
-        var types = new java.util.LinkedHashSet<String>();
+        var types = new LinkedHashSet<String>();
         for (var parameter : SignatureFormat.parametersAtCaret(help)) {
             types.addAll(JavaExpectedType.bindTypeVariables(
                     JavaExpectedType.parameterTypes(parameter.label()), target, parameter.returnType()));
@@ -94,8 +99,8 @@ class JdtlsSmartTypeProbeTest {
 
     private static List<String> kept(LanguageServerSession s, String uri, String marker, List<String> type)
             throws Exception {
-        List<CompletionItem> items = new java.util.ArrayList<>();
-        com.editora.testkit.Await.holdsWithin( // the index is still filling just after import: ask again
+        List<CompletionItem> items = new ArrayList<>();
+        Await.holdsWithin( // the index is still filling just after import: ask again
                 () -> {
                     try {
                         items.clear();
@@ -105,7 +110,7 @@ class JdtlsSmartTypeProbeTest {
                     }
                     return !items.isEmpty();
                 },
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         List<Completion> mapped = CompletionMapper.map(items);
         List<String> labels = SmartTypeFilter.filter(mapped, type, false).stream()
                 .map(Completion::label)
@@ -128,7 +133,7 @@ class JdtlsSmartTypeProbeTest {
                 <groupId>demo</groupId><artifactId>smart-probe</artifactId><version>1</version>
                 <properties><maven.compiler.release>21</maven.compiler.release></properties></project>
                 """);
-        var imported = new java.util.concurrent.CountDownLatch(1);
+        var imported = new CountDownLatch(1);
         var s = new LanguageServerSession(
                 new LspServerRegistry.ServerSpec(
                         "java", List.of(jdtls, "-data", root.resolve("data").toString()), List.of("pom.xml")),
@@ -142,7 +147,7 @@ class JdtlsSmartTypeProbeTest {
                 ServerInitOptions.withProjectSettings("java", ServerInitOptions.javaInitOptions(List.of()), project));
         try {
             assertTrue(s.start());
-            com.editora.testkit.Await.holdsWithin(() -> s.isInitialized(), java.time.Duration.ofSeconds(90));
+            Await.holdsWithin(() -> s.isInitialized(), Duration.ofSeconds(90));
             assertTrue(imported.await(120, TimeUnit.SECONDS), "the project imported");
             String uri = src.resolve("Smart.java").toUri().toString();
             s.didOpen(uri, "java", SMART);
@@ -173,7 +178,7 @@ class JdtlsSmartTypeProbeTest {
             assertFalse(shapes.contains("caption"), shapes.toString());
             assertFalse(shapes.contains("chars"), shapes.toString());
 
-            // After a dot: the members whose type fits what the declaration expects (re-review AN3).
+            // After a dot: the members whose type fits what the declaration expects.
             assertEquals(
                     "String",
                     JavaExpectedType.at(SMART, SMART.indexOf("name.t") + 6).type());
@@ -181,7 +186,7 @@ class JdtlsSmartTypeProbeTest {
             assertTrue(members.stream().anyMatch(l -> l.startsWith("trim")), members.toString());
             assertFalse(members.stream().anyMatch(l -> l.startsWith("toCharArray")), members.toString());
 
-            // A varargs argument: an element, or the array (re-review AN2).
+            // A varargs argument: an element, or the array.
             var fmt =
                     SignatureFormat.resolve(get(s.signatureHelp(uri, position("format(\"%d\", c"), null, false, null)));
             assertNotNull(fmt, "signature help inside format(");
@@ -191,7 +196,7 @@ class JdtlsSmartTypeProbeTest {
             List<String> elements = kept(s, uri, "format(\"%d\", c", varargs);
             assertTrue(elements.contains("count"), "an int is an Object: " + elements);
 
-            // A generic parameter: List.of's E is bound to the declaration's element type (third review AT1).
+            // A generic parameter: List.of's E is bound to the declaration's element type.
             var of = SignatureFormat.resolve(get(s.signatureHelp(uri, position("List.of(n"), null, false, null)));
             assertNotNull(of, "signature help inside List.of(");
             List<String> raw = JavaExpectedType.parameterTypes(of.label().substring(of.paramStart(), of.paramEnd()));

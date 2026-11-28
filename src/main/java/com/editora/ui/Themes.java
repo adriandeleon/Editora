@@ -1,7 +1,13 @@
 package com.editora.ui;
 
+import java.net.URL;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+
+import javafx.application.Application;
+import javafx.scene.paint.Color;
 
 import atlantafx.base.theme.CupertinoDark;
 import atlantafx.base.theme.CupertinoLight;
@@ -12,6 +18,7 @@ import atlantafx.base.theme.PrimerDark;
 import atlantafx.base.theme.PrimerLight;
 import atlantafx.base.theme.Theme;
 import com.editora.editor.UiZoom;
+import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
 
 /** Catalog of AtlantaFX themes available in the Settings window. */
@@ -105,7 +112,7 @@ public final class Themes {
     private Themes() {}
 
     /** Discovers user-defined themes under the config dir ({@code themes/} + {@code editor-themes/}). */
-    public static void loadUserThemes(java.nio.file.Path configDir) {
+    public static void loadUserThemes(Path configDir) {
         UserThemes.load(configDir);
     }
 
@@ -114,7 +121,7 @@ public final class Themes {
      * any user themes in {@code <configDir>/themes/}.
      */
     public static List<String> names() {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         out.add(SystemTheme.SYSTEM);
         out.addAll(NAMES);
         out.addAll(UserThemes.controlThemes().keySet());
@@ -123,7 +130,7 @@ public final class Themes {
 
     /** What a theme choice is called on screen: "System" in the UI's language, else the theme's own name. */
     public static String label(String name) {
-        return SystemTheme.SYSTEM.equals(name) ? com.editora.i18n.Messages.tr("settings.theme.system") : name;
+        return SystemTheme.SYSTEM.equals(name) ? Messages.tr("settings.theme.system") : name;
     }
 
     /**
@@ -202,7 +209,7 @@ public final class Themes {
         }
         // Resolve against the theme instance's own class/module: built-in themes live in atlantafx-base,
         // the bundled community themes (BundledTheme) live in this module so their vendored CSS is found.
-        java.net.URL url = theme.getClass().getResource(sheet);
+        URL url = theme.getClass().getResource(sheet);
         return url != null ? url.toExternalForm() : sheet;
     }
 
@@ -239,7 +246,7 @@ public final class Themes {
      * is told so the window frame and buttons JavaFX draws match it (see {@link WindowColorScheme}).
      */
     public static void applyAppTheme(String name) {
-        javafx.application.Application.setUserAgentStylesheet(userAgentStylesheetFor(name));
+        Application.setUserAgentStylesheet(userAgentStylesheetFor(name));
         UiZoom.themeChanged();
         WindowColorScheme.apply(isDark(name));
     }
@@ -281,7 +288,7 @@ public final class Themes {
         if (!UiZoom.apply(percent)) {
             return false;
         }
-        javafx.application.Application.setUserAgentStylesheet(userAgentStylesheetFor(appTheme));
+        Application.setUserAgentStylesheet(userAgentStylesheetFor(appTheme));
         UiZoom.themeChanged();
         return true;
     }
@@ -291,11 +298,11 @@ public final class Themes {
      * the first frame paints in the theme color instead of JavaFX's default light gray (avoids a
      * light→dark flash on startup with a dark theme).
      */
-    public static javafx.scene.paint.Color backgroundFor(String name) {
+    public static Color backgroundFor(String name) {
         String norm = normalize(SystemTheme.resolve(name));
         String[] bundled = BUNDLED.get(norm);
         if (bundled != null) {
-            return javafx.scene.paint.Color.web(bundled[2]);
+            return Color.web(bundled[2]);
         }
         UserThemes.Entry user = UserThemes.controlThemes().get(norm);
         if (user != null) {
@@ -310,7 +317,7 @@ public final class Themes {
             case "Dracula" -> "#282a36";
             default -> "#ffffff"; // Primer Light
         };
-        return javafx.scene.paint.Color.web(hex);
+        return Color.web(hex);
     }
 
     /** An AtlantaFX {@link Theme} backed by a stylesheet resource bundled inside this module. */

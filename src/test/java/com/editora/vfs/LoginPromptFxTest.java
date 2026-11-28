@@ -16,8 +16,10 @@ import java.util.function.Function;
 
 import org.apache.sshd.common.SshConstants;
 import org.apache.sshd.common.config.keys.KeyUtils;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyEncryptionContext;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
+import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import org.apache.sshd.common.util.buffer.Buffer;
 import org.apache.sshd.server.SshServer;
@@ -99,7 +101,7 @@ class LoginPromptFxTest {
         s.setKeyPairProvider(new SimpleGeneratorHostKeyProvider(dir.resolve("host-key.ser")));
         Path served = Files.createDirectories(dir.resolve("served"));
         Files.writeString(served.resolve("hello.txt"), "hi\n");
-        s.setFileSystemFactory(new org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory(served));
+        s.setFileSystemFactory(new VirtualFileSystemFactory(served));
         s.setSubsystemFactories(List.of(new SftpSubsystemFactory()));
         return s;
     }
@@ -420,8 +422,7 @@ class LoginPromptFxTest {
         KeyPair other = KeyUtils.generateKeyPair(KeyPairProvider.SSH_ED25519, 256);
         Files.writeString(
                 dir.resolve("known_hosts"),
-                "[127.0.0.1]:" + server.getPort() + " "
-                        + org.apache.sshd.common.config.keys.PublicKeyEntry.toString(other.getPublic()) + "\n");
+                "[127.0.0.1]:" + server.getPort() + " " + PublicKeyEntry.toString(other.getPublic()) + "\n");
         engine.shutdown();
         engine = new RemoteFileSystems((h, p, t, f) -> true, dir.resolve("known_hosts"));
 

@@ -5,8 +5,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.PauseTransition;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.Region;
 
@@ -91,7 +94,7 @@ class ProjectMapSearchReview3FxTest {
         search(panel, "core/v1/types.go");
         waitFor(() -> deep.equals(FxTestSupport.field(surface, "selected")), "a path query lands on the deep file");
         FxTestSupport.runOnFx(() -> {
-            java.util.Set<Path> lit = FxTestSupport.field(surface, "emphasized");
+            Set<Path> lit = FxTestSupport.field(surface, "emphasized");
             assertTrue(lit.contains(deep), "a path query's match is lit, not faded");
             assertFalse(view.expandedDirectories().contains(folder), "the earlier folder match closed with its query");
         });
@@ -129,7 +132,7 @@ class ProjectMapSearchReview3FxTest {
         Path app = Files.writeString(src.resolve("App.java"), APP);
         Files.writeString(root.resolve("README.md"), "hello\n");
         Match add = Match.symbol(app, "src/App.java", "add", 5, "method · App");
-        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> asked = new CopyOnWriteArrayList<>();
         ProjectPanel panel = openPanel();
         FxTestSupport.runOnFx(() -> panel.setMapSymbolSearch((searchRoot, query, open, found, status) -> {
             asked.add(query);
@@ -145,7 +148,7 @@ class ProjectMapSearchReview3FxTest {
         FxTestSupport.runOnFx(() -> {
             assertTrue(structure.isOpen(app), "its file's Structure column is open");
             assertEquals(Kind.SYMBOL, view.searchResult().first().kind());
-            java.util.Set<Path> lit = FxTestSupport.field(surface, "emphasized");
+            Set<Path> lit = FxTestSupport.field(surface, "emphasized");
             assertTrue(lit.contains(app), "the declaration's file is lit");
         });
 
@@ -203,8 +206,7 @@ class ProjectMapSearchReview3FxTest {
     private static void search(ProjectPanel panel, String query) throws Exception {
         FxTestSupport.runOnFx(() -> {
             FxTestSupport.<TextField>field(panel, "mapFilterField").setText(query);
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
             FxTestSupport.invoke(panel, "searchMap");
         });
     }

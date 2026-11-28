@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+import java.util.List;
+
 import com.editora.dap.LocalProcesses;
 import org.junit.jupiter.api.Test;
 
@@ -34,12 +37,10 @@ class AttachToProcessTextTest {
 
     @Test
     void delveBuildsWithTheGoTheGoBuildToolRuns() {
-        java.nio.file.Path go = java.nio.file.Path.of("/opt/go/bin/go").toAbsolutePath();
-        assertEquals(
-                java.util.List.of(go.getParent().toString()),
-                CompiledDebugLaunch.goToolDirs(java.util.List.of(go.toString(), "-x")));
-        assertEquals(java.util.List.of(), CompiledDebugLaunch.goToolDirs(java.util.List.of("go")), "found on the PATH");
-        assertEquals(java.util.List.of(), CompiledDebugLaunch.goToolDirs(java.util.List.of()));
+        Path go = Path.of("/opt/go/bin/go").toAbsolutePath();
+        assertEquals(List.of(go.getParent().toString()), CompiledDebugLaunch.goToolDirs(List.of(go.toString(), "-x")));
+        assertEquals(List.of(), CompiledDebugLaunch.goToolDirs(List.of("go")), "found on the PATH");
+        assertEquals(List.of(), CompiledDebugLaunch.goToolDirs(List.of()));
     }
 
     @Test

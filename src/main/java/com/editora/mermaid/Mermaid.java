@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.process.ConfiguredCommand;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -60,7 +61,7 @@ public final class Mermaid {
     static List<String> command(String configured, String defaultCommand) {
         String raw = configured == null || configured.isBlank() ? defaultCommand : configured.strip();
         // Whole when it names a file, else its tokens; the file is looked at only when that decides (kept).
-        return raw.isBlank() ? List.of(raw) : com.editora.process.ConfiguredCommand.argv(raw);
+        return raw.isBlank() ? List.of(raw) : ConfiguredCommand.argv(raw);
     }
 
     /**

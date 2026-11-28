@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The one filter rule both build-tool views use (review B29). */
+/** The one filter rule both build-tool views use. */
 class BuildActionsFilterTest {
 
     private static final List<BuildAction.Section> SECTIONS = List.of(

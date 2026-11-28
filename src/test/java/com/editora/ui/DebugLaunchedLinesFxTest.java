@@ -9,8 +9,10 @@ import java.util.concurrent.TimeUnit;
 
 import com.editora.dap.DapClient;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapTestSettings;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import org.eclipse.lsp4j.debug.SetBreakpointsArguments;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,9 +45,9 @@ class DebugLaunchedLinesFxTest {
         FxTestSupport.runOnFx(() -> {
             fx.shared.getSettings().setDebugSupport(true);
             fx.shared.getSettings().setPythonDebugEnabled(true);
-            com.editora.dap.DapTestSettings.set(manager, "enabled", true);
-            com.editora.dap.DapTestSettings.set(manager, "pythonEnabled", true);
-            com.editora.dap.DapTestSettings.set(manager, "pythonAvailable", true);
+            DapTestSettings.set(manager, "enabled", true);
+            DapTestSettings.set(manager, "pythonEnabled", true);
+            DapTestSettings.set(manager, "pythonAvailable", true);
         });
         adapter = new FakeDebugAdapter(false);
     }
@@ -174,7 +176,7 @@ class DebugLaunchedLinesFxTest {
                 "line7()",
                 FxTestSupport.callOnFx(
                         () -> b.getArea().getParagraph(execLine(b)).getText()));
-        String changed = com.editora.i18n.Messages.tr("status.debug.changedSinceLaunch", file.getFileName());
+        String changed = Messages.tr("status.debug.changedSinceLaunch", file.getFileName());
         String status = FxTestSupport.callOnFx(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
             MessageLog log = FxTestSupport.field(bar, "messageLog");
@@ -187,7 +189,7 @@ class DebugLaunchedLinesFxTest {
         FxTestSupport.drainFx();
         assertEquals(List.of(5, 8, 10), lastSent(session));
         assertEquals(
-                com.editora.i18n.Messages.tr("debug.breakpoint.addedSinceLaunch"),
+                Messages.tr("debug.breakpoint.addedSinceLaunch"),
                 FxTestSupport.callOnFx(() -> b.getBreakpointManager().live(0).tooltip()));
 
         // after a hot code replace the program runs the edited text: its numbering is used from then on

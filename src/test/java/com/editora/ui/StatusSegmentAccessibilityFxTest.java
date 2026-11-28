@@ -19,6 +19,7 @@ import javafx.scene.layout.StackPane;
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.Pressable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -66,8 +67,7 @@ class StatusSegmentAccessibilityFxTest {
     }
 
     private static List<Label> clickable(Node node, List<Label> out) {
-        if (node instanceof Label label
-                && (label.getOnMouseClicked() != null || label instanceof com.editora.editor.Pressable.Owner)) {
+        if (node instanceof Label label && (label.getOnMouseClicked() != null || label instanceof Pressable.Owner)) {
             out.add(label);
         }
         if (node instanceof Parent parent) {

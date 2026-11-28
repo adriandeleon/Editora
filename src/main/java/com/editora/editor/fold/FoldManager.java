@@ -3,27 +3,37 @@ package com.editora.editor.fold;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 
 import javafx.application.Platform;
+import javafx.event.EventHandler;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Group;
 import javafx.scene.Node;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Background;
@@ -34,14 +44,18 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.FillRule;
 import javafx.scene.shape.Polygon;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.SVGPath;
 import javafx.scene.text.Text;
 
 import com.editora.editor.ControlNames;
+import com.editora.editor.DocumentText;
 import com.editora.editor.LazyTooltip;
+import com.editora.editor.PressablePane;
 import com.editora.editor.git.BlameInfo;
+import com.editora.perf.OffFx;
 import com.editora.text.FoldRegions;
 import com.editora.text.FoldRegions.Region;
 import com.editora.text.LanguageRegistry;
@@ -49,8 +63,10 @@ import org.fxmisc.richtext.CharacterHit;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.StyleSpan;
 import org.fxmisc.richtext.model.StyleSpans;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.fxmisc.richtext.model.TwoDimensional.Bias;
 import org.jspecify.annotations.Nullable;
+import org.reactfx.Subscription;
 
 /**
  * Computes foldable regions for a {@link CodeArea}, drives folding/unfolding, and supplies the gutter
@@ -64,11 +80,11 @@ import org.jspecify.annotations.Nullable;
 public final class FoldManager {
 
     private final CodeArea area;
-    private java.util.function.IntSupplier caretLine;
+    private IntSupplier caretLine;
     private Supplier<CodeArea> secondView = () -> null;
     /** Full-text source, taken in O(1) on the FX thread and read off it; EditorBuffer supplies its per-version
      *  shared snapshot. */
-    private final Supplier<com.editora.editor.DocumentText> textSnapshot;
+    private final Supplier<DocumentText> textSnapshot;
 
     private List<Region> regions = List.of();
     /** Server-supplied regions ({@code textDocument/foldingRange}, #738); null while none have arrived, in
@@ -108,7 +124,7 @@ public final class FoldManager {
     private static final double BREAKPOINT_SLOT_WIDTH = 14;
     /** Material "circle" — the filled red breakpoint dot. */
     static final String BREAKPOINT_GLYPH_PATH = "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z";
-    /** A diamond — a logpoint (it logs, never stops), told apart by shape as well as colour (review C11). */
+    /** A diamond — a logpoint (it logs, never stops), told apart by shape as well as colour. */
     static final String LOGPOINT_GLYPH_PATH = "M12 1.5L22.5 12L12 22.5L1.5 12z";
     /** Two bars over the dot — a conditional breakpoint ("="), as VS Code marks one. */
     static final String CONDITION_MARK_PATH = "M7 8.5h10v2.4H7zM7 13.1h10v2.4H7z";
@@ -150,10 +166,10 @@ public final class FoldManager {
     /** Whether a line carries a bookmark (drawn as a gutter marker); default none. */
     private IntPredicate isBookmarked = i -> false;
     /** The lightbulb's style class on a line ({@code fix} or {@code assist}), or null for none. */
-    private java.util.function.IntFunction<@Nullable String> bulbClass = i -> null;
+    private IntFunction<@Nullable String> bulbClass = i -> null;
 
     private IntConsumer onBulb = i -> {};
-    private java.util.function.Supplier<String> bulbTooltip = () -> "";
+    private Supplier<String> bulbTooltip = () -> "";
 
     /** Whether this is a compact source file (reserve the Run slot on every row while true). */
     private BooleanSupplier runEnabled = () -> false;
@@ -182,11 +198,11 @@ public final class FoldManager {
     /** Whether the debugger is stopped on a line (draws the execution arrow in its breakpoint strip). */
     private IntPredicate isExecutionLine = i -> false;
     /** A right-click on a line's breakpoint glyph. */
-    private java.util.function.BiConsumer<Integer, javafx.scene.input.ContextMenuEvent> onBreakpointMenu = (i, e) -> {};
+    private BiConsumer<Integer, ContextMenuEvent> onBreakpointMenu = (i, e) -> {};
     /** While the debugger is paused: whether hovering a line's number offers Run to Here (IntelliJ's gutter arrow). */
     private IntPredicate runToHereAt = i -> false;
     /** A click on a line's Run to Here arrow: the line, and whether Shift was down (ignore breakpoints on the way). */
-    private java.util.function.BiConsumer<Integer, Boolean> onRunToHere = (i, force) -> {};
+    private BiConsumer<Integer, Boolean> onRunToHere = (i, force) -> {};
     /** The Run to Here arrow's hover text for a line. */
     private IntFunction<String> runToHereTooltip = i -> "";
     /** The one tooltip the hovered line number's Run to Here arrow shows (only one line is hovered at a time). */
@@ -236,7 +252,7 @@ public final class FoldManager {
         this.focusedView = focused;
     }
 
-    /** The view whose caret the lightbulb follows: only its gutter draws the bulb (sixth review AV3). */
+    /** The view whose caret the lightbulb follows: only its gutter draws the bulb. */
     private @Nullable Supplier<CodeArea> focusedView;
 
     private void foldStateChanged() {
@@ -252,14 +268,14 @@ public final class FoldManager {
     }
 
     public FoldManager(CodeArea area) {
-        this(area, () -> com.editora.editor.DocumentText.of(area));
+        this(area, () -> DocumentText.of(area));
     }
 
     /** How long after the last edit the regions are detected again. */
     public static final Duration SETTLE = Duration.ofMillis(250);
 
     /** This manager's own settle timer, until an owner's settled-edit dispatcher takes over. */
-    private org.reactfx.Subscription settleTimer;
+    private Subscription settleTimer;
 
     /**
      * Drops this manager's own settle timer: the owner calls {@link #editsSettled} {@link #SETTLE} after the last
@@ -280,7 +296,7 @@ public final class FoldManager {
         }
     }
 
-    public FoldManager(CodeArea area, Supplier<com.editora.editor.DocumentText> textSnapshot) {
+    public FoldManager(CodeArea area, Supplier<DocumentText> textSnapshot) {
         this.area = area;
         this.caretLine = area::getCurrentParagraph;
         this.textSnapshot = textSnapshot;
@@ -296,8 +312,7 @@ public final class FoldManager {
             if (manualRegions.isEmpty() && pendingCollapsed == null) {
                 return;
             }
-            int startLine = area.offsetToPosition(
-                            ch.getPosition(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+            int startLine = area.offsetToPosition(ch.getPosition(), TwoDimensional.Bias.Forward)
                     .getMajor();
             int removedLines = ManualFolds.lineBreaks(ch.getRemoved());
             int insertedLines = ManualFolds.lineBreaks(ch.getInserted());
@@ -499,7 +514,7 @@ public final class FoldManager {
      */
     public void setServerRegions(List<Region> newRegions) {
         List<Region> next = newRegions == null || newRegions.isEmpty() ? null : List.copyOf(newRegions);
-        if (java.util.Objects.equals(serverRegions, next)) {
+        if (Objects.equals(serverRegions, next)) {
             return;
         }
         serverRegions = next;
@@ -608,12 +623,12 @@ public final class FoldManager {
         long generation = ++recomputeGeneration;
         detectedGeneration = generation;
         detecting |= awaited;
-        com.editora.editor.DocumentText text = textSnapshot.get(); // O(1); the String is built on the worker
+        DocumentText text = textSnapshot.get(); // O(1); the String is built on the worker
         String languageSnapshot = language;
         List<Region> serverSnapshot = serverRegions;
         List<Region> manualSnapshot = manualRegions;
         detectionsStarted++;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 DETECT_SITE,
                 () -> detectRegions(text.text(), languageSnapshot, serverSnapshot, manualSnapshot, true),
                 answer -> {
@@ -725,8 +740,8 @@ public final class FoldManager {
         int caret = area.getCaretPosition();
         int anchor = area.getAnchor();
         int caretLine = area.getCurrentParagraph();
-        int anchorLine = area.offsetToPosition(anchor, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                .getMajor();
+        int anchorLine =
+                area.offsetToPosition(anchor, TwoDimensional.Bias.Forward).getMajor();
         int topPar = -1;
         boolean folded = false;
         boolean anchorHidden = false;
@@ -800,9 +815,9 @@ public final class FoldManager {
     }
 
     /** {@code -1}: the paragraph is its own line number. {@code 0}: the row has none. */
-    private java.util.function.IntUnaryOperator lineNumberAt = paragraph -> -1;
+    private IntUnaryOperator lineNumberAt = paragraph -> -1;
 
-    private java.util.function.IntSupplier lineNumberSpan = () -> -1;
+    private IntSupplier lineNumberSpan = () -> -1;
 
     /**
      * Line numbers that are not simply the paragraph's position: a filtered log shows a subset of its lines,
@@ -810,7 +825,7 @@ public final class FoldManager {
      * paragraph's own position" and {@code 0} for "no number"; {@code span} is the largest number to make
      * room for ({@code -1}: the paragraph count).
      */
-    void setLineNumbers(java.util.function.IntUnaryOperator numberAt, java.util.function.IntSupplier span) {
+    void setLineNumbers(IntUnaryOperator numberAt, IntSupplier span) {
         lineNumberAt = numberAt;
         lineNumberSpan = span;
     }
@@ -852,10 +867,7 @@ public final class FoldManager {
      * clicked. It sits in the bookmark column, which every row reserves, so it never shifts the line's text, and it
      * stands in for a bookmark glyph while it shows.
      */
-    public void setBulbHooks(
-            java.util.function.IntFunction<@Nullable String> bulbClass,
-            IntConsumer onBulb,
-            java.util.function.Supplier<String> tooltip) {
+    public void setBulbHooks(IntFunction<@Nullable String> bulbClass, IntConsumer onBulb, Supplier<String> tooltip) {
         this.bulbClass = bulbClass == null ? i -> null : bulbClass;
         this.onBulb = onBulb == null ? i -> {} : onBulb;
         this.bulbTooltip = tooltip == null ? () -> "" : tooltip;
@@ -912,9 +924,7 @@ public final class FoldManager {
      * Wires the debugger's own marks in the breakpoint strip: {@code isExecutionLine} draws the execution arrow on
      * the line the debugger is stopped at, and {@code onMenu} handles a right-click on a breakpoint glyph.
      */
-    public void setDebugGutterHooks(
-            IntPredicate isExecutionLine,
-            java.util.function.BiConsumer<Integer, javafx.scene.input.ContextMenuEvent> onMenu) {
+    public void setDebugGutterHooks(IntPredicate isExecutionLine, BiConsumer<Integer, ContextMenuEvent> onMenu) {
         this.isExecutionLine = isExecutionLine == null ? i -> false : isExecutionLine;
         this.onBreakpointMenu = onMenu == null ? (i, e) -> {} : onMenu;
     }
@@ -924,9 +934,7 @@ public final class FoldManager {
      * number shows an arrow in its place; a click runs to that line ({@code onRun}, Shift: ignoring breakpoints).
      */
     public void setRunToHereHooks(
-            IntPredicate offeredAt,
-            java.util.function.BiConsumer<Integer, Boolean> onRun,
-            IntFunction<String> tooltipFor) {
+            IntPredicate offeredAt, BiConsumer<Integer, Boolean> onRun, IntFunction<String> tooltipFor) {
         this.runToHereAt = offeredAt == null ? i -> false : offeredAt;
         this.onRunToHere = onRun == null ? (i, force) -> {} : onRun;
         this.runToHereTooltip = tooltipFor == null ? i -> "" : tooltipFor;
@@ -1280,7 +1288,7 @@ public final class FoldManager {
         int lines = area.getParagraphs().size();
         for (Region r : regions) {
             if (wholeFileBody(r, lines)) {
-                continue; // a Java class's body: folded, the file read as five lines (Java review A19)
+                continue; // a Java class's body: folded, the file read as five lines
             }
             if (!isCollapsed(r.startLine())) {
                 area.foldParagraphs(r.startLine(), r.endLine());
@@ -1299,18 +1307,17 @@ public final class FoldManager {
 
     /**
      * Puts the caret back where it was before a bulk fold or unfold: each region folded or unfolded moved it to that
-     * region's header, so Fold All left it in another method, off screen (fifth review EV2). A caret a fold now
+     * region's header, so Fold All left it in another method, off screen. A caret a fold now
      * hides goes to the end of the header of the outermost fold hiding it, as IntelliJ's Collapse All leaves it.
      */
     private void keepCaret(int caret, int anchor) {
         revealCaret = true;
         int at = Math.min(caret, area.getLength());
-        int line = area.offsetToPosition(at, org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
-                .getMajor();
+        int line = area.offsetToPosition(at, TwoDimensional.Bias.Backward).getMajor();
         if (!area.isFolded(line)) {
             int from = Math.min(anchor, area.getLength());
-            int fromLine = area.offsetToPosition(from, org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
-                    .getMajor();
+            int fromLine =
+                    area.offsetToPosition(from, TwoDimensional.Bias.Backward).getMajor();
             area.selectRange(area.isFolded(fromLine) ? at : from, at);
             return;
         }
@@ -1473,19 +1480,19 @@ public final class FoldManager {
      * the FX thread once the comments are found, off it (PERF-01, Pauta 6.2.0). Refused while a kind scan is in
      * flight.
      */
-    public void foldAllBlockComments(java.util.function.IntConsumer done) {
+    public void foldAllBlockComments(IntConsumer done) {
         String lang = language;
         scanKind(text -> FoldRegions.blockComments(text, lang), found -> done.accept(foldExactly(found)));
     }
 
     /** Folds every {@code #region} marker region (VS Code's {@code foldAllMarkerRegions}), as above. */
-    public void foldAllMarkerRegions(java.util.function.IntConsumer done) {
+    public void foldAllMarkerRegions(IntConsumer done) {
         String lang = language;
         scanKind(text -> FoldRegions.markers(text, lang), found -> done.accept(foldExactly(found)));
     }
 
     /** Unfolds every {@code #region} marker region ({@code unfoldAllMarkerRegions}), as above. */
-    public void unfoldAllMarkerRegions(java.util.function.IntConsumer done) {
+    public void unfoldAllMarkerRegions(IntConsumer done) {
         String lang = language;
         scanKind(text -> FoldRegions.markers(text, lang), found -> done.accept(unfoldMarkers(found)));
     }
@@ -1506,8 +1513,7 @@ public final class FoldManager {
      * Runs {@code scan} on a snapshot of the text off the FX thread and {@code apply} with its answer on it, when the
      * text has not changed meanwhile; otherwise scans again (at most three times), then gives up.
      */
-    private void scanKind(
-            java.util.function.Function<String, List<Region>> scan, java.util.function.Consumer<List<Region>> apply) {
+    private void scanKind(Function<String, List<Region>> scan, Consumer<List<Region>> apply) {
         if (kindScanBusy) {
             return;
         }
@@ -1515,13 +1521,10 @@ public final class FoldManager {
         scanKind(scan, apply, 3);
     }
 
-    private void scanKind(
-            java.util.function.Function<String, List<Region>> scan,
-            java.util.function.Consumer<List<Region>> apply,
-            int triesLeft) {
+    private void scanKind(Function<String, List<Region>> scan, Consumer<List<Region>> apply, int triesLeft) {
         long edits = editCount;
-        com.editora.editor.DocumentText text = textSnapshot.get();
-        com.editora.perf.OffFx.then(KIND_SCAN_SITE, () -> scan.apply(text.text()), answer -> {
+        DocumentText text = textSnapshot.get();
+        OffFx.then(KIND_SCAN_SITE, () -> scan.apply(text.text()), answer -> {
             if (edits != editCount && triesLeft > 1) {
                 scanKind(scan, apply, triesLeft - 1); // typed meanwhile: its lines moved
                 return;
@@ -1772,7 +1775,7 @@ public final class FoldManager {
                 area.showParagraphAtTop(target);
                 if (reveal) {
                     // the view kept, but the kept caret on screen too: a Collapse All then Expand All left its line
-                    // just below the view (sixth review ES3)
+                    // just below the view
                     area.requestFollowCaret();
                 }
             } catch (RuntimeException ignored) {
@@ -1805,7 +1808,7 @@ public final class FoldManager {
                     out.add(line);
                 }
             }
-            java.util.Collections.sort(out);
+            Collections.sort(out);
         }
         return out;
     }
@@ -1903,9 +1906,9 @@ public final class FoldManager {
      * or a fold must not cost you your place. The click itself is a separate event and still arrives. One
      * shared handler: gutter rows are rebuilt as cells recycle.
      */
-    private static final javafx.event.EventHandler<javafx.scene.input.MouseEvent> OWN_POINTER = e -> {
+    private static final EventHandler<MouseEvent> OWN_POINTER = e -> {
         var type = e.getEventType();
-        if (type == javafx.scene.input.MouseEvent.MOUSE_PRESSED) {
+        if (type == MouseEvent.MOUSE_PRESSED) {
             // The press it swallows was also what focused the editor; keep that, in whichever view this is.
             for (Node n = (Node) e.getSource(); n != null; n = n.getParent()) {
                 if (n instanceof CodeArea view) {
@@ -1914,16 +1917,16 @@ public final class FoldManager {
                 }
             }
         }
-        if (type == javafx.scene.input.MouseEvent.MOUSE_PRESSED
-                || type == javafx.scene.input.MouseEvent.MOUSE_DRAGGED
-                || type == javafx.scene.input.MouseEvent.MOUSE_RELEASED
-                || type == javafx.scene.input.MouseEvent.DRAG_DETECTED) {
+        if (type == MouseEvent.MOUSE_PRESSED
+                || type == MouseEvent.MOUSE_DRAGGED
+                || type == MouseEvent.MOUSE_RELEASED
+                || type == MouseEvent.DRAG_DETECTED) {
             e.consume();
         }
     };
 
     private static void ownPointer(Node control) {
-        control.addEventHandler(javafx.scene.input.MouseEvent.ANY, OWN_POINTER);
+        control.addEventHandler(MouseEvent.ANY, OWN_POINTER);
     }
 
     /** The style class of a line number showing the Run to Here arrow. */
@@ -1936,30 +1939,28 @@ public final class FoldManager {
      */
     private void runToHere(Label lineNo, int idx) {
         lineNo.setUserData(idx);
-        lineNo.addEventHandler(javafx.scene.input.MouseEvent.ANY, runToHereMouse);
+        lineNo.addEventHandler(MouseEvent.ANY, runToHereMouse);
     }
 
     /**
      * The one handler every line number's Run to Here goes through (rows are rebuilt as cells recycle, so none is made
      * per row); the row's line is the number's user data.
      */
-    private final javafx.event.EventHandler<javafx.scene.input.MouseEvent> runToHereMouse = e -> {
+    private final EventHandler<MouseEvent> runToHereMouse = e -> {
         if (!(e.getSource() instanceof Label lineNo) || !(lineNo.getUserData() instanceof Integer idx)) {
             return;
         }
         var type = e.getEventType();
         boolean armed = lineNo.getStyleClass().contains(RUN_TO_HERE_CLASS);
-        if (type == javafx.scene.input.MouseEvent.MOUSE_ENTERED) {
+        if (type == MouseEvent.MOUSE_ENTERED) {
             if (runToHereAt.test(idx)) {
                 armRunToHere(lineNo, idx);
             }
-        } else if (type == javafx.scene.input.MouseEvent.MOUSE_EXITED) {
+        } else if (type == MouseEvent.MOUSE_EXITED) {
             disarmRunToHere(lineNo);
-        } else if (armed && type == javafx.scene.input.MouseEvent.MOUSE_PRESSED) {
+        } else if (armed && type == MouseEvent.MOUSE_PRESSED) {
             e.consume(); // the press is the arrow's: the caret stays where it is
-        } else if (armed
-                && type == javafx.scene.input.MouseEvent.MOUSE_CLICKED
-                && e.getButton() == MouseButton.PRIMARY) {
+        } else if (armed && type == MouseEvent.MOUSE_CLICKED && e.getButton() == MouseButton.PRIMARY) {
             disarmRunToHere(lineNo);
             onRunToHere.accept(idx, e.isShiftDown());
             e.consume();
@@ -1971,7 +1972,7 @@ public final class FoldManager {
             return;
         }
         lineNo.getStyleClass().add(RUN_TO_HERE_CLASS);
-        lineNo.setContentDisplay(javafx.scene.control.ContentDisplay.CENTER); // over the number: its width stays
+        lineNo.setContentDisplay(ContentDisplay.CENTER); // over the number: its width stays
         lineNo.setGraphic(runToHereGlyph());
         lineNo.setCursor(Cursor.HAND);
         Tooltip tip = runToHereTip;
@@ -2091,7 +2092,7 @@ public final class FoldManager {
         javafx.scene.layout.Region bookmarkSlot;
         Supplier<CodeArea> follows = focusedView;
         CodeArea followed = follows == null ? null : follows.get();
-        // drawn in the view whose caret it follows only: both views of a split drew it (sixth review AV3)
+        // drawn in the view whose caret it follows only: both views of a split drew it
         String bulb = followed != null && (second ? followed == area : followed == secondView.get())
                 ? null
                 : bulbClass.apply(idx);
@@ -2100,8 +2101,7 @@ public final class FoldManager {
             final int bulbIdx = idx;
             // A button to a screen reader too (it was announced as nothing, EV4); from the keyboard, the code
             // actions command opens the same list.
-            com.editora.editor.PressablePane slot =
-                    new com.editora.editor.PressablePane(() -> onBulb.accept(bulbIdx), false);
+            PressablePane slot = new PressablePane(() -> onBulb.accept(bulbIdx), false);
             slot.getChildren().add(marker);
             slot.setCursor(Cursor.HAND);
             LazyTooltip.install(slot, bulbTooltip::get, null);
@@ -2248,15 +2248,14 @@ public final class FoldManager {
      * for every cell that carries it, and blame puts one on every row scrolled into view; the tints are a
      * few dozen values per file, so each is resolved once. FX-thread only.
      */
-    private static final java.util.Map<String, Background> BLAME_TINTS = new java.util.HashMap<>();
+    private static final Map<String, Background> BLAME_TINTS = new HashMap<>();
 
     /** The cached {@link Background} for a heatmap colour, or {@code null} when it is not a plain colour. */
     static @Nullable Background blameTint(String web) {
         Background tint = BLAME_TINTS.get(web);
         if (tint == null) {
             try {
-                tint = new Background(new BackgroundFill(
-                        javafx.scene.paint.Color.web(web), CornerRadii.EMPTY, javafx.geometry.Insets.EMPTY));
+                tint = new Background(new BackgroundFill(Color.web(web), CornerRadii.EMPTY, Insets.EMPTY));
             } catch (RuntimeException notAPlainColour) {
                 return null;
             }
@@ -2324,7 +2323,7 @@ public final class FoldManager {
                 + "5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z";
         // the fix bulb has a "!" cut out of it, as IntelliJ's quick-fix bulb does: not told apart by colour alone (EV4)
         svg.setContent("fix".equals(kind) ? bulb + "M11 5h2v5.5h-2zM11 11.5h2v2h-2z" : bulb);
-        svg.setFillRule(javafx.scene.shape.FillRule.EVEN_ODD);
+        svg.setFillRule(FillRule.EVEN_ODD);
         svg.getStyleClass().addAll("bulb-marker", kind);
         svg.setScaleX(0.6); // as large as the 12 px bookmark column allows: 8 by 11 was hard to see (EV4)
         svg.setScaleY(0.6);
@@ -2366,8 +2365,7 @@ public final class FoldManager {
      *  {@code extraClass} (e.g. {@code conditional}/{@code logpoint}/{@code disabled}, space-separated when
      *  there are several) tweaks the look. */
     public static Node breakpointMarker(@Nullable String extraClass) {
-        java.util.List<String> kinds =
-                extraClass == null || extraClass.isEmpty() ? List.of() : List.of(extraClass.split(" "));
+        List<String> kinds = extraClass == null || extraClass.isEmpty() ? List.of() : List.of(extraClass.split(" "));
         SVGPath svg = new SVGPath();
         svg.setContent(kinds.contains("logpoint") ? LOGPOINT_GLYPH_PATH : BREAKPOINT_GLYPH_PATH);
         svg.getStyleClass().add("breakpoint-marker");
@@ -2403,7 +2401,7 @@ public final class FoldManager {
                                                         ? LAMBDA_MARK_PATH
                                                         : recording ? RECORDING_MARK_PATH : TEMPORARY_MARK_PATH);
         if (field || recording) {
-            mark.setFillRule(javafx.scene.shape.FillRule.EVEN_ODD); // the pupil is a hole in the eye
+            mark.setFillRule(FillRule.EVEN_ODD); // the pupil is a hole in the eye
         }
         mark.getStyleClass().add("breakpoint-condition-mark");
         if (kinds.contains("muted")) {

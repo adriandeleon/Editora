@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
  * {@code sourceFileHint}/{@code sourceLineHint} help jump-to-source ({@code null}/0 when unknown).
  * {@code retries} is how many times the runner re-ran the test before this result (Surefire's
  * {@code rerunFailingTestsCount}): a passed test with retries is <em>flaky</em>, a failed one failed every try;
- * {@code 0} for a single run (review D16). Pure data.
+ * {@code 0} for a single run. Pure data.
  */
 public record ParsedTest(
         @Nullable String className,

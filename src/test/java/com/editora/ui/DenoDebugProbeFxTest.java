@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
@@ -11,6 +13,8 @@ import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
+import com.editora.run.DenoRun;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -35,7 +39,7 @@ class DenoDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** 0-based line 2 is {@code const message = …}. */
@@ -99,7 +103,7 @@ class DenoDebugProbeFxTest {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         Path home = Path.of(System.getProperty("user.home"));
         assumeTrue(DebugAdapterLocator.locateJsDebugServer("", home).isPresent(), "needs vscode-js-debug");
-        assumeTrue(Path.of(com.editora.run.DenoRun.executable()).isAbsolute(), "needs deno");
+        assumeTrue(Path.of(DenoRun.executable()).isAbsolute(), "needs deno");
         Path project = Files.createDirectory(dir.resolve("deno-app")).toRealPath();
         Files.writeString(project.resolve("deno.json"), "{}\n");
         return project;
@@ -153,8 +157,7 @@ class DenoDebugProbeFxTest {
 
         String evaluate(String expression) throws Exception {
             int frame = call(() -> debug.panel().selectedFrameId());
-            java.util.concurrent.atomic.AtomicReference<DapModels.EvalResult> r =
-                    new java.util.concurrent.atomic.AtomicReference<>();
+            AtomicReference<DapModels.EvalResult> r = new AtomicReference<>();
             FxTestSupport.runOnFx(() -> dap.evaluateFull(expression, frame, "watch", r::set));
             await(expression, 60, () -> r.get() != null);
             return r.get().result();
@@ -183,6 +186,6 @@ class DenoDebugProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 }

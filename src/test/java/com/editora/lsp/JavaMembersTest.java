@@ -1,6 +1,9 @@
 package com.editora.lsp;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -10,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * What Go to Super Method reads around the caret (eighth review BQ1, BQ2, BR2): the member is found from its whole
+ * What Go to Super Method reads around the caret: the member is found from its whole
  * range, anonymous classes count, a lambda's arrow and a constructor's {@code super(...)} are found in the text.
  */
 class JavaMembersTest {
@@ -128,7 +131,7 @@ class JavaMembersTest {
         assertNull(JavaMembers.typeAt(OUTLINE, 3), "a method's line");
     }
 
-    /** A switch rule with several labels is no lambda (ninth review BP1). */
+    /** A switch rule with several labels is no lambda. */
     @Test
     void aSwitchRulesLabelsRunOnAcrossCommas() {
         String text = "int f(int k) {\n    return switch (k) {\n        case 1, 2 -> {\n            go();\n"
@@ -138,7 +141,7 @@ class JavaMembersTest {
         assertEquals(lambda.indexOf("->"), JavaMembers.lambdaArrow(lambda, 0, lambda.indexOf("use")), "an argument");
     }
 
-    /** A constructor chained with this(...) (ninth review BP3). */
+    /** A constructor chained with this(...). */
     @Test
     void aChainedConstructorsThisCallIsFound() {
         String text = "Ctors() {\n    this(\"default\"); // chained\n}\n";
@@ -146,17 +149,17 @@ class JavaMembersTest {
         assertEquals(-1, JavaMembers.thisCall("Ctors() {\n    this.x = 1;\n}\n", 0, 30));
     }
 
-    /** The modifiers before a method's name; annotations and their arguments are not modifiers (ninth review DP1). */
+    /** The modifiers before a method's name; annotations and their arguments are not modifiers. */
     @Test
     void aDeclarationsModifiersAreRead() {
         String text =
                 "    /** private, as docs say */\n    @SuppressWarnings(\"static\")\n    private static void util() {}\n";
-        assertEquals(java.util.Set.of("private", "static"), JavaMembers.modifiers(text, 0, text.indexOf("util")));
+        assertEquals(Set.of("private", "static"), JavaMembers.modifiers(text, 0, text.indexOf("util")));
         String plain = "    @Override\n    public String label() {}\n";
-        assertEquals(java.util.Set.of("public"), JavaMembers.modifiers(plain, 0, plain.indexOf("label")));
+        assertEquals(Set.of("public"), JavaMembers.modifiers(plain, 0, plain.indexOf("label")));
     }
 
-    /** In a library source an anonymous class's method is found in the text (ninth review BP2). */
+    /** In a library source an anonymous class's method is found in the text. */
     @Test
     void anAnonymousClassesMethodIsFoundInTheText() {
         String text = "public ListIterator<E> listIterator(int index) {\n    return new ListIterator<E>() {\n"
@@ -170,7 +173,7 @@ class JavaMembersTest {
         assertNull(JavaMembers.anonymousMethod(text, 0, text.indexOf("return new")), "outside it");
     }
 
-    /** Only an override-equivalent method is a super method: no other overload (ninth review DP1, EP2). */
+    /** Only an override-equivalent method is a super method: no other overload. */
     @Test
     void anOverloadIsNoSuperMethod() {
         List<MemberSpan> object = List.of(span("equals(Object)", "method", 1, 1, 1));
@@ -186,7 +189,7 @@ class JavaMembersTest {
 
     /**
      * A type variable is any name the super method's type, or a type around it, declares, not only a one-letter
-     * one: {@code Store<Item>.add(Item)} is overridden by {@code add(String)} (tenth review EO1).
+     * one: {@code Store<Item>.add(Item)} is overridden by {@code add(String)}.
      */
     @Test
     void aTypeVariableIsWhatTheTypeDeclares() {
@@ -199,12 +202,12 @@ class JavaMembersTest {
         MemberSpan store = span("Store<Item>", "interface", 1, 2, 1, add);
         MemberSpan outer = span("Outer<Elem>", "class", 3, 6, 3, in);
         List<MemberSpan> outline = List.of(store, outer);
-        java.util.Set<String> vars = JavaMembers.typeParameters(outline, store);
-        assertEquals(java.util.Set.of("Item"), vars);
+        Set<String> vars = JavaMembers.typeParameters(outline, store);
+        assertEquals(Set.of("Item"), vars);
         assertTrue(JavaMembers.overridden(store.children(), "add(String)").isEmpty(), "by shape alone, Item is a type");
         assertEquals(List.of(add), JavaMembers.overridden(store.children(), "add(String)", vars));
         assertTrue(JavaMembers.overridden(store.children(), "add(int)", vars).isEmpty(), "no primitive");
-        assertEquals(java.util.Set.of("Elem"), JavaMembers.typeParameters(outline, in), "the outer class's");
+        assertEquals(Set.of("Elem"), JavaMembers.typeParameters(outline, in), "the outer class's");
         assertEquals(
                 in.children(),
                 JavaMembers.overridden(in.children(), "take(String)", JavaMembers.typeParameters(outline, in)));
@@ -223,7 +226,7 @@ class JavaMembersTest {
 
     /**
      * A type variable stands for the type argument the subtype's header gives it: {@code Store<String>}'s
-     * {@code save(T)} is no super method of {@code save(Integer)} (tenth review DO2, EP2).
+     * {@code save(T)} is no super method of {@code save(Integer)}.
      */
     @Test
     void aTypeArgumentBindsTheSupertypesTypeVariable() {
@@ -236,42 +239,42 @@ class JavaMembersTest {
                 List.of("String", "List<Integer>", "Long"),
                 JavaMembers.typeArguments(handler, 6, "BiFunction<T, U, R>"));
         assertTrue(JavaMembers.typeArguments("new Store<>() {", 4, "Store<T>").isEmpty(), "a diamond names none");
-        assertEquals("Map<String, K>", JavaMembers.substitute("Map<T, K>", java.util.Map.of("T", "String")));
+        assertEquals("Map<String, K>", JavaMembers.substitute("Map<T, K>", Map.of("T", "String")));
 
         List<MemberSpan> store = List.of(span("save(T)", "method", 1, 1, 1));
-        var bound = java.util.Map.of("T", "String");
-        assertTrue(JavaMembers.overridden(store, "save(Integer)", java.util.Set.of("T"), bound)
+        var bound = Map.of("T", "String");
+        assertTrue(JavaMembers.overridden(store, "save(Integer)", Set.of("T"), bound)
                 .isEmpty());
-        assertEquals(store, JavaMembers.overridden(store, "save(String)", java.util.Set.of("T"), bound));
+        assertEquals(store, JavaMembers.overridden(store, "save(String)", Set.of("T"), bound));
         List<MemberSpan> takes = List.of(span("take(T[])", "method", 1, 1, 1));
-        assertEquals(takes, JavaMembers.overridden(takes, "take(String[])", java.util.Set.of("T"), bound));
-        assertTrue(JavaMembers.overridden(takes, "take(Integer[])", java.util.Set.of("T"), bound)
+        assertEquals(takes, JavaMembers.overridden(takes, "take(String[])", Set.of("T"), bound));
+        assertTrue(JavaMembers.overridden(takes, "take(Integer[])", Set.of("T"), bound)
                 .isEmpty());
         assertEquals(
                 store,
-                JavaMembers.overridden(store, "save(Integer)", java.util.Set.of("T"), java.util.Map.of()),
+                JavaMembers.overridden(store, "save(Integer)", Set.of("T"), Map.of()),
                 "unbound (raw, or a class file between): any type");
     }
 
     /**
      * A one-line nested class or a field's anonymous class: the modifiers before the method's name are the method's
-     * own, not the class's or the field's on that line (tenth review DO1).
+     * own, not the class's or the field's on that line.
      */
     @Test
     void aOneLineDeclarationsModifiersAreTheMethodsOwn() {
         String nested = "    private static class Base3 { public String toString() { return \"\"; } }\n";
-        assertEquals(java.util.Set.of("public"), JavaMembers.modifiers(nested, 0, nested.indexOf("toString")));
+        assertEquals(Set.of("public"), JavaMembers.modifiers(nested, 0, nested.indexOf("toString")));
         String field = "    private final Runnable r = new Runnable() { public void run() { } };\n";
-        assertEquals(java.util.Set.of("public"), JavaMembers.modifiers(field, 0, field.indexOf("run()")));
+        assertEquals(Set.of("public"), JavaMembers.modifiers(field, 0, field.indexOf("run()")));
         String annotated = "    @SuppressWarnings({\"a\"}) static void util() {}\n";
-        assertEquals(java.util.Set.of("static"), JavaMembers.modifiers(annotated, 0, annotated.indexOf("util")));
+        assertEquals(Set.of("static"), JavaMembers.modifiers(annotated, 0, annotated.indexOf("util")));
         String oneLine = "static class V2 extends V { @Override void v(String[] b) { } }\n";
         assertTrue(JavaMembers.annotated(oneLine, 0, oneLine.indexOf("v(String"), "Override"));
         assertTrue(
                 JavaMembers.modifiers(oneLine, 0, oneLine.indexOf("v(String")).isEmpty());
     }
 
-    /** A lambda's parameters and a method reference are their functional expression's (tenth review BO3). */
+    /** A lambda's parameters and a method reference are their functional expression's. */
     @Test
     void aLambdasParametersAndAMethodReferenceAreFound() {
         String text = "void f() {\n    list.forEach((String item) -> use(item));\n    run(x -> x + 1);\n"
@@ -291,7 +294,7 @@ class JavaMembersTest {
         assertEquals(-1, JavaMembers.methodReference(text, text.indexOf("sum")));
     }
 
-    /** A method no outline holds is named from its declaration, as jdtls names one (tenth review BO2). */
+    /** A method no outline holds is named from its declaration, as jdtls names one. */
     @Test
     void aMethodsSignatureIsReadFromItsDeclaration() {
         String text = "new Comparator<>() { public int compare(final String a, @NonNull String b) { return 0; } }";
@@ -303,7 +306,7 @@ class JavaMembersTest {
         assertEquals("run()", JavaMembers.signatureAt("public void run() {}", 12));
     }
 
-    /** A field holding an anonymous class is part of the chain, so the class is found (ninth review DP2). */
+    /** A field holding an anonymous class is part of the chain, so the class is found. */
     @Test
     void aFieldsAnonymousClassIsFound() {
         List<MemberSpan> outline = List.of(span(
@@ -331,7 +334,7 @@ class JavaMembersTest {
         assertEquals("field", chain.get(1).kind());
     }
 
-    /** A type found by its name when the hierarchy's line is not its outline's (ninth review DP3). */
+    /** A type found by its name when the hierarchy's line is not its outline's. */
     @Test
     void aTypeIsFoundByNameWhenTheLineDiffers() {
         assertEquals("Poly", JavaMembers.typeAt(OUTLINE, 7, "Poly").name());
@@ -340,7 +343,7 @@ class JavaMembersTest {
 
     /**
      * A member that starts on its parent's name line holds the caret only from its start column: jdtls starts the first
-     * member's range at a comment ending the class line (eleventh review DM3).
+     * member's range at a comment ending the class line.
      */
     @Test
     void aClassLinesCommentIsNotItsFirstMember() {
@@ -353,7 +356,7 @@ class JavaMembersTest {
 
     /**
      * On an anonymous class method's header (its name, modifiers, annotation) that method is the anchor, as in its
-     * body; between members, none (eleventh review EM2, BP2).
+     * body; between members, none.
      */
     @Test
     void anAnonymousMethodsHeaderIsThatMethod() {
@@ -394,7 +397,7 @@ class JavaMembersTest {
 
     /**
      * Type arguments from a supertype's top-level mention only; raw and erased; a method's own type parameters
-     * (eleventh review DM1, BM4, BM2).
+     *.
      */
     @Test
     void headersAreReadAtTheirTopLevel() {
@@ -407,8 +410,8 @@ class JavaMembersTest {
         assertTrue(JavaMembers.namesRaw("interface R extends Store {", 10, "Store<T>", true));
         assertFalse(JavaMembers.namesRaw("interface R extends Store<String> {", 10, "Store<T>", true));
         assertFalse(JavaMembers.namesRaw("x = new Comparator<>() {", 8, "Comparator<T>", false), "a diamond");
-        assertEquals(java.util.Map.of("T", "Number"), JavaMembers.typeParameterErasures("Narrow<T extends Number>"));
-        assertEquals(java.util.Map.of("T", "Object"), JavaMembers.typeParameterErasures("Store<T>"));
+        assertEquals(Map.of("T", "Number"), JavaMembers.typeParameterErasures("Narrow<T extends Number>"));
+        assertEquals(Map.of("T", "Object"), JavaMembers.typeParameterErasures("Store<T>"));
         String conv = "    @Override <U> U conv(String s, U o);";
         assertEquals(List.of("U"), JavaMembers.methodTypeParameters(conv, 0, conv.indexOf("conv")));
         String two = "    public static <K, V extends Comparable<V>> Map<K, V> f() {}";
@@ -416,18 +419,15 @@ class JavaMembersTest {
         assertTrue(JavaMembers.methodTypeParameters("    void g(T t) {}", 0, 9).isEmpty());
         assertEquals(18, JavaMembers.lastSegment("x = new java.util.Comparator<>()", 4));
         List<MemberSpan> generic = List.of(span("conv(String, Out)", "method", 1, 1, 1));
-        java.util.Map<String, String> outIsU = new java.util.HashMap<>();
+        Map<String, String> outIsU = new HashMap<>();
         outIsU.put("Out", "U");
-        assertEquals(
-                generic,
-                JavaMembers.overridden(
-                        generic, "conv(String, U)", java.util.Set.of(), java.util.Map.of(), m -> outIsU));
+        assertEquals(generic, JavaMembers.overridden(generic, "conv(String, U)", Set.of(), Map.of(), m -> outIsU));
         assertTrue(JavaMembers.overridden(generic, "conv(String, U)").isEmpty(), "Out is no shape");
     }
 
     /**
      * An anonymous method's parameter list (a two-line one, an annotated parameter) and its Javadoc are that method's,
-     * and in a class body outside every method the anonymous class itself answers (twelfth review DL1, EM2, EL2).
+     * and in a class body outside every method the anonymous class itself answers.
      */
     @Test
     void anAnonymousMethodsParametersAndJavadocAreThatMethod() {
@@ -446,7 +446,7 @@ class JavaMembersTest {
 
     /**
      * A member holds the caret only up to its end column, and a range jdtls starts at a comment ending the header's
-     * second line is not the member's on that line (twelfth review BL3, DM3).
+     * second line is not the member's on that line.
      */
     @Test
     void aOneLineClassAndAWrappedHeaderPlaceTheCaret() {
@@ -493,7 +493,7 @@ class JavaMembersTest {
 
     /**
      * On an anonymous class's header, from its type's name to its body's brace, the class itself, also wrapped and with
-     * arguments; on {@code new} the enclosing member's (thirteenth review BK2, EL2, DK4).
+     * arguments; on {@code new} the enclosing member's.
      */
     @Test
     void anAnonymousClassesHeaderIsTheClass() {
@@ -527,7 +527,7 @@ class JavaMembersTest {
     /**
      * A comment right above an anonymous method's header is the method's: a {@code //} line with no blank line before
      * the header, and a Javadoc with a line comment after it; a trailing comment or one after a blank line is not
-     * (thirteenth review BK6, EM2).
+     *.
      */
     @Test
     void aCommentAboveAnAnonymousMethodIsTheMethods() {
@@ -545,7 +545,7 @@ class JavaMembersTest {
 
     /**
      * A class file's member types are listed flat beside their outer type, nested only by range, and are found there;
-     * of several types on one line, the one at the column or of the name (thirteenth review DK1, BK4).
+     * of several types on one line, the one at the column or of the name.
      */
     @Test
     void aFlatOutlinesAndAOneLineTypesMemberTypesAreFound() {

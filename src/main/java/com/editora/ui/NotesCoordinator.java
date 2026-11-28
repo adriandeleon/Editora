@@ -1,16 +1,30 @@
 package com.editora.ui;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
+import javafx.animation.PauseTransition;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.util.Duration;
 
 import com.editora.config.FileIdentity;
 import com.editora.config.NoteScope;
@@ -22,6 +36,9 @@ import com.editora.config.TextAnchor;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.editor.notes.NoteDraft;
+import com.editora.perf.OffFx;
+import com.editora.text.EncryptedNames;
+import com.editora.vfs.Vfs;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import org.jspecify.annotations.Nullable;
@@ -64,7 +81,7 @@ final class NotesCoordinator {
         EditorBuffer bufferForPath(Path file);
 
         /** Installs the user's configured caret/edit keybindings on a dialog text control. */
-        void installEmacsKeys(javafx.scene.control.TextInputControl control);
+        void installEmacsKeys(TextInputControl control);
 
         /** Shows/hides the Notes tool window's stripe button (transient availability). */
         void setToolWindowAvailable(boolean available);
@@ -108,18 +125,16 @@ final class NotesCoordinator {
     private boolean supportApplied;
 
     // Coalesce the per-edit (line-shift) persist off the FX hot path — see schedulePersistNotes. (#551)
-    private final javafx.animation.PauseTransition persistDebounce =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+    private final PauseTransition persistDebounce = new PauseTransition(Duration.millis(300));
     /** Every buffer with a debounced persist outstanding. One slot lost the first buffer's line shifts
      *  whenever a second buffer was edited inside the same debounce window. */
-    private final java.util.Set<EditorBuffer> pendingPersist =
-            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<EditorBuffer> pendingPersist = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /**
      * The note ids each buffer last saw in the store for its file (when it loaded or wrote them): what
      * {@link MarkMerge} needs to tell "this buffer deleted it" from "another window added it".
      */
-    private final Map<EditorBuffer, java.util.Set<java.util.UUID>> seenInStore = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Set<UUID>> seenInStore = new WeakHashMap<>();
 
     NotesCoordinator(CoordinatorHost host, Ops ops) {
         this.host = host;
@@ -189,7 +204,7 @@ final class NotesCoordinator {
     }
 
     /** The path keys of this project's stored Personal Notes (files and folders). No filesystem access. */
-    java.util.Collection<String> storedKeys() {
+    Collection<String> storedKeys() {
         return isEnabled() ? List.copyOf(ops.notes().keySet()) : List.of();
     }
 
@@ -217,7 +232,7 @@ final class NotesCoordinator {
                 .filter(note -> note.scope() == NoteScope.FOLDER)
                 .map(NotesCoordinator::tooltipLine)
                 .filter(text -> !text.isBlank())
-                .collect(java.util.stream.Collectors.joining("\n\n"));
+                .collect(Collectors.joining("\n\n"));
     }
 
     private static String tooltipLine(PersonalNote note) {
@@ -252,7 +267,7 @@ final class NotesCoordinator {
             if (file == null) {
                 return;
             }
-            if (com.editora.text.EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
+            if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
                 host.setStatus(tr("encryption.status.noNotes")); // a note keeps the text it is about, unencrypted
                 return;
             }
@@ -284,17 +299,14 @@ final class NotesCoordinator {
         if (open == null) {
             // a folder or a file, and its identity (a stat and a hash), looked at off the FX thread (PERF-01, Pauta
             // 6.2.0)
-            com.editora.perf.OffFx.then(
-                    "notes-look",
-                    () -> new Object[] {java.nio.file.Files.isDirectory(file), FileIdentity.of(file)},
-                    looked -> {
-                        Object[] seen = looked.value();
-                        if (seen == null) {
-                            host.setStatus(tr("notes.saveFirst"));
-                            return;
-                        }
-                        addClosedNote(file, requestedDraft, body, (Boolean) seen[0], (FileIdentity) seen[1]);
-                    });
+            OffFx.then("notes-look", () -> new Object[] {Files.isDirectory(file), FileIdentity.of(file)}, looked -> {
+                Object[] seen = looked.value();
+                if (seen == null) {
+                    host.setStatus(tr("notes.saveFirst"));
+                    return;
+                }
+                addClosedNote(file, requestedDraft, body, (Boolean) seen[0], (FileIdentity) seen[1]);
+            });
             return;
         }
         NoteDraft draft = requestedDraft;
@@ -313,7 +325,7 @@ final class NotesCoordinator {
         if (path == null) {
             return;
         }
-        com.editora.perf.OffFx.then("note-identity", () -> FileIdentity.of(path), looked -> {
+        OffFx.then("note-identity", () -> FileIdentity.of(path), looked -> {
             FileIdentity identity = looked.value();
             if (identity != null && path.equals(buffer.getPath())) {
                 buffer.getNoteManager()
@@ -463,7 +475,7 @@ final class NotesCoordinator {
      *  window closes, so a close inside the debounce window does not drop the shifted positions. */
     void flushPendingPersist() {
         persistDebounce.stop();
-        java.util.List<EditorBuffer> pending = java.util.List.copyOf(pendingPersist);
+        List<EditorBuffer> pending = List.copyOf(pendingPersist);
         pendingPersist.clear();
         pending.forEach(this::persistNotes);
     }
@@ -543,13 +555,12 @@ final class NotesCoordinator {
             // (PERF-01, Pauta 6.2.0): the notes it finds are applied when it lands.
             Path file = buffer.getPath();
             Map<String, List<PersonalNote>> stored = Map.copyOf(map);
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "notes-look",
-                    () -> java.util.Optional.ofNullable(findNoteKeyByIdentity(
+                    () -> Optional.ofNullable(findNoteKeyByIdentity(
                             stored, FileIdentity.unhashed(file), () -> FileIdentity.hashOf(file))),
                     found -> {
-                        String matchKey =
-                                found.or(java.util.Optional.<String>empty()).orElse(null);
+                        String matchKey = found.or(Optional.<String>empty()).orElse(null);
                         if (matchKey == null
                                 || buffer.isDisposed()
                                 || !file.equals(buffer.getPath())
@@ -574,7 +585,7 @@ final class NotesCoordinator {
         String sep = old.getFileSystem().getSeparator();
         // The keys resolve links (a real path per folder): resolved off the FX thread (PERF-01, Pauta 6.2.0), then
         // the notes are re-keyed here.
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "notes-rename-keys",
                 () -> new String[] {
                     RenamedFileState.formerCanonicalKey(old, true), // after the move: it is gone
@@ -605,11 +616,11 @@ final class NotesCoordinator {
             // (PERF-01, Pauta 6.2.0); the old file's notes follow when they land.
             boolean narrowed = buffer.isNarrowed();
             String newKey = now == null ? null : ops.noteKey(buffer);
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "notes-look",
                     () -> new String[] {
                         RenamedFileState.formerCanonicalKey(oldPath),
-                        com.editora.vfs.Vfs.isLocal(oldPath) && !java.nio.file.Files.exists(oldPath) ? "gone" : ""
+                        Vfs.isLocal(oldPath) && !Files.exists(oldPath) ? "gone" : ""
                     },
                     looked -> {
                         String[] seen = looked.value();
@@ -636,12 +647,12 @@ final class NotesCoordinator {
     }
 
     private static @Nullable String findNoteKeyByIdentity(
-            Map<String, List<PersonalNote>> map, FileIdentity id, java.util.function.Supplier<String> hash) {
+            Map<String, List<PersonalNote>> map, FileIdentity id, Supplier<String> hash) {
         // A content-hash match only means "same bytes" — it is trusted only when the note's own file is gone
         // from disk (a rename). Otherwise opening a copy of an annotated file stole its notes; see PathKeys.
         return PathKeys.findKeyByIdentity(map, id, hash, path -> {
             try {
-                return !path.isBlank() && java.nio.file.Files.exists(java.nio.file.Path.of(path));
+                return !path.isBlank() && Files.exists(Path.of(path));
             } catch (RuntimeException e) {
                 return false; // an unparseable stored path can't be an existing file
             }
@@ -810,7 +821,7 @@ final class NotesCoordinator {
             host.setStatus(tr("status.noNotesInFile"));
             return;
         }
-        java.util.UUID id = ns.get(0).id();
+        UUID id = ns.get(0).id();
         confirmDelete(() -> b.getNoteManager().remove(id));
     }
 
@@ -982,9 +993,9 @@ final class NotesCoordinator {
             return;
         }
         // A copy taken here; serialized and written off the FX thread (PERF-01, Pauta 6.2.0).
-        Map<String, List<PersonalNote>> notes = new java.util.LinkedHashMap<>();
+        Map<String, List<PersonalNote>> notes = new LinkedHashMap<>();
         ops.notes().forEach((k, v) -> notes.put(k, List.copyOf(v)));
-        com.editora.perf.OffFx.run(
+        OffFx.run(
                 "notes-export",
                 () -> new ObjectMapper()
                         .enable(SerializationFeature.INDENT_OUTPUT)

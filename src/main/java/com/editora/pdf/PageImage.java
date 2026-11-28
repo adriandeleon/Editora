@@ -1,5 +1,9 @@
 package com.editora.pdf;
 
+import java.util.List;
+
+import com.editora.editor.structured.PreviewSnapshots;
+
 /**
  * A PNG on its way to a page (PDF or print) with what the layout needs to know without decoding it: its
  * size in pixels, how many of them make a logical pixel, and where it may be cut (see
@@ -25,7 +29,7 @@ public record PageImage(byte[] png, ImagePaging.Source source) {
     }
 
     /** The page images of a preview snapshot, chunk for chunk. */
-    public static java.util.List<PageImage> of(com.editora.editor.structured.PreviewSnapshots.Result snapshot) {
+    public static List<PageImage> of(PreviewSnapshots.Result snapshot) {
         return snapshot.images().stream()
                 .map(c -> rows(c.png(), c.scale(), c.cuts(), c.continues()))
                 .toList();

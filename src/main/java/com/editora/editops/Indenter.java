@@ -1,7 +1,9 @@
 package com.editora.editops;
 
+import java.util.Locale;
 import java.util.Set;
 
+import com.editora.text.HtmlElements;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -188,7 +190,7 @@ public final class Indenter {
             }
         }
         if ("python".equals(language)) {
-            return PythonIndent.tabIndent(text, lineStart, unit, tabSize); // what Enter would give (review 2 D103)
+            return PythonIndent.tabIndent(text, lineStart, unit, tabSize); // what Enter would give
         }
         int pos = lineStart;
         int scanned = 0;
@@ -479,7 +481,7 @@ public final class Indenter {
         if (style == Style.PY && (typed == ':' || typed == '\n')) {
             // Python's `else:` / `except:` … lines up with its `if` / `try`. A clause with nothing above it to
             // continue — the first `case` under its `match`, a `try` scrolled out of reach — stays where it is:
-            // the brace languages' "one level out" below would move `case` out to the `match` (review 2 A101).
+            // the brace languages' "one level out" below would move `case` out to the `match`.
             String clause = PythonIndent.clauseIndent(text, caret, tabSize, currentIndent);
             return clause != null ? clause : currentIndent;
         }
@@ -747,7 +749,7 @@ public final class Indenter {
     }
 
     private static boolean isHtml(String language) {
-        return com.editora.text.HtmlElements.isHtmlLanguage(language) || "astro".equals(language);
+        return HtmlElements.isHtmlLanguage(language) || "astro".equals(language);
     }
 
     private static boolean opensBlock(Style style, String before) {
@@ -881,8 +883,7 @@ public final class Indenter {
             while (end < tag.length() && (Character.isLetterOrDigit(tag.charAt(end)) || tag.charAt(end) == '-')) {
                 end++;
             }
-            if (com.editora.text.HtmlElements.VOID.contains(
-                    tag.substring(1, end).toLowerCase(java.util.Locale.ROOT))) {
+            if (HtmlElements.VOID.contains(tag.substring(1, end).toLowerCase(Locale.ROOT))) {
                 return false;
             }
         }
@@ -962,10 +963,10 @@ public final class Indenter {
     /**
      * Languages whose own convention is two spaces: JavaScript and TypeScript (Prettier, the bundled templates and
      * snippets), JSON and YAML. A file of theirs with nothing indented yet — a new one — takes two, not the global
-     * tab size (JS/TS review A109). An EditorConfig {@code indent_size} still wins: it never reaches detection.
+     * tab size. An EditorConfig {@code indent_size} still wins: it never reaches detection.
      */
-    private static final java.util.Set<String> TWO_SPACE_LANGUAGES =
-            java.util.Set.of("javascript", "javascriptreact", "typescript", "typescriptreact", "json", "yaml");
+    private static final Set<String> TWO_SPACE_LANGUAGES =
+            Set.of("javascript", "javascriptreact", "typescript", "typescriptreact", "json", "yaml");
 
     /**
      * A buffer's indent unit: what its text shows ({@link #detectUnit(String, int, String)}), or — when nothing is

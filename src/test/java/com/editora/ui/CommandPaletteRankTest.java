@@ -1,8 +1,13 @@
 package com.editora.ui;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 
+import com.editora.command.Command;
+import com.editora.i18n.Messages;
 import com.editora.search.FuzzyMatch;
 import org.junit.jupiter.api.Test;
 
@@ -21,12 +26,12 @@ class CommandPaletteRankTest {
     /** The palette's ordering: score descending, then shorter title, then alphabetical. */
     private static List<String> ranked(String query, String... titles) {
         record Scored(String title, int score) {}
-        return java.util.Arrays.stream(titles)
+        return Arrays.stream(titles)
                 .map(t -> {
                     FuzzyMatch.Match m = FuzzyMatch.of(t, query);
                     return m == null ? null : new Scored(t, m.score());
                 })
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .sorted(Comparator.comparingInt(Scored::score)
                         .reversed()
                         .thenComparingInt((Scored s) -> s.title().length())
@@ -66,21 +71,21 @@ class CommandPaletteRankTest {
                 List.of("Git: Toggle Blame"), ranked("toggle git", "Git: Toggle Blame", "Git: Commit", "Toggle Fold"));
     }
 
-    private static com.editora.command.Command command(String id, String title) {
-        return com.editora.command.Command.of(id, title, () -> {});
+    private static Command command(String id, String title) {
+        return Command.of(id, title, () -> {});
     }
 
-    private static List<String> titles(String query, com.editora.command.Command... commands) {
+    private static List<String> titles(String query, Command... commands) {
         return CommandPalette.orderedMatches(List.of(commands), query).stream()
-                .map(com.editora.command.Command::title)
+                .map(Command::title)
                 .toList();
     }
 
     @Test
     void aCommandIsFoundByItsNamespaceWhenItsTitleDoesNotCarryIt() {
-        com.editora.command.Command addRow = command("markdown.tableAddRow", "Table: Add Row");
-        com.editora.command.Command bold = command("markdown.bold", "Markdown: Bold");
-        com.editora.command.Command csv = command("csv.align", "CSV: Align Columns");
+        Command addRow = command("markdown.tableAddRow", "Table: Add Row");
+        Command bold = command("markdown.bold", "Markdown: Bold");
+        Command csv = command("csv.align", "CSV: Align Columns");
         assertEquals("markdown", addRow.keywords());
         assertEquals("", bold.keywords(), "the title says it already");
         assertEquals(List.of("Table: Add Row"), titles("markdown table", addRow, csv));
@@ -93,10 +98,9 @@ class CommandPaletteRankTest {
 
     @Test
     void aKeywordMatchRanksBelowEveryTitleMatch() {
-        com.editora.command.Command table = command("markdown.tableAddRow", "Table: Add Row");
-        com.editora.command.Command scattered =
-                command("view.x", "Main Area: Keep Down Window Notes"); // m-a-r-k-d-o-w-n
-        com.editora.command.Command titled = command("markdown.toc", "Markdown: Insert Table of Contents");
+        Command table = command("markdown.tableAddRow", "Table: Add Row");
+        Command scattered = command("view.x", "Main Area: Keep Down Window Notes"); // m-a-r-k-d-o-w-n
+        Command titled = command("markdown.toc", "Markdown: Insert Table of Contents");
         List<String> ranked = titles("markdown", table, scattered, titled);
         assertEquals("Table: Add Row", ranked.get(ranked.size() - 1), ranked.toString());
         assertEquals("Markdown: Insert Table of Contents", ranked.get(0));
@@ -105,88 +109,85 @@ class CommandPaletteRankTest {
                 FuzzyMatch.NO_SCORE, CommandPalette.keywordScore(titled, "markdown"), "no keyword, no second look");
     }
 
-    /** IntelliJ's and VS Code's names find the command, below any title match (fourth review EN4). */
+    /** IntelliJ's and VS Code's names find the command, below any title match. */
     @Test
     void anotherIdesNameFindsTheCommand() {
-        var organize = com.editora.command.Command.of("lsp.organizeImports", () -> {});
-        var actions = com.editora.command.Command.of("lsp.codeActions", () -> {});
-        var context = com.editora.command.Command.of("run.context", () -> {});
-        var all = java.util.List.of(organize, actions, context);
-        assertEquals(java.util.List.of(organize), CommandPalette.orderedMatches(all, "optimize imports"));
-        assertEquals(java.util.List.of(actions), CommandPalette.orderedMatches(all, "show context actions"));
-        assertEquals(java.util.List.of(context), CommandPalette.orderedMatches(all, "run context configuration"));
+        var organize = Command.of("lsp.organizeImports", () -> {});
+        var actions = Command.of("lsp.codeActions", () -> {});
+        var context = Command.of("run.context", () -> {});
+        var all = List.of(organize, actions, context);
+        assertEquals(List.of(organize), CommandPalette.orderedMatches(all, "optimize imports"));
+        assertEquals(List.of(actions), CommandPalette.orderedMatches(all, "show context actions"));
+        assertEquals(List.of(context), CommandPalette.orderedMatches(all, "run context configuration"));
         assertEquals(
-                com.editora.search.FuzzyMatch.NO_SCORE,
+                FuzzyMatch.NO_SCORE,
                 CommandPalette.otherIdeScore(organize, "ports"),
                 "the first word must begin a word of the name");
     }
 
-    /** "pyright" finds the Python commands: Pyright's own command names, and the install's title (Python review 2, C109). */
+    /** "pyright" finds the Python commands: Pyright's own command names, and the install's title. */
     @Test
     void pyrightFindsThePythonCommands() {
-        com.editora.i18n.Messages.init("en");
-        var organize = com.editora.command.Command.of("lsp.organizeImports", () -> {});
-        var restart = com.editora.command.Command.of("lsp.restartServers", () -> {});
-        var install = com.editora.command.Command.of("install.pythonSupport", () -> {});
-        var hover = com.editora.command.Command.of("lsp.hover", () -> {});
-        var found = CommandPalette.orderedMatches(java.util.List.of(organize, restart, install, hover), "pyright");
-        assertEquals(java.util.Set.of(organize, restart, install), java.util.Set.copyOf(found));
+        Messages.init("en");
+        var organize = Command.of("lsp.organizeImports", () -> {});
+        var restart = Command.of("lsp.restartServers", () -> {});
+        var install = Command.of("install.pythonSupport", () -> {});
+        var hover = Command.of("lsp.hover", () -> {});
+        var found = CommandPalette.orderedMatches(List.of(organize, restart, install, hover), "pyright");
+        assertEquals(Set.of(organize, restart, install), Set.copyOf(found));
     }
 
-    /** The whole of another IDE's name leads fuzzy title matches: "go to test" is Related File (sixth review ES1). */
+    /** The whole of another IDE's name leads fuzzy title matches: "go to test" is Related File. */
     @Test
     void anotherIdesWholeNameLeadsFuzzyTitles() {
-        var related = com.editora.command.Command.of("nav.relatedFile", () -> {});
-        var goSupport = com.editora.command.Command.of("view.toggleGoSupport", () -> {});
-        var definition = com.editora.command.Command.of("lsp.gotoDefinition", () -> {});
-        var all = java.util.List.of(goSupport, definition, related);
+        var related = Command.of("nav.relatedFile", () -> {});
+        var goSupport = Command.of("view.toggleGoSupport", () -> {});
+        var definition = Command.of("lsp.gotoDefinition", () -> {});
+        var all = List.of(goSupport, definition, related);
         assertEquals(related, CommandPalette.orderedMatches(all, "go to test").get(0));
         assertEquals(related, CommandPalette.orderedMatches(all, "Go to Test").get(0));
         assertEquals(definition, CommandPalette.orderedMatches(all, "go to def").get(0), "a title still leads its own");
     }
 
-    /** A command's own title, typed, still leads another command's alias (seventh review ER4). */
+    /** A command's own title, typed, still leads another command's alias. */
     @Test
     void anExactTitleLeadsAnotherCommandsAlias() {
-        var definition = com.editora.command.Command.of("lsp.gotoDefinition", () -> {});
-        var declaration = com.editora.command.Command.of("lsp.gotoDeclaration", () -> {});
+        var definition = Command.of("lsp.gotoDefinition", () -> {});
+        var declaration = Command.of("lsp.gotoDeclaration", () -> {});
         assertEquals(
                 declaration,
-                CommandPalette.orderedMatches(java.util.List.of(definition, declaration), "go to declaration")
+                CommandPalette.orderedMatches(List.of(definition, declaration), "go to declaration")
                         .get(0));
     }
 
-    /** One word is no phrase: "rename" is still Rename Symbol, not the terminal's Rename Tab (eighth review EQ3). */
+    /** One word is no phrase: "rename" is still Rename Symbol, not the terminal's Rename Tab. */
     @Test
     void oneWordGetsNoTitleBoost() {
-        var symbol = com.editora.command.Command.of("lsp.rename", () -> {});
-        var tab = com.editora.command.Command.of("terminal.rename", () -> {});
+        var symbol = Command.of("lsp.rename", () -> {});
+        var tab = Command.of("terminal.rename", () -> {});
         assertEquals(
-                com.editora.search.FuzzyMatch.NO_SCORE,
+                FuzzyMatch.NO_SCORE,
                 CommandPalette.titlePhraseScore(tab, "rename"),
                 "Rename Tab gets no title boost from one word");
-        List<com.editora.command.Command> ranked = CommandPalette.orderedMatches(List.of(tab, symbol), "rename");
+        List<Command> ranked = CommandPalette.orderedMatches(List.of(tab, symbol), "rename");
         assertTrue(ranked.indexOf(symbol) >= 0 && ranked.indexOf(tab) >= 0);
         assertTrue(
-                CommandPalette.titlePhraseScore(
-                                com.editora.command.Command.of("lsp.gotoDeclaration", () -> {}), "go to declaration")
-                        != com.editora.search.FuzzyMatch.NO_SCORE,
+                CommandPalette.titlePhraseScore(Command.of("lsp.gotoDeclaration", () -> {}), "go to declaration")
+                        != FuzzyMatch.NO_SCORE,
                 "a phrase still does");
     }
 
-    /** One word that is a whole title still leads: "project" opens the Project tool window (ninth review EP4). */
+    /** One word that is a whole title still leads: "project" opens the Project tool window. */
     @Test
     void aWholeOneWordTitleLeads() {
-        var project = com.editora.command.Command.of("tool.project", () -> {});
-        var lein = com.editora.command.Command.of("lein.refresh", () -> {});
-        assertTrue(
-                CommandPalette.titlePhraseScore(project, "project") != com.editora.search.FuzzyMatch.NO_SCORE,
-                project.title());
+        var project = Command.of("tool.project", () -> {});
+        var lein = Command.of("lein.refresh", () -> {});
+        assertTrue(CommandPalette.titlePhraseScore(project, "project") != FuzzyMatch.NO_SCORE, project.title());
         assertEquals(
                 project,
                 CommandPalette.orderedMatches(List.of(lein, project), "project").get(0));
-        var terminal = com.editora.command.Command.of("tool.terminal", () -> {});
-        var find = com.editora.command.Command.of("terminal.find", () -> {});
+        var terminal = Command.of("tool.terminal", () -> {});
+        var find = Command.of("terminal.find", () -> {});
         assertEquals(
                 terminal,
                 CommandPalette.orderedMatches(List.of(find, terminal), "terminal")

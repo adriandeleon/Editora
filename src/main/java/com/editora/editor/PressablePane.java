@@ -1,9 +1,10 @@
 package com.editora.editor;
 
 import javafx.scene.AccessibleAction;
+import javafx.scene.layout.StackPane;
 
 /** {@link Pressable} as a stacked slot ({@code StackPane}): a button to the keyboard and to a screen reader. */
-public class PressablePane extends javafx.scene.layout.StackPane implements Pressable.Owner {
+public class PressablePane extends StackPane implements Pressable.Owner {
 
     private Runnable action;
 

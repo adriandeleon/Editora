@@ -5,14 +5,18 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import javafx.animation.PauseTransition;
+import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
+import javafx.scene.control.IndexRange;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.util.Duration;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -75,8 +79,7 @@ public final class DebugHover {
             }
             try {
                 var hit = a.hit(e.getX(), e.getY());
-                var pos = a.offsetToPosition(
-                        hit.getInsertionIndex(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
+                var pos = a.offsetToPosition(hit.getInsertionIndex(), TwoDimensional.Bias.Forward);
                 String expression = expressionAt(a, pos.getMajor(), pos.getMinor());
                 if (expression == null) {
                     leave();
@@ -103,7 +106,7 @@ public final class DebugHover {
         });
         a.addEventHandler(MouseEvent.MOUSE_CLICKED, e -> {
             if (quickClick(
-                            e.getButton() == javafx.scene.input.MouseButton.PRIMARY,
+                            e.getButton() == MouseButton.PRIMARY,
                             e.isAltDown(),
                             e.isControlDown() || e.isMetaDown() || e.isShiftDown(),
                             e.isStillSincePress(),
@@ -130,7 +133,7 @@ public final class DebugHover {
         }
         try {
             int offset = a.hit(x, y).getInsertionIndex();
-            javafx.scene.control.IndexRange sel = pressedSelection != null ? pressedSelection : a.getSelection();
+            IndexRange sel = pressedSelection != null ? pressedSelection : a.getSelection();
             String selected = pressedSelection != null ? pressedText : a.getSelectedText();
             pressedSelection = null;
             String expression = quickExpression(a, offset, sel, selected);
@@ -161,7 +164,7 @@ public final class DebugHover {
         if (shown == null || expression == null) {
             return false;
         }
-        Bounds b = a.getCaretBounds().orElse(new javafx.geometry.BoundingBox(0, 0, 0, 0));
+        Bounds b = a.getCaretBounds().orElse(new BoundingBox(0, 0, 0, 0));
         hide();
         word = expression;
         shown.showEvaluated(a, expression, b.getMinX(), b.getMaxY() + UiZoom.px(2));
@@ -169,8 +172,7 @@ public final class DebugHover {
     }
 
     /** The selection when {@code offset} is in it (one line, not blank), else the expression at {@code offset}. */
-    static @Nullable String quickExpression(
-            CodeArea a, int offset, javafx.scene.control.IndexRange sel, @Nullable String selected) {
+    static @Nullable String quickExpression(CodeArea a, int offset, IndexRange sel, @Nullable String selected) {
         if (sel.getLength() > 0
                 && offset >= sel.getStart()
                 && offset <= sel.getEnd()
@@ -178,7 +180,7 @@ public final class DebugHover {
                 && !selected.isBlank()) {
             return selected.strip();
         }
-        var pos = a.offsetToPosition(offset, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
+        var pos = a.offsetToPosition(offset, TwoDimensional.Bias.Forward);
         String line = a.getParagraph(pos.getMajor()).getText();
         int col = pos.getMinor();
         if (!isCode(a.getStyleAtPosition(pos.getMajor(), Math.min(line.length(), col + 1)))) {

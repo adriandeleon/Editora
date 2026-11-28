@@ -2,12 +2,23 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiFunction;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.LspTestHooks;
+import com.google.gson.Gson;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import org.eclipse.lsp4j.DocumentSymbol;
+import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.TypeHierarchyItem;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
@@ -22,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Go to Super Method through the coordinator (seventh review BR1/BR2): the caret anywhere in a method asks jdtls about
+ * Go to Super Method through the coordinator: the caret anywhere in a method asks jdtls about
  * that method from its name, a type goes to its supertypes, and nothing found is said.
  */
 @Tag("fx")
@@ -50,7 +61,7 @@ class LspSuperMethodFxTest {
         return new Range(new Position(line, from), new Position(line, to));
     }
 
-    private static List<Either<org.eclipse.lsp4j.SymbolInformation, DocumentSymbol>> outline() {
+    private static List<Either<SymbolInformation, DocumentSymbol>> outline() {
         DocumentSymbol go = new DocumentSymbol("go()", SymbolKind.Method, range(1, 4, 3), range(1, 9, 11));
         go.setRange(new Range(new Position(1, 4), new Position(3, 5)));
         DocumentSymbol a = new DocumentSymbol("A", SymbolKind.Class, range(0, 0, 1), range(0, 6, 7));
@@ -64,13 +75,13 @@ class LspSuperMethodFxTest {
         Path base = Files.writeString(root.resolve("Base.java"), "class Base {\n    void go() {}\n}\n");
         EditorBuffer b = fx.open("A.java", SOURCE);
         fx.server().documentSymbolResponse = outline();
-        List<Object> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Object> asked = new CopyOnWriteArrayList<>();
         fx.server().rawHandler = raw -> {
             if (!raw.method().equals("java/findLinks")) {
                 return null;
             }
             asked.add(raw.params());
-            return com.google.gson.JsonParser.parseString("[{\"uri\":\"" + base.toUri()
+            return JsonParser.parseString("[{\"uri\":\"" + base.toUri()
                     + "\",\"range\":{\"start\":{\"line\":1,\"character\":9},\"end\":{\"line\":1,\"character\":11}}}]");
         };
         fx.caret(b, 2, 12); // in the body
@@ -78,7 +89,7 @@ class LspSuperMethodFxTest {
         fx.settle();
 
         assertEquals(1, asked.size());
-        assertTrue(new com.google.gson.Gson().toJson(asked.get(0)).contains("\"line\":1"), "from the name line");
+        assertTrue(new Gson().toJson(asked.get(0)).contains("\"line\":1"), "from the name line");
         assertEquals(List.of(new LspCoordinatorFixture.Jump(base, 1, 9)), fx.ops.jumps);
     }
 
@@ -107,11 +118,11 @@ class LspSuperMethodFxTest {
                         new Position(start, 0),
                         new Position(end, 200)), // to its line's end (BL3: an end column counts)
                 range(nameLine, nameCol, nameCol + 1));
-        s.setChildren(new java.util.ArrayList<>());
+        s.setChildren(new ArrayList<>());
         return s;
     }
 
-    /** On a method's @Override line the method is asked about, not its class (eighth review BQ1). */
+    /** On a method's @Override line the method is asked about, not its class. */
     @Test
     void anOverrideLineIsTheMethods() throws Exception {
         Path base = Files.writeString(root.resolve("Base.java"), "class Base {\n    void go() {}\n}\n");
@@ -120,21 +131,21 @@ class LspSuperMethodFxTest {
         DocumentSymbol a = member("A", SymbolKind.Class, 0, 4, 0, 6);
         a.getChildren().add(member("go()", SymbolKind.Method, 1, 3, 2, 9));
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
-        List<Object> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Object> asked = new CopyOnWriteArrayList<>();
         fx.server().rawHandler = raw -> {
             asked.add(raw.params());
-            return com.google.gson.JsonParser.parseString("[{\"uri\":\"" + base.toUri()
+            return JsonParser.parseString("[{\"uri\":\"" + base.toUri()
                     + "\",\"range\":{\"start\":{\"line\":1,\"character\":9},\"end\":{\"line\":1,\"character\":11}}}]");
         };
         fx.caret(b, 1, 6); // on @Override
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
 
-        assertTrue(new com.google.gson.Gson().toJson(asked).contains("\"line\":2"), "from the method's name: " + asked);
+        assertTrue(new Gson().toJson(asked).contains("\"line\":2"), "from the method's name: " + asked);
         assertEquals(List.of(new LspCoordinatorFixture.Jump(base, 1, 9)), fx.ops.jumps);
     }
 
-    /** In a lambda, Go to Definition on its arrow: the functional interface's method (eighth review BQ2). */
+    /** In a lambda, Go to Definition on its arrow: the functional interface's method. */
     @Test
     void aLambdaGoesToItsFunctionalMethod() throws Exception {
         Path runnable = Files.writeString(root.resolve("Task.java"), "interface Task {\n    void run();\n}\n");
@@ -143,8 +154,7 @@ class LspSuperMethodFxTest {
         DocumentSymbol a = member("A", SymbolKind.Class, 0, 4, 0, 6);
         a.getChildren().add(member("go()", SymbolKind.Method, 1, 3, 1, 9));
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
-        fx.server().definitionResponse =
-                List.of(new org.eclipse.lsp4j.Location(runnable.toUri().toString(), range(1, 9, 12)));
+        fx.server().definitionResponse = List.of(new Location(runnable.toUri().toString(), range(1, 9, 12)));
         fx.caret(b, 2, 30); // in the lambda's body
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -155,7 +165,7 @@ class LspSuperMethodFxTest {
         assertEquals(List.of(new LspCoordinatorFixture.Jump(runnable, 1, 9)), fx.ops.jumps);
     }
 
-    /** A constructor goes to the super constructor its super(...) calls (eighth review BR2). */
+    /** A constructor goes to the super constructor its super(...) calls. */
     @Test
     void aConstructorGoesToTheSuperConstructorItCalls() throws Exception {
         Path base = Files.writeString(root.resolve("Base.java"), "class Base {\n    Base(String s) {}\n}\n");
@@ -164,8 +174,7 @@ class LspSuperMethodFxTest {
         DocumentSymbol a = member("A", SymbolKind.Class, 0, 4, 0, 6);
         a.getChildren().add(member("A()", SymbolKind.Constructor, 1, 3, 1, 4));
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
-        fx.server().definitionResponse =
-                List.of(new org.eclipse.lsp4j.Location(base.toUri().toString(), range(1, 4, 8)));
+        fx.server().definitionResponse = List.of(new Location(base.toUri().toString(), range(1, 4, 8)));
         fx.caret(b, 1, 5);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -178,7 +187,7 @@ class LspSuperMethodFxTest {
 
     /**
      * An interface's default method goes to the method it overrides in a superinterface, found up the type hierarchy:
-     * jdtls's findLinks answers nothing there (eighth review BR2).
+     * jdtls's findLinks answers nothing there.
      */
     @Test
     void anInterfaceMethodIsFoundUpTheHierarchy() throws Exception {
@@ -191,16 +200,14 @@ class LspSuperMethodFxTest {
         fx.server().documentSymbolResponse = List.of(Either.forRight(named));
         DocumentSymbol shapeType = member("Shape", SymbolKind.Interface, 0, 2, 0, 10);
         shapeType.getChildren().add(member("label()", SymbolKind.Method, 1, 1, 1, 11));
-        fx.server()
-                .documentSymbolByUri
-                .put(com.editora.lsp.LspTestHooks.uri(shape), List.of(Either.forRight(shapeType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(shape), List.of(Either.forRight(shapeType)));
         String uri = root.resolve("Named.java").toUri().toString();
         fx.server().typeHierarchyResponse =
                 List.of(new TypeHierarchyItem("Named", SymbolKind.Interface, uri, range(0, 0, 1), range(0, 10, 15)));
         fx.server().supertypesResponse = List.of(new TypeHierarchyItem(
                 "Shape", SymbolKind.Interface, shape.toUri().toString(), range(0, 0, 1), range(0, 10, 15)));
         fx.server().supertypesByName.put("Shape", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]"); // findLinks: nothing
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]"); // findLinks: nothing
         fx.caret(b, 2, 10);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -210,7 +217,7 @@ class LspSuperMethodFxTest {
 
     /**
      * A class's method marked {@code @Override} is looked for up the hierarchy when findLinks answers nothing, as for an
-     * inner class of a generic class; a type variable named {@code Item} matches String (tenth review EO1).
+     * inner class of a generic class; a type variable named {@code Item} matches String.
      */
     @Test
     void anOverrideFindLinksMissesIsFoundUpTheHierarchy() throws Exception {
@@ -224,16 +231,14 @@ class LspSuperMethodFxTest {
         fx.server().documentSymbolResponse = List.of(Either.forRight(strStore));
         DocumentSymbol storeType = member("Store<Item>", SymbolKind.Interface, 0, 2, 0, 10);
         storeType.getChildren().add(member("add(Item)", SymbolKind.Method, 1, 1, 1, 9));
-        fx.server()
-                .documentSymbolByUri
-                .put(com.editora.lsp.LspTestHooks.uri(store), List.of(Either.forRight(storeType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(store), List.of(Either.forRight(storeType)));
         String uri = root.resolve("StrStore.java").toUri().toString();
         fx.server().typeHierarchyResponse =
                 List.of(new TypeHierarchyItem("StrStore", SymbolKind.Class, uri, range(0, 0, 1), range(0, 6, 14)));
         fx.server().supertypesResponse = List.of(new TypeHierarchyItem(
                 "Store", SymbolKind.Interface, store.toUri().toString(), range(0, 0, 1), range(0, 10, 15)));
         fx.server().supertypesByName.put("Store", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]"); // findLinks: nothing
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]"); // findLinks: nothing
         fx.caret(b, 3, 10);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -243,7 +248,7 @@ class LspSuperMethodFxTest {
 
     /**
      * From a library tab a target in another library class opens: the request's check compared the project file the
-     * tab is served through with the tab's own path, none, and dropped every such target (eighth review BQ3).
+     * tab is served through with the tab's own path, none, and dropped every such target.
      */
     @Test
     void aLibraryTargetOpensFromALibraryTab() throws Exception {
@@ -257,17 +262,16 @@ class LspSuperMethodFxTest {
             fx.host.active = library;
             return library;
         };
-        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> asked = new CopyOnWriteArrayList<>();
         fx.server().rawHandler = raw -> {
             asked.add(raw.method());
             if (raw.method().equals("java/classFileContents")) {
-                return new com.google.gson.JsonPrimitive(
-                        "class X {\n    public boolean add(Object o) { return true; }\n}\n");
+                return new JsonPrimitive("class X {\n    public boolean add(Object o) { return true; }\n}\n");
             }
-            return com.google.gson.JsonParser.parseString("[{\"uri\":\"" + abstractList
+            return JsonParser.parseString("[{\"uri\":\"" + abstractList
                     + "\",\"range\":{\"start\":{\"line\":1,\"character\":4},\"end\":{\"line\":1,\"character\":7}}}]");
         };
-        fx.server().definitionResponse = List.of(new org.eclipse.lsp4j.Location(list, range(1, 19, 22)));
+        fx.server().definitionResponse = List.of(new Location(list, range(1, 19, 22)));
         fx.caret(b, 2, 12);
         fx.run(() -> fx.coordinator.gotoDefinition());
         fx.settle();
@@ -280,7 +284,7 @@ class LspSuperMethodFxTest {
         assertEquals(2, fx.ops.readOnlyDocs.size(), "AbstractList opened from ArrayList's tab: " + asked);
     }
 
-    /** A constructor with no super(...) call goes to the superclass's no-argument constructor (eighth review BR2). */
+    /** A constructor with no super(...) call goes to the superclass's no-argument constructor. */
     @Test
     void anImplicitSuperCallGoesToTheNoArgumentConstructor() throws Exception {
         Path base =
@@ -293,7 +297,7 @@ class LspSuperMethodFxTest {
         DocumentSymbol baseType = member("Base", SymbolKind.Class, 0, 3, 0, 6);
         baseType.getChildren().add(member("Base(int)", SymbolKind.Constructor, 1, 1, 1, 4));
         baseType.getChildren().add(member("Base()", SymbolKind.Constructor, 2, 2, 2, 4));
-        fx.server().documentSymbolByUri.put(com.editora.lsp.LspTestHooks.uri(base), List.of(Either.forRight(baseType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(base), List.of(Either.forRight(baseType)));
         String uri = root.resolve("A.java").toUri().toString();
         fx.server().typeHierarchyResponse =
                 List.of(new TypeHierarchyItem("A", SymbolKind.Class, uri, range(0, 0, 1), range(0, 6, 7)));
@@ -306,7 +310,7 @@ class LspSuperMethodFxTest {
         assertEquals(List.of(new LspCoordinatorFixture.Jump(base, 2, 4)), fx.ops.jumps, "Base(), not Base(int)");
     }
 
-    /** On an anonymous class itself, the type it instantiates (eighth review BQ2). */
+    /** On an anonymous class itself, the type it instantiates. */
     @Test
     void onAnAnonymousClassItGoesToTheTypeItMakes() throws Exception {
         Path task = Files.writeString(root.resolve("Task.java"), "interface Task {\n    void run();\n}\n");
@@ -329,7 +333,7 @@ class LspSuperMethodFxTest {
         assertEquals(List.of(new LspCoordinatorFixture.Jump(task, 0, 10)), fx.ops.jumps);
     }
 
-    /** A static or private method overrides nothing: no jump to a same-named one (ninth review DP1). */
+    /** A static or private method overrides nothing: no jump to a same-named one. */
     @Test
     void aStaticMethodHasNoSuperMethod() throws Exception {
         String source = "class A extends Base {\n    static void util() {\n        int x = 1;\n    }\n}\n";
@@ -337,10 +341,10 @@ class LspSuperMethodFxTest {
         DocumentSymbol a = member("A", SymbolKind.Class, 0, 4, 0, 6);
         a.getChildren().add(member("util()", SymbolKind.Method, 1, 3, 1, 16));
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
-        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> asked = new CopyOnWriteArrayList<>();
         fx.server().rawHandler = raw -> {
             asked.add(raw.method());
-            return com.google.gson.JsonParser.parseString("[]");
+            return JsonParser.parseString("[]");
         };
         fx.caret(b, 2, 10);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
@@ -350,7 +354,7 @@ class LspSuperMethodFxTest {
         assertTrue(asked.isEmpty(), "not asked: " + asked);
     }
 
-    /** A lambda held by a field goes to its functional interface's method (ninth review DP2). */
+    /** A lambda held by a field goes to its functional interface's method. */
     @Test
     void aFieldsLambdaGoesToItsFunctionalMethod() throws Exception {
         Path task = Files.writeString(root.resolve("Task.java"), "interface Task {\n    void run();\n}\n");
@@ -359,8 +363,7 @@ class LspSuperMethodFxTest {
         DocumentSymbol a = member("A", SymbolKind.Class, 0, 4, 0, 6);
         a.getChildren().add(member("t", SymbolKind.Field, 1, 3, 1, 15));
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
-        fx.server().definitionResponse =
-                List.of(new org.eclipse.lsp4j.Location(task.toUri().toString(), range(1, 9, 12)));
+        fx.server().definitionResponse = List.of(new Location(task.toUri().toString(), range(1, 9, 12)));
         fx.caret(b, 2, 12);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -371,7 +374,7 @@ class LspSuperMethodFxTest {
         assertEquals(List.of(new LspCoordinatorFixture.Jump(task, 1, 9)), fx.ops.jumps);
     }
 
-    /** A constructor chained with this(...) goes on to the super constructor the chain reaches (ninth review BP3). */
+    /** A constructor chained with this(...) goes on to the super constructor the chain reaches. */
     @Test
     void aChainedConstructorFollowsThisToSuper() throws Exception {
         Path base = Files.writeString(root.resolve("Base.java"), "class Base {\n    Base(int x) {}\n}\n");
@@ -384,8 +387,8 @@ class LspSuperMethodFxTest {
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
         String self = root.resolve("A.java").toUri().toString();
         fx.server().definitionHandler = params -> params.getPosition().getLine() == 2
-                ? List.of(new org.eclipse.lsp4j.Location(self, range(4, 4, 5))) // this(1) → A(int)
-                : List.of(new org.eclipse.lsp4j.Location(base.toUri().toString(), range(1, 4, 8))); // super(x)
+                ? List.of(new Location(self, range(4, 4, 5))) // this(1) → A(int)
+                : List.of(new Location(base.toUri().toString(), range(1, 4, 8))); // super(x)
         fx.caret(b, 2, 9);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -395,7 +398,7 @@ class LspSuperMethodFxTest {
 
     /**
      * Of two super methods where one's type extends the other's, the more specific one alone: Sub.label goes to
-     * Named.label, not Priced.label too (ninth review EP3).
+     * Named.label, not Priced.label too.
      */
     @Test
     void aSuperMethodAnotherOverridesIsDropped() throws Exception {
@@ -414,14 +417,12 @@ class LspSuperMethodFxTest {
             DocumentSymbol t =
                     member(type.getFileName().toString().replace(".java", ""), SymbolKind.Interface, 0, 2, 0, 10);
             t.getChildren().add(member("label()", SymbolKind.Method, 1, 1, 1, 11));
-            fx.server().documentSymbolByUri.put(com.editora.lsp.LspTestHooks.uri(type), List.of(Either.forRight(t)));
+            fx.server().documentSymbolByUri.put(LspTestHooks.uri(type), List.of(Either.forRight(t)));
         }
         fx.server()
                 .documentSymbolByUri
-                .put(
-                        com.editora.lsp.LspTestHooks.uri(base),
-                        List.of(Either.forRight(member("Base", SymbolKind.Class, 0, 1, 0, 15))));
-        java.util.function.BiFunction<String, Path, TypeHierarchyItem> item = (name, file) -> new TypeHierarchyItem(
+                .put(LspTestHooks.uri(base), List.of(Either.forRight(member("Base", SymbolKind.Class, 0, 1, 0, 15))));
+        BiFunction<String, Path, TypeHierarchyItem> item = (name, file) -> new TypeHierarchyItem(
                 name,
                 name.equals("Base") || name.equals("Sub") ? SymbolKind.Class : SymbolKind.Interface,
                 file.toUri().toString(),
@@ -432,7 +433,7 @@ class LspSuperMethodFxTest {
         fx.server().supertypesByName.put("Base", List.of(item.apply("Priced", priced)));
         fx.server().supertypesByName.put("Named", List.of(item.apply("Priced", priced)));
         fx.server().supertypesByName.put("Priced", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[{\"uri\":\"" + priced.toUri()
+        fx.server().rawHandler = raw -> JsonParser.parseString("[{\"uri\":\"" + priced.toUri()
                 + "\",\"range\":{\"start\":{\"line\":1,\"character\":11},\"end\":{\"line\":1,\"character\":16}}}]");
         fx.caret(b, 2, 10);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
@@ -454,16 +455,16 @@ class LspSuperMethodFxTest {
                 + "                go();\n            }\n        };\n    }\n}\n";
         EditorBuffer b = fx.open("A.java", source);
         fx.server().documentSymbolResponse = List.of(Either.forRight(member("A", SymbolKind.Class, 0, 8, 0, 6)));
-        List<Object> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Object> asked = new CopyOnWriteArrayList<>();
         fx.server().rawHandler = raw -> {
             asked.add(raw.params());
-            return com.google.gson.JsonParser.parseString(link(task, 1, 9));
+            return JsonParser.parseString(link(task, 1, 9));
         };
         fx.caret(b, 4, 16);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
 
-        assertTrue(new com.google.gson.Gson().toJson(asked).contains("\"line\":3"), "from run's name: " + asked);
+        assertTrue(new Gson().toJson(asked).contains("\"line\":3"), "from run's name: " + asked);
         assertEquals(List.of(new LspCoordinatorFixture.Jump(task, 1, 9)), fx.ops.jumps);
     }
 
@@ -474,8 +475,7 @@ class LspSuperMethodFxTest {
         String source = "class A {\n    static {\n        Task t = () -> {\n            go();\n        };\n    }\n}\n";
         EditorBuffer b = fx.open("A.java", source);
         fx.server().documentSymbolResponse = List.of(Either.forRight(member("A", SymbolKind.Class, 0, 6, 0, 6)));
-        fx.server().definitionResponse =
-                List.of(new org.eclipse.lsp4j.Location(task.toUri().toString(), range(1, 9, 12)));
+        fx.server().definitionResponse = List.of(new Location(task.toUri().toString(), range(1, 9, 12)));
         fx.caret(b, 3, 12);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -483,7 +483,7 @@ class LspSuperMethodFxTest {
         assertEquals(List.of(new LspCoordinatorFixture.Jump(task, 1, 9)), fx.ops.jumps);
     }
 
-    /** On an enum constant's own body, outside its methods, the enum (ninth review DP2). */
+    /** On an enum constant's own body, outside its methods, the enum. */
     @Test
     void anEnumConstantsBodyGoesToItsEnum() throws Exception {
         String source = "enum Ops {\n    PLUS {\n        int n;\n        int apply() { return 1; }\n    };\n"
@@ -515,7 +515,7 @@ class LspSuperMethodFxTest {
         fx.server().documentSymbolResponse = List.of(Either.forRight(sub));
         DocumentSymbol n = member("Named", SymbolKind.Interface, 0, 2, 0, 10);
         n.getChildren().add(member("label()", SymbolKind.Method, 1, 1, 1, 11));
-        fx.server().documentSymbolByUri.put(com.editora.lsp.LspTestHooks.uri(named), List.of(Either.forRight(n)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(named), List.of(Either.forRight(n)));
         String uri = root.resolve("Sub.java").toUri().toString();
         fx.server().typeHierarchyResponse =
                 List.of(new TypeHierarchyItem("Sub", SymbolKind.Interface, uri, range(0, 0, 1), range(0, 10, 13)));
@@ -538,19 +538,18 @@ class LspSuperMethodFxTest {
                                         range(0, 10, 15))));
         fx.server().supertypesByName.put("Named", List.of());
         // findLinks takes a moment: its answer comes when the test gives it, once the walk has said it is looking
-        java.util.concurrent.CompletableFuture<Object> answer = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<Object> answer = new CompletableFuture<>();
         fx.server().rawHandler = raw -> answer;
         fx.caret(b, 2, 10);
         try {
             fx.run(() -> fx.coordinator.gotoSuperMethod());
             OnFx.holdsWithin(
-                    () -> fx.host.statuses.contains(tr("status.lsp.superMethodSearching")),
-                    java.time.Duration.ofSeconds(10));
+                    () -> fx.host.statuses.contains(tr("status.lsp.superMethodSearching")), Duration.ofSeconds(10));
             assertTrue(fx.host.statuses.contains(tr("status.lsp.superMethodSearching")), fx.host.statuses.toString());
         } finally {
-            answer.complete(com.google.gson.JsonParser.parseString("[]"));
+            answer.complete(JsonParser.parseString("[]"));
         }
-        OnFx.holdsWithin(() -> !fx.ops.jumps.isEmpty(), java.time.Duration.ofSeconds(10));
+        OnFx.holdsWithin(() -> !fx.ops.jumps.isEmpty(), Duration.ofSeconds(10));
         fx.settle();
         assertEquals(List.of(new LspCoordinatorFixture.Jump(named, 1, 11)), fx.ops.jumps);
         assertTrue(
@@ -567,7 +566,7 @@ class LspSuperMethodFxTest {
         fx.server().failEverything = true; // the outline and findLinks both fail
         fx.caret(b, 2, 12);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
-        OnFx.holdsWithin(() -> fx.host.lastError() != null, java.time.Duration.ofSeconds(10));
+        OnFx.holdsWithin(() -> fx.host.lastError() != null, Duration.ofSeconds(10));
         fx.settle();
         assertTrue(fx.host.lastError() != null, fx.host.statuses.toString());
         assertTrue(fx.ops.jumps.isEmpty());
@@ -609,7 +608,7 @@ class LspSuperMethodFxTest {
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
         DocumentSymbol baseType = member("Base", SymbolKind.Class, 0, 2, 0, 6);
         baseType.getChildren().add(member("Base()", SymbolKind.Constructor, 1, 1, 1, 4));
-        fx.server().documentSymbolByUri.put(com.editora.lsp.LspTestHooks.uri(base), List.of(Either.forRight(baseType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(base), List.of(Either.forRight(baseType)));
         String uri = root.resolve("A.java").toUri().toString();
         fx.server().typeHierarchyResponse =
                 List.of(new TypeHierarchyItem("A", SymbolKind.Class, uri, range(0, 0, 1), range(0, 6, 7)));
@@ -627,7 +626,7 @@ class LspSuperMethodFxTest {
     void nothingFoundIsSaid() throws Exception {
         EditorBuffer b = fx.open("A.java", SOURCE);
         fx.server().documentSymbolResponse = outline();
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]");
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]");
         fx.caret(b, 2, 12);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -649,9 +648,7 @@ class LspSuperMethodFxTest {
         fx.server().documentSymbolResponse = List.of(Either.forRight(strStore));
         DocumentSymbol storeType = member("Store<T>", SymbolKind.Interface, 0, 2, 0, 10);
         storeType.getChildren().add(member("save(T)", SymbolKind.Method, 1, 1, 1, 9));
-        fx.server()
-                .documentSymbolByUri
-                .put(com.editora.lsp.LspTestHooks.uri(store), List.of(Either.forRight(storeType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(store), List.of(Either.forRight(storeType)));
         String uri = root.resolve("StrStore.java").toUri().toString();
         fx.server().typeHierarchyResponse =
                 List.of(new TypeHierarchyItem("StrStore", SymbolKind.Interface, uri, range(0, 0, 1), range(0, 10, 18)));
@@ -666,7 +663,7 @@ class LspSuperMethodFxTest {
                                 range(0, 0, 1),
                                 range(0, 10, 15))));
         fx.server().supertypesByName.put("Store", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]");
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]");
 
         fx.caret(b, 1, 10);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
@@ -682,7 +679,7 @@ class LspSuperMethodFxTest {
 
     /**
      * jdtls prepares the hierarchy of {@code new java.util.Comparator<>()} at the anonymous class itself: the walk
-     * starts above it, and never lands on the method asked about (tenth review AO2).
+     * starts above it, and never lands on the method asked about.
      */
     @Test
     void anAnonymousClassNeverGoesToItself() throws Exception {
@@ -701,9 +698,7 @@ class LspSuperMethodFxTest {
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
         DocumentSymbol comparatorType = member("Comparator<T>", SymbolKind.Interface, 0, 2, 0, 10);
         comparatorType.getChildren().add(member("compare(T, T)", SymbolKind.Method, 1, 1, 1, 8));
-        fx.server()
-                .documentSymbolByUri
-                .put(com.editora.lsp.LspTestHooks.uri(comparator), List.of(Either.forRight(comparatorType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(comparator), List.of(Either.forRight(comparatorType)));
         String uri = root.resolve("A.java").toUri().toString();
         fx.server().typeHierarchyResponse = List.of(new TypeHierarchyItem(
                 "new Comparator<>() {...}", SymbolKind.Class, uri, range(2, 0, 1), range(2, 34, 44)));
@@ -718,7 +713,7 @@ class LspSuperMethodFxTest {
                                 range(0, 0, 1),
                                 range(0, 10, 20))));
         fx.server().supertypesByName.put("Comparator", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]");
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]");
         fx.caret(b, 4, 16);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -728,7 +723,7 @@ class LspSuperMethodFxTest {
 
     /**
      * An initializer's {@code new Comparator<>()}, which findLinks does not answer for, is walked from the type it
-     * instantiates, bound by the field's type (tenth review BO2).
+     * instantiates, bound by the field's type.
      */
     @Test
     void anInitializersDiamondAnonymousClassIsWalked() throws Exception {
@@ -741,13 +736,11 @@ class LspSuperMethodFxTest {
         fx.server().documentSymbolResponse = List.of(Either.forRight(member("A", SymbolKind.Class, 0, 8, 0, 6)));
         DocumentSymbol comparatorType = member("Comparator<T>", SymbolKind.Interface, 0, 2, 0, 10);
         comparatorType.getChildren().add(member("compare(T, T)", SymbolKind.Method, 1, 1, 1, 8));
-        fx.server()
-                .documentSymbolByUri
-                .put(com.editora.lsp.LspTestHooks.uri(comparator), List.of(Either.forRight(comparatorType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(comparator), List.of(Either.forRight(comparatorType)));
         fx.server().typeHierarchyResponse = List.of(new TypeHierarchyItem(
                 "Comparator", SymbolKind.Interface, comparator.toUri().toString(), range(0, 0, 1), range(0, 10, 20)));
         fx.server().supertypesByName.put("Comparator", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]"); // findLinks: nothing
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]"); // findLinks: nothing
         fx.caret(b, 4, 16);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -766,8 +759,7 @@ class LspSuperMethodFxTest {
         DocumentSymbol a = member("A", SymbolKind.Class, 0, 4, 0, 6);
         a.getChildren().add(member("n(List<String>)", SymbolKind.Method, 1, 3, 1, 8));
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
-        fx.server().definitionResponse =
-                List.of(new org.eclipse.lsp4j.Location(function.toUri().toString(), range(1, 8, 18)));
+        fx.server().definitionResponse = List.of(new Location(function.toUri().toString(), range(1, 8, 18)));
         int line = source.split("\n")[2].indexOf("length");
         fx.caret(b, 2, line + 2);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
@@ -781,7 +773,7 @@ class LspSuperMethodFxTest {
 
     /**
      * A one-line field's anonymous class: the field's {@code private final} is not the method's, so jdtls is asked
-     * (tenth review DO1).
+     *.
      */
     @Test
     void aOneLineFieldsAnonymousMethodIsAsked() throws Exception {
@@ -795,7 +787,7 @@ class LspSuperMethodFxTest {
         field.getChildren().add(anonymous);
         a.getChildren().add(field);
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString(link(task, 1, 9));
+        fx.server().rawHandler = raw -> JsonParser.parseString(link(task, 1, 9));
         fx.caret(b, 1, 56);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -805,7 +797,7 @@ class LspSuperMethodFxTest {
 
     /**
      * An anonymous {@code new java.util.Comparator<>()} is prepared at its name's last segment, where jdtls answers
-     * with Comparator, and a wildcard field type binds nothing (eleventh review BM1, EM1).
+     * with Comparator, and a wildcard field type binds nothing.
      */
     @Test
     void aQualifiedDiamondWithAWildcardFieldIsWalkedFromItsLastSegment() throws Exception {
@@ -826,13 +818,11 @@ class LspSuperMethodFxTest {
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
         DocumentSymbol comparatorType = member("Comparator<T>", SymbolKind.Interface, 0, 2, 0, 10);
         comparatorType.getChildren().add(member("compare(T, T)", SymbolKind.Method, 1, 1, 1, 8));
-        fx.server()
-                .documentSymbolByUri
-                .put(com.editora.lsp.LspTestHooks.uri(comparator), List.of(Either.forRight(comparatorType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(comparator), List.of(Either.forRight(comparatorType)));
         fx.server().typeHierarchyResponse = List.of(new TypeHierarchyItem(
                 "Comparator", SymbolKind.Interface, comparator.toUri().toString(), range(0, 0, 1), range(0, 10, 20)));
         fx.server().supertypesByName.put("Comparator", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]");
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]");
         fx.caret(b, 4, 16);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -844,7 +834,7 @@ class LspSuperMethodFxTest {
 
     /**
      * An open supertype file is read as its buffer has it, which jdtls's positions follow: unsaved lines above its
-     * header misread the disk text (eleventh review BM3).
+     * header misread the disk text.
      */
     @Test
     void anOpenSupertypeIsReadFromItsBuffer() throws Exception {
@@ -861,12 +851,10 @@ class LspSuperMethodFxTest {
         leaf.getChildren().add(member("save(String)", SymbolKind.Method, 1, 1, 1, 9));
         fx.server().documentSymbolResponse = List.of(Either.forRight(leaf));
         DocumentSymbol midType = member("Mid<X>", SymbolKind.Interface, 3, 3, 3, 10); // the buffer's line
-        fx.server().documentSymbolByUri.put(com.editora.lsp.LspTestHooks.uri(mid), List.of(Either.forRight(midType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(mid), List.of(Either.forRight(midType)));
         DocumentSymbol storeType = member("Store<T>", SymbolKind.Interface, 0, 2, 0, 10);
         storeType.getChildren().add(member("save(T)", SymbolKind.Method, 1, 1, 1, 9));
-        fx.server()
-                .documentSymbolByUri
-                .put(com.editora.lsp.LspTestHooks.uri(store), List.of(Either.forRight(storeType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(store), List.of(Either.forRight(storeType)));
         String uri = root.resolve("Leaf.java").toUri().toString();
         fx.server().typeHierarchyResponse =
                 List.of(new TypeHierarchyItem("Leaf", SymbolKind.Interface, uri, range(0, 0, 1), range(0, 10, 14)));
@@ -891,7 +879,7 @@ class LspSuperMethodFxTest {
                                 range(0, 0, 1),
                                 range(0, 10, 15))));
         fx.server().supertypesByName.put("Store", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]");
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]");
         fx.caret(b, 1, 10);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -899,7 +887,7 @@ class LspSuperMethodFxTest {
         assertEquals(List.of(new LspCoordinatorFixture.Jump(store, 1, 9)), fx.ops.jumps, "T is String through Mid");
     }
 
-    /** A class's supertypes leave out java.lang.Object, as IntelliJ does: one left opens directly (twelfth review EL1). */
+    /** A class's supertypes leave out java.lang.Object, as IntelliJ does: one left opens directly. */
     @Test
     void aClassesSupertypesLeaveOutObject() throws Exception {
         Path task = Files.writeString(root.resolve("Task.java"), "interface Task {\n    void run();\n}\n");
@@ -933,7 +921,7 @@ class LspSuperMethodFxTest {
 
     /**
      * A raw anonymous class assigned to a parameterized variable is raw: save(Object) overrides Store.save, the
-     * variable's Store<String> does not count (twelfth review BM4).
+     * variable's Store<String> does not count.
      */
     @Test
     void aRawAnonymousClassIsRawWhateverItsVariableSays() throws Exception {
@@ -951,13 +939,11 @@ class LspSuperMethodFxTest {
         fx.server().documentSymbolResponse = List.of(Either.forRight(a));
         DocumentSymbol storeType = member("Store<T>", SymbolKind.Interface, 0, 2, 0, 10);
         storeType.getChildren().add(member("save(T)", SymbolKind.Method, 1, 1, 1, 9));
-        fx.server()
-                .documentSymbolByUri
-                .put(com.editora.lsp.LspTestHooks.uri(store), List.of(Either.forRight(storeType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(store), List.of(Either.forRight(storeType)));
         fx.server().typeHierarchyResponse = List.of(new TypeHierarchyItem(
                 "Store", SymbolKind.Interface, store.toUri().toString(), range(0, 0, 1), range(0, 10, 15)));
         fx.server().supertypesByName.put("Store", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]");
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]");
         fx.caret(b, 3, 26);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -993,12 +979,12 @@ class LspSuperMethodFxTest {
                         List.of(new TypeHierarchyItem(
                                 "LKeyed", SymbolKind.Interface, keyed, range(0, 0, 1), range(0, 17, 23))));
         fx.server().supertypesByName.put("LKeyed", List.of());
-        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> asked = new CopyOnWriteArrayList<>();
         fx.server().rawHandler = raw -> {
             asked.add(raw.method());
             return raw.method().equals("java/classFileContents")
-                    ? new com.google.gson.JsonPrimitive("public interface LKeyed<Key> {\n    void use(Key k);\n}\n")
-                    : com.google.gson.JsonParser.parseString("[]");
+                    ? new JsonPrimitive("public interface LKeyed<Key> {\n    void use(Key k);\n}\n")
+                    : JsonParser.parseString("[]");
         };
         fx.caret(b, 2, 10);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
@@ -1015,7 +1001,7 @@ class LspSuperMethodFxTest {
 
     /**
      * On an initializer's anonymous class's header, before its body, the type it instantiates: it said "No supertype
-     * found" (thirteenth review BK2, EL2).
+     * found".
      */
     @Test
     void anInitializersAnonymousHeaderGoesToTheTypeItMakes() throws Exception {
@@ -1038,7 +1024,7 @@ class LspSuperMethodFxTest {
     /**
      * An imported nested type's diamond anonymous class: jdtls prepares the JDK's same-named, unimported
      * {@code java.util.stream.Sink} there, which is never walked; the type is found through the import instead
-     * (thirteenth review BK1, BL1).
+     *.
      */
     @Test
     void aSameNamedJdkTypeIsNotTheImportedOne() throws Exception {
@@ -1058,7 +1044,7 @@ class LspSuperMethodFxTest {
         mid.getChildren().add(sink);
         DocumentSymbol outer = member("Wrong", SymbolKind.Class, 1, 7, 1, 6);
         outer.getChildren().add(mid);
-        fx.server().documentSymbolByUri.put(com.editora.lsp.LspTestHooks.uri(wrong), List.of(Either.forRight(outer)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(wrong), List.of(Either.forRight(outer)));
         TypeHierarchyItem jdk = new TypeHierarchyItem(
                 "Sink", SymbolKind.Interface, stream.toUri().toString(), range(0, 0, 1), range(0, 0, 4));
         jdk.setDetail("java.util.stream");
@@ -1068,10 +1054,10 @@ class LspSuperMethodFxTest {
         fx.server().typeHierarchyHandler =
                 p -> p.getTextDocument().getUri().endsWith("Wrong.java") ? List.of(ours) : List.of(jdk);
         fx.server().definitionHandler = p -> p.getPosition().getLine() == 1
-                ? List.of(new org.eclipse.lsp4j.Location(wrong.toUri().toString(), range(3, 18, 22)))
+                ? List.of(new Location(wrong.toUri().toString(), range(3, 18, 22)))
                 : List.of();
         fx.server().supertypesByName.put("Wrong$Mid$Sink", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]"); // findLinks: nothing
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]"); // findLinks: nothing
         fx.caret(b, 6, 26);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -1097,17 +1083,17 @@ class LspSuperMethodFxTest {
         pair.getChildren().add(member("take(T)", SymbolKind.Method, 2, 2, 2, 13));
         DocumentSymbol outer = member("Holder", SymbolKind.Class, 0, 4, 0, 6);
         outer.getChildren().add(pair);
-        fx.server().documentSymbolByUri.put(com.editora.lsp.LspTestHooks.uri(holder), List.of(Either.forRight(outer)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(holder), List.of(Either.forRight(outer)));
         TypeHierarchyItem nested = new TypeHierarchyItem(
                 "Holder$Pair", SymbolKind.Interface, holder.toUri().toString(), range(1, 4, 5), range(1, 14, 18));
         nested.setDetail("");
         fx.server().typeHierarchyHandler =
                 p -> p.getTextDocument().getUri().endsWith("Holder.java") ? List.of(nested) : List.of();
         fx.server().definitionHandler = p -> p.getPosition().getLine() == 2
-                ? List.of(new org.eclipse.lsp4j.Location(holder.toUri().toString(), range(0, 6, 12)))
+                ? List.of(new Location(holder.toUri().toString(), range(0, 6, 12)))
                 : List.of();
         fx.server().supertypesByName.put("Holder$Pair", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]"); // findLinks: nothing
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]"); // findLinks: nothing
         fx.caret(b, 3, 25);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();
@@ -1160,7 +1146,7 @@ class LspSuperMethodFxTest {
         entry.getChildren().add(member("take(T)", SymbolKind.Method, 2, 2, 2, 13));
         DocumentSymbol baseType = member("Base", SymbolKind.Class, 0, 4, 0, 6);
         baseType.getChildren().add(entry);
-        fx.server().documentSymbolByUri.put(com.editora.lsp.LspTestHooks.uri(base), List.of(Either.forRight(baseType)));
+        fx.server().documentSymbolByUri.put(LspTestHooks.uri(base), List.of(Either.forRight(baseType)));
         String bUri = root.resolve("B.java").toUri().toString();
         TypeHierarchyItem bItem = new TypeHierarchyItem("B", SymbolKind.Class, bUri, range(0, 0, 1), range(0, 6, 7));
         TypeHierarchyItem baseItem = new TypeHierarchyItem(
@@ -1174,7 +1160,7 @@ class LspSuperMethodFxTest {
         };
         fx.server().supertypesByName.put("B", List.of(baseItem));
         fx.server().supertypesByName.put("Base$Entry", List.of());
-        fx.server().rawHandler = raw -> com.google.gson.JsonParser.parseString("[]"); // findLinks: nothing
+        fx.server().rawHandler = raw -> JsonParser.parseString("[]"); // findLinks: nothing
         fx.caret(b, 3, 25);
         fx.run(() -> fx.coordinator.gotoSuperMethod());
         fx.settle();

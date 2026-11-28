@@ -15,19 +15,23 @@ import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.IndexedCell;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
@@ -47,6 +51,8 @@ import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
 import com.editora.git.RelativeTime;
 import com.editora.history.HistoryBlobStore;
+import com.editora.perf.OffFx;
+import org.fxmisc.richtext.GenericStyledArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -371,7 +377,7 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
         ControlNames.tip(restore, tr(folder ? "history.folder.revertTip" : "history.window.revertTip"));
     }
 
-    private static Button iconButton(javafx.scene.Node icon, String tip, Runnable action) {
+    private static Button iconButton(Node icon, String tip, Runnable action) {
         return Icons.toolbarButton(icon, tip, action, "flat", "git-toolbar-button"); // tooltip + accessible name
     }
 
@@ -659,8 +665,8 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
 
     /** What the folder tree's first row on screen holds (a file group or a revision), or null when not known. */
     private @Nullable Object firstVisibleFolderRow() {
-        if (folderTree.lookup(".virtual-flow") instanceof javafx.scene.control.skin.VirtualFlow<?> flow) {
-            javafx.scene.control.IndexedCell<?> cell = flow.getFirstVisibleCell();
+        if (folderTree.lookup(".virtual-flow") instanceof VirtualFlow<?> flow) {
+            IndexedCell<?> cell = flow.getFirstVisibleCell();
             TreeItem<Object> item = cell == null ? null : folderTree.getTreeItem(cell.getIndex());
             return item == null ? null : item.getValue();
         }
@@ -893,7 +899,7 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
             editorSha = "";
             return;
         }
-        com.editora.perf.OffFx.then("history-hash", () -> HistoryBlobStore.sha256(text), hashed -> {
+        OffFx.then("history-hash", () -> HistoryBlobStore.sha256(text), hashed -> {
             String sha = hashed.or("");
             if (mine == hashGen && !sha.equals(editorSha)) {
                 editorSha = sha;
@@ -1039,8 +1045,7 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
         if (e.getCode() != KeyCode.TAB || e.isControlDown() || e.isAltDown() || e.isMetaDown()) {
             return;
         }
-        if (!(e.getTarget() instanceof javafx.scene.control.TextInputControl
-                        || e.getTarget() instanceof org.fxmisc.richtext.GenericStyledArea<?, ?, ?>)
+        if (!(e.getTarget() instanceof TextInputControl || e.getTarget() instanceof GenericStyledArea<?, ?, ?>)
                 || isEditable(e.getTarget())) {
             return;
         }
@@ -1053,7 +1058,7 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
     }
 
     private static boolean isEditable(Object area) {
-        return area instanceof org.fxmisc.richtext.GenericStyledArea<?, ?, ?> a && a.isEditable();
+        return area instanceof GenericStyledArea<?, ?, ?> a && a.isEditable();
     }
 
     /** Enter on a revision: into its diff, on the current-file side. */
@@ -1061,7 +1066,7 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
         if (pane == null) {
             return;
         }
-        javafx.scene.Node area = pane.node().lookup(".diff-right");
+        Node area = pane.node().lookup(".diff-right");
         if (area == null) {
             area = pane.node().lookup(".diff-area");
         }
@@ -1204,7 +1209,7 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
         /** The row is as high as what it holds — a day caption makes it taller — not the theme's fixed 3em. */
         @Override
         protected double computePrefHeight(double width) {
-            javafx.scene.Node content = getGraphic();
+            Node content = getGraphic();
             double inner = content == null ? 0 : content.prefHeight(-1);
             return Math.max(UiZoom.px(MIN_ROW_HEIGHT), snappedTopInset() + inner + snappedBottomInset());
         }
@@ -1309,7 +1314,7 @@ public final class FileHistoryPanel extends VBox implements ToolWindowContent {
                 .toString();
     }
 
-    private static MenuItem item(String label, javafx.scene.Node icon, Runnable run) {
+    private static MenuItem item(String label, Node icon, Runnable run) {
         MenuItem m = new MenuItem(label);
         if (icon != null) {
             m.setGraphic(icon);

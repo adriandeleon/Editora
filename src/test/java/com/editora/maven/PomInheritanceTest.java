@@ -11,7 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The on-disk parent chain (review B6): a module's model carries its parent's profiles and plugins, the
+ * The on-disk parent chain: a module's model carries its parent's profiles and plugins, the
  * walk never leaves the project, a parent that is not the one named stops it, and {@code ${property}}
  * plugin versions resolve through the merged properties (B26) so the goal-descriptor lookup reads the
  * version the build runs.

@@ -1,5 +1,11 @@
 package com.editora.ui;
 
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+
+import com.editora.Os;
+import com.editora.process.ElevatedSave;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -128,7 +134,7 @@ final class Chrome {
             boolean mermaid,
             boolean diagram,
             boolean typst,
-            java.util.Set<String> disabledBuildToolIds,
+            Set<String> disabledBuildToolIds,
             boolean lsp,
             boolean http,
             boolean htmlPreview,
@@ -166,9 +172,9 @@ final class Chrome {
      *     which would be a dead end
      */
     private record FeatureRule(
-            java.util.function.Predicate<PaletteGates> enabled,
+            Predicate<PaletteGates> enabled,
             String prefix,
-            java.util.Set<String> extraIds,
+            Set<String> extraIds,
             String toggleId,
             boolean simpleSuppressed) {
 
@@ -181,7 +187,7 @@ final class Chrome {
      * Commands under a gated prefix that only change a setting the Settings page lets you change while the
      * feature is off, so the palette does not grey them out either.
      */
-    private static final java.util.Set<String> SETTINGS_COMMANDS = java.util.Set.of(
+    private static final Set<String> SETTINGS_COMMANDS = Set.of(
             "plugins.toggleRequireSignature",
             "plugins.setRegistryUrl",
             // SettingCommands (SET-06): the rows they change stay editable while their feature is off.
@@ -194,14 +200,14 @@ final class Chrome {
             "markdownLint.setRuleSeverity");
 
     private static FeatureRule rule(
-            java.util.function.Predicate<PaletteGates> enabled, String prefix, String toggleId, String... extraIds) {
-        return new FeatureRule(enabled, prefix, java.util.Set.of(extraIds), toggleId, false);
+            Predicate<PaletteGates> enabled, String prefix, String toggleId, String... extraIds) {
+        return new FeatureRule(enabled, prefix, Set.of(extraIds), toggleId, false);
     }
 
     /** As {@link #rule}, for a feature that Simple UI mode forces off on top of its own setting. */
     private static FeatureRule simpleRule(
-            java.util.function.Predicate<PaletteGates> enabled, String prefix, String toggleId, String... extraIds) {
-        return new FeatureRule(enabled, prefix, java.util.Set.of(extraIds), toggleId, true);
+            Predicate<PaletteGates> enabled, String prefix, String toggleId, String... extraIds) {
+        return new FeatureRule(enabled, prefix, Set.of(extraIds), toggleId, true);
     }
 
     /**
@@ -209,7 +215,7 @@ final class Chrome {
      * {@code view.}/{@code appearance.}/{@code debug.toggle*} prefixes, so turning a feature off can never
      * gray out the command that turns it back on.
      */
-    private static final java.util.List<FeatureRule> FEATURE_RULES = java.util.List.of(
+    private static final List<FeatureRule> FEATURE_RULES = List.of(
             rule(PaletteGates::projects, "project.", "view.toggleProjects", "tool.project"),
             simpleRule(PaletteGates::symbolIndex, "index.", "view.toggleSymbolIndex"),
             simpleRule(PaletteGates::git, "git.", "view.toggleGit", "tool.commit", "tool.gitLog"),
@@ -266,7 +272,7 @@ final class Chrome {
      * also being able to explain it.
      */
     private static @Nullable DisabledReason featureReason(String id, PaletteGates g) {
-        DisabledReason os = osReason(id, com.editora.Os.current());
+        DisabledReason os = osReason(id, Os.current());
         if (os != null) {
             return os; // what the OS cannot do comes first: no setting of Editora's would change it
         }
@@ -288,23 +294,22 @@ final class Chrome {
     }
 
     /** The commands of Save as Administrator: the save itself and the switch that offers it. */
-    private static final java.util.Set<String> ADMIN_SAVE_COMMANDS =
-            java.util.Set.of("file.saveAsAdmin", "view.toggleAdminSave");
+    private static final Set<String> ADMIN_SAVE_COMMANDS = Set.of("file.saveAsAdmin", "view.toggleAdminSave");
 
     /**
      * The switches for the in-window menu bar: hiding it, and drawing it in the title bar. On macOS the menu
      * belongs to the system menu bar, so neither has anything to act on.
      */
-    private static final java.util.Set<String> WINDOW_MENU_BAR_COMMANDS =
-            java.util.Set.of("view.toggleMenuBar", "view.toggleExtendedWindow");
+    private static final Set<String> WINDOW_MENU_BAR_COMMANDS =
+            Set.of("view.toggleMenuBar", "view.toggleExtendedWindow");
 
     /**
      * Why operating system {@code os} cannot serve command {@code id}, or null when it can. Such a command is
      * registered and listed on every OS all the same: it is grayed where it cannot run, with this as the reason,
      * never left out. Pure.
      */
-    static @Nullable DisabledReason osReason(String id, com.editora.Os.Kind os) {
-        if (ADMIN_SAVE_COMMANDS.contains(id) && !com.editora.process.ElevatedSave.supportedOnOs(os)) {
+    static @Nullable DisabledReason osReason(String id, Os.Kind os) {
+        if (ADMIN_SAVE_COMMANDS.contains(id) && !ElevatedSave.supportedOnOs(os)) {
             return new DisabledReason("palette.disabled.adminSaveWindows", null);
         }
         if (WINDOW_MENU_BAR_COMMANDS.contains(id) && !ExtendedWindow.supportedOn(os)) {
@@ -647,7 +652,7 @@ final class Chrome {
     }
 
     /** Terminal commands that act on an open terminal. */
-    private static final java.util.Set<String> TERMINAL_NEEDS_ONE = java.util.Set.of(
+    private static final Set<String> TERMINAL_NEEDS_ONE = Set.of(
             "terminal.close",
             "terminal.find",
             "terminal.next",
@@ -659,9 +664,9 @@ final class Chrome {
 
     /**
      * Debug commands that drive a live session (as opposed to starting/attaching/setting breakpoints). Apply Code
-     * Changes was enabled with no session, to answer with a status line (review 2 C109).
+     * Changes was enabled with no session, to answer with a status line.
      */
-    private static final java.util.Set<String> DEBUG_NEEDS_SESSION = java.util.Set.of(
+    private static final Set<String> DEBUG_NEEDS_SESSION = Set.of(
             "debug.stop",
             "debug.stopAll",
             "debug.restart",
@@ -680,7 +685,7 @@ final class Chrome {
      * no-repository state offers Clone and Init ({@code git.switchBranch}); and the Commit window, which
      * shows "Not a Git repository" with a Clone button ({@code tool.commit}).
      */
-    private static final java.util.Set<String> NEEDS_NO_REPO = java.util.Set.of(
+    private static final Set<String> NEEDS_NO_REPO = Set.of(
             "git.clone",
             "git.init",
             "git.cancel",
@@ -692,29 +697,28 @@ final class Chrome {
             "tool.commit");
 
     /** Git commands that act on a merge, rebase, cherry-pick or revert in progress, and need one. */
-    private static final java.util.Set<String> NEEDS_GIT_OPERATION =
-            java.util.Set.of("git.continueOperation", "git.skipOperation", "git.abortOperation");
+    private static final Set<String> NEEDS_GIT_OPERATION =
+            Set.of("git.continueOperation", "git.skipOperation", "git.abortOperation");
 
     /** Preview commands that put the preview on a page, which not every preview can be. */
-    private static final java.util.Set<String> PREVIEW_NEEDS_EXPORTABLE =
-            java.util.Set.of("preview.exportPdf", "preview.print");
+    private static final Set<String> PREVIEW_NEEDS_EXPORTABLE = Set.of("preview.exportPdf", "preview.print");
 
     /**
      * The two {@code editor.} commands that put the active tab on a page: a buffer's text, or the picture of
      * an image tab. A PDF or hex viewer tab, and the Welcome page, have neither.
      */
-    private static final java.util.Set<String> PRINTS_THE_TAB = java.util.Set.of("editor.print", "editor.exportPdf");
+    private static final Set<String> PRINTS_THE_TAB = Set.of("editor.print", "editor.exportPdf");
 
     /** Commands outside the buffer families that do nothing without an editor in front. */
-    private static final java.util.Set<String> ACTS_ON_THE_BUFFER =
-            java.util.Set.of("file.save", "file.saveAs", "view.splitVertical", "view.splitHorizontal");
+    private static final Set<String> ACTS_ON_THE_BUFFER =
+            Set.of("file.save", "file.saveAs", "view.splitVertical", "view.splitHorizontal");
 
     /** The selection-only twins of {@link #PRINTS_THE_TAB}: a text buffer with some text selected. */
-    private static final java.util.Set<String> PRINTS_THE_SELECTION =
-            java.util.Set.of("editor.printSelection", "editor.exportSelectionPdf");
+    private static final Set<String> PRINTS_THE_SELECTION =
+            Set.of("editor.printSelection", "editor.exportSelectionPdf");
 
     /** Debug commands that run the program on, which a core dump's session cannot: its program is not running. */
-    private static final java.util.Set<String> DEBUG_RUNS_PROGRAM = java.util.Set.of(
+    private static final Set<String> DEBUG_RUNS_PROGRAM = Set.of(
             "debug.continue",
             "debug.pause",
             "debug.stepOver",
@@ -729,7 +733,7 @@ final class Chrome {
             "debug.reverseContinue");
 
     /** Debug commands that only mean anything while a thread is suspended at a stop. */
-    private static final java.util.Set<String> DEBUG_NEEDS_SUSPENDED = java.util.Set.of(
+    private static final Set<String> DEBUG_NEEDS_SUSPENDED = Set.of(
             "debug.showException",
             "debug.continue",
             "debug.stepOver",
@@ -740,7 +744,7 @@ final class Chrome {
             "debug.jumpToLine",
             "debug.evaluate",
             // Not debug.addWatch: watches are kept between sessions and the Debug window adds them at any time,
-            // so the menu and palette greying it out while idle disagreed with the window (review 2 C109).
+            // so the menu and palette greying it out while idle disagreed with the window.
             "debug.setValue",
             "debug.showValue",
             "debug.smartStepInto",
@@ -811,7 +815,7 @@ final class Chrome {
                 return new DisabledReason("palette.disabled.needsDebugSession", null);
             }
             // Pause does nothing unless the program runs: lit while it was paused, it disagreed with the Debug
-            // window's own Pause (review 3, C206).
+            // window's own Pause.
             if (id.equals("debug.pause") && !c.debugRunning()) {
                 return new DisabledReason("palette.disabled.needsRunning", null);
             }
@@ -833,7 +837,7 @@ final class Chrome {
             return c.selection() ? null : new DisabledReason("palette.disabled.needsSelection", null);
         }
         // Find, Rename Tab and the rest act on an open terminal: lit without one, "find" ran the terminal's Find over
-        // Find in Files (ninth review EP4). New Terminal and the tool-window toggle open one.
+        // Find in Files. New Terminal and the tool-window toggle open one.
         if (TERMINAL_NEEDS_ONE.contains(id)) {
             return c.terminalOpen() ? null : new DisabledReason("palette.disabled.needsTerminal", null);
         }

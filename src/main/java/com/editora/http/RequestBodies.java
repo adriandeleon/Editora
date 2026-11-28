@@ -1,5 +1,6 @@
 package com.editora.http;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -12,6 +13,8 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -89,9 +92,9 @@ final class RequestBodies {
     }
 
     /** Feeds {@code file} to a digest in chunks. */
-    private static void feedFile(Path file, java.security.MessageDigest md) throws IOException {
+    private static void feedFile(Path file, MessageDigest md) throws IOException {
         try (InputStream in = Files.newInputStream(file)) {
-            in.transferTo(new java.security.DigestOutputStream(OutputStream.nullOutputStream(), md));
+            in.transferTo(new DigestOutputStream(OutputStream.nullOutputStream(), md));
         }
     }
 
@@ -124,7 +127,7 @@ final class RequestBodies {
             HttpRequest.BodyPublisher publisher;
             try {
                 publisher = form.publisher();
-            } catch (java.io.FileNotFoundException gone) {
+            } catch (FileNotFoundException gone) {
                 return Content.unreadable(tr("http.multipart.notFound", gone.getMessage()));
             }
             return new Content(

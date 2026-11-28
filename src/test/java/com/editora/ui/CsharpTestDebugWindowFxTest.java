@@ -1,15 +1,19 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
+import javafx.scene.control.Label;
+
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
+import com.editora.run.RunService;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -62,7 +66,7 @@ class CsharpTestDebugWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -151,7 +155,7 @@ class CsharpTestDebugWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
@@ -178,7 +182,7 @@ class CsharpTestDebugWindowFxTest {
                         .anyMatch(a -> a.getSource().getPath().endsWith("PriceTests.cs")));
 
         // Stop ends the dotnet test run too.
-        com.editora.run.RunService host = call(() -> debug.s().testHost);
+        RunService host = call(() -> debug.s().testHost);
         assertTrue(host != null && call(host::isRunning));
         run("debug.stop"); // the Debug window's Stop
         await("the run ended", () -> !call(host::isRunning));
@@ -186,7 +190,7 @@ class CsharpTestDebugWindowFxTest {
 
     /**
      * The session ends without Stop (the attach failed, the adapter went): the test host would wait for a debugger
-     * forever, so the run is stopped a moment later (review 2026-11-17); meanwhile the session counts as live.
+     * forever, so the run is stopped a moment later; meanwhile the session counts as live.
      */
     @Test
     void theRunIsStoppedWhenItsSessionEndsWithoutStop() throws Exception {
@@ -196,7 +200,7 @@ class CsharpTestDebugWindowFxTest {
             run("test.debugAtCaret");
             FakeDebugAdapter.Session session = adapter.awaitSession();
             session.awaitRequest("attach");
-            com.editora.run.RunService host = call(() -> debug.s().testHost);
+            RunService host = call(() -> debug.s().testHost);
             assertTrue(host != null && call(host::isRunning));
             session.terminate(); // the adapter ends the session: no Stop
             await("the run ended", () -> !call(host::isRunning));

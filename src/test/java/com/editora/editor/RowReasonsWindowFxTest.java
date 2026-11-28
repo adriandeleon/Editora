@@ -10,9 +10,15 @@ import javafx.geometry.Side;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.CustomMenuItem;
+import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
@@ -209,9 +215,9 @@ class RowReasonsWindowFxTest {
             EditorFx.onFx(() -> {
                 RowReasons.install(); // a second install changes nothing
                 stage[0] = new Stage();
-                javafx.scene.control.TextField field = new javafx.scene.control.TextField();
+                TextField field = new TextField();
                 Button owner = new Button("x");
-                stage[0].setScene(new Scene(new javafx.scene.layout.VBox(owner, field), 200, 200));
+                stage[0].setScene(new Scene(new VBox(owner, field), 200, 200));
                 RowReasons.sayIn(stage[0], said::add);
                 stage[0].show();
 
@@ -234,22 +240,13 @@ class RowReasonsWindowFxTest {
                 outer.hide();
 
                 // A row drawn from nodes of its own has no title label: it still gets the tooltip and the help.
-                javafx.scene.control.CustomMenuItem custom =
-                        new javafx.scene.control.CustomMenuItem(new javafx.scene.control.Label("custom"));
+                CustomMenuItem custom = new CustomMenuItem(new Label("custom"));
                 RowReasons.because(custom, "palette.disabled.needsRepo");
                 ContextMenu customMenu = new ContextMenu(custom);
                 customMenu.show(owner, Side.BOTTOM, 0, 0);
                 assertNotNull(RowReasons.tooltipOf(custom));
                 // Another key on the row is the menu's: it is not taken.
-                javafx.scene.input.KeyEvent down = new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED,
-                        "",
-                        "",
-                        javafx.scene.input.KeyCode.DOWN,
-                        false,
-                        false,
-                        false,
-                        false);
+                KeyEvent down = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, false, false);
                 custom.getStyleableNode().fireEvent(down);
                 assertEquals(1, said.size(), "Down says nothing");
                 customMenu.hide();

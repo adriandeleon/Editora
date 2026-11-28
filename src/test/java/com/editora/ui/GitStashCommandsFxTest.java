@@ -11,6 +11,7 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.CheckBox;
 import javafx.scene.input.Clipboard;
 
+import com.editora.editor.TabContent;
 import com.editora.git.StashOptions;
 import com.editora.git.StashParser.StashEntry;
 import org.junit.jupiter.api.BeforeAll;
@@ -287,7 +288,7 @@ class GitStashCommandsFxTest {
             OverlayTestKit.await(
                     async,
                     "the review tab",
-                    () -> win.w().area.selectedTab().getUserData() instanceof com.editora.editor.TabContent content
+                    () -> win.w().area.selectedTab().getUserData() instanceof TabContent content
                             && content.title().equals(tr("stash.review.title", "stash@{0}", 3)));
 
             // Branch: blank and option-like names are dropped; a real one creates the branch and uses up the stash.

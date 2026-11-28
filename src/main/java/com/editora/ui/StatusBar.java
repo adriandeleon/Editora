@@ -1,11 +1,18 @@
 package com.editora.ui;
 
+import java.lang.ref.WeakReference;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Locale;
+import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
+import javafx.beans.value.ChangeListener;
+import javafx.css.PseudoClass;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -16,9 +23,21 @@ import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
+import com.editora.csv.CsvParser;
+import com.editora.editops.PythonScan;
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.editor.crypto.EncryptionState;
+import com.editora.editorconfig.EditorConfigCharset;
+import com.editora.git.GitOperation;
+import com.editora.github.ChecksParser;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.text.LanguageNames;
+import com.editora.text.LanguageRegistry;
+import com.editora.vfs.Vfs;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -166,7 +185,7 @@ public final class StatusBar extends HBox {
 
     private boolean gitInRepo;
     /** Latest GitHub PR check roll-up (null = hidden), so Simple-mode toggling can re-apply its visibility. */
-    private com.editora.github.ChecksParser.@Nullable ChecksSummary githubChecksSummary;
+    private ChecksParser.@Nullable ChecksSummary githubChecksSummary;
     /** Latest LSP server name + loading state, so Simple-mode toggling can re-apply their visibility. */
     private String lspServerName = "";
 
@@ -185,9 +204,9 @@ public final class StatusBar extends HBox {
     /** Supersedes an in-flight background size count (a newer count, or another buffer). */
     private long sizeGen;
     /** The buffer the size segment currently describes; another buffer's size is never left showing. */
-    private java.lang.ref.WeakReference<EditorBuffer> sizedBuffer = new java.lang.ref.WeakReference<>(null);
+    private WeakReference<EditorBuffer> sizedBuffer = new WeakReference<>(null);
     /** A split has two views of the buffer, each with its own caret: follow the one the user is in. */
-    private final javafx.beans.value.ChangeListener<org.fxmisc.richtext.CodeArea> viewListener = (obs, old, now) -> {
+    private final ChangeListener<CodeArea> viewListener = (obs, old, now) -> {
         trackCaret(old, false);
         trackCaret(now, true);
         refreshCaretSegments();
@@ -598,7 +617,7 @@ public final class StatusBar extends HBox {
     public void setHttpEnvironment(@Nullable String text, boolean none) {
         boolean shown = text != null;
         httpEnv.setText(shown ? text : "");
-        httpEnv.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("none"), shown && none);
+        httpEnv.pseudoClassStateChanged(PseudoClass.getPseudoClass("none"), shown && none);
         httpEnv.setVisible(shown);
         httpEnv.setManaged(shown);
     }
@@ -614,7 +633,7 @@ public final class StatusBar extends HBox {
     }
 
     /** The Git branch segment node, so the branch dropdown can anchor itself to it. */
-    public javafx.scene.Node gitSegmentNode() {
+    public Node gitSegmentNode() {
         return git;
     }
 
@@ -652,7 +671,7 @@ public final class StatusBar extends HBox {
     /** The branch part of the segment ({@code ⎇ main  ↑1}); the operation label is appended to it. */
     private String gitBranchText = "";
     /** The merge / rebase / cherry-pick / revert / bisect in progress, shown after the branch. */
-    private com.editora.git.GitOperation gitOperation = com.editora.git.GitOperation.NONE;
+    private GitOperation gitOperation = GitOperation.NONE;
     /** Git's reason for refusing to work in the folder, or {@code ""}. */
     private String gitRefusal = "";
 
@@ -688,8 +707,8 @@ public final class StatusBar extends HBox {
      * Shows the operation the repository is in the middle of after the branch — {@code ⎇ main · MERGING} —
      * so a half-finished merge or rebase is visible without opening the Commit window.
      */
-    public void setGitOperation(com.editora.git.GitOperation operation) {
-        gitOperation = operation == null ? com.editora.git.GitOperation.NONE : operation;
+    public void setGitOperation(GitOperation operation) {
+        gitOperation = operation == null ? GitOperation.NONE : operation;
         if (gitInRepo && gitFeatureEnabled) {
             renderGitBranch();
         }
@@ -718,7 +737,7 @@ public final class StatusBar extends HBox {
     }
 
     /** The segment's label for an operation in progress ({@code MERGING}, …); {@code ""} for none. */
-    static String gitOperationLabel(com.editora.git.GitOperation.Kind kind) {
+    static String gitOperationLabel(GitOperation.Kind kind) {
         return switch (kind) {
             case NONE -> "";
             case MERGE -> tr("statusbar.git.merging");
@@ -743,7 +762,7 @@ public final class StatusBar extends HBox {
      * Updates the GitHub PR CI-checks roll-up. A {@code null} summary (or one with no meaningful runs) hides
      * the segment; otherwise it shows the overall status. Hidden in Simple UI mode.
      */
-    public void setGitHubChecks(com.editora.github.ChecksParser.@Nullable ChecksSummary summary) {
+    public void setGitHubChecks(ChecksParser.@Nullable ChecksSummary summary) {
         setGitHubChecks(0, summary);
     }
 
@@ -752,9 +771,8 @@ public final class StatusBar extends HBox {
      * checks belong to ({@code prNumber <= 0}: unknown, not shown) — the branch name beside it does not say
      * which pull request that is. The tooltip carries the full roll-up.
      */
-    public void setGitHubChecks(int prNumber, com.editora.github.ChecksParser.@Nullable ChecksSummary summary) {
-        githubChecksSummary =
-                summary == null || summary.overall() == com.editora.github.ChecksParser.Overall.NONE ? null : summary;
+    public void setGitHubChecks(int prNumber, ChecksParser.@Nullable ChecksSummary summary) {
+        githubChecksSummary = summary == null || summary.overall() == ChecksParser.Overall.NONE ? null : summary;
         if (summary != null && githubChecksSummary != null) {
             githubChecks.setText(checksText(prNumber, githubChecksSummary, tr("statusbar.checks")));
             ControlNames.tip(
@@ -773,7 +791,7 @@ public final class StatusBar extends HBox {
      * The segment's text: {@code ✓ #12 Checks}, {@code ✗ #12 Checks 2} (how many failed) or
      * {@code ○ #12 Checks 5/9} (how many of the checks that will run have finished). Pure.
      */
-    static String checksText(int prNumber, com.editora.github.ChecksParser.ChecksSummary summary, String word) {
+    static String checksText(int prNumber, ChecksParser.ChecksSummary summary, String word) {
         String glyph = switch (summary.overall()) {
             case PASS -> "✓"; // ✓
             case FAIL -> "✗"; // ✗
@@ -828,8 +846,7 @@ public final class StatusBar extends HBox {
      * says something about the file that matters there too.
      */
     private void refreshEncryption(EditorBuffer buffer) {
-        com.editora.editor.crypto.EncryptionState state =
-                buffer == null ? null : buffer.encryption().state();
+        EncryptionState state = buffer == null ? null : buffer.encryption().state();
         boolean show = state != null;
         encryption.setVisible(show);
         encryption.setManaged(show);
@@ -844,7 +861,7 @@ public final class StatusBar extends HBox {
     }
 
     /** The encryption item, which the encryption details card is anchored to. */
-    javafx.scene.Node encryptionNode() {
+    Node encryptionNode() {
         return encryption;
     }
 
@@ -866,7 +883,7 @@ public final class StatusBar extends HBox {
 
     /** Applies the LSP segment + loading-bar visibility from the stored state — the segment is suppressed in
      *  Simple mode, the loading bar is not: it is transient, and without it nothing showed that a language server
-     *  (jdtls takes over a gigabyte) was importing (Java review C20). The progress bar is only set indeterminate
+     *  (jdtls takes over a gigabyte) was importing. The progress bar is only set indeterminate
      *  while actually shown; a fixed value otherwise stops the animation timeline (which would keep pulsing the
      *  scene and starve repaints — see field comment). */
     private void applyLspStatusVisibility() {
@@ -929,7 +946,7 @@ public final class StatusBar extends HBox {
         debugProgress.setManaged(loading);
     }
 
-    private void trackCaret(org.fxmisc.richtext.CodeArea view, boolean on) {
+    private void trackCaret(CodeArea view, boolean on) {
         if (view == null) {
             return;
         }
@@ -942,7 +959,7 @@ public final class StatusBar extends HBox {
     }
 
     /** Refreshes the segments when the attached buffer's editability changes (View mode on or off). */
-    private final javafx.beans.value.ChangeListener<Boolean> editableListener = (obs, was, now) -> refresh();
+    private final ChangeListener<Boolean> editableListener = (obs, was, now) -> refresh();
 
     /** Re-binds live listeners to {@code buffer} (or none) and refreshes the segments. */
     public void attach(@Nullable EditorBuffer buffer) {
@@ -962,7 +979,7 @@ public final class StatusBar extends HBox {
             trackCaret(buffer.getFocusedArea(), true);
             buffer.focusedAreaProperty().addListener(viewListener);
             // View mode set after the tab was shown (a library file Go to Definition opened) must not leave
-            // "Editable" in the status bar (Python review 2 E107).
+            // "Editable" in the status bar.
             buffer.getArea().editableProperty().addListener(editableListener);
             // The file size only changes on an EDIT — and computing it materializes the whole document (an
             // O(n) String + byte[]), so it must not run per keystroke. It was previously bound to textProperty
@@ -970,7 +987,7 @@ public final class StatusBar extends HBox {
             // move; now it's a debounced plainTextChanges pulse — once per typing burst, delta-based.
             sizeSub = buffer.getArea()
                     .plainTextChanges()
-                    .successionEnds(java.time.Duration.ofMillis(200))
+                    .successionEnds(Duration.ofMillis(200))
                     .subscribe(ignore -> {
                         EditorBuffer b = activeBuffer.get();
                         if (b != null) {
@@ -996,11 +1013,11 @@ public final class StatusBar extends HBox {
         // The buffer's shared text; scanned here when small, else off the FX thread (PERF-08, Pauta 6.2.0).
         String text = buffer.text();
         if (text.length() <= INLINE_INDENT_CHARS) {
-            showIndent(buffer, com.editora.editops.PythonScan.inconsistentTabLine(text));
+            showIndent(buffer, PythonScan.inconsistentTabLine(text));
             return;
         }
         sizeCounter.execute(() -> {
-            int bad = com.editora.editops.PythonScan.inconsistentTabLine(text);
+            int bad = PythonScan.inconsistentTabLine(text);
             Platform.runLater(() -> {
                 if (gen == indentGen && activeBuffer.get() == buffer) {
                     showIndent(buffer, bad);
@@ -1032,11 +1049,11 @@ public final class StatusBar extends HBox {
         EditorBuffer buffer = activeBuffer.get();
         boolean hasBuffer = buffer != null;
         // Remote-file (SFTP) indicator: shown for a remote buffer, with host:/path in its tooltip.
-        java.nio.file.Path path = hasBuffer ? buffer.getPath() : null;
-        boolean isRemote = com.editora.vfs.Vfs.isRemote(path) && !simpleMode;
+        Path path = hasBuffer ? buffer.getPath() : null;
+        boolean isRemote = Vfs.isRemote(path) && !simpleMode;
         remote.setVisible(isRemote);
         remote.setManaged(isRemote);
-        ControlNames.tip(remote, isRemote && path != null ? com.editora.vfs.Vfs.displayLabel(path) : null);
+        ControlNames.tip(remote, isRemote && path != null ? Vfs.displayLabel(path) : null);
         position.setVisible(hasBuffer);
         position.setManaged(hasBuffer);
         // Narrowing is a property of the buffer, not of the window: re-derive the chip on every tab switch, or
@@ -1070,7 +1087,7 @@ public final class StatusBar extends HBox {
         if (hasBuffer) {
             boolean ro = !buffer.isEditable();
             // A large or long-lined file edits without undo; the status line said so once, this says it while
-            // it is true (JS/TS review A108).
+            // it is true.
             boolean noUndo = !ro && buffer.isLargeFile();
             readOnly.setText(
                     tr(ro ? "statusbar.readOnly" : noUndo ? "statusbar.editableNoUndo" : "statusbar.editable"));
@@ -1097,10 +1114,7 @@ public final class StatusBar extends HBox {
             indent.setText(tr("statusbar.tabSizeShort", settings.get().getTabSize()));
         }
         boolean assumed = hasBuffer && buffer.isCharsetAssumed();
-        encoding.setText(
-                hasBuffer
-                        ? com.editora.editorconfig.EditorConfigCharset.displayName(buffer.getEffectiveCharset())
-                        : "UTF-8");
+        encoding.setText(hasBuffer ? EditorConfigCharset.displayName(buffer.getEffectiveCharset()) : "UTF-8");
         // An assumed encoding is a stand-in that keeps the bytes, not what the file is in: say so where it shows.
         if (assumed != encoding.getStyleClass().contains("status-encoding-assumed")) {
             if (assumed) {
@@ -1114,7 +1128,7 @@ public final class StatusBar extends HBox {
                 assumed
                         ? tr(
                                 "statusbar.tip.encodingAssumed",
-                                com.editora.editorconfig.EditorConfigCharset.displayName(buffer.getDetectedCharset()))
+                                EditorConfigCharset.displayName(buffer.getDetectedCharset()))
                         : tr("statusbar.tip.encoding"));
         // Show the EditorConfig indicator only when an .editorconfig actually applies to the active buffer
         // (the buffer's resolved properties are non-empty). Hidden in Simple UI mode.
@@ -1145,7 +1159,7 @@ public final class StatusBar extends HBox {
             return;
         }
         caretRefreshPending = true;
-        javafx.scene.Scene scene = getScene();
+        Scene scene = getScene();
         if (scene != null) {
             caretRefreshScene = scene;
             scene.addPreLayoutPulseListener(caretRefreshNow);
@@ -1180,7 +1194,7 @@ public final class StatusBar extends HBox {
     /** The caret-dependent segments — Ln/Col (+ selection) and the CSV "Field N of M" readout. Cheap: only
      *  single-line scans, no full-document materialization, so it's safe on the per-caret-move path (updated
      *  by {@link #caretListener} without recomputing the O(n) file size). */
-    private void refreshPositionAndCsv(EditorBuffer buffer, org.fxmisc.richtext.CodeArea area) {
+    private void refreshPositionAndCsv(EditorBuffer buffer, CodeArea area) {
         caretRefreshes++;
         int line = area.getCurrentParagraph() + 1 + buffer.narrowFirstLine(); // a narrowed view keeps the file's lines
         int col = area.getCaretColumn() + 1;
@@ -1206,10 +1220,10 @@ public final class StatusBar extends HBox {
         csvField.setManaged(csv);
         if (csv) {
             String header = area.getText(0); // always ≥ 1 paragraph, even for an empty file
-            char delim = com.editora.csv.CsvParser.detectDelimiter(header);
-            int total = com.editora.csv.CsvParser.fieldCount(header, delim);
+            char delim = CsvParser.detectDelimiter(header);
+            int total = CsvParser.fieldCount(header, delim);
             String cur = area.getText(area.getCurrentParagraph());
-            int idx = com.editora.csv.CsvParser.fieldIndexAt(cur, delim, area.getCaretColumn());
+            int idx = CsvParser.fieldIndexAt(cur, delim, area.getCaretColumn());
             csvField.setText(tr("statusbar.csvField", idx, total));
         }
     }
@@ -1263,9 +1277,9 @@ public final class StatusBar extends HBox {
             size.setText(""); // until the count arrives, rather than the previous tab's size
         }
         sizeCounter.execute(() -> {
-            com.editora.perf.BlockingSites.enter(SIZE_SITE);
+            BlockingSites.enter(SIZE_SITE);
             long bytes = utf8Length(content);
-            com.editora.perf.OffFx.onFx(() -> {
+            OffFx.onFx(() -> {
                 if (gen == sizeGen && buffer.docVersion() == version) {
                     showSize(buffer, bytes);
                 }
@@ -1274,12 +1288,12 @@ public final class StatusBar extends HBox {
     }
 
     private void showSize(EditorBuffer buffer, long bytes) {
-        sizedBuffer = new java.lang.ref.WeakReference<>(buffer);
+        sizedBuffer = new WeakReference<>(buffer);
         size.setText(formatSize(bytes));
     }
 
     /** Where the document's size is counted (where {@code OffFx} runs work); replaceable so a test can hold it back. */
-    java.util.concurrent.Executor sizeCounter = task -> com.editora.perf.OffFx.start("status-size", task);
+    Executor sizeCounter = task -> OffFx.start("status-size", task);
 
     /** Shows "Snippet position/count" while a snippet session runs in the active buffer; a count of 0 hides it. */
     public void setSnippetSession(int position, int count) {
@@ -1321,9 +1335,9 @@ public final class StatusBar extends HBox {
 
     /** A language id as it reads in the status bar ({@code "java"} → {@code "Java"}; see {@code LanguageNames}). */
     private static String displayLanguage(String name) {
-        if (name == null || name.isEmpty() || com.editora.text.LanguageRegistry.PLAINTEXT.equals(name)) {
+        if (name == null || name.isEmpty() || LanguageRegistry.PLAINTEXT.equals(name)) {
             return tr("statusbar.plainText"); // not "Plaintext"
         }
-        return com.editora.text.LanguageNames.display(name);
+        return LanguageNames.display(name);
     }
 }

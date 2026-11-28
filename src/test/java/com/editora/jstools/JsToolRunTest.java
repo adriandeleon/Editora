@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** How ESLint, Prettier and Biome are started, and what their output means (JS review F). */
+/** How ESLint, Prettier and Biome are started, and what their output means. */
 class JsToolRunTest {
 
     private static final Path ROOT = Path.of("/p").toAbsolutePath();
@@ -102,7 +102,7 @@ class JsToolRunTest {
                         .error());
     }
 
-    /** Prettier with {@code endOfLine: "crlf"}: read as LF, as the buffer holds it (Python review 2, A103). */
+    /** Prettier with {@code endOfLine: "crlf"}: read as LF, as the buffer holds it. */
     @Test
     void aCrlfResultIsReadAsLf() {
         var crlf = JsToolRun.formatOutcome(

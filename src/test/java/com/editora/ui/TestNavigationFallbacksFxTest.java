@@ -6,6 +6,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.Tab;
 
 import com.editora.build.BuildTool;
@@ -73,11 +76,11 @@ class TestNavigationFallbacksFxTest {
         });
     }
 
-    private static void collect(javafx.scene.Node node, StringBuilder out) {
-        if (node instanceof javafx.scene.control.Labeled labeled && labeled.getText() != null) {
+    private static void collect(Node node, StringBuilder out) {
+        if (node instanceof Labeled labeled && labeled.getText() != null) {
             out.append(labeled.getText()).append('\n');
         }
-        if (node instanceof javafx.scene.Parent parent) {
+        if (node instanceof Parent parent) {
             parent.getChildrenUnmodifiable().forEach(child -> collect(child, out));
         }
     }

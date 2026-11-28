@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -15,13 +16,15 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * What the Project Map lists, and the listing itself (Map refactor stage 2, review 3 D). It holds which folders
+ * What the Project Map lists, and the listing itself (Map refactor stage 2). It holds which folders
  * are open — by hand ({@link #expanded}), and on top of those for the current search (the matches' folders and
  * what was opened or closed by hand during it) — each folder's row limit, the paths kept loaded past those limits,
  * and what the last few roots had open; it builds the {@link ProjectMapModel.Request} from them, runs it on the
@@ -158,7 +161,7 @@ final class MapLoader {
      * listing is cheap and names are read without attributes; a remote root keeps its rows behind "+N more",
      * each costing a round trip. Tests of "+N more" on a local folder turn it off.
      */
-    java.util.function.Predicate<Path> canvasWholeFolders = com.editora.vfs.Vfs::isLocal;
+    Predicate<Path> canvasWholeFolders = Vfs::isLocal;
 
     private boolean canvasWholeFolders(Path root) {
         return canvasWholeFolders.test(root);
@@ -184,7 +187,7 @@ final class MapLoader {
      */
     void rememberRoot(@Nullable Path selected) {
         Path current = root;
-        if (current == null || !com.editora.vfs.Vfs.isLocal(current)) {
+        if (current == null || !Vfs.isLocal(current)) {
             return;
         }
         rootMemory.put(current.toString(), new RootMemory(Set.copyOf(expanded), Map.copyOf(directoryLimits), selected));
@@ -210,7 +213,7 @@ final class MapLoader {
             return null;
         }
         expanded.add(next);
-        RootMemory memory = com.editora.vfs.Vfs.isLocal(next) ? rootMemory.get(next.toString()) : null;
+        RootMemory memory = Vfs.isLocal(next) ? rootMemory.get(next.toString()) : null;
         if (memory == null) {
             return null;
         }
@@ -330,7 +333,7 @@ final class MapLoader {
     /**
      * Editora came back from another program (a real focus regain): each watched folder's cached listing is
      * kept when the folder's modification time did not move, which the load reads off the UI thread; only the
-     * folders that changed, and the unwatched ones, are listed again (position 22 of Map review 3).
+     * folders that changed, and the unwatched ones, are listed again.
      */
     void revalidate() {
         listings.revalidateAll();
@@ -338,7 +341,7 @@ final class MapLoader {
     }
 
     /** The Project watcher saw entries come or go in {@code directories}: those are listed again, the rest kept. */
-    void refresh(java.util.Collection<Path> directories) {
+    void refresh(Collection<Path> directories) {
         listings.invalidate(directories);
         reload();
     }
@@ -347,7 +350,7 @@ final class MapLoader {
      * Files in {@code directories} were rewritten (sizes and times changed, no entry came or went): their next
      * listing reads them again, but nothing is reloaded for it now.
      */
-    void listingsChanged(java.util.Collection<Path> directories) {
+    void listingsChanged(Collection<Path> directories) {
         listings.invalidate(directories);
     }
 
@@ -712,7 +715,7 @@ final class MapLoader {
     /**
      * The query is being cleared with the selection on {@code row} (a file or folder under {@code currentRoot}):
      * its folders, and the ones opened by hand during the search, become ordinary open folders, and a match stays
-     * loaded past its folder's limit (Map review 3 B2). Whether anything changed. Call before {@link #clearSearch}.
+     * loaded past its folder's limit. Whether anything changed. Call before {@link #clearSearch}.
      */
     boolean keepSearchPlace(Path currentRoot, Path row) {
         Set<Path> promoted = new HashSet<>(searchOpened);

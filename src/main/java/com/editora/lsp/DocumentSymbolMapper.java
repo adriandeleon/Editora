@@ -1,10 +1,16 @@
 package com.editora.lsp;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.function.Function;
 
 import org.eclipse.lsp4j.DocumentSymbol;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
@@ -96,7 +102,7 @@ final class DocumentSymbolMapper {
      * locals sat at top level beside the functions and a loop's {@code total=…} appeared once per assignment.
      */
     static List<SymbolNode> nest(List<SymbolInformation> flat) {
-        record Item(SymbolInformation info, org.eclipse.lsp4j.Range range, List<Item> children) {}
+        record Item(SymbolInformation info, Range range, List<Item> children) {}
         List<Item> items = new ArrayList<>();
         for (SymbolInformation s : flat) {
             if (s.getName() != null
@@ -111,7 +117,7 @@ final class DocumentSymbolMapper {
             return c != 0 ? c : compare(y.range().getEnd(), x.range().getEnd());
         });
         List<Item> roots = new ArrayList<>();
-        java.util.ArrayDeque<Item> open = new java.util.ArrayDeque<>();
+        ArrayDeque<Item> open = new ArrayDeque<>();
         for (Item item : items) {
             while (!open.isEmpty() && !strictlyContains(open.peek().range(), item.range())) {
                 open.pop();
@@ -119,11 +125,11 @@ final class DocumentSymbolMapper {
             (open.isEmpty() ? roots : open.peek().children()).add(item);
             open.push(item);
         }
-        java.util.function.Function<List<Item>, List<SymbolNode>> build = new java.util.function.Function<>() {
+        Function<List<Item>, List<SymbolNode>> build = new Function<>() {
             @Override
             public List<SymbolNode> apply(List<Item> level) {
                 List<SymbolNode> nodes = new ArrayList<>();
-                java.util.Set<String> seen = new java.util.HashSet<>();
+                Set<String> seen = new HashSet<>();
                 for (Item item : level) {
                     String kind = kindName(item.info().getKind());
                     if (reassignment(kind, item.children().isEmpty())
@@ -145,19 +151,19 @@ final class DocumentSymbolMapper {
      * constant with nothing inside it. vscode-html-language-server also answers flat, and its sibling elements
      * share a name and a kind ({@code a} four times in a {@code nav}, two {@code script}s): dropping those took
      * every repeated element away, and with it whatever it held, such as the functions of a page's second script
-     * (HTML review B4).
+     *.
      */
     static boolean reassignment(String kind, boolean leaf) {
         return leaf && ("variable".equals(kind) || "constant".equals(kind));
     }
 
-    private static int compare(org.eclipse.lsp4j.Position a, org.eclipse.lsp4j.Position b) {
+    private static int compare(Position a, Position b) {
         int byLine = Integer.compare(a.getLine(), b.getLine());
         return byLine != 0 ? byLine : Integer.compare(a.getCharacter(), b.getCharacter());
     }
 
     /** Whether {@code outer} contains {@code inner} and is larger than it. */
-    private static boolean strictlyContains(org.eclipse.lsp4j.Range outer, org.eclipse.lsp4j.Range inner) {
+    private static boolean strictlyContains(Range outer, Range inner) {
         boolean contains =
                 compare(outer.getStart(), inner.getStart()) <= 0 && compare(inner.getEnd(), outer.getEnd()) <= 0;
         boolean same = compare(outer.getStart(), inner.getStart()) == 0 && compare(outer.getEnd(), inner.getEnd()) == 0;

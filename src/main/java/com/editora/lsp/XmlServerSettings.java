@@ -4,12 +4,18 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import javafx.application.Platform;
 
 import com.editora.config.Settings;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * them in {@code initializationOptions.settings}, in a {@code workspace/didChangeConfiguration} push, and in
  * answer to {@code workspace/configuration}.
  *
- * <p>Until these were sent lemminx ran entirely on its own defaults (XML review D3): it downloaded every schema,
+ * <p>Until these were sent lemminx ran entirely on its own defaults: it downloaded every schema,
  * DTD and RelaxNG grammar a file named over the network, http included (B2); it kept them in the passwd home's
  * {@code ~/.lemminx}, out of Editora's reach (D4); catalogs and file associations could not be used (D2); every
  * grammar-less file got a "No grammar constraints" hint (B6); and Format Document wrapped text at 100 columns and
@@ -68,7 +74,7 @@ public record XmlServerSettings(
         catalogs = catalogs == null ? List.of() : List.copyOf(catalogs);
         fileAssociations = fileAssociations == null
                 ? Map.of()
-                : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(fileAssociations));
+                : Collections.unmodifiableMap(new LinkedHashMap<>(fileAssociations));
         maxLineWidth = Math.max(0, maxLineWidth);
         preserveSpace = preserveSpace == null ? List.of() : List.copyOf(preserveSpace);
         splitAttributes = Settings.XML_SPLIT_ATTRIBUTES.contains(splitAttributes) ? splitAttributes : "preserve";
@@ -154,7 +160,7 @@ public record XmlServerSettings(
         // Lenses are asked for only while Editora's own Code Lens setting is on, so the server side stays on: off
         // (lemminx's default) meant the XSD/DTD reference lenses never came at all (D3).
         xml.put("codeLens", Map.of("enabled", true));
-        // showReferencedGrammars off: no "Grammars" pseudo-rows at the top of Structure (XML review B13).
+        // showReferencedGrammars off: no "Grammars" pseudo-rows at the top of Structure.
         xml.put("symbols", Map.of("maxItemsComputed", symbolLimit, "showReferencedGrammars", false));
         if (local && workDir != null) {
             xml.put("server", Map.of("workDir", workDir.toString()));
@@ -166,7 +172,7 @@ public record XmlServerSettings(
      * The {@code xml.format} object: every key vscode-xml sends, at vscode-xml's defaults, with the user's settings
      * over them. lemminx reads the object as a whole, so a key left out is not "its default" but Java's: without
      * {@code enabled} it never registered formatting at all — Format Document fell back to the built-in formatter and
-     * Tab got no server indent (XML review 2 C1) — and without the rest it dropped every blank line
+     * Tab got no server indent — and without the rest it dropped every blank line
      * ({@code preservedNewlines} 0) and joined a multi-line start tag such as a pom's {@code <project>} header (E8).
      */
     Map<String, Object> format() {
@@ -235,10 +241,10 @@ public record XmlServerSettings(
     private record Looked(boolean there, long at) {}
 
     /** Whether each relative catalog is there, as last looked at (off the FX thread). */
-    private static final Map<Path, Looked> CATALOGS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Path, Looked> CATALOGS = new ConcurrentHashMap<>();
 
     /** Told, on the FX thread, when a catalog's look found it there or gone since: the settings are pushed again. */
-    private static final List<Runnable> CATALOG_LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<Runnable> CATALOG_LISTENERS = new CopyOnWriteArrayList<>();
 
     /** Hears every catalog look that changed an answer ({@link #catalogThere}); {@link #unlisten} when done. */
     public static void listen(Runnable onChange) {
@@ -257,7 +263,7 @@ public record XmlServerSettings(
     static boolean catalogThere(Path file) {
         boolean fx;
         try {
-            fx = javafx.application.Platform.isFxApplicationThread();
+            fx = Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             fx = false;
         }
@@ -269,7 +275,7 @@ public record XmlServerSettings(
             Thread.ofVirtual().name("xml-catalog-look").start(() -> {
                 boolean before = kept != null && kept.there();
                 if (lookCatalog(file) != before) {
-                    javafx.application.Platform.runLater(() -> CATALOG_LISTENERS.forEach(Runnable::run));
+                    Platform.runLater(() -> CATALOG_LISTENERS.forEach(Runnable::run));
                 }
             });
         }
@@ -277,7 +283,7 @@ public record XmlServerSettings(
     }
 
     private static boolean lookCatalog(Path file) {
-        com.editora.perf.BlockingSites.enter("XmlServerSettings.resolve");
+        BlockingSites.enter("XmlServerSettings.resolve");
         boolean there = Files.isRegularFile(file);
         if (CATALOGS.size() > 256) {
             CATALOGS.clear();

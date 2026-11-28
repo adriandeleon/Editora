@@ -5,10 +5,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
+import com.editora.process.ConfiguredCommand;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -63,7 +65,7 @@ public final class DiagramRenderer {
     public static List<String> command(@Nullable String configured, String defaultCommand) {
         String raw = configured == null || configured.isBlank() ? defaultCommand : configured.strip();
         // Whole when it names a file, else its tokens; the file is looked at only when that decides (kept).
-        return raw.isBlank() ? List.of(raw) : com.editora.process.ConfiguredCommand.argv(raw);
+        return raw.isBlank() ? List.of(raw) : ConfiguredCommand.argv(raw);
     }
 
     /**
@@ -165,7 +167,7 @@ public final class DiagramRenderer {
     }
 
     private static List<String> withArg(List<String> base, String arg) {
-        List<String> cmd = new java.util.ArrayList<>(base);
+        List<String> cmd = new ArrayList<>(base);
         cmd.add(arg);
         return cmd;
     }

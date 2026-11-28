@@ -1,14 +1,20 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
+import javafx.animation.AnimationTimer;
 import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -16,17 +22,23 @@ import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Slider;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
+import com.editora.ai.AiProvider;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
+import com.editora.perf.OffFx;
+import com.editora.testkit.Await;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterAll;
@@ -53,7 +65,7 @@ class EverySettingHasACommandFxTest {
 
     /** Runs a command once for each AI provider: its model, endpoint and key are the chosen provider's. */
     private static List<Consumer<Settings>> perProvider() {
-        return com.editora.ai.AiProvider.ids().stream()
+        return AiProvider.ids().stream()
                 .map(id -> (Consumer<Settings>) s -> s.setAiProvider(id))
                 .toList();
     }
@@ -100,7 +112,7 @@ class EverySettingHasACommandFxTest {
     static void dispose() throws Exception {
         if (fx != null) {
             FxTestSupport.runOnFx(() -> {
-                javafx.stage.Window shown = window.stageIfShowing();
+                Window shown = window.stageIfShowing();
                 if (shown != null) {
                     shown.hide();
                 }
@@ -120,15 +132,15 @@ class EverySettingHasACommandFxTest {
     private static void restore() {
         try {
             json.readerForUpdating(settings()).readValue(baseline);
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
     @Test
     // Every setting command, once per picker row: about 90 s on a Linux runner, 250 to 300 s on macOS, at the
     // suite's 5-minute default.
-    @org.junit.jupiter.api.Timeout(value = 10, unit = java.util.concurrent.TimeUnit.MINUTES)
+    @org.junit.jupiter.api.Timeout(value = 10, unit = TimeUnit.MINUTES)
     void everySettingARowWritesIsWrittenByAPaletteCommand() throws Exception {
         baseline = FxTestSupport.callOnFx(() -> json.valueToTree(settings()));
         Map<String, String> rowSettings = whatTheRowsWrite();
@@ -233,14 +245,14 @@ class EverySettingHasACommandFxTest {
             case Spinner spinner -> {
                 Object before = spinner.getValue();
                 spinner.getValueFactory().increment(1);
-                if (java.util.Objects.equals(before, spinner.getValue())) {
+                if (Objects.equals(before, spinner.getValue())) {
                     spinner.getValueFactory().decrement(1);
                 }
             }
             case Slider slider ->
                 slider.setValue(slider.getValue() == slider.getMax() ? slider.getMin() : slider.getMax());
             case ColorPicker picker -> {
-                picker.setValue(javafx.scene.paint.Color.web("#123456"));
+                picker.setValue(Color.web("#123456"));
                 picker.fireEvent(new ActionEvent());
             }
             default -> throw new IllegalArgumentException(control.toString());
@@ -267,13 +279,11 @@ class EverySettingHasACommandFxTest {
                 .toList();
         // A command may ask later, from a worker's answer (a lower history limit deletes revisions): any dialog
         // that shows while the commands run is closed, which declines it.
-        javafx.animation.AnimationTimer closer = new javafx.animation.AnimationTimer() {
+        AnimationTimer closer = new AnimationTimer() {
             @Override
             public void handle(long now) {
-                for (javafx.stage.Window w : List.copyOf(javafx.stage.Window.getWindows())) {
-                    if (w.isShowing()
-                            && w.getScene() != null
-                            && w.getScene().getRoot() instanceof javafx.scene.control.DialogPane) {
+                for (Window w : List.copyOf(Window.getWindows())) {
+                    if (w.isShowing() && w.getScene() != null && w.getScene().getRoot() instanceof DialogPane) {
                         w.hide();
                     }
                 }
@@ -313,8 +323,8 @@ class EverySettingHasACommandFxTest {
                 return json.valueToTree(settings());
             });
             // What the command starts off the FX thread is counted while it runs, so the test can wait for it.
-            java.util.concurrent.atomic.AtomicInteger working = new java.util.concurrent.atomic.AtomicInteger();
-            com.editora.perf.OffFx.runnerForTest((name, task) -> {
+            AtomicInteger working = new AtomicInteger();
+            OffFx.runnerForTest((name, task) -> {
                 working.incrementAndGet();
                 Thread.ofVirtual().name(name).start(() -> {
                     try {
@@ -330,13 +340,12 @@ class EverySettingHasACommandFxTest {
                 changed.addAll(diff(before, FxTestSupport.callOnFx(() -> json.valueToTree(settings()))));
                 if (changed.isEmpty()) {
                     // Nothing yet: what it started on a worker may still be on its way back.
-                    com.editora.testkit.Await.until(
-                            () -> working.get() == 0, id + "'s work off the FX thread", Duration.ofSeconds(10));
+                    Await.until(() -> working.get() == 0, id + "'s work off the FX thread", Duration.ofSeconds(10));
                     FxTestSupport.drainFx();
                     changed.addAll(diff(before, FxTestSupport.callOnFx(() -> json.valueToTree(settings()))));
                 }
             } finally {
-                com.editora.perf.OffFx.runnerForTest(null);
+                OffFx.runnerForTest(null);
             }
             if (!answeredAForm) {
                 break;
@@ -433,7 +442,7 @@ class EverySettingHasACommandFxTest {
         before.fieldNames().forEachRemaining(names::add);
         after.fieldNames().forEachRemaining(names::add);
         for (String name : names) {
-            if (!java.util.Objects.equals(before.get(name), after.get(name))) {
+            if (!Objects.equals(before.get(name), after.get(name))) {
                 changed.add(name);
             }
         }

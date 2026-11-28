@@ -6,6 +6,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 
 import com.editora.agent.AcpFsGuard;
+import com.editora.diff.BinaryDiff;
 import com.editora.editops.LineEndings;
 import org.jspecify.annotations.Nullable;
 
@@ -69,7 +70,7 @@ final class AgentFileWrites {
                         + (AcpFsGuard.MAX_READ_BYTES / (1024 * 1024)) + " MB limit)");
             }
             existing = Files.readAllBytes(file);
-            if (com.editora.diff.BinaryDiff.isProbablyBinary(existing)) {
+            if (BinaryDiff.isProbablyBinary(existing)) {
                 throw new IOException(
                         "Refused: " + file + " is not a text file; replacing it with text would" + " destroy it");
             }

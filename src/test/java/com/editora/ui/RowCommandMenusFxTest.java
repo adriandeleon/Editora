@@ -4,12 +4,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
+import javafx.event.Event;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.ListView;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
 import javafx.scene.input.Clipboard;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import com.editora.editor.MenuChords;
@@ -98,7 +107,7 @@ class RowCommandMenusFxTest {
     void theHexViewerHasACopyAndSelectAllMenu(@TempDir Path dir) throws Exception {
         Path file = Files.write(dir.resolve("data.bin"), new byte[] {1, 2, 3, 65, 66});
         HexViewerPane pane = FxTestSupport.callOnFx(() -> new HexViewerPane(file));
-        pane.loadedForTest().get(10, java.util.concurrent.TimeUnit.SECONDS);
+        pane.loadedForTest().get(10, TimeUnit.SECONDS);
         FxTestSupport.runOnFx(() -> {
             CodeArea area = FxTestSupport.field(pane, "area");
             assertNotNull(area.getOnContextMenuRequested(), "the dump answers a right-click");
@@ -110,17 +119,16 @@ class RowCommandMenusFxTest {
     @Test
     void menuRowsFindsARowByItsCommandInASubmenuAndFiresItOnlyWhenEnabled() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            List<String> fired = new java.util.ArrayList<>();
-            javafx.scene.control.MenuItem plain = MenuChords.tag(new javafx.scene.control.MenuItem("a"), "x.plain");
+            List<String> fired = new ArrayList<>();
+            MenuItem plain = MenuChords.tag(new MenuItem("a"), "x.plain");
             plain.setOnAction(e -> fired.add("plain"));
-            javafx.scene.control.MenuItem inner = MenuChords.tag(new javafx.scene.control.MenuItem("b"), "x.inner");
+            MenuItem inner = MenuChords.tag(new MenuItem("b"), "x.inner");
             inner.setOnAction(e -> fired.add("inner"));
-            javafx.scene.control.MenuItem off = MenuChords.tag(new javafx.scene.control.MenuItem("c"), "x.off");
+            MenuItem off = MenuChords.tag(new MenuItem("c"), "x.off");
             off.setOnAction(e -> fired.add("off"));
             off.setDisable(true);
-            javafx.scene.control.Menu sub = new javafx.scene.control.Menu("sub", null, inner, off);
-            List<javafx.scene.control.MenuItem> rows =
-                    List.of(plain, new javafx.scene.control.SeparatorMenuItem(), sub);
+            Menu sub = new Menu("sub", null, inner, off);
+            List<MenuItem> rows = List.of(plain, new SeparatorMenuItem(), sub);
 
             assertEquals(inner, MenuRows.find(rows, "x.inner"), "found inside the submenu");
             assertNull(MenuRows.find(rows, "x.missing"));
@@ -177,26 +185,24 @@ class RowCommandMenusFxTest {
         FxTestSupport.runOnFx(() -> {
             CodeArea empty = new CodeArea();
             ConsoleContextMenu.install(empty);
-            javafx.scene.control.TextArea log = new javafx.scene.control.TextArea("one\ntwo");
+            TextArea log = new TextArea("one\ntwo");
             ContextMenu logMenu = ConsoleContextMenu.install(log, () -> {}, "debugLog.find");
-            javafx.scene.control.TextField elsewhere = new javafx.scene.control.TextField();
+            TextField elsewhere = new TextField();
             Stage stage = new Stage();
             window[0] = stage;
-            stage.setScene(new Scene(new javafx.scene.layout.VBox(empty, log, elsewhere), 400, 300));
+            stage.setScene(new Scene(new VBox(empty, log, elsewhere), 400, 300));
             stage.show();
             {
-                javafx.event.Event.fireEvent(
-                        empty,
-                        new javafx.scene.input.ContextMenuEvent(
-                                javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, false, null));
+                Event.fireEvent(
+                        empty, new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 5, 5, false, null));
                 ContextMenu shown = OverlayTestKit.openContextMenus().get(0);
-                assertTrue(shown.getItems().stream().allMatch(javafx.scene.control.MenuItem::isDisable), "empty");
+                assertTrue(shown.getItems().stream().allMatch(MenuItem::isDisable), "empty");
                 shown.hide();
 
                 logMenu.getOnShowing().handle(null);
                 assertTrue(logMenu.getItems().stream()
-                        .filter(i -> !(i instanceof javafx.scene.control.SeparatorMenuItem))
-                        .noneMatch(javafx.scene.control.MenuItem::isDisable));
+                        .filter(i -> !(i instanceof SeparatorMenuItem))
+                        .noneMatch(MenuItem::isDisable));
                 log.selectRange(4, 7);
                 logMenu.getItems().get(1).fire();
                 assertEquals("two", Clipboard.getSystemClipboard().getString(), "Copy takes the selection");
@@ -209,8 +215,8 @@ class RowCommandMenusFxTest {
                 logMenu.getOnShowing().handle(null);
                 assertTrue(
                         logMenu.getItems().stream()
-                                .filter(i -> !(i instanceof javafx.scene.control.SeparatorMenuItem))
-                                .allMatch(javafx.scene.control.MenuItem::isDisable),
+                                .filter(i -> !(i instanceof SeparatorMenuItem))
+                                .allMatch(MenuItem::isDisable),
                         "an empty log offers nothing to copy, select or find");
 
                 stage.requestFocus();

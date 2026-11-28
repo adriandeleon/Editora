@@ -1,7 +1,14 @@
 package com.editora.editor.markdown;
 
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.i18n.Messages;
 
@@ -53,23 +60,23 @@ public final class PreviewButtons {
      * live preview): what is going on, and a button that renders the current text. Such a preview used to
      * render once and then quietly stay as it was.
      */
-    public static javafx.scene.Node pausedStrip(Runnable refresh) {
-        javafx.scene.control.Label note = new javafx.scene.control.Label(Messages.tr("markdown.preview.paused"));
+    public static Node pausedStrip(Runnable refresh) {
+        Label note = new Label(Messages.tr("markdown.preview.paused"));
         note.getStyleClass().add("md-preview-paused-label");
         Button button = new Button(Messages.tr("markdown.preview.refresh"));
         button.getStyleClass().add("md-preview-paused-button");
         button.setOnAction(e -> refresh.run());
-        javafx.scene.layout.HBox strip = UiZoom.spacing(new javafx.scene.layout.HBox(note, button), 10);
+        HBox strip = UiZoom.spacing(new HBox(note, button), 10);
         strip.getStyleClass().add("md-preview-paused");
-        strip.setAlignment(javafx.geometry.Pos.CENTER);
-        strip.setMaxSize(javafx.scene.layout.Region.USE_PREF_SIZE, javafx.scene.layout.Region.USE_PREF_SIZE);
-        javafx.scene.layout.StackPane.setAlignment(strip, javafx.geometry.Pos.BOTTOM_CENTER);
-        UiZoom.follow(strip, () -> javafx.scene.layout.StackPane.setMargin(strip, UiZoom.insets(0, 0, 12, 0)));
+        strip.setAlignment(Pos.CENTER);
+        strip.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        StackPane.setAlignment(strip, Pos.BOTTOM_CENTER);
+        UiZoom.follow(strip, () -> StackPane.setMargin(strip, UiZoom.insets(0, 0, 12, 0)));
         return strip;
     }
 
     /** Sets the tooltip and the accessible name together, so the two can never drift apart. */
     public static void name(Button button, String name) {
-        com.editora.editor.ControlNames.name(button, name);
+        ControlNames.name(button, name);
     }
 }

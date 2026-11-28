@@ -6,7 +6,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Format Document for XML when no language server formats it (XML review C8): one element per line, indented by
+ * Format Document for XML when no language server formats it: one element per line, indented by
  * depth with the buffer's own indent unit. Built-in, so XML can be pretty-printed without installing lemminx.
  *
  * <p>Conservative by design — it only moves whitespace that sits between markup:
@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  *       and line breaks inside them too; a CDATA section counts as text;</li>
  *   <li>an element marked {@code xml:space="preserve"} is kept exactly as written;</li>
  *   <li>blank lines between markup are kept, at most {@value #MAX_BLANK_LINES} in a row (as lemminx's
- *       {@code preservedNewlines}), so a hand-grouped file keeps its groups (XML review 2 C3);</li>
+ *       {@code preservedNewlines}), so a hand-grouped file keeps its groups;</li>
  *   <li>a comment that starts on the line the markup before it ends on stays on that line, so a trailing
  *       {@code <!-- note -->} keeps describing what it followed (C3).</li>
  * </ul>

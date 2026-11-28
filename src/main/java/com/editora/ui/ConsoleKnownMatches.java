@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The matches an open console find bar already knows, kept current as output arrives so a repaint searches only
- * what changed (perf review P6): the text {@code [0, end())} has been searched for one query, and its matches are
+ * what changed: the text {@code [0, end())} has been searched for one query, and its matches are
  * known. A console only appends at its end, cuts its oldest output from the top and clears; an edit anywhere
  * else just moves {@link #end()} back to where it happened.
  *

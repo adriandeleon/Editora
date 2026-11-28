@@ -11,6 +11,7 @@ import com.editora.http.HttpExchange;
 import com.editora.http.HttpFile;
 import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -31,13 +32,13 @@ class HttpPanelStatesTest {
 
     @BeforeAll
     static void english() {
-        before = com.editora.i18n.Messages.current();
-        com.editora.i18n.Messages.init("en");
+        before = Messages.current();
+        Messages.init("en");
     }
 
     @AfterAll
     static void restore() {
-        com.editora.i18n.Messages.init(before);
+        Messages.init(before);
     }
 
     @Test

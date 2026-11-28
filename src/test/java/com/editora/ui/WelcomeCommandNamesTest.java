@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * Regression (r/JavaFX dry run, 2026-11-27): the Welcome page called {@code project.open} "Open Folder as a
+ * Regression: the Welcome page called {@code project.open} "Open Folder as a
  * Project…" while the palette names it "Project: Open Folder…", so typing what the Welcome page said into the
  * palette ranked four other commands first. The Welcome row reads as the command's own name, in every language.
  */

@@ -1,16 +1,21 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
+import javafx.scene.control.Label;
+
+import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
 import org.eclipse.lsp4j.debug.StackFrame;
+import org.eclipse.lsp4j.debug.StackFramePresentationHint;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -40,7 +45,7 @@ class SourcelessFramesWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -92,7 +97,7 @@ class SourcelessFramesWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
@@ -103,7 +108,7 @@ class SourcelessFramesWindowFxTest {
         f.setLine(line);
         f.setSource(FakeDebugAdapter.Session.source(name, path, reference));
         if (subtle) {
-            f.setPresentationHint(org.eclipse.lsp4j.debug.StackFramePresentationHint.SUBTLE);
+            f.setPresentationHint(StackFramePresentationHint.SUBTLE);
         }
         return f;
     }
@@ -129,8 +134,7 @@ class SourcelessFramesWindowFxTest {
                         && script.equals(fx.controller.activeBuffer().getPath())));
         adapter.sourceTexts.put(7, "def twice(n)\n  r = n * 2\n  r\nend\n");
         FxTestSupport.runOnFx(
-                () -> ((com.editora.command.CommandRegistry) FxTestSupport.field(fx.controller, "registry"))
-                        .run("debug.start"));
+                () -> ((CommandRegistry) FxTestSupport.field(fx.controller, "registry")).run("debug.start"));
         FakeDebugAdapter.Session session = adapter.awaitSession();
         session.awaitRequest("launch");
         session.frames = List.of(

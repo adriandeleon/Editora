@@ -1,9 +1,20 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
+import com.editora.config.PathKeys;
+import com.editora.search.DependencyDirs;
+import com.editora.vfs.Vfs;
+import com.editora.web.SiteRoots;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,7 +37,7 @@ public final class RootResolver {
             return false;
         }
         for (String ext : List.of("mjs", "ts", "js", "mts", "cjs")) {
-            if (java.nio.file.Files.isRegularFile(dir.resolve("astro.config." + ext))) {
+            if (Files.isRegularFile(dir.resolve("astro.config." + ext))) {
                 return true;
             }
         }
@@ -95,9 +106,9 @@ public final class RootResolver {
      * The HTML server's root for {@code file} given {@code resolved}, the root its markers found: unchanged when a
      * project or a marker chose it; for a loose page in a folder with neither, the site root of {@link
      * com.editora.web.SiteRoots#looseRoot} — the rule HTML Live Preview serves the same page under, so Ctrl-click
-     * on {@code /css/site.css} and the browser agree (HTML review 2, A101). A marker in the home folder or above
+     * on {@code /css/site.css} and the browser agree. A marker in the home folder or above
      * it (a dotfiles {@code ~/.git}, a stray {@code ~/package.json}) is no marker here, as {@link #resolve} already
-     * ignores it (A102). The server resolves root-relative links against its root (HTML review A6). File reads only.
+     * ignores it (A102). The server resolves root-relative links against its root. File reads only.
      */
     public static Path siteRoot(Path resolved, Path file, @Nullable Path projectRoot) {
         String home = System.getProperty("user.home");
@@ -112,22 +123,22 @@ public final class RootResolver {
                 || !resolved.toAbsolutePath().normalize().equals(folder)
                 || projectRoot != null
                         && abs.startsWith(projectRoot.toAbsolutePath().normalize())
-                || com.editora.vfs.Vfs.isRemote(abs)
+                || Vfs.isRemote(abs)
                 || usableMarker(findMarkerRoot(abs, LspServerRegistry.WEB_ROOT_MARKERS), home)) {
             return resolved;
         }
-        return com.editora.web.SiteRoots.looseRoot(abs, home);
+        return SiteRoots.looseRoot(abs, home);
     }
 
     /**
      * The folder a root-relative link ({@code /css/site.css}) on the HTML page {@code file} starts from: the root the
      * HTML server's workspace has for it — the project root for a page in the project, else its markers' root or its
      * site's ({@link #siteRoot}) — so Go to Definition and the markup check with LSP off agree with the server and the
-     * markup check it runs for a page outside the project too (HTML review 3, A202). A page on another machine keeps
+     * markup check it runs for a page outside the project too. A page on another machine keeps
      * {@code projectRoot}: no marker probing over the network. File reads only.
      */
     public static @Nullable Path htmlRoot(@Nullable Path projectRoot, @Nullable Path file) {
-        if (file == null || com.editora.vfs.Vfs.isRemote(file)) {
+        if (file == null || Vfs.isRemote(file)) {
             return projectRoot;
         }
         Path resolved = resolveTiered(projectRoot, file, LspServerRegistry.rootMarkerTiersForServer("html"));
@@ -144,7 +155,7 @@ public final class RootResolver {
         }
         Path h = home.toAbsolutePath().normalize();
         Path m = markerRoot.toAbsolutePath().normalize();
-        return !h.startsWith(m) && !com.editora.config.PathKeys.canonical(h).startsWith(m);
+        return !h.startsWith(m) && !PathKeys.canonical(h).startsWith(m);
     }
 
     /**
@@ -152,7 +163,7 @@ public final class RootResolver {
      * above it that is a JS monorepo's root — a {@code package.json} with {@code "workspaces"}, a {@code
      * pnpm-workspace.yaml}, or a {@code tsconfig.json} with {@code "references"} — never to the home folder or above,
      * nor outside {@code projectRoot}. Each package with its own tsconfig was a server of its own, about 500 MB each,
-     * every one loading its neighbours again (JS review B106). File reads (a few small files per folder).
+     * every one loading its neighbours again. File reads (a few small files per folder).
      */
     public static Path typeScriptWorkspaceRoot(Path root, @Nullable Path projectRoot) {
         String home = System.getProperty("user.home");
@@ -176,12 +187,12 @@ public final class RootResolver {
      * project root): the nearest folder between the file and the project root holding a strong Python marker
      * ({@link LspServerRegistry#PYTHON_PROJECT_MARKERS}), so a {@code backend/} with its own {@code pyproject.toml}
      * and {@code .venv} is a Pyright of its own — its venv, its {@code src/} and its {@code [tool.pyright]} — as
-     * it already was without a project (Python review 2, B101). A member of a uv workspace stays with the
+     * it already was without a project. A member of a uv workspace stays with the
      * workspace's root, whose one {@code .venv} it shares. Anything else keeps {@code resolved}. File reads, cached
      * like {@link #typeScriptWorkspaceRoot(Path, Path)}.
      */
     public static Path pythonProjectRoot(Path resolved, Path file, @Nullable Path projectRoot) {
-        if (projectRoot == null || com.editora.vfs.Vfs.isRemote(file)) {
+        if (projectRoot == null || Vfs.isRemote(file)) {
             return resolved;
         }
         String key = "py\u0000" + file.getParent() + "\u0000" + resolved + "\u0000" + projectRoot;
@@ -223,7 +234,7 @@ public final class RootResolver {
     /**
      * Whether {@code target}, reached by a definition jump, is a library file: outside the server root and the
      * project (the stdlib, a server's bundled stubs), or in installed packages wherever they are — a project's own
-     * {@code .venv} too, which opened as an editable project file (Python review 2, B106). Pure.
+     * {@code .venv} too, which opened as an editable project file. Pure.
      */
     public static boolean isLibraryTarget(Path target, @Nullable Path serverRoot, @Nullable Path projectRoot) {
         Path t = target.toAbsolutePath().normalize();
@@ -238,7 +249,7 @@ public final class RootResolver {
 
     /**
      * Whether {@code path} lies in a Python environment's installed packages ({@code site-packages}, Debian's
-     * {@code dist-packages}): a library file even inside the project's own {@code .venv} (Python review 2, B106).
+     * {@code dist-packages}): a library file even inside the project's own {@code .venv}.
      * Pure.
      */
     public static boolean inInstalledPackages(@Nullable Path path) {
@@ -265,8 +276,7 @@ public final class RootResolver {
 
     private record Widened(Path root, long at) {}
 
-    private static final java.util.concurrent.ConcurrentHashMap<String, Widened> WIDENED =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Widened> WIDENED = new ConcurrentHashMap<>();
 
     private static final long WIDEN_TTL_NANOS = 10_000_000_000L;
 
@@ -296,7 +306,7 @@ public final class RootResolver {
             return Files.isRegularFile(file)
                     && Files.size(file) < 512 * 1024
                     && Files.readString(file).contains(word);
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return false;
         }
     }
@@ -306,7 +316,7 @@ public final class RootResolver {
      * belongs to: while the parent folder also holds {@code marker} (and is neither too broad nor outside
      * {@code projectRoot}, when given and {@code root} lies in it), step up. A Maven reactor's module pom thus resolves to the reactor
      * root — the same "contiguous chain" {@code MavenReactor} uses — and one server serves every module
-     * (Maven review C11). {@code root} itself is returned when it has no marker or no marker-bearing parent.
+     *. {@code root} itself is returned when it has no marker or no marker-bearing parent.
      */
     public static Path outermostContiguous(Path root, String marker, @Nullable Path projectRoot) {
         String home = System.getProperty("user.home");
@@ -314,7 +324,7 @@ public final class RootResolver {
     }
 
     /**
-     * The root jdtls should import for a module at {@code root} (Java review C10): the outermost of a contiguous
+     * The root jdtls should import for a module at {@code root}: the outermost of a contiguous
      * chain of {@code pom.xml} folders (a Maven reactor), else the nearest folder at most four levels up holding a
      * {@code settings.gradle(.kts)} (a Gradle build), else {@code root}. Never above {@code projectRoot} nor a
      * folder too broad to import. Without it each module of a reactor opened outside a project started a jdtls of
@@ -355,7 +365,7 @@ public final class RootResolver {
         }
         Path current = root.toAbsolutePath().normalize();
         // The project bounds the walk only for a root inside it: a reactor beside the project (a second checkout,
-        // a library) is walked up like any loose one, or each of its modules got a server (review 2, A4).
+        // a library) is walked up like any loose one, or each of its modules got a server.
         Path pr = projectRoot == null ? null : projectRoot.toAbsolutePath().normalize();
         if (pr != null && !current.startsWith(pr)) {
             pr = null;
@@ -380,11 +390,11 @@ public final class RootResolver {
      * one server instead of starting a second one that indexes the same tree.
      */
     private static boolean sameTree(Path projectRoot, Path file) {
-        Path realRoot = com.editora.config.PathKeys.canonical(projectRoot);
-        Path realFile = com.editora.config.PathKeys.canonical(file);
+        Path realRoot = PathKeys.canonical(projectRoot);
+        Path realFile = PathKeys.canonical(file);
         if (realFile.equals(file) && file.getParent() != null) {
             // The file may not exist yet (or may itself be the only unresolvable part): resolve its directory.
-            realFile = com.editora.config.PathKeys.canonical(file.getParent()).resolve(file.getFileName());
+            realFile = PathKeys.canonical(file.getParent()).resolve(file.getFileName());
         }
         return realFile.startsWith(realRoot);
     }
@@ -392,7 +402,7 @@ public final class RootResolver {
     /**
      * Whether {@code filePath} has no root of its own: the project (when given) does not hold it and no
      * ancestor short of the home folder or a file-system root holds any of {@code markers}. Such a file is
-     * "loose" — the JavaScript/TypeScript server serves all of them from one shared session (Node review B7).
+     * "loose" — the JavaScript/TypeScript server serves all of them from one shared session.
      */
     public static boolean isLoose(@Nullable Path projectRoot, Path filePath, List<String> markers) {
         String home = System.getProperty("user.home");
@@ -430,7 +440,7 @@ public final class RootResolver {
         if (abs.getParent() == null) {
             return true;
         }
-        if (com.editora.vfs.Vfs.isRemote(abs)) {
+        if (Vfs.isRemote(abs)) {
             return false;
         }
         String home = System.getProperty("user.home");
@@ -443,7 +453,7 @@ public final class RootResolver {
             return false;
         }
         Path o = Path.of(other).toAbsolutePath().normalize();
-        return abs.equals(o) || abs.equals(com.editora.config.PathKeys.canonical(o));
+        return abs.equals(o) || abs.equals(PathKeys.canonical(o));
     }
 
     /**
@@ -459,7 +469,7 @@ public final class RootResolver {
             return false;
         }
         Path h = home.toAbsolutePath().normalize();
-        return root.equals(h) || root.equals(com.editora.config.PathKeys.canonical(h));
+        return root.equals(h) || root.equals(PathKeys.canonical(h));
     }
 
     /**
@@ -516,8 +526,8 @@ public final class RootResolver {
     }
 
     /** Folders whose name says they hold no build of the user's: dependencies, build output, VCS metadata. */
-    private static final java.util.Set<String> SKIPPED_FOLDERS = com.editora.search.DependencyDirs.with(
-            "target", "build", "out", "dist", ".git", ".idea", ".editora", ".gradle", ".mvn");
+    private static final Set<String> SKIPPED_FOLDERS =
+            DependencyDirs.with("target", "build", "out", "dist", ".git", ".idea", ".editora", ".gradle", ".mvn");
 
     /**
      * The directories at most {@code depth} levels below {@code root} (the root itself included) that hold
@@ -528,12 +538,12 @@ public final class RootResolver {
      * symlink following.
      */
     public static List<Path> findMarkerRootsBelow(@Nullable Path root, List<String> markers, int depth, int maxDirs) {
-        List<Path> found = new java.util.ArrayList<>();
+        List<Path> found = new ArrayList<>();
         if (root == null || markers == null || markers.isEmpty() || !Files.isDirectory(root)) {
             return found;
         }
-        java.util.ArrayDeque<Path> queue = new java.util.ArrayDeque<>();
-        java.util.ArrayDeque<Integer> depths = new java.util.ArrayDeque<>();
+        ArrayDeque<Path> queue = new ArrayDeque<>();
+        ArrayDeque<Integer> depths = new ArrayDeque<>();
         queue.add(root);
         depths.add(0);
         int visited = 0;
@@ -550,7 +560,7 @@ public final class RootResolver {
             if (level >= depth) {
                 continue;
             }
-            try (java.util.stream.Stream<Path> children = Files.list(dir)) {
+            try (Stream<Path> children = Files.list(dir)) {
                 for (Path child : (Iterable<Path>) children.sorted()::iterator) {
                     String name = child.getFileName() == null
                             ? ""
@@ -558,12 +568,12 @@ public final class RootResolver {
                     if (name.startsWith(".") || SKIPPED_FOLDERS.contains(name)) {
                         continue;
                     }
-                    if (Files.isDirectory(child, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    if (Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS)) {
                         queue.add(child);
                         depths.add(level + 1);
                     }
                 }
-            } catch (java.io.IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 // unreadable folder: nothing below it is listed
             }
         }

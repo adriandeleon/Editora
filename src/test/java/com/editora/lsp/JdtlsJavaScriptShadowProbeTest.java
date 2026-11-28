@@ -2,11 +2,14 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
@@ -78,7 +81,7 @@ class JdtlsJavaScriptShadowProbeTest {
             // Completion offers a type that needs an import; the import goes after the shebang line.
             Position at = new Position(3, "    ArrayLis".length());
             CompletionItem[] offered = new CompletionItem[1];
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         try {
                             offered[0] =
@@ -97,7 +100,7 @@ class JdtlsJavaScriptShadowProbeTest {
                         }
                         return offered[0] != null;
                     },
-                    java.time.Duration.ofSeconds(60));
+                    Duration.ofSeconds(60));
             CompletionItem arrayList = offered[0];
             assertNotNull(arrayList, "the script should complete through its stand-in");
             List<TextEdit> imports = session.resolveCompletion(arrayList)
@@ -115,20 +118,19 @@ class JdtlsJavaScriptShadowProbeTest {
             }
 
             // The syntax error on line 4 is reported, and names the script.
-            boolean reported = com.editora.testkit.Await.holdsWithin(
+            boolean reported = Await.holdsWithin(
                     () -> reports.stream()
                             .filter(r -> key.equals(session.uris().toKey(r.getUri())))
                             .anyMatch(r -> r.getDiagnostics().stream()
                                     .anyMatch(d -> d.getRange().getStart().getLine() == 3)),
-                    java.time.Duration.ofSeconds(30));
+                    Duration.ofSeconds(30));
             assertTrue(reported, "the script's syntax error should be reported on it: " + reports);
             assertEquals(script, session.uris().toPath(DocumentUris.of(standIn)));
         } finally {
             // Let jdtls exit before the temporary folder it writes into is deleted.
             var processes = ProcessHandle.current()
                     .descendants()
-                    .filter(process -> java.util.Arrays.stream(
-                                    process.info().arguments().orElse(new String[0]))
+                    .filter(process -> Arrays.stream(process.info().arguments().orElse(new String[0]))
                             .anyMatch(argument -> argument.startsWith(temporary.toString())))
                     .toList();
             session.dispose();

@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A library file opened by Go to Definition is put into View mode after its tab is shown. The status bar said
- * "Editable" beside the View Mode banner until something else refreshed it (Python review 2 E107): it now follows
+ * "Editable" beside the View Mode banner until something else refreshed it: it now follows
  * the attached buffer's editability.
  */
 @Tag("fx")

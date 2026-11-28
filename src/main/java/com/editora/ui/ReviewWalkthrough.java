@@ -6,6 +6,7 @@ import java.util.List;
 import javafx.scene.control.Tab;
 
 import com.editora.diff.PatchWriter;
+import com.editora.perf.OffFx;
 import com.editora.review.ReviewFileGroups;
 
 import static com.editora.i18n.Messages.tr;
@@ -34,7 +35,7 @@ final class ReviewWalkthrough {
         }
         List<DiffViewerPane.PatchRequest> requests =
                 review.panes().stream().map(DiffViewerPane::patchRequest).toList(); // the texts, taken on the FX thread
-        com.editora.perf.OffFx.then("review-walkthrough", () -> prompt(requests), built -> {
+        OffFx.then("review-walkthrough", () -> prompt(requests), built -> {
             String prompt = built.value();
             if (prompt == null) {
                 return;

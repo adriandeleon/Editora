@@ -5,8 +5,11 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.process.ExecSpec;
@@ -15,6 +18,7 @@ import com.editora.process.LauncherProcess;
 import com.editora.process.PortForward;
 import com.editora.process.PortRelays;
 import com.editora.process.PosixShell;
+import com.editora.process.ProcessRunner;
 import com.editora.process.RelayPortForward;
 import com.editora.process.RemoteEnv;
 import com.editora.process.ShellTargetCache;
@@ -101,8 +105,8 @@ public final class ContainerExecTarget implements ExecTarget {
         List<String> argv = engine.terminalArgv(
                 info.id(), info.user(), List.of("/bin/sh", "-c", PosixShell.terminalScript(cwd, true, spec)));
         return PtyChannel.start(
-                com.editora.process.ProcessRunner.resolveExecutable(argv),
-                com.editora.process.ProcessRunner.applyUserEnv(new java.util.HashMap<>(System.getenv()), Map.of()),
+                ProcessRunner.resolveExecutable(argv),
+                ProcessRunner.applyUserEnv(new HashMap<>(System.getenv()), Map.of()),
                 spec.columns(),
                 spec.rows(),
                 this::hangUp,
@@ -145,7 +149,7 @@ public final class ContainerExecTarget implements ExecTarget {
         if (!start.matches("\\d+")) {
             throw new IOException("no start time for " + pid + " in " + info.name());
         }
-        List<String> record = new java.util.ArrayList<>(
+        List<String> record = new ArrayList<>(
                 List.of(ORPHAN_KIND, info.id(), info.user() == null ? "" : info.user(), Long.toString(pid), start));
         record.addAll(engine.command());
         return record;
@@ -187,8 +191,8 @@ public final class ContainerExecTarget implements ExecTarget {
      * container's environment from the script.
      */
     private static ProcessBuilder client(List<String> argv) {
-        ProcessBuilder pb = new ProcessBuilder(com.editora.process.ProcessRunner.resolveExecutable(argv));
-        com.editora.process.ProcessRunner.applyUserEnv(pb);
+        ProcessBuilder pb = new ProcessBuilder(ProcessRunner.resolveExecutable(argv));
+        ProcessRunner.applyUserEnv(pb);
         return pb;
     }
 
@@ -281,7 +285,7 @@ public final class ContainerExecTarget implements ExecTarget {
     /** The container's name for {@code path}: through its mounts, else the path as it is (not in the container). */
     @Override
     public String toTargetPath(@Nullable Path given) {
-        Path path = java.util.Objects.requireNonNull(given, "path");
+        Path path = Objects.requireNonNull(given, "path");
         String inside = info.mounts().toContainer(path);
         if (inside != null) {
             return inside;

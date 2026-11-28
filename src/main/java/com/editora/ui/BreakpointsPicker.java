@@ -2,16 +2,25 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
+import javafx.scene.Node;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
+import javafx.scene.text.Text;
 
 import com.editora.config.Breakpoint;
+import com.editora.config.MemberBreakpoint;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
@@ -57,14 +66,14 @@ final class BreakpointsPicker {
         }
 
         /** A method breakpoint or field watchpoint as a row of the list. */
-        static Entry of(com.editora.config.MemberBreakpoint m) {
+        static Entry of(MemberBreakpoint m) {
             Breakpoint stands =
                     new Breakpoint(-1, m.condition(), "", m.enabled(), "", m.hitCondition()); // for the glyph
             return new Entry(Path.of(""), "", -1, stands, null, m);
         }
 
         /** An instruction breakpoint of the shown session (its {@code address}) as a row of the list. */
-        static Entry ofInstruction(String address, com.editora.dap.DapModels.InstructionConditions conditions) {
+        static Entry ofInstruction(String address, DapModels.InstructionConditions conditions) {
             Breakpoint stands = new Breakpoint(-1, conditions.condition(), "", true, "", conditions.hitCondition());
             return new Entry(Path.of(""), "", -1, stands, null, null, address);
         }
@@ -73,10 +82,10 @@ final class BreakpointsPicker {
     private final CoordinatorHost host;
     private final DebugCoordinator.Ops ops;
     /** Every debug session's manager: a change is sent to each live one. */
-    private final java.util.function.Supplier<List<DapManager>> managers;
+    private final Supplier<List<DapManager>> managers;
 
     private final Runnable toggleMute;
-    private final java.util.function.BooleanSupplier muted;
+    private final BooleanSupplier muted;
 
     /**
      * Tells live sessions of a closed file's edited breakpoints as a session start would (re-anchored, triggered ones
@@ -85,7 +94,7 @@ final class BreakpointsPicker {
     private java.util.function.@Nullable Consumer<Map<String, List<Breakpoint>>> sendClosed;
 
     /** Sets {@link #sendClosed}. */
-    BreakpointsPicker sendingClosed(java.util.function.Consumer<Map<String, List<Breakpoint>>> send) {
+    BreakpointsPicker sendingClosed(Consumer<Map<String, List<Breakpoint>>> send) {
         this.sendClosed = send;
         return this;
     }
@@ -106,7 +115,7 @@ final class BreakpointsPicker {
             DebugCoordinator.Ops ops,
             DapManager dapManager,
             Runnable toggleMute,
-            java.util.function.BooleanSupplier muted) {
+            BooleanSupplier muted) {
         this(host, ops, dapManager, toggleMute, muted, null);
     }
 
@@ -115,7 +124,7 @@ final class BreakpointsPicker {
             DebugCoordinator.Ops ops,
             DapManager dapManager,
             Runnable toggleMute,
-            java.util.function.BooleanSupplier muted,
+            BooleanSupplier muted,
             @Nullable MemberBreakpointCommands members) {
         this(host, ops, () -> List.of(dapManager), toggleMute, muted, members);
     }
@@ -123,9 +132,9 @@ final class BreakpointsPicker {
     BreakpointsPicker(
             CoordinatorHost host,
             DebugCoordinator.Ops ops,
-            java.util.function.Supplier<List<DapManager>> managers,
+            Supplier<List<DapManager>> managers,
             Runnable toggleMute,
-            java.util.function.BooleanSupplier muted,
+            BooleanSupplier muted,
             @Nullable MemberBreakpointCommands members) {
         this.host = host;
         this.ops = ops;
@@ -147,10 +156,10 @@ final class BreakpointsPicker {
                 e -> detail(e, root, home, triggers),
                 e -> label(e) + " " + groupOf(e), // typing a group's name lists its breakpoints
                 this::jump);
-        // The kind in the glyph's shape and colour, as in the gutter: a logpoint is a diamond (review 2 C107).
+        // The kind in the glyph's shape and colour, as in the gutter: a logpoint is a diamond.
         picker.setItemIcon(e -> glyph(e));
         // Wider than a file picker: a row carries the line's code and what the breakpoint does, and the key legend
-        // has five actions — at 620 px both were cut ("Condition: lengths.size…", "esc / C-g c…", review 3 C107).
+        // has five actions — at 620 px both were cut ("Condition: lengths.size…", "esc / C-g c…").
         picker.setPreferredSize(WIDTH, 1);
         picker.addRowAction(
                 new KeyCodeCombination(KeyCode.E, KeyCombination.ALT_DOWN),
@@ -174,7 +183,7 @@ final class BreakpointsPicker {
                 e -> toggleMute.run());
         picker.setOverlayHost(host.overlayHost());
         if (entries().isEmpty()) {
-            // Said in the list itself: the status bar is far from where the user is looking (review 2 C107).
+            // Said in the list itself: the status bar is far from where the user is looking.
             picker.setPlaceholder(tr("status.debug.noBreakpoints"));
         }
         picker.show(host.window());
@@ -187,7 +196,7 @@ final class BreakpointsPicker {
     List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
         lineEntries(out);
-        for (com.editora.config.MemberBreakpoint m : ops.memberBreakpoints()) {
+        for (MemberBreakpoint m : ops.memberBreakpoints()) {
             out.add(Entry.of(m));
         }
         if (instructions != null) {
@@ -284,9 +293,9 @@ final class BreakpointsPicker {
         return bp.isConditional() ? "breakpoint-conditional" : "breakpoint-plain";
     }
 
-    private static javafx.scene.Node glyph(Entry e) {
+    private static Node glyph(Entry e) {
         Breakpoint bp = e.breakpoint();
-        javafx.scene.text.Text t = new javafx.scene.text.Text(mark(e) + " ");
+        Text t = new Text(mark(e) + " ");
         t.getStyleClass().addAll("breakpoint-marker", "breakpoint-list-mark", kindClass(bp));
         return t;
     }
@@ -299,13 +308,13 @@ final class BreakpointsPicker {
         if (!e.member().enabled()) {
             return "○";
         }
-        return e.member().kind() == com.editora.config.MemberBreakpoint.Kind.METHOD ? "◎" : "◉";
+        return e.member().kind() == MemberBreakpoint.Kind.METHOD ? "◎" : "◉";
     }
 
     /**
      * The row's second line: what the breakpoint does (condition, log message…) first, then its folder — relative
      * to the project, or with the home folder as {@code ~}. The whole absolute folder took the row's width, and the
-     * condition was cut off (review 2 C107).
+     * condition was cut off.
      */
     static String detail(Entry e, @Nullable Path projectRoot, @Nullable Path home) {
         return detail(e, projectRoot, home, id -> null);
@@ -313,10 +322,7 @@ final class BreakpointsPicker {
 
     /** {@link #detail(Entry, Path, Path)}, naming the breakpoint a triggered one waits for by {@code triggers}. */
     static String detail(
-            Entry e,
-            @Nullable Path projectRoot,
-            @Nullable Path home,
-            java.util.function.Function<String, @Nullable String> triggers) {
+            Entry e, @Nullable Path projectRoot, @Nullable Path home, Function<String, @Nullable String> triggers) {
         if (e.member() != null) {
             return memberDetail(e.member());
         }
@@ -334,10 +340,10 @@ final class BreakpointsPicker {
     }
 
     /** A method breakpoint's or field watchpoint's second line: what it is, its class, its condition. */
-    static String memberDetail(com.editora.config.MemberBreakpoint m) {
+    static String memberDetail(MemberBreakpoint m) {
         List<String> parts = new ArrayList<>();
         parts.add(
-                m.kind() == com.editora.config.MemberBreakpoint.Kind.METHOD
+                m.kind() == MemberBreakpoint.Kind.METHOD
                         ? tr("debug.breakpoints.method")
                         : tr("debug.breakpoints.field", tr("debug.breakpoints.access." + m.accessKey())));
         parts.add(m.className());
@@ -453,7 +459,7 @@ final class BreakpointsPicker {
 
     /** The groups of {@code entries}, each once, sorted as people read them (case aside). */
     static List<String> groups(List<Entry> entries) {
-        java.util.TreeSet<String> out = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        TreeSet<String> out = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (Entry e : entries) {
             if (!groupOf(e).isEmpty()) {
                 out.add(groupOf(e));
@@ -515,7 +521,7 @@ final class BreakpointsPicker {
     /**
      * The saved breakpoint on {@code line} of {@code file} (a file with no open tab, stored under {@code key})
      * replaced by {@code next}, added when there was none, or removed (null): saved, and sent to a live session. A
-     * Project Map card's gutter sets and removes them so too (Map gaps round 3, item 1).
+     * Project Map card's gutter sets and removes them so too.
      */
     void rewriteClosed(Path file, String key, int line, @Nullable Breakpoint next) {
         Map<String, List<Breakpoint>> map = ops.breakpointMap();
@@ -529,7 +535,7 @@ final class BreakpointsPicker {
         }
         if (next != null) {
             list.add(next);
-            list.sort(java.util.Comparator.comparingInt(Breakpoint::line));
+            list.sort(Comparator.comparingInt(Breakpoint::line));
         }
         if (list.isEmpty()) {
             map.remove(key);
@@ -538,7 +544,7 @@ final class BreakpointsPicker {
         }
         ops.saveBreakpoints();
         ops.breakpointsStored(map, key);
-        java.util.function.Consumer<Map<String, List<Breakpoint>>> send = sendClosed;
+        Consumer<Map<String, List<Breakpoint>>> send = sendClosed;
         if (send != null) {
             send.accept(Map.of(key, List.copyOf(list)));
         } else if (!muted.getAsBoolean()) {

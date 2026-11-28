@@ -2,12 +2,15 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -30,17 +33,18 @@ import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitChanges;
 import com.editora.git.GitService;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The working tree's changes on the Project Map (Map code browser round 2): every file changed against HEAD below the
+ * The working tree's changes on the Project Map: every file changed against HEAD below the
  * Map's folder — untracked ones too — with the lines it adds and removes, and under them the picked file's diff, its
  * lines numbered as in the old and the new file, the words a changed line changes marked. Next and Previous Change
  * (F7, Shift+F7, or the editor's keys on the Map) step through the hunks of every file; Enter or a double click on a
  * line opens the file's card at that line on the map, Open in Editor the file there, Compare the editor's diff of it.
- * Against (round 3, item 3) compares with where the branch left its default branch, or another branch, instead of
+ * Against compares with where the branch left its default branch, or another branch, instead of
  * HEAD: what the branch changes, as a pull request shows it. One is open at a time.
  */
 final class ProjectMapChangesCard extends MapFloatingCard {
@@ -72,7 +76,7 @@ final class ProjectMapChangesCard extends MapFloatingCard {
     /** The branches it may be compared with. */
     private GitService.ReviewRefs refs = GitService.ReviewRefs.NONE;
     /** The picked file's changed words: the diff line's index → its changed character ranges. */
-    private java.util.Map<Integer, int[][]> words = java.util.Map.of();
+    private Map<Integer, int[][]> words = Map.of();
 
     private @Nullable Path root;
     private GitChanges.@Nullable Result result;
@@ -229,7 +233,7 @@ final class ProjectMapChangesCard extends MapFloatingCard {
         }
     }
 
-    // --- Against (Map gaps round 3, item 3) ---
+    // --- Against ---
 
     /**
      * The branches it may be compared with: Against offers the uncommitted changes, this branch since it left the
@@ -472,11 +476,11 @@ final class ProjectMapChangesCard extends MapFloatingCard {
         hunk = -1;
         // The lines show at once; their changed words are worked out off the FX thread (PERF-01, Pauta 6.2.0) and
         // marked when they land, for the file still picked.
-        words = java.util.Map.of();
+        words = Map.of();
         long mine = ++wordsGeneration;
         if (file != null && !file.lines().isEmpty()) {
             List<GitChanges.Line> lines = file.lines();
-            com.editora.perf.OffFx.then(WORDS_SITE, () -> wordSpans(lines), a -> {
+            OffFx.then(WORDS_SITE, () -> wordSpans(lines), a -> {
                 if (mine == wordsGeneration && a.value() != null && !a.value().isEmpty()) {
                     words = a.value();
                     diff.refresh();
@@ -647,8 +651,8 @@ final class ProjectMapChangesCard extends MapFloatingCard {
      * it, the n-th removed line is paired with the n-th added one, as GitHub pairs them, and each gets the character
      * ranges ({@code [start, end)}) where the two differ. Lines with no partner get none. Pure.
      */
-    static java.util.Map<Integer, int[][]> wordSpans(List<GitChanges.Line> lines) {
-        java.util.Map<Integer, int[][]> out = new java.util.HashMap<>();
+    static Map<Integer, int[][]> wordSpans(List<GitChanges.Line> lines) {
+        Map<Integer, int[][]> out = new HashMap<>();
         int i = 0;
         while (i < lines.size()) {
             if (lines.get(i).kind() != GitChanges.Kind.REMOVED) {
@@ -707,7 +711,7 @@ final class ProjectMapChangesCard extends MapFloatingCard {
     record Piece(String text, boolean changed) {}
 
     /** The picked file's changed words. For tests. */
-    java.util.Map<Integer, int[][]> words() {
+    Map<Integer, int[][]> words() {
         return words;
     }
 
@@ -849,7 +853,7 @@ final class ProjectMapChangesCard extends MapFloatingCard {
                 case CONTEXT -> "  ";
                 default -> "";
             };
-            List<javafx.scene.Node> shown = new ArrayList<>();
+            List<Node> shown = new ArrayList<>();
             shown.add(piece(marker, false));
             for (Piece piece : pieces(item.text(), words.get(getIndex()))) {
                 shown.add(piece(piece.text().replace("\t", "    "), piece.changed()));

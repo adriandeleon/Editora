@@ -1,8 +1,10 @@
 package com.editora.dap;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -131,7 +133,7 @@ class StepFiltersTest {
 
     @Test
     void aFilterIsKeptAsItsFieldsAndReadBack() throws Exception {
-        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+        ObjectMapper json = new ObjectMapper();
         StepFilter f = new StepFilter(false, " python ", " requests ");
         StepFilter back = json.readValue(json.writeValueAsString(f), StepFilter.class);
         assertEquals(new StepFilter(false, "python", "requests"), back);
@@ -140,7 +142,7 @@ class StepFiltersTest {
 
     @Test
     void aNullOrRepeatedFilterIsSkippedAndTheLanguageMustMatch() {
-        List<StepFilter> all = new java.util.ArrayList<>();
+        List<StepFilter> all = new ArrayList<>();
         all.add(null);
         all.add(new StepFilter(true, "", "dup"));
         all.add(new StepFilter(true, "go", "dup"));

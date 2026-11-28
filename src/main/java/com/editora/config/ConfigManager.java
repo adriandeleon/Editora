@@ -4,9 +4,14 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+
+import javafx.application.Platform;
 
 import com.editora.config.migration.ConfigMigrations;
 import com.editora.config.migration.ConfigSchema;
+import com.editora.vfs.RemoteConnection;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
 
@@ -176,11 +181,11 @@ public class ConfigManager {
         return shared.getMacroStore();
     }
 
-    public java.util.List<Abbreviation> getAbbreviations() {
+    public List<Abbreviation> getAbbreviations() {
         return shared.getAbbreviations();
     }
 
-    public void setAbbreviations(java.util.List<Abbreviation> abbreviations) {
+    public void setAbbreviations(List<Abbreviation> abbreviations) {
         shared.setAbbreviations(abbreviations);
     }
 
@@ -189,7 +194,7 @@ public class ConfigManager {
     }
 
     /** The abbreviations as a lower-cased-key → expansion map, for {@link com.editora.editops.Abbrev}. */
-    public java.util.Map<String, String> abbreviationMap() {
+    public Map<String, String> abbreviationMap() {
         return shared.abbreviationMap();
     }
 
@@ -198,11 +203,11 @@ public class ConfigManager {
         shared.saveMacros();
     }
 
-    public List<com.editora.vfs.RemoteConnection> getConnections() {
+    public List<RemoteConnection> getConnections() {
         return shared.getConnections();
     }
 
-    public void putConnection(com.editora.vfs.RemoteConnection conn) {
+    public void putConnection(RemoteConnection conn) {
         shared.putConnection(conn);
     }
 
@@ -222,11 +227,11 @@ public class ConfigManager {
         shared.setRemoteExecAllowed(id, allowed);
     }
 
-    public java.util.Map<String, String> remoteTools(String id) {
+    public Map<String, String> remoteTools(String id) {
         return shared.remoteTools(id);
     }
 
-    public void setRemoteTools(String id, java.util.Map<String, String> tools) {
+    public void setRemoteTools(String id, Map<String, String> tools) {
         shared.setRemoteTools(id, tools);
     }
 
@@ -234,7 +239,7 @@ public class ConfigManager {
         shared.renameRemoteHost(from, to);
     }
 
-    public void setConnections(List<com.editora.vfs.RemoteConnection> conns) {
+    public void setConnections(List<RemoteConnection> conns) {
         shared.setConnections(conns);
     }
 
@@ -242,7 +247,7 @@ public class ConfigManager {
         shared.saveConnections();
     }
 
-    public java.util.Set<String> getUserDictionary() {
+    public Set<String> getUserDictionary() {
         return shared.getUserDictionary();
     }
 
@@ -255,7 +260,7 @@ public class ConfigManager {
     }
 
     /** See {@link SharedConfig#reloadUserDictionary}: {@code done} is told, on the FX thread, whether it changed. */
-    public void reloadUserDictionary(java.util.function.Consumer<Boolean> done) {
+    public void reloadUserDictionary(Consumer<Boolean> done) {
         shared.reloadUserDictionary(done);
     }
 
@@ -360,7 +365,7 @@ public class ConfigManager {
         shared.saveHistory();
     }
 
-    public void saveHistory(java.util.function.Consumer<Boolean> completion) {
+    public void saveHistory(Consumer<Boolean> completion) {
         shared.saveHistory(completion);
     }
 
@@ -506,7 +511,7 @@ public class ConfigManager {
      */
     public boolean save() {
         saveAsync();
-        if (javafx.application.Platform.isFxApplicationThread()) {
+        if (Platform.isFxApplicationThread()) {
             return true;
         }
         return shared.flushWrites(); // durable: what failed earlier is tried again, as the quit's save does

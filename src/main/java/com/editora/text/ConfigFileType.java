@@ -49,7 +49,7 @@ public final class ConfigFileType {
         if (lower.equals("makefile") || lower.equals("gnumakefile") || lower.startsWith("makefile.")) {
             return "makefile";
         }
-        // Bun's text lockfile is JSON with trailing commas (JSONC), read by the JSON server as such (JS review A102).
+        // Bun's text lockfile is JSON with trailing commas (JSONC), read by the JSON server as such.
         if (lower.equals("bun.lock")) {
             return "json";
         }
@@ -235,7 +235,7 @@ public final class ConfigFileType {
             return "xml";
         }
         // Python by another name: a PYTHONSTARTUP file and SCons build scripts are Python; Bazel and Tilt build
-        // files are Starlark, a Python dialect (review 2 A113). Before the generic rc rule, which read
+        // files are Starlark, a Python dialect. Before the generic rc rule, which read
         // .pythonrc as INI.
         switch (lower) {
             case ".pythonrc", "pythonrc", ".pythonstartup", "sconstruct", "sconscript" -> {

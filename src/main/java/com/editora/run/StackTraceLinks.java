@@ -1,5 +1,7 @@
 package com.editora.run;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -59,7 +61,7 @@ public final class StackTraceLinks {
      * Maven's compiler plugin prints a location as {@code path:[line,col]} —
      * {@code [ERROR] /src/demo/App.java:[5,18] illegal start of expression}, and a {@code [WARNING] …:[12,5]
      * [deprecation] …} the same — for Java, Kotlin, Scala and Groovy sources alike. Tried before
-     * {@link #JAVA_LOCATION}, which wants {@code :line:} and found nothing in these (Maven review B4). The
+     * {@link #JAVA_LOCATION}, which wants {@code :line:} and found nothing in these. The
      * column is kept: javac's is 1-based, as the editor's.
      */
     private static final Pattern MAVEN_LOCATION = Pattern.compile(
@@ -173,7 +175,7 @@ public final class StackTraceLinks {
     static String fileUrlPath(String urlPath) {
         String decoded;
         try {
-            decoded = java.net.URLDecoder.decode(urlPath.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8);
+            decoded = URLDecoder.decode(urlPath.replace("+", "%2B"), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             decoded = urlPath; // a stray % that is not an escape: as written
         }

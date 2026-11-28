@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Set;
 
 import com.editora.io.PathContainment;
 import org.jspecify.annotations.Nullable;
@@ -42,8 +44,7 @@ public final class AcpFsGuard {
     public static final long MAX_READ_BYTES = 16L * 1024 * 1024;
 
     /** Directory (or gitlink file) names that hold a repository's own state. Compared ignoring case. */
-    private static final java.util.Set<String> VCS_METADATA =
-            java.util.Set.of(".git", ".hg", ".svn", ".bzr", ".jj", ".sl", "_darcs");
+    private static final Set<String> VCS_METADATA = Set.of(".git", ".hg", ".svn", ".bzr", ".jj", ".sl", "_darcs");
 
     private AcpFsGuard() {}
 
@@ -124,7 +125,7 @@ public final class AcpFsGuard {
             return false;
         }
         for (Path part : path) {
-            if (VCS_METADATA.contains(part.toString().toLowerCase(java.util.Locale.ROOT))) {
+            if (VCS_METADATA.contains(part.toString().toLowerCase(Locale.ROOT))) {
                 return true;
             }
         }
@@ -136,7 +137,7 @@ public final class AcpFsGuard {
             return false;
         }
         for (Path part : root.relativize(target)) {
-            if (VCS_METADATA.contains(part.toString().toLowerCase(java.util.Locale.ROOT))) {
+            if (VCS_METADATA.contains(part.toString().toLowerCase(Locale.ROOT))) {
                 return true;
             }
         }

@@ -3,9 +3,11 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Function;
 
 import com.editora.config.Project;
+import com.editora.config.ProjectSettings;
 import com.editora.lsp.FormattingIndent;
 import com.editora.lsp.HtmlServerSettings;
 import com.editora.lsp.LspManager;
@@ -88,8 +90,7 @@ class HtmlProjectSettingsAtOpenFxTest {
         });
         try (WindowRig w = new WindowRig(fixture)) {
             LspCoordinator coordinator = w.field("lspCoordinator");
-            java.util.concurrent.ConcurrentLinkedQueue<Runnable> held =
-                    new java.util.concurrent.ConcurrentLinkedQueue<>();
+            ConcurrentLinkedQueue<Runnable> held = new ConcurrentLinkedQueue<>();
             FxTestSupport.runOnFx(() -> coordinator.projectScope().reads = held::add);
             FxTestSupport.runOnFx(() ->
                     w.controller.setWindowContext(w.fx.windowManager, new Project("site", "site", site.toString())));
@@ -136,7 +137,7 @@ class HtmlProjectSettingsAtOpenFxTest {
                 + ", read root=" + FxTestSupport.field(scope, "cachedRoot")
                 + ", reading=" + FxTestSupport.field(scope, "readingRoot")
                 + ", project html as read="
-                + ((com.editora.config.ProjectSettings) FxTestSupport.field(scope, "cache")).getHtml()
+                + ((ProjectSettings) FxTestSupport.field(scope, "cache")).getHtml()
                 + ", said=" + FxTestSupport.field(FxTestSupport.field(lsp, "html"), "reportedIgnored")
                 + ", looking at commands=" + FxTestSupport.field(lsp, "lookingAtLaunchCommands")
                 + ", active=" + (w.active() == null ? null : w.active().getPath())

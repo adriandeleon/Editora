@@ -1,19 +1,25 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.jspecify.annotations.Nullable;
 
 /**
  * File changes for a server that runs elsewhere — on an SSH host, in WSL or a container — whose folder no watcher of
- * this machine can follow (Python review 2, B108): a module that {@code git pull} created on the host stayed
+ * this machine can follow: a module that {@code git pull} created on the host stayed
  * "could not be resolved" until a restart, since the server watches nothing itself either.
  *
  * <p>The folder is listed again, and what changed since the last listing reported, when the window comes back to
@@ -23,8 +29,7 @@ import org.jspecify.annotations.Nullable;
  */
 final class RemoteRootScanner implements AutoCloseable {
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(RemoteRootScanner.class.getName());
+    private static final Logger LOG = Logger.getLogger(RemoteRootScanner.class.getName());
 
     /** The most folders one listing reads (each is a round trip on a remote host). */
     static final int MAX_DIRS = 300;
@@ -77,7 +82,7 @@ final class RemoteRootScanner implements AutoCloseable {
         } catch (InterruptedException e) {
             // closed
         } catch (RuntimeException e) {
-            LOG.log(java.util.logging.Level.FINE, "remote scan stopped for " + root, e);
+            LOG.log(Level.FINE, "remote scan stopped for " + root, e);
         }
     }
 
@@ -98,7 +103,7 @@ final class RemoteRootScanner implements AutoCloseable {
     /** The files under {@code root} with their modification times, bounded. Touches the (possibly remote) disk. */
     static Map<Path, Long> list(Path root) {
         Map<Path, Long> files = new HashMap<>();
-        java.util.ArrayDeque<Path> queue = new java.util.ArrayDeque<>(List.of(root));
+        ArrayDeque<Path> queue = new ArrayDeque<>(List.of(root));
         int dirs = 0;
         while (!queue.isEmpty() && dirs < MAX_DIRS && files.size() < MAX_FILES) {
             Path dir = queue.poll();
@@ -108,17 +113,14 @@ final class RemoteRootScanner implements AutoCloseable {
             dirs++;
             try (var children = Files.list(dir)) {
                 for (Path child : (Iterable<Path>) children::iterator) {
-                    var attrs = Files.readAttributes(
-                            child,
-                            java.nio.file.attribute.BasicFileAttributes.class,
-                            java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                    var attrs = Files.readAttributes(child, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                     if (attrs.isDirectory()) {
                         queue.add(child);
                     } else if (files.size() < MAX_FILES) {
                         files.put(child, attrs.lastModifiedTime().toMillis());
                     }
                 }
-            } catch (java.io.IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 // unreadable or gone: what it held is not reported
             }
         }

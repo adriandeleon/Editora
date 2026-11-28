@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.run.ClojureRun;
 import com.editora.run.JvmScriptRun;
 import com.editora.run.JvmTools;
 import org.eclipse.lsp4j.debug.ContinueArguments;
@@ -234,7 +235,7 @@ class ClojureDebugAdapterTest {
         JvmScriptRun.Launch how = JvmScriptRun.launch(
                 "clojure", "lein", lein, source, source.toString(), List.of("x", "y"), "", true, env, System.getenv());
         assertEquals(List.of(lein, "run", "-m", "demo.core", "x", "y"), how.argv());
-        assertTrue(how.env().get("JVM_OPTS").contains(com.editora.run.ClojureRun.KEEP_LOCALS), how.env()::toString);
+        assertTrue(how.env().get("JVM_OPTS").contains(ClojureRun.KEEP_LOCALS), how.env()::toString);
         Map<String, Object> launch = new LinkedHashMap<>();
         launch.put("argv", how.argv());
         launch.put("cwd", how.directory().toString());

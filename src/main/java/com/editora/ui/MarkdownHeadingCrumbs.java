@@ -3,7 +3,9 @@ package com.editora.ui;
 import java.util.List;
 
 import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
+import javafx.geometry.Pos;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
@@ -12,6 +14,7 @@ import javafx.util.Duration;
 import com.editora.editor.EditorBuffer;
 import com.editora.markdown.MarkdownOutline;
 import com.editora.markdown.MarkdownText;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 import org.reactfx.Subscription;
 
@@ -38,7 +41,7 @@ final class MarkdownHeadingCrumbs extends HBox {
     static final String SITE = "MarkdownHeadingCrumbs.headings";
 
     private final LatestOnly parse =
-            new LatestOnly(task -> Thread.ofVirtual().name(SITE).start(task), javafx.application.Platform::runLater);
+            new LatestOnly(task -> Thread.ofVirtual().name(SITE).start(task), Platform::runLater);
 
     private final PauseTransition pause = new PauseTransition(Duration.millis(180));
     private final ChangeListener<Integer> caretMoved = (obs, was, now) -> pause.playFromStart();
@@ -51,7 +54,7 @@ final class MarkdownHeadingCrumbs extends HBox {
 
     MarkdownHeadingCrumbs() {
         getStyleClass().add("markdown-heading-crumbs");
-        setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        setAlignment(Pos.CENTER_LEFT);
         pause.setOnFinished(e -> refresh());
         show(List.of());
     }
@@ -110,7 +113,7 @@ final class MarkdownHeadingCrumbs extends HBox {
                 String text = target.text();
                 parse.submit(
                         () -> {
-                            com.editora.perf.BlockingSites.enter(SITE);
+                            BlockingSites.enter(SITE);
                             return MarkdownOutline.headings(text);
                         },
                         found -> {

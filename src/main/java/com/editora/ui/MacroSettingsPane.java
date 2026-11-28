@@ -4,11 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.event.EventHandler;
@@ -21,14 +23,17 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.TextAlignment;
 import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 
@@ -90,7 +95,7 @@ final class MacroSettingsPane extends HBox {
     /** The key-binding row: a chord label and its buttons, or a capture field while recording a chord. */
     private final WrapRow keybinding = new WrapRow(8, 6);
 
-    private final javafx.scene.layout.GridPane form = new javafx.scene.layout.GridPane();
+    private final GridPane form = new GridPane();
     private final VBox stepDetail = UiZoom.spacing(new VBox(), 6);
     private final BooleanProperty dirty = new SimpleBooleanProperty(false);
 
@@ -109,7 +114,7 @@ final class MacroSettingsPane extends HBox {
         Label none = new Label(tr("settings.macro.empty"));
         none.getStyleClass().add("settings-hint");
         none.setWrapText(true);
-        none.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        none.setTextAlignment(TextAlignment.CENTER);
         UiZoom.maxWidth(none, 190);
         list.setPlaceholder(none);
         list.setCellFactory(lv -> new ListCell<>() {
@@ -158,7 +163,7 @@ final class MacroSettingsPane extends HBox {
             remove.setDisable(i < 0);
         };
         stepList.getSelectionModel().selectedIndexProperty().addListener((o, was, now) -> stepButtonsState.run());
-        steps.addListener((javafx.collections.ListChangeListener<MacroStep>) c -> stepButtonsState.run());
+        steps.addListener((ListChangeListener<MacroStep>) c -> stepButtonsState.run());
         stepButtonsState.run();
         remove.setOnAction(e -> {
             int i = stepList.getSelectionModel().getSelectedIndex();
@@ -191,8 +196,8 @@ final class MacroSettingsPane extends HBox {
         nameClash.setManaged(false);
         form.add(nameClash, 1, 1);
         formRow(form, 2, tr("settings.macro.keybinding"), keybinding);
-        javafx.scene.layout.GridPane.setHgrow(name, Priority.ALWAYS);
-        javafx.scene.layout.GridPane.setHgrow(keybinding, Priority.ALWAYS);
+        GridPane.setHgrow(name, Priority.ALWAYS);
+        GridPane.setHgrow(keybinding, Priority.ALWAYS);
         name.textProperty().addListener((o, was, now) -> {
             touched();
             Macro twin = namedLike(now, editingId, host.config().getMacroStore().macros);
@@ -228,14 +233,14 @@ final class MacroSettingsPane extends HBox {
         ListRowCommands.install(
                 list,
                 ListRowCommands.copyRow(list, () -> ListRowCommands.selectedText(list, MacroCoordinator::displayName)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, delete, null)));
         ListRowCommands.install(
                 stepList,
                 ListRowCommands.buttonRow(stepList, ListRowCommands.MOVE_UP, up, null),
                 ListRowCommands.buttonRow(stepList, ListRowCommands.MOVE_DOWN, down, null),
                 ListRowCommands.copyRow(stepList, () -> ListRowCommands.selectedText(stepList, this::stepLabel)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(stepList, ListRowCommands.REMOVE, remove, null)));
         Region gap = new Region();
         fitToLabel(save, revert, delete, unsaved);
@@ -298,7 +303,7 @@ final class MacroSettingsPane extends HBox {
         }
     }
 
-    private static void formRow(javafx.scene.layout.GridPane form, int row, String text, Node field) {
+    private static void formRow(GridPane form, int row, String text, Node field) {
         Label l = new Label(text);
         l.setMinWidth(Region.USE_PREF_SIZE);
         l.setLabelFor(SettingsWindow.labelTarget(field));
@@ -519,7 +524,7 @@ final class MacroSettingsPane extends HBox {
             rebuildKeybinding();
             host.shortcutsChanged(); // the Keymaps list and the chord chips show this binding too
         };
-        java.util.function.Consumer<String> commit = seq -> {
+        Consumer<String> commit = seq -> {
             host.rebind(commandId, seq);
             done.run();
         };

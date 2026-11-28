@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import javafx.animation.AnimationTimer;
+import javafx.event.Event;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
@@ -42,7 +43,7 @@ final class FxDialogs {
                     stop();
                     seen.set(pane);
                     if (answer == null) {
-                        javafx.event.Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
+                        Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
                     } else {
                         ((Button) pane.lookupButton(pane.getButtonTypes().stream()
                                         .filter(type -> type.getButtonData() == answer)

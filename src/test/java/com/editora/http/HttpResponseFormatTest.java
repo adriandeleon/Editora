@@ -1,5 +1,9 @@
 package com.editora.http;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -11,7 +15,7 @@ class HttpResponseFormatTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en"); // the views are read in English, whichever test ran before
+        Messages.init("en"); // the views are read in English, whichever test ran before
     }
 
     @Test
@@ -38,7 +42,7 @@ class HttpResponseFormatTest {
     }
 
     private static HttpResult json(String body) {
-        return HttpFixtures.text(200, java.util.List.of(), body, "application/json", 1, body.length(), null);
+        return HttpFixtures.text(200, List.of(), body, "application/json", 1, body.length(), null);
     }
 
     @Test
@@ -125,7 +129,7 @@ class HttpResponseFormatTest {
     @Test
     void viewClipsALongBodyAndReportsTheFullLength() {
         String body = "x".repeat(1000);
-        HttpResult r = HttpFixtures.text(200, java.util.List.of(), body, "text/plain", 1, 1000, null);
+        HttpResult r = HttpFixtures.text(200, List.of(), body, "text/plain", 1, 1000, null);
         HttpResponseFormat.BodyView view = HttpResponseFormat.view(r, 400);
         assertTrue(view.clipped());
         assertEquals(400, view.text().length());
@@ -135,7 +139,7 @@ class HttpResponseFormatTest {
         assertFalse(whole.clipped());
         assertEquals(body, whole.text());
         // A cut never lands inside a surrogate pair.
-        HttpResult emoji = HttpFixtures.text(200, java.util.List.of(), "ab\uD83D\uDE00cd", "text/plain", 1, 8, null);
+        HttpResult emoji = HttpFixtures.text(200, List.of(), "ab\uD83D\uDE00cd", "text/plain", 1, 8, null);
         assertEquals("ab", HttpResponseFormat.view(emoji, 3).text());
     }
 
@@ -147,7 +151,7 @@ class HttpResponseFormatTest {
             sb.append(i == 0 ? "" : ",").append("{\"id\":").append(i).append(",\"v\":10.50}");
         }
         String body = sb.append(']').toString();
-        HttpResult r = HttpFixtures.text(200, java.util.List.of(), body, "application/json", 1, body.length(), null);
+        HttpResult r = HttpFixtures.text(200, List.of(), body, "application/json", 1, body.length(), null);
         String whole = HttpResponseFormat.prettyBody(body, "application/json");
 
         HttpResponseFormat.BodyView view = HttpResponseFormat.view(r, 1_000);
@@ -167,25 +171,24 @@ class HttpResponseFormatTest {
     @Test
     void binaryResponsesHaveNoTextView() {
         byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D};
-        HttpResult r = HttpFixtures.bytes(200, java.util.List.of(), png, "image/png", 1, java.util.List.of(), false);
+        HttpResult r = HttpFixtures.bytes(200, List.of(), png, "image/png", 1, List.of(), false);
         assertTrue(r.binary());
         assertEquals("", r.body());
         assertEquals(12, r.sizeBytes());
         assertTrue(HttpResponseFormat.view(r, 100).binary());
         assertTrue(HttpResponseFormat.render(r).contains("binary body"));
         // A declared charset (UTF-16 is full of NULs) and a textual type are text.
-        byte[] utf16 = "héllo".getBytes(java.nio.charset.StandardCharsets.UTF_16);
-        HttpResult t = HttpFixtures.bytes(
-                200, java.util.List.of(), utf16, "text/plain; charset=utf-16", 1, java.util.List.of(), false);
+        byte[] utf16 = "héllo".getBytes(StandardCharsets.UTF_16);
+        HttpResult t = HttpFixtures.bytes(200, List.of(), utf16, "text/plain; charset=utf-16", 1, List.of(), false);
         assertFalse(t.binary());
         assertEquals("héllo", t.body());
         HttpResult latin = HttpFixtures.bytes(
                 200,
-                java.util.List.of(),
-                "café".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1),
+                List.of(),
+                "café".getBytes(StandardCharsets.ISO_8859_1),
                 "text/plain; charset=\"ISO-8859-1\"",
                 1,
-                java.util.List.of(),
+                List.of(),
                 false);
         assertEquals("café", latin.body());
         assertEquals(4, latin.rawBody().length, "the raw bytes stay in the wire encoding");
@@ -193,8 +196,7 @@ class HttpResponseFormatTest {
 
     @Test
     void reportMarksATruncatedResponse() {
-        HttpResult r = HttpFixtures.bytes(
-                200, java.util.List.of(), "partial".getBytes(), "text/plain", 1, java.util.List.of(), true);
+        HttpResult r = HttpFixtures.bytes(200, List.of(), "partial".getBytes(), "text/plain", 1, List.of(), true);
         assertTrue(r.truncated());
         assertTrue(HttpResponseFormat.render(r).contains("truncated"));
         assertFalse(HttpResponseFormat.render(json("{}")).contains("truncated"));

@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.util.function.Consumer;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
@@ -9,9 +10,12 @@ import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
+import com.editora.perf.OffFx;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import org.jspecify.annotations.Nullable;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
 /**
@@ -116,12 +120,8 @@ final class StringViews {
      * Lays {@code text} out as JSON ({@code json}) or XML off the FX thread (PERF-01, Pauta 6.2.0: a debuggee's
      * string may be of any size), then hands {@code laidOut} the result on the FX thread, or {@code failed} why not.
      */
-    static void layOutLater(
-            String text,
-            boolean json,
-            java.util.function.Consumer<String> laidOut,
-            java.util.function.Consumer<String> failed) {
-        com.editora.perf.OffFx.then("debug-view-as", () -> json ? prettyJson(text) : prettyXml(text), a -> {
+    static void layOutLater(String text, boolean json, Consumer<String> laidOut, Consumer<String> failed) {
+        OffFx.then("debug-view-as", () -> json ? prettyJson(text) : prettyXml(text), a -> {
             if (a.ok() && a.value() != null) {
                 laidOut.accept(a.value());
             } else {
@@ -171,14 +171,13 @@ final class StringViews {
     }
 
     /** Takes out whitespace-only text between elements, so the indenting does not double it. */
-    private static void stripBlankText(org.w3c.dom.Node node) {
-        org.w3c.dom.NodeList kids = node.getChildNodes();
+    private static void stripBlankText(Node node) {
+        NodeList kids = node.getChildNodes();
         for (int i = kids.getLength() - 1; i >= 0; i--) {
-            org.w3c.dom.Node kid = kids.item(i);
-            if (kid.getNodeType() == org.w3c.dom.Node.TEXT_NODE
-                    && kid.getTextContent().isBlank()) {
+            Node kid = kids.item(i);
+            if (kid.getNodeType() == Node.TEXT_NODE && kid.getTextContent().isBlank()) {
                 node.removeChild(kid);
-            } else if (kid.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE) {
+            } else if (kid.getNodeType() == Node.ELEMENT_NODE) {
                 stripBlankText(kid);
             }
         }

@@ -2,13 +2,19 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 
 import com.editora.perf.BlockingSites;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -39,7 +45,7 @@ class FrameFilesFxTest {
         BlockingSites.listenForTest(null);
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> work) throws Exception {
+    private static <T> T onFx(Callable<T> work) throws Exception {
         CompletableFuture<T> done = new CompletableFuture<>();
         Platform.runLater(() -> {
             try {
@@ -77,7 +83,7 @@ class FrameFilesFxTest {
             }
         });
         assertTrue(onFx(() -> FrameFiles.isFile(never)), "unknown: the frame is not hidden");
-        boolean seen = com.editora.testkit.Await.holdsWithin(
+        boolean seen = Await.holdsWithin(
                 () -> {
                     try {
                         return !onFx(() -> FrameFiles.isFile(never));
@@ -85,7 +91,7 @@ class FrameFilesFxTest {
                         throw new IllegalStateException(e);
                     }
                 },
-                java.time.Duration.ofSeconds(5));
+                Duration.ofSeconds(5));
         assertTrue(seen, "the look behind the answer lands");
     }
 
@@ -93,12 +99,12 @@ class FrameFilesFxTest {
     void aStopLooksAtEachFileOnceAndNotAgainWhileFresh(@TempDir Path dir) throws Exception {
         Path a = Files.writeString(dir.resolve("A.java"), "class A {}");
         Path b = Files.writeString(dir.resolve("B.java"), "class B {}");
-        List<DapModels.StackFrameInfo> recursive = new java.util.ArrayList<>();
+        List<DapModels.StackFrameInfo> recursive = new ArrayList<>();
         for (int i = 0; i < 500; i++) {
             recursive.add(new DapModels.StackFrameInfo(i, "f", i % 2 == 0 ? a : b, i, 0));
         }
         recursive.add(new DapModels.StackFrameInfo(999, "native", null, 0, 0));
-        assertEquals(java.util.Set.of(a, b), FrameFiles.toLook(recursive), "each file once");
+        assertEquals(Set.of(a, b), FrameFiles.toLook(recursive), "each file once");
         FrameFiles.warmAsync(recursive).get(10, TimeUnit.SECONDS);
         assertTrue(FrameFiles.toLook(recursive).isEmpty(), "looked at a moment ago: not again");
         assertTrue(onFx(() -> FrameFiles.isFile(a)));
@@ -109,8 +115,7 @@ class FrameFilesFxTest {
     void theLooksAreNotMadeOnTheCallingThread(@TempDir Path dir) throws Exception {
         Path c = Files.writeString(dir.resolve("C.java"), "class C {}");
         Thread caller = Thread.currentThread();
-        java.util.concurrent.atomic.AtomicReference<Thread> looked =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<Thread> looked = new AtomicReference<>();
         BlockingSites.listenForTest((site, thread) -> looked.compareAndSet(null, thread));
         FrameFiles.warmAsync(List.of(new DapModels.StackFrameInfo(1, "c", c, 0, 0)))
                 .get(10, TimeUnit.SECONDS);

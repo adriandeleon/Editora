@@ -2,11 +2,18 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
+import javafx.application.Platform;
+
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -22,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A sourced library changed on disk in a folder the Project panel does not show: its server root is watched as a
- * whole (Bash review B16), and the Bash server, which ignores {@code didChangeWatchedFiles}, is made to read the file
+ * whole, and the Bash server, which ignores {@code didChangeWatchedFiles}, is made to read the file
  * again by opening and closing it (B7).
  */
 @Tag("fx")
@@ -63,7 +70,7 @@ class BashWatchFxTest {
         Path main = Files.writeString(root.resolve("main.sh"), "source lib/util.sh\nlog_info hi\n");
         manager.configure(true, Map.of("bash", "bash-language-server"));
         manager.openDocument(main, root, "shell", Files.readString(main));
-        assertEquals(java.util.Set.of(root), manager.watchedRoots(), "the root as a whole, project or not");
+        assertEquals(Set.of(root), manager.watchedRoots(), "the root as a whole, project or not");
         FakeLanguageServer fake = fakes.get(0);
         String utilUri = util.toUri().toString();
 
@@ -104,8 +111,8 @@ class BashWatchFxTest {
         assertTrue(onFx(() -> fake.closed.isEmpty()));
     }
 
-    private static void waitFor(java.util.concurrent.Callable<Boolean> condition) throws Exception {
-        com.editora.testkit.Await.until(
+    private static void waitFor(Callable<Boolean> condition) throws Exception {
+        Await.until(
                 () -> {
                     try {
                         return condition.call();
@@ -114,12 +121,12 @@ class BashWatchFxTest {
                     }
                 },
                 "the condition",
-                java.time.Duration.ofSeconds(15));
+                Duration.ofSeconds(15));
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> task) throws Exception {
-        var f = new java.util.concurrent.CompletableFuture<T>();
-        javafx.application.Platform.runLater(() -> {
+    private static <T> T onFx(Callable<T> task) throws Exception {
+        var f = new CompletableFuture<T>();
+        Platform.runLater(() -> {
             try {
                 f.complete(task.call());
             } catch (Exception e) {

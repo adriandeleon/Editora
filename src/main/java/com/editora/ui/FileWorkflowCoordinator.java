@@ -1,23 +1,45 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermission;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
@@ -26,13 +48,42 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
+import com.editora.Os;
 import com.editora.config.ConfigManager;
 import com.editora.config.HistoryRevision;
+import com.editora.config.PathDisplay;
+import com.editora.config.PathKeys;
 import com.editora.config.RecentFiles;
+import com.editora.config.WorkspaceState;
+import com.editora.crypto.EncryptedFiles;
+import com.editora.editops.LineEndings;
+import com.editora.editops.TextFingerprint;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.InitialDocument;
 import com.editora.editor.TabContent;
+import com.editora.editorconfig.EditorConfig;
+import com.editora.editorconfig.EditorConfigCharset;
+import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.editorconfig.EditorConfigTransform;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.GzipText;
+import com.editora.io.TextEncodings;
+import com.editora.io.Trash;
+import com.editora.logviewer.LogTail;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.perf.AfterFirstPaint;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
+import com.editora.perf.OffFx;
+import com.editora.perf.Startup;
+import com.editora.process.ElevatedSave;
+import com.editora.process.ProcessRunner;
+import com.editora.text.LanguageRegistry;
+import com.editora.text.LongLineFiles;
+import com.editora.text.ShellScripts;
+import com.editora.vfs.RemoteFileSystems;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -129,7 +180,7 @@ final class FileWorkflowCoordinator {
             @Nullable Path target,
             String language,
             ProjectScope scope,
-            com.editora.editorconfig.EditorConfigProperties rulesUsed,
+            EditorConfigProperties rulesUsed,
             String baseLineEnding,
             @Nullable String userCharset,
             String detectedCharset,
@@ -300,10 +351,10 @@ final class FileWorkflowCoordinator {
         @Nullable
         Tab tabForBuffer(EditorBuffer buffer);
 
-        void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept);
+        void promptText(String title, String label, String initial, Consumer<String> onAccept);
 
         @Nullable
-        Path pathOf(java.io.File file);
+        Path pathOf(File file);
 
         /** The window's shared services (the overlay host, the error echo, …). */
         CoordinatorHost services();
@@ -312,7 +363,7 @@ final class FileWorkflowCoordinator {
         void refreshStatusBar();
 
         /** The status bar's encryption item, which the encryption details card is anchored to; may be null. */
-        javafx.scene.Node encryptionStatusItem();
+        Node encryptionStatusItem();
 
         /** Runs a registered command (Open Doctor from a locked encrypted file). */
         void runCommand(String commandId);
@@ -348,7 +399,7 @@ final class FileWorkflowCoordinator {
     };
 
     /** UTF-16 buffers whose file had no byte-order mark, so a save does not add one. FX-thread only. */
-    private final Set<EditorBuffer> bomlessUtf16 = Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> bomlessUtf16 = Collections.newSetFromMap(new WeakHashMap<>());
 
     /** The window this coordinator works in (crash recovery opens its buffers through the same operations). */
     Host host() {
@@ -370,7 +421,7 @@ final class FileWorkflowCoordinator {
     }
 
     /** Buffers the user agreed to save over a file that is read-only on disk, and that file. FX-thread only. */
-    private final Map<EditorBuffer, Path> readOnlyOverwrites = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Path> readOnlyOverwrites = new WeakHashMap<>();
     /** Buffers whose changed disk metadata is being compared by content off the FX thread. FX-thread only. */
     private final Set<EditorBuffer> verifyingExternalChange = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -387,18 +438,17 @@ final class FileWorkflowCoordinator {
     @FunctionalInterface
     interface ElevationProcess {
 
-        com.editora.process.ProcessRunner.Result run(java.time.Duration timeout, List<String> argv);
+        ProcessRunner.Result run(java.time.Duration timeout, List<String> argv);
     }
 
     /**
      * The one place {@code pkexec}/{@code osascript} is launched from. Replaced by tests, which must never
      * raise the operating system's password prompt.
      */
-    volatile ElevationProcess elevationProcess =
-            (timeout, argv) -> com.editora.process.ProcessRunner.run(null, timeout, argv);
+    volatile ElevationProcess elevationProcess = (timeout, argv) -> ProcessRunner.run(null, timeout, argv);
 
     /** Where Save As writes: the native file chooser's answer, null when it is cancelled. Replaced by tests. */
-    volatile java.util.function.Function<EditorBuffer, @Nullable Path> saveAsTargetChooser = this::chooseSaveAsTarget;
+    volatile Function<EditorBuffer, @Nullable Path> saveAsTargetChooser = this::chooseSaveAsTarget;
 
     /** Test seam for holding an actual write worker while proving the FX thread remains responsive. */
     volatile @Nullable Runnable beforeDocumentWriteForTest;
@@ -407,7 +457,7 @@ final class FileWorkflowCoordinator {
         this.host = host;
         this.encodings = new EncodingCommands(host, this);
         this.encryption = new EncryptionCoordinator(host, this);
-        com.editora.io.Trash.warm(); // asked on the FX thread later: looked for here, off it (PERF-01, Pauta 6.2.0)
+        Trash.warm(); // asked on the FX thread later: looked for here, off it (PERF-01, Pauta 6.2.0)
     }
 
     /** Reopen / Save with Encoding. */
@@ -425,7 +475,7 @@ final class FileWorkflowCoordinator {
     }
 
     void setDocumentWriter(DocumentWriter documentWriter) {
-        this.documentWriter = java.util.Objects.requireNonNull(documentWriter, "documentWriter");
+        this.documentWriter = Objects.requireNonNull(documentWriter, "documentWriter");
     }
 
     static final String AUTOSAVE_OFF = "off";
@@ -451,7 +501,7 @@ final class FileWorkflowCoordinator {
 
     /** The thread {@code target} is written on: the local writer, or its connection's own. */
     ExecutorService saveExecutor(@Nullable Path target) {
-        String authority = shutdown || target == null ? null : com.editora.vfs.Vfs.authorityOf(target);
+        String authority = shutdown || target == null ? null : Vfs.authorityOf(target);
         if (authority == null) {
             return autoSaveExecutor;
         }
@@ -482,7 +532,7 @@ final class FileWorkflowCoordinator {
     static final int LONG_LINE_FILE_CHARS = 1024 * 1024;
 
     /** The file each buffer last loaded, so the first-open View mode is never applied again on a reload. */
-    private final Map<EditorBuffer, Path> viewFirstChecked = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Path> viewFirstChecked = new WeakHashMap<>();
 
     /** Buffers whose tab shell exists but whose document has not reached the FX thread yet. FX-thread only. */
     final Set<EditorBuffer> loadingBuffers = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -512,7 +562,7 @@ final class FileWorkflowCoordinator {
         if (file.getFileName() == null) {
             // A root ("/", "D:\", an SFTP host's "/" — what Remote > Open File makes of sftp://host) is a
             // folder with no name. Everything below names the file, so it used to throw instead of answering.
-            host.setStatus(tr("status.openIsFolder", com.editora.config.PathDisplay.of(file)));
+            host.setStatus(tr("status.openIsFolder", PathDisplay.of(file)));
             return;
         }
         Tab existing = host.tabForPath(file);
@@ -520,7 +570,7 @@ final class FileWorkflowCoordinator {
             // Already open — switch to its tab instead of opening a duplicate. Asking for it explicitly
             // is a choice, so if it was only being previewed it stops being disposable.
             host.promoteTab(existing);
-            TabFocus.select(host.editorArea(), existing); // an image or PDF too (thirteenth review AK1)
+            TabFocus.select(host.editorArea(), existing); // an image or PDF too
             if (host.recentFiles() != null) {
                 host.recentFiles().add(file);
             }
@@ -541,7 +591,7 @@ final class FileWorkflowCoordinator {
             if (host.recentFiles() != null) {
                 host.recentFiles().add(file);
             }
-            host.setStatus(tr("status.opened", com.editora.config.PathDisplay.of(file)));
+            host.setStatus(tr("status.opened", PathDisplay.of(file)));
             return;
         }
         // A PDF opens in the read-only PDF viewer (rasterized pages) instead of the hex viewer.
@@ -550,7 +600,7 @@ final class FileWorkflowCoordinator {
             if (host.recentFiles() != null) {
                 host.recentFiles().add(file);
             }
-            host.setStatus(tr("status.opened", com.editora.config.PathDisplay.of(file)));
+            host.setStatus(tr("status.opened", PathDisplay.of(file)));
             return;
         }
         // Every text candidate is classified/read/decoded in the background. Even a tiny local file can live
@@ -574,7 +624,7 @@ final class FileWorkflowCoordinator {
     void openStartupTarget(Path file) {
         String name = file.getFileName() == null ? "" : file.getFileName().toString();
         if (host.tabForPath(file) != null
-                || !com.editora.vfs.Vfs.isLocal(file)
+                || !Vfs.isLocal(file)
                 || name.isEmpty()
                 || ImageFormats.isSupported(name)
                 || PdfViewerPane.isPdf(name)) {
@@ -625,12 +675,9 @@ final class FileWorkflowCoordinator {
      * a caller that looks off the FX thread (PERF-01, Pauta 6.2.0).
      */
     static boolean isNewFileTarget(Path file) {
-        com.editora.perf.BlockingSites.enter("FileWorkflowCoordinator.isNewFileTarget");
+        BlockingSites.enter("FileWorkflowCoordinator.isNewFileTarget");
         Path parent = file.getParent();
-        return com.editora.vfs.Vfs.isLocal(file)
-                && parent != null
-                && Files.isDirectory(parent)
-                && Files.notExists(file);
+        return Vfs.isLocal(file) && parent != null && Files.isDirectory(parent) && Files.notExists(file);
     }
 
     /** {@link #openNewFileAt} for a {@code file} {@link #isNewFileTarget} said yes to; false when it is open. */
@@ -649,7 +696,7 @@ final class FileWorkflowCoordinator {
         if (tab != null) {
             host.updateTabMeta(tab, buffer);
         }
-        host.setStatus(tr("status.newFileAtPath", com.editora.config.PathDisplay.of(file)));
+        host.setStatus(tr("status.newFileAtPath", PathDisplay.of(file)));
         return true;
     }
 
@@ -696,7 +743,7 @@ final class FileWorkflowCoordinator {
     /**
      * Opens {@code file} with the caret on the 0-based {@code line} at {@code column} — or, when the column is
      * negative, on the first {@code name} in that line (else its first non-blank) — and then runs the command
-     * {@code commandId} there: how the Project Map follows code from a card or a declaration (review 3 C12).
+     * {@code commandId} there: how the Project Map follows code from a card or a declaration.
      */
     void openThenRun(Path file, int line, int column, @Nullable String name, String commandId) {
         openThen(file, () -> {
@@ -810,9 +857,9 @@ final class FileWorkflowCoordinator {
      * prefix is read regardless of file size.
      */
     static boolean looksBinaryFile(Path file) {
-        try (java.io.InputStream in = java.nio.file.Files.newInputStream(file)) {
+        try (InputStream in = Files.newInputStream(file)) {
             return BinarySniff.looksBinary(in.readNBytes(BinarySniff.SAMPLE_BYTES));
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return false;
         }
     }
@@ -826,7 +873,7 @@ final class FileWorkflowCoordinator {
             return;
         }
         openHexTab(p, true);
-        host.setStatus(tr("status.opened", com.editora.config.PathDisplay.of(p)));
+        host.setStatus(tr("status.opened", PathDisplay.of(p)));
     }
 
     /**
@@ -863,7 +910,7 @@ final class FileWorkflowCoordinator {
             return;
         }
         perfPaintTimerStarted = true;
-        com.editora.perf.Startup.mark(com.editora.perf.Startup.FILE_LOADED);
+        Startup.mark(Startup.FILE_LOADED);
         // A pulse's handle() runs at the *start* of a pulse, before that pulse renders. So the first tick
         // only means "a pulse is beginning"; it's the second tick that proves the pulse in between — the one
         // that laid out and painted this content — completed. Accurate to about one frame (~16 ms), which is
@@ -889,13 +936,13 @@ final class FileWorkflowCoordinator {
      * outside a launch (a test, a later window) arms no timer.
      */
     private static boolean firstPaintMatters() {
-        return com.editora.perf.Startup.enabled() || com.editora.perf.AfterFirstPaint.held();
+        return Startup.enabled() || AfterFirstPaint.held();
     }
 
     /** The frame after the first content is in place has rendered: report it, and let the held work go. */
     private static void firstPainted() {
-        com.editora.perf.Startup.mark(com.editora.perf.Startup.FIRST_PAINT);
-        com.editora.perf.AfterFirstPaint.release();
+        Startup.mark(Startup.FIRST_PAINT);
+        AfterFirstPaint.release();
     }
 
     /** True once the first-paint timer has been armed, so it arms for one buffer only. */
@@ -910,7 +957,7 @@ final class FileWorkflowCoordinator {
             int lines,
             int maxLineLength,
             @Nullable String charset,
-            com.editora.editorconfig.EditorConfigProperties editorConfig,
+            EditorConfigProperties editorConfig,
             boolean binary,
             boolean large,
             boolean heavy,
@@ -937,7 +984,7 @@ final class FileWorkflowCoordinator {
                 int lines,
                 int maxLineLength,
                 @Nullable String charset,
-                com.editora.editorconfig.EditorConfigProperties editorConfig,
+                EditorConfigProperties editorConfig,
                 boolean binary,
                 boolean large,
                 boolean heavy,
@@ -983,7 +1030,7 @@ final class FileWorkflowCoordinator {
                 Path file,
                 long size,
                 long mtime,
-                com.editora.editorconfig.EditorConfigProperties editorConfig,
+                EditorConfigProperties editorConfig,
                 byte @Nullable [] ciphertext,
                 @Nullable String fingerprint) {
             return new PreparedLoad(
@@ -1129,7 +1176,7 @@ final class FileWorkflowCoordinator {
                     sourceBytes,
                     declaredCharset,
                     fingerprint,
-                    com.editora.editor.InitialDocument.ofText(content),
+                    InitialDocument.ofText(content),
                     encrypted);
         }
 
@@ -1151,7 +1198,7 @@ final class FileWorkflowCoordinator {
     /** The file's lines as a reader counts them: a final line break does not start another (E109). */
     private static int textLines(PreparedLoad load) {
         String content = load.content();
-        return com.editora.lsp.LspServerRegistry.lineCount(
+        return LspServerRegistry.lineCount(
                 load.lines(), content == null || content.isEmpty() || content.endsWith("\n"));
     }
 
@@ -1180,15 +1227,15 @@ final class FileWorkflowCoordinator {
      *     {@link #heapCap}); false for a read that only compares the file with what a save is about to replace
      */
     private PreparedLoad prepareLoad(Path file, boolean sniffBinary, boolean forDocument) throws IOException {
-        com.editora.perf.BlockingSites.enter("FileWorkflowCoordinator.prepareLoad");
+        BlockingSites.enter("FileWorkflowCoordinator.prepareLoad");
         if (forDocument) {
             // What the tab asks when it is shown, looked at here, off the FX thread (PERF-01, Pauta 6.2.0): whether
             // the file may be written (View mode), its repository, and whether a save needs the administrator.
-            com.editora.vfs.Vfs.isWritableOnDisk(file);
+            Vfs.isWritableOnDisk(file);
             GitPathScope.lookAt(file); // the repository its tab's menu and the Git commands ask about
             needsElevation(file); // whether admin save is on now or turned on later, its Save then knows
-            com.editora.config.PathKeys.warm(file); // the key every diagnostics publish and note asks for
-            if (com.editora.vfs.Vfs.isLocal(file) && file.toString().endsWith(".java")) {
+            PathKeys.warm(file); // the key every diagnostics publish and note asks for
+            if (Vfs.isLocal(file) && file.toString().endsWith(".java")) {
                 JavaProjectRoot.warm(file); // its build root, which Run, Debug and their menu rows ask for
             }
         }
@@ -1196,7 +1243,7 @@ final class FileWorkflowCoordinator {
         long size;
         long mtime;
         try {
-            var attrs = Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class);
+            var attrs = Files.readAttributes(file, BasicFileAttributes.class);
             size = attrs.size();
             mtime = attrs.lastModifiedTime().toMillis();
         } catch (IOException e) {
@@ -1204,17 +1251,16 @@ final class FileWorkflowCoordinator {
             mtime = lastModifiedMillis(file);
         }
         boolean isLog = host.logViewer().handlesLogFile(file);
-        com.editora.editorconfig.EditorConfigProperties editorConfig =
-                host.editorSettings().editorConfigEnabled() && com.editora.vfs.Vfs.isLocal(file)
-                        ? com.editora.editorconfig.EditorConfig.resolveFor(file)
-                        : com.editora.editorconfig.EditorConfigProperties.EMPTY;
-        if (com.editora.crypto.EncryptedFiles.hasEncryptionExtension(String.valueOf(file.getFileName()))) {
+        EditorConfigProperties editorConfig = host.editorSettings().editorConfigEnabled() && Vfs.isLocal(file)
+                ? EditorConfig.resolveFor(file)
+                : EditorConfigProperties.EMPTY;
+        if (EncryptedFiles.hasEncryptionExtension(String.valueOf(file.getFileName()))) {
             PreparedLoad locked = EncryptionCoordinator.lockedLoad(file, size, mtime, editorConfig);
             if (locked != null) {
                 return locked; // decrypted later, by the window's encryption feature (never as part of a read)
             }
         }
-        if (com.editora.io.GzipText.isGzip(file)) {
+        if (GzipText.isGzip(file)) {
             PreparedLoad gzip = prepareGzip(file, size, mtime, isLog, editorConfig, sniffBinary, forDocument);
             if (gzip != null) {
                 return gzip;
@@ -1250,7 +1296,7 @@ final class FileWorkflowCoordinator {
             }
             if (isLog) {
                 // A huge log opens at its END (the tail is what matters) instead of the first chunk.
-                com.editora.logviewer.LogTail.Tail tail = com.editora.logviewer.LogTail.readTail(file, cap);
+                LogTail.Tail tail = LogTail.readTail(file, cap);
                 TextStats stats = textStats(tail.text());
                 return new PreparedLoad(
                         file,
@@ -1259,7 +1305,7 @@ final class FileWorkflowCoordinator {
                         mtime,
                         stats.lines(),
                         stats.maxLineLength(),
-                        com.editora.editorconfig.EditorConfigCharset.UTF_8,
+                        EditorConfigCharset.UTF_8,
                         editorConfig,
                         false,
                         true,
@@ -1272,13 +1318,7 @@ final class FileWorkflowCoordinator {
                         null,
                         null);
             }
-            return cappedText(
-                    file,
-                    readCapped(file, (int) cap),
-                    size,
-                    mtime,
-                    com.editora.editorconfig.EditorConfigCharset.UTF_8,
-                    editorConfig);
+            return cappedText(file, readCapped(file, (int) cap), size, mtime, EditorConfigCharset.UTF_8, editorConfig);
         }
         byte[] bytes = Files.readAllBytes(file);
         return prepareFromBytes(file, size, mtime, isLog, editorConfig, bytes, sniffBinary, forDocument);
@@ -1294,12 +1334,12 @@ final class FileWorkflowCoordinator {
             long size,
             long mtime,
             boolean isLog,
-            com.editora.editorconfig.EditorConfigProperties editorConfig,
+            EditorConfigProperties editorConfig,
             boolean sniffBinary,
             boolean forDocument) {
-        com.editora.io.GzipText.Read read;
+        GzipText.Read read;
         try {
-            read = com.editora.io.GzipText.read(file, (int) EditorBuffer.LARGE_FILE_BYTES, isLog);
+            read = GzipText.read(file, (int) EditorBuffer.LARGE_FILE_BYTES, isLog);
         } catch (IOException e) {
             return null; // not gzip (a ZipException), or unreadable: the plain read reports it
         }
@@ -1313,12 +1353,7 @@ final class FileWorkflowCoordinator {
      * large-file mode, with no whole-file bytes to compare a later save with.
      */
     private static PreparedLoad cappedText(
-            Path file,
-            String content,
-            long size,
-            long mtime,
-            String charset,
-            com.editora.editorconfig.EditorConfigProperties editorConfig) {
+            Path file, String content, long size, long mtime, String charset, EditorConfigProperties editorConfig) {
         TextStats stats = textStats(content);
         return new PreparedLoad(
                 file,
@@ -1347,11 +1382,10 @@ final class FileWorkflowCoordinator {
      * FX thread.
      */
     PreparedLoad prepareDecrypted(Path file, byte[] plaintext, long size, long mtime, @Nullable String fingerprint) {
-        com.editora.editorconfig.EditorConfigProperties editorConfig =
-                host.editorSettings().editorConfigEnabled() && com.editora.vfs.Vfs.isLocal(file)
-                        ? com.editora.editorconfig.EditorConfig.resolveFor(file.resolveSibling(
-                                com.editora.crypto.EncryptedFiles.innerName(String.valueOf(file.getFileName()))))
-                        : com.editora.editorconfig.EditorConfigProperties.EMPTY;
+        EditorConfigProperties editorConfig = host.editorSettings().editorConfigEnabled() && Vfs.isLocal(file)
+                ? EditorConfig.resolveFor(
+                        file.resolveSibling(EncryptedFiles.innerName(String.valueOf(file.getFileName()))))
+                : EditorConfigProperties.EMPTY;
         return prepareFromBytes(file, plaintext.length, mtime, false, editorConfig, plaintext, true, true)
                 .decryptedFrom(size, mtime, fingerprint);
     }
@@ -1361,7 +1395,7 @@ final class FileWorkflowCoordinator {
             long size,
             long mtime,
             boolean isLog,
-            com.editora.editorconfig.EditorConfigProperties editorConfig,
+            EditorConfigProperties editorConfig,
             byte[] bytes,
             boolean sniffBinary,
             boolean forDocument) {
@@ -1369,19 +1403,16 @@ final class FileWorkflowCoordinator {
         // still valid in it. When they are not, the file opens as it would without the choice, and the FX side
         // (applyPreparedLoad) forgets it.
         String chosen = chosenEncoding(file);
-        com.editora.io.TextEncodings.Decoded forced =
-                chosen == null ? null : com.editora.io.TextEncodings.decode(bytes, chosen);
+        TextEncodings.Decoded forced = chosen == null ? null : TextEncodings.decode(bytes, chosen);
         String forcedText = forced == null ? null : forced.text(); // null unless the bytes are valid in it
         boolean useChosen = forcedText != null;
         String declaredForSniff = editorConfig.charset();
         // BOM-less UTF-16 is half NUL bytes; when .editorconfig declares it, it is text, not a hex dump.
         if (sniffBinary
                 && !useChosen
-                && !(declaredForSniff != null
-                        && com.editora.editorconfig.EditorConfigCharset.isBomlessUtf16(bytes, declaredForSniff))) {
-            byte[] sample = bytes.length <= BinarySniff.SAMPLE_BYTES
-                    ? bytes
-                    : java.util.Arrays.copyOf(bytes, BinarySniff.SAMPLE_BYTES);
+                && !(declaredForSniff != null && EditorConfigCharset.isBomlessUtf16(bytes, declaredForSniff))) {
+            byte[] sample =
+                    bytes.length <= BinarySniff.SAMPLE_BYTES ? bytes : Arrays.copyOf(bytes, BinarySniff.SAMPLE_BYTES);
             if (BinarySniff.looksBinary(sample)) {
                 return new PreparedLoad(
                         file,
@@ -1405,11 +1436,9 @@ final class FileWorkflowCoordinator {
             }
         }
         // Strict, never with replacement: a U+FFFD substituted here would be written back on the next save.
-        com.editora.editorconfig.EditorConfigCharset.Decoded decoded = forced != null && forcedText != null
-                ? new com.editora.editorconfig.EditorConfigCharset.Decoded(
-                        forcedText, forced.charset(), forced.charset(), false)
-                : com.editora.editorconfig.EditorConfigCharset.decodeLossless(
-                        bytes, declaredCharset(file, bytes, editorConfig));
+        EditorConfigCharset.Decoded decoded = forced != null && forcedText != null
+                ? new EditorConfigCharset.Decoded(forcedText, forced.charset(), forced.charset(), false)
+                : EditorConfigCharset.decodeLossless(bytes, declaredCharset(file, bytes, editorConfig));
         String charset = decoded.charset();
         String content = decoded.text();
         TextStats stats = textStats(content);
@@ -1455,14 +1484,14 @@ final class FileWorkflowCoordinator {
      */
     private void applyViewFirst(EditorBuffer buffer, PreparedLoad load, int chars) {
         Path name = load.file().getFileName();
-        com.editora.text.LongLineFiles.Reason reason = com.editora.text.LongLineFiles.viewFirst(
+        LongLineFiles.Reason reason = LongLineFiles.viewFirst(
                 load.large(),
                 load.longLine(),
                 load.truncated(),
                 load.log(),
                 chars,
                 load.lines(),
-                com.editora.text.LanguageRegistry.forFileName(name == null ? "" : name.toString()));
+                LanguageRegistry.forFileName(name == null ? "" : name.toString()));
         if (load.file().equals(viewFirstChecked.put(buffer, load.file()))) {
             return; // a reload of the file this buffer already shows
         }
@@ -1487,14 +1516,14 @@ final class FileWorkflowCoordinator {
         if (file == null) {
             return null;
         }
-        com.editora.config.WorkspaceState ws = host.config().getWorkspaceState();
+        WorkspaceState ws = host.config().getWorkspaceState();
         return ws == null ? null : ws.getFileEncodings().get(file.toString());
     }
 
     /** Remembers {@code charset} as {@code file}'s encoding, or forgets the choice when it is null. FX thread. */
     void rememberEncoding(@Nullable Path file, @Nullable String charset) {
-        com.editora.config.WorkspaceState ws = host.config().getWorkspaceState();
-        if (file == null || ws == null || java.util.Objects.equals(charset, chosenEncoding(file))) {
+        WorkspaceState ws = host.config().getWorkspaceState();
+        if (file == null || ws == null || Objects.equals(charset, chosenEncoding(file))) {
             return;
         }
         if (charset == null) {
@@ -1506,7 +1535,7 @@ final class FileWorkflowCoordinator {
     }
 
     /** {max, used} heap bytes; replaced by tests to stand in for a heap that is nearly full. */
-    volatile java.util.function.Supplier<long[]> heapUsage = () -> {
+    volatile Supplier<long[]> heapUsage = () -> {
         Runtime runtime = Runtime.getRuntime();
         return new long[] {runtime.maxMemory(), runtime.totalMemory() - runtime.freeMemory()};
     };
@@ -1533,14 +1562,13 @@ final class FileWorkflowCoordinator {
      * {@code utf-8-bom}: a save would write the mark that hides its {@code #!} line. A real BOM is still
      * detected (and the open notice offers to remove it).
      */
-    private static @Nullable String declaredCharset(
-            Path file, byte[] bytes, com.editora.editorconfig.EditorConfigProperties editorConfig) {
+    private static @Nullable String declaredCharset(Path file, byte[] bytes, EditorConfigProperties editorConfig) {
         String declared = editorConfig.charset();
-        if (!com.editora.editorconfig.EditorConfigCharset.UTF_8_BOM.equals(declared) || file.getFileName() == null) {
+        if (!EditorConfigCharset.UTF_8_BOM.equals(declared) || file.getFileName() == null) {
             return declared;
         }
-        String head = new String(bytes, 0, Math.min(bytes.length, 256), java.nio.charset.StandardCharsets.ISO_8859_1);
-        return com.editora.text.ShellScripts.isShellScript(file.getFileName().toString(), head) ? null : declared;
+        String head = new String(bytes, 0, Math.min(bytes.length, 256), StandardCharsets.ISO_8859_1);
+        return ShellScripts.isShellScript(file.getFileName().toString(), head) ? null : declared;
     }
 
     /** Applies a prepared document atomically on the FX thread, with all expensive-mode flags already active. */
@@ -1562,12 +1590,12 @@ final class FileWorkflowCoordinator {
         buffer.setTruncatedLoad(load.truncated());
         host.editorSettings().applyResolvedEditorConfig(buffer, load.editorConfig());
         String loadedCharset = load.charset();
-        String charset = loadedCharset == null ? com.editora.editorconfig.EditorConfigCharset.UTF_8 : loadedCharset;
+        String charset = loadedCharset == null ? EditorConfigCharset.UTF_8 : loadedCharset;
         buffer.setDetectedCharset(charset, load.charsetAssumed());
         if (isUtf16(load.charset())
                 && !load.charsetAssumed()
                 && load.sourceBytes() != null
-                && com.editora.editorconfig.EditorConfigCharset.detectByBom(load.sourceBytes()) == null) {
+                && EditorConfigCharset.detectByBom(load.sourceBytes()) == null) {
             bomlessUtf16.add(buffer);
         } else {
             bomlessUtf16.remove(buffer);
@@ -1600,10 +1628,8 @@ final class FileWorkflowCoordinator {
                 buffer,
                 load.file(),
                 load.truncated() ? null : load.sourceBytes(),
-                load.document() != null ? load.document().lineEnding() : com.editora.editops.LineEndings.dominant(text),
-                load.document() != null
-                        ? load.document().mixedLineEndings()
-                        : com.editora.editops.LineEndings.mixed(text));
+                load.document() != null ? load.document().lineEnding() : LineEndings.dominant(text),
+                load.document() != null ? load.document().mixedLineEndings() : LineEndings.mixed(text));
         if (load.log()) {
             host.logViewer().recordLoadOffset(buffer, load.logOffset());
         } else if (!load.truncated()) {
@@ -1616,9 +1642,7 @@ final class FileWorkflowCoordinator {
             ShellFileNotice.offer(
                     buffer,
                     load.file().getFileName().toString(),
-                    load.document() != null
-                            ? load.document().lineEnding()
-                            : com.editora.editops.LineEndings.dominant(text),
+                    load.document() != null ? load.document().lineEnding() : LineEndings.dominant(text),
                     buffer.getEffectiveCharset(),
                     converted -> {
                         // The tab and the status bar's line ending and encoding say what the next save writes.
@@ -1627,7 +1651,7 @@ final class FileWorkflowCoordinator {
                         host.setStatus(converted);
                     });
         }
-        if (load.truncated() && com.editora.io.GzipText.isGzip(load.file())) {
+        if (load.truncated() && GzipText.isGzip(load.file())) {
             String name = String.valueOf(load.file().getFileName());
             String total = StatusBar.formatSize(load.logOffset());
             return !load.tail()
@@ -1650,8 +1674,8 @@ final class FileWorkflowCoordinator {
             return tr(
                     "status.encodingForgotten",
                     load.file().getFileName(),
-                    com.editora.editorconfig.EditorConfigCharset.displayName(forgotten),
-                    com.editora.editorconfig.EditorConfigCharset.displayName(charset));
+                    EditorConfigCharset.displayName(forgotten),
+                    EditorConfigCharset.displayName(charset));
         }
         String declared = load.declaredCharset();
         if (declared != null && load.charsetAssumed()) {
@@ -1661,8 +1685,8 @@ final class FileWorkflowCoordinator {
                             ? "status.charsetAssumed"
                             : mixed.binary() ? "status.charsetAssumedMixedBinary" : "status.charsetAssumedMixed",
                     load.file().getFileName(),
-                    com.editora.editorconfig.EditorConfigCharset.displayName(declared),
-                    com.editora.editorconfig.EditorConfigCharset.displayName(charset),
+                    EditorConfigCharset.displayName(declared),
+                    EditorConfigCharset.displayName(charset),
                     buffer.getLineEnding());
         }
         if (mixed != null) {
@@ -1678,9 +1702,8 @@ final class FileWorkflowCoordinator {
             return tr("status.longLineFileTier", load.maxLineLength());
         }
         if (load.heavy()
-                && com.editora.lsp.LspServerRegistry.lspAllowedForSize(
-                        com.editora.text.LanguageRegistry.forFileName(
-                                String.valueOf(load.file().getFileName())),
+                && LspServerRegistry.lspAllowedForSize(
+                        LanguageRegistry.forFileName(String.valueOf(load.file().getFileName())),
                         true,
                         textLines(load))) {
             return ""; // nothing is off: the language keeps its server for a file this long (B10)
@@ -1708,7 +1731,7 @@ final class FileWorkflowCoordinator {
     static String readCapped(Path file, int maxChars) throws IOException {
         StringBuilder sb = new StringBuilder(Math.min(maxChars, 1 << 20));
         char[] buf = new char[1 << 16];
-        try (java.io.Reader r = Files.newBufferedReader(file, java.nio.charset.StandardCharsets.UTF_8)) {
+        try (Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             int read;
             while (sb.length() < maxChars
                     && (read = r.read(buf, 0, Math.min(buf.length, maxChars - sb.length()))) != -1) {
@@ -1727,8 +1750,7 @@ final class FileWorkflowCoordinator {
     }
 
     private static boolean isUtf16(@Nullable String charset) {
-        return com.editora.editorconfig.EditorConfigCharset.UTF_16LE.equals(charset)
-                || com.editora.editorconfig.EditorConfigCharset.UTF_16BE.equals(charset);
+        return EditorConfigCharset.UTF_16LE.equals(charset) || EditorConfigCharset.UTF_16BE.equals(charset);
     }
 
     static long fileSize(@Nullable Path file) {
@@ -1768,7 +1790,7 @@ final class FileWorkflowCoordinator {
         EditorBuffer buffer = host.bufferOf(
                 host.editorArea() == null ? null : host.editorArea().selectedTab());
         Path file = buffer == null ? null : buffer.getPath();
-        if (file == null || !com.editora.vfs.Vfs.isRemote(file)) {
+        if (file == null || !Vfs.isRemote(file)) {
             return;
         }
         for (ProjectPanel.FsChange change : changed) {
@@ -1794,7 +1816,7 @@ final class FileWorkflowCoordinator {
             return;
         }
         Path file = buffer.getPath();
-        boolean remote = com.editora.vfs.Vfs.isRemote(file);
+        boolean remote = Vfs.isRemote(file);
         if (remote && !remoteToo) {
             return; // remote (SFTP) mtime polling would be a network call per focus — asked when its host reports it
         }
@@ -1817,9 +1839,8 @@ final class FileWorkflowCoordinator {
                 if (hook != null) {
                     hook.run();
                 }
-                com.editora.editorconfig.EditorConfigProperties rules = resolveConfig
-                        ? com.editora.editorconfig.EditorConfig.resolveFor(file)
-                        : com.editora.editorconfig.EditorConfigProperties.EMPTY;
+                EditorConfigProperties rules =
+                        resolveConfig ? EditorConfig.resolveFor(file) : EditorConfigProperties.EMPTY;
                 boolean exists = Files.exists(file);
                 long mtime = exists ? lastModifiedMillis(file) : 0;
                 long size = exists ? fileSize(file) : 0;
@@ -1829,7 +1850,7 @@ final class FileWorkflowCoordinator {
                         if (buffer.isDisposed()
                                 || host.tabForBuffer(buffer) != tab
                                 || buffer.getPath() == null
-                                || !com.editora.config.PathKeys.sameNormalized(buffer.getPath(), file)) {
+                                || !PathKeys.sameNormalized(buffer.getPath(), file)) {
                             return; // closed, renamed or saved elsewhere while the disk was being asked
                         }
                         if (!loadingBuffers.contains(buffer)) {
@@ -1864,7 +1885,7 @@ final class FileWorkflowCoordinator {
                     }
                 }));
             });
-        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException shuttingDown) {
             settle.run();
         }
     }
@@ -1896,7 +1917,7 @@ final class FileWorkflowCoordinator {
                         if (buffer.isDisposed()
                                 || host.tabForBuffer(buffer) != tab
                                 || buffer.getPath() == null
-                                || !com.editora.config.PathKeys.sameNormalized(buffer.getPath(), file)
+                                || !PathKeys.sameNormalized(buffer.getPath(), file)
                                 || !loaded.equals(buffer.diskSnapshot().fingerprint())
                                 || !buffer.diskChangedFrom(mtime, size)) {
                             return; // closed, renamed, saved or reloaded while the bytes were being read
@@ -1917,7 +1938,7 @@ final class FileWorkflowCoordinator {
                     }
                 }));
             });
-        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException shuttingDown) {
             settle.run();
         }
     }
@@ -1960,7 +1981,7 @@ final class FileWorkflowCoordinator {
      * marked unsaved so that closing it asks first — but it holds no edit of the user's, so it becomes clean
      * again when the same bytes reappear, and a post-Git reload may still replace it. FX thread only.
      */
-    private final Map<EditorBuffer, Long> missingOnDisk = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Long> missingOnDisk = new WeakHashMap<>();
 
     /**
      * The file of an open, clean buffer is gone (deleted or moved by another program, a {@code git clean}, a
@@ -2013,7 +2034,7 @@ final class FileWorkflowCoordinator {
     }
 
     /** Reloads asynchronously and reports on the FX thread whether the prepared snapshot was applied. */
-    void reloadFromDisk(@Nullable Tab tab, EditorBuffer buffer, java.util.function.Consumer<Boolean> onComplete) {
+    void reloadFromDisk(@Nullable Tab tab, EditorBuffer buffer, Consumer<Boolean> onComplete) {
         reloadFromDisk(tab, buffer, HistoryRevision.REASON_EXTERNAL, onComplete);
     }
 
@@ -2022,11 +2043,7 @@ final class FileWorkflowCoordinator {
      * kept in Local History under {@code historyReason} — {@link HistoryRevision#REASON_REVERT} for Revert File and
      * Reopen with Encoding, so the row says what replaced it (F3).
      */
-    void reloadFromDisk(
-            @Nullable Tab tab,
-            EditorBuffer buffer,
-            String historyReason,
-            java.util.function.Consumer<Boolean> onComplete) {
+    void reloadFromDisk(@Nullable Tab tab, EditorBuffer buffer, String historyReason, Consumer<Boolean> onComplete) {
         Path file = buffer.getPath();
         if (file == null) {
             onComplete.accept(false); // untitled: nothing on disk to reload
@@ -2049,14 +2066,14 @@ final class FileWorkflowCoordinator {
                 PreparedLoad read = prepareLoad(file, false);
                 // The differing-span rewrite needs no paragraphs; the segmented/capped profiles need them all.
                 PreparedLoad load = read.longLine() || read.truncated() ? read.preparedFor(buffer) : read.normalised();
-                com.editora.editor.InitialDocument doc = load.document();
+                InitialDocument doc = load.document();
                 EditorBuffer.@Nullable PreparedEdit inPlace = base != null && doc != null ? base.to(doc.text()) : null;
                 Platform.runLater(() -> {
                     boolean applied = false;
                     try {
                         if (!buffer.isDisposed()
                                 && buffer.getPath() != null
-                                && com.editora.config.PathKeys.sameNormalized(buffer.getPath(), file)) {
+                                && PathKeys.sameNormalized(buffer.getPath(), file)) {
                             if (guard.stillHolds(buffer)) {
                                 applyPreparedReload(tab, buffer, load, inPlace, historyReason);
                                 applied = true;
@@ -2102,7 +2119,7 @@ final class FileWorkflowCoordinator {
         view.restore();
         host.updateTabMeta(tab, buffer);
         host.lspCoordinator().reloadedFromDisk(buffer);
-        host.lspCoordinator().watchedFilesReloaded(java.util.List.of(load.file()));
+        host.lspCoordinator().watchedFilesReloaded(List.of(load.file()));
         host.setStatus(note.isEmpty() ? tr("status.reloaded", load.file().getFileName()) : note);
     }
 
@@ -2139,7 +2156,7 @@ final class FileWorkflowCoordinator {
 
     static {
         // The View mode banner answers from what the file's read looked at (PERF-01, Pauta 6.2.0).
-        EditorBuffer.setWritableCheck(com.editora.vfs.Vfs::isWritableOnDisk);
+        EditorBuffer.setWritableCheck(Vfs::isWritableOnDisk);
     }
 
     /** Whether the elevation tool is present (macOS osascript always; Linux pkexec probed on PATH). */
@@ -2147,8 +2164,7 @@ final class FileWorkflowCoordinator {
 
     /** Admin-save is enabled in Settings and the OS supports it (Linux/polkit or macOS/osascript). */
     boolean adminSaveEnabled() {
-        return host.config().getSettings().isAdminSave()
-                && com.editora.process.ElevatedSave.supportedOnOs(com.editora.Os.current());
+        return host.config().getSettings().isAdminSave() && ElevatedSave.supportedOnOs(Os.current());
     }
 
     /** Admin-save is enabled and the elevation tool (pkexec/osascript) is actually available. */
@@ -2162,7 +2178,7 @@ final class FileWorkflowCoordinator {
      * replaces it once the user agrees ({@link #mayReplaceReadOnly}), and asking for root there is wrong.
      */
     boolean adminSaveApplicable(@Nullable Path p) {
-        return elevationAvailable() && p != null && com.editora.vfs.Vfs.isLocal(p) && needsElevation(p);
+        return elevationAvailable() && p != null && Vfs.isLocal(p) && needsElevation(p);
     }
 
     /**
@@ -2174,7 +2190,7 @@ final class FileWorkflowCoordinator {
         return Boolean.TRUE.equals(NEEDS_ELEVATION.get(p));
     }
 
-    private static final com.editora.perf.Looked<Path, Boolean> NEEDS_ELEVATION = new com.editora.perf.Looked<>(
+    private static final Looked<Path, Boolean> NEEDS_ELEVATION = new Looked<>(
             "FileWorkflowCoordinator.adminSaveApplicable",
             p -> Files.exists(p) && !Files.isWritable(p) && !replaceableWithoutElevation(p),
             Boolean.FALSE); // a Save As target never read: a plain save, whose refusal is reported as before
@@ -2202,7 +2218,7 @@ final class FileWorkflowCoordinator {
             pushAdminEditAvailable();
             return;
         }
-        if (com.editora.Os.isMac()) {
+        if (Os.isMac()) {
             adminToolAvailable = true; // osascript is always present on macOS
             pushAdminEditAvailable();
             return;
@@ -2211,9 +2227,7 @@ final class FileWorkflowCoordinator {
             boolean ok;
             try {
                 ok = elevationProcess
-                                .run(
-                                        java.time.Duration.ofSeconds(5),
-                                        List.of(com.editora.process.ElevatedSave.PKEXEC, "--version"))
+                                .run(java.time.Duration.ofSeconds(5), List.of(ElevatedSave.PKEXEC, "--version"))
                                 .exit()
                         == 0;
             } catch (RuntimeException e) {
@@ -2237,7 +2251,7 @@ final class FileWorkflowCoordinator {
             for (Tab t : host.editorArea().tabs()) {
                 EditorBuffer b = host.bufferOf(t);
                 Path p = b == null ? null : b.getPath();
-                if (p != null && com.editora.vfs.Vfs.isLocal(p)) {
+                if (p != null && Vfs.isLocal(p)) {
                     open.add(p);
                 }
             }
@@ -2461,7 +2475,7 @@ final class FileWorkflowCoordinator {
         CompletableFuture<Boolean> completed = new CompletableFuture<>();
         try {
             saveExecutor(file).submit(() -> writeAsync(request, false, completed));
-        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException shuttingDown) {
             finishRequest(request);
             completed.complete(false);
         }
@@ -2469,7 +2483,7 @@ final class FileWorkflowCoordinator {
     }
 
     /** Asked before a revert discards unsaved changes (Local History keeps them). Replaced by tests. */
-    volatile java.util.function.Predicate<EditorBuffer> confirmRevert = this::confirmRevertDialog;
+    volatile Predicate<EditorBuffer> confirmRevert = this::confirmRevertDialog;
 
     /**
      * {@code file.revert}: replaces the active buffer's text with its file on disk — after asking, when that
@@ -2490,13 +2504,12 @@ final class FileWorkflowCoordinator {
         if (buffer.isLoading() || loadingBuffers.contains(buffer)) {
             return; // what is on disk is what is being read already
         }
-        if (!com.editora.vfs.Vfs.isLocal(file)) {
+        if (!Vfs.isLocal(file)) {
             revertLooked(buffer, file, true);
             return;
         }
         // whether the file is still there is looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
-                "revert-look", () -> Files.exists(file), there -> revertLooked(buffer, file, there.or(false)));
+        OffFx.then("revert-look", () -> Files.exists(file), there -> revertLooked(buffer, file, there.or(false)));
     }
 
     private void revertLooked(EditorBuffer buffer, Path file, boolean exists) {
@@ -2555,7 +2568,7 @@ final class FileWorkflowCoordinator {
         CompletableFuture<Boolean> completed = new CompletableFuture<>();
         try {
             saveExecutor(file).submit(() -> writeAsync(request, false, completed));
-        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException shuttingDown) {
             finishRequest(request);
             completed.complete(false);
         }
@@ -2568,7 +2581,7 @@ final class FileWorkflowCoordinator {
      * disk. A command that must run on the saved file goes on there, never in a nested event loop (PERF-01, Pauta
      * 6.2.0).
      */
-    void saveThen(EditorBuffer buffer, java.util.function.Consumer<Boolean> then) {
+    void saveThen(EditorBuffer buffer, Consumer<Boolean> then) {
         if (refuseUnsavable(buffer)) {
             then.accept(false);
             return;
@@ -2592,8 +2605,7 @@ final class FileWorkflowCoordinator {
     }
 
     /** Captures and queues the write, then {@code then} with its outcome on the FX thread. */
-    private void writeBufferThen(
-            EditorBuffer buffer, Path file, boolean saveAs, java.util.function.Consumer<Boolean> then) {
+    private void writeBufferThen(EditorBuffer buffer, Path file, boolean saveAs, Consumer<Boolean> then) {
         SaveRequest request = captureSave(buffer, file, saveAs);
         if (request == null) {
             then.accept(false);
@@ -2604,7 +2616,7 @@ final class FileWorkflowCoordinator {
                 (ok, error) -> Platform.runLater(() -> then.accept(error == null && Boolean.TRUE.equals(ok))));
         try {
             saveExecutor(file).submit(() -> writeAsync(request, false, completed));
-        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException shuttingDown) {
             finishRequest(request);
             completed.complete(false);
         }
@@ -2647,7 +2659,7 @@ final class FileWorkflowCoordinator {
         if (request == null) {
             return;
         }
-        host.setStatus(tr("status.admin.saving", com.editora.config.PathDisplay.of(target)));
+        host.setStatus(tr("status.admin.saving", PathDisplay.of(target)));
         Thread.ofPlatform().daemon().name("admin-save").start(() -> {
             try {
                 var outcome = request.ticket().runIfCurrent(() -> {
@@ -2696,10 +2708,9 @@ final class FileWorkflowCoordinator {
      */
     private static HistoryCoordinator.Encoding savedEncoding(SaveRequest request) {
         byte[] written = request.bytes();
-        String byBom = com.editora.editorconfig.EditorConfigCharset.detectByBom(written);
+        String byBom = EditorConfigCharset.detectByBom(written);
         String charset = byBom != null ? byBom : request.buffer().getEffectiveCharset();
-        return new HistoryCoordinator.Encoding(
-                charset, byBom != null, com.editora.editops.LineEndings.dominant(request.savedText()));
+        return new HistoryCoordinator.Encoding(charset, byBom != null, LineEndings.dominant(request.savedText()));
     }
 
     private AdminResult runElevatedWrite(Path target, byte[] bytes) throws IOException {
@@ -2707,18 +2718,14 @@ final class FileWorkflowCoordinator {
         try {
             try {
                 Files.setPosixFilePermissions(
-                        tmp,
-                        java.util.Set.of(
-                                java.nio.file.attribute.PosixFilePermission.OWNER_READ,
-                                java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+                        tmp, Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
             } catch (UnsupportedOperationException | IOException ignore) {
                 // Non-POSIX filesystem: the temp file keeps default permissions.
             }
             Files.write(tmp, bytes);
-            List<String> argv = com.editora.process.ElevatedSave.elevatedArgv(
-                    com.editora.Os.current(), com.editora.process.ElevatedSave.PKEXEC, tmp, target);
+            List<String> argv = ElevatedSave.elevatedArgv(Os.current(), ElevatedSave.PKEXEC, tmp, target);
             if (argv == null) { // elevationAvailable() is false on such a system, so no save gets here
-                throw new IllegalStateException("no elevated save on " + com.editora.Os.name());
+                throw new IllegalStateException("no elevated save on " + Os.name());
             }
             var result = elevationProcess.run(java.time.Duration.ofMinutes(2), argv);
             return new AdminResult(result.exit(), result.err(), lastModifiedMillis(target), fileSize(target));
@@ -2739,8 +2746,7 @@ final class FileWorkflowCoordinator {
                 acknowledgeLatestCommit(buffer);
                 settleSaveNotes(request);
                 if (request.ticket().isCurrent() && !buffer.isDisposed()) {
-                    host.setStatus(request.notes()
-                            .appendTo(tr("status.admin.saved", com.editora.config.PathDisplay.of(target))));
+                    host.setStatus(request.notes().appendTo(tr("status.admin.saved", PathDisplay.of(target))));
                     host.git().refresh();
                     host.lspCoordinator().notifyDocumentSaved(buffer, request.content());
                     Tab tab = host.tabForBuffer(buffer);
@@ -2750,8 +2756,7 @@ final class FileWorkflowCoordinator {
                 }
             } else if (result.exit() == -2 || !request.ticket().isCurrent()) {
                 return;
-            } else if (com.editora.process.ElevatedSave.isCancellation(
-                    com.editora.Os.current(), result.exit(), result.error())) {
+            } else if (ElevatedSave.isCancellation(Os.current(), result.exit(), result.error())) {
                 host.setStatus(tr("status.admin.cancelled"));
             } else {
                 host.setStatus(adminFailureStatus(target, result));
@@ -2763,11 +2768,11 @@ final class FileWorkflowCoordinator {
 
     /** What a failed elevated save says: above all, where the file's previous bytes are now. */
     static String adminFailureStatus(Path target, AdminResult result) {
-        String reason = com.editora.process.ElevatedSave.reason(result.error());
+        String reason = ElevatedSave.reason(result.error());
         String why = reason.isBlank() ? String.valueOf(result.exit()) : reason;
-        String file = com.editora.config.PathDisplay.of(target);
-        String backup = com.editora.config.PathDisplay.of(com.editora.process.ElevatedSave.backupOf(target));
-        return switch (com.editora.process.ElevatedSave.failureOf(result.exit(), result.error())) {
+        String file = PathDisplay.of(target);
+        String backup = PathDisplay.of(ElevatedSave.backupOf(target));
+        return switch (ElevatedSave.failureOf(result.exit(), result.error())) {
             case RESTORED -> tr("status.admin.failedRestored", file, why);
             case BACKUP_KEPT -> tr("status.admin.failedBackupKept", file, backup, why);
             case NO_BACKUP -> tr("status.admin.failedNoBackup", file, why);
@@ -2804,7 +2809,7 @@ final class FileWorkflowCoordinator {
             chooser.setInitialFileName(buffer.getDisplayName()); // suggested name from --new-file=NAME
         } else {
             Path current = buffer.getPath();
-            if (current != null && com.editora.vfs.Vfs.isRemote(current)) {
+            if (current != null && Vfs.isRemote(current)) {
                 chooser.setInitialFileName(String.valueOf(current.getFileName()));
             }
         }
@@ -2821,7 +2826,7 @@ final class FileWorkflowCoordinator {
     }
 
     /** As above, the write's outcome handed to {@code then} on the FX thread (no wait at all). */
-    private void applySaveAsTarget(EditorBuffer buffer, Path file, java.util.function.Consumer<Boolean> then) {
+    private void applySaveAsTarget(EditorBuffer buffer, Path file, Consumer<Boolean> then) {
         if (!applySaveAsTarget(buffer, file, false, then)) {
             then.accept(false);
         }
@@ -2893,8 +2898,7 @@ final class FileWorkflowCoordinator {
         FileFinder finder = FileFinder.forSave(
                 () -> initial,
                 value -> {
-                    Path target =
-                            com.editora.config.PathKeys.resolveUserInput(value, base, System.getProperty("user.home"));
+                    Path target = PathKeys.resolveUserInput(value, base, System.getProperty("user.home"));
                     if (target == null) {
                         host.setStatus(tr("status.saveAs.invalidPath"));
                         return;
@@ -2903,13 +2907,13 @@ final class FileWorkflowCoordinator {
                         return; // before asking to overwrite: the answer could not be honoured
                     }
                     // whether the typed name is taken is looked at off the FX thread (PERF-01, Pauta 6.2.0)
-                    com.editora.perf.OffFx.then("save-as-look", () -> Files.exists(target), taken -> {
+                    OffFx.then("save-as-look", () -> Files.exists(target), taken -> {
                         if (buffer.isDisposed() || refuseTargetOpenElsewhere(buffer, target)) {
                             return;
                         }
                         Path current = buffer.getPath();
-                        boolean overwritingOther = taken.or(false)
-                                && (current == null || !com.editora.config.PathKeys.sameNormalized(target, current));
+                        boolean overwritingOther =
+                                taken.or(false) && (current == null || !PathKeys.sameNormalized(target, current));
                         if (overwritingOther && !confirmOverwrite(target)) {
                             return;
                         }
@@ -2942,11 +2946,11 @@ final class FileWorkflowCoordinator {
     /** The folder a typed Save-As name resolves against: the current file's folder, else project root/home. */
     Path saveAsBaseDir(EditorBuffer buffer) {
         Path p = buffer.getPath();
-        if (p != null && com.editora.vfs.Vfs.isLocal(p) && p.getParent() != null) {
+        if (p != null && Vfs.isLocal(p) && p.getParent() != null) {
             return p.getParent();
         }
         Path root = host.projectRoot();
-        if (root != null && com.editora.vfs.Vfs.isLocal(root)) {
+        if (root != null && Vfs.isLocal(root)) {
             return root;
         }
         return Path.of(System.getProperty("user.home"));
@@ -2955,7 +2959,7 @@ final class FileWorkflowCoordinator {
     /** The Save-As prompt's pre-filled value: the current absolute path, else the base folder + a name. */
     String saveAsInitial(EditorBuffer buffer, Path base) {
         Path p = buffer.getPath();
-        if (p != null && com.editora.vfs.Vfs.isLocal(p)) {
+        if (p != null && Vfs.isLocal(p)) {
             return p.toString();
         }
         String name = buffer.getDisplayName() != null
@@ -2997,7 +3001,7 @@ final class FileWorkflowCoordinator {
                 host.lspCoordinator().projectScope(),
                 host.editorSettings().editorConfigEnabled()
                         ? buffer.getEditorConfigProps()
-                        : com.editora.editorconfig.EditorConfigProperties.EMPTY,
+                        : EditorConfigProperties.EMPTY,
                 buffer.getBaseLineEnding(),
                 buffer.getUserCharset(),
                 buffer.getDetectedCharset(),
@@ -3015,11 +3019,7 @@ final class FileWorkflowCoordinator {
      * changed ({@link #reresolveRules}).
      */
     private static SavePayload payloadOf(
-            SaveInputs in,
-            com.editora.editorconfig.EditorConfigProperties rules,
-            String lineEnding,
-            boolean lineEndingForced,
-            String charset) {
+            SaveInputs in, EditorConfigProperties rules, String lineEnding, boolean lineEndingForced, String charset) {
         String content = in.content();
         MixedLineEndings.Source mixedSource = in.mixedSource();
         MixedLineEndings.Decision mixed =
@@ -3029,13 +3029,12 @@ final class FileWorkflowCoordinator {
             return new SavePayload(
                     content, new SaveEncoding.Plan(mixedSource.bytes(), null, null), SaveNotes.keptBytes(mixedSource));
         }
-        com.editora.editorconfig.EditorConfigProperties p =
-                in.scope().saveRules(rules); // the project's trim/final newline under .editorconfig
-        String text = com.editora.editorconfig.EditorConfigTransform.transform(content, p);
-        if (com.editora.editops.LineEndings.labelOf(p.endOfLine()) == null) {
+        EditorConfigProperties p = in.scope().saveRules(rules); // the project's trim/final newline under .editorconfig
+        String text = EditorConfigTransform.transform(content, p);
+        if (LineEndings.labelOf(p.endOfLine()) == null) {
             // No end_of_line rule: write the file's own line ending back. The document only ever holds '\n',
             // so without this every CRLF file was rewritten as LF by its first save.
-            text = com.editora.editops.LineEndings.apply(text, lineEnding);
+            text = LineEndings.apply(text, lineEnding);
         }
         // A charset that can't represent what the user typed (an em dash / curly quote / emoji under
         // `charset = latin1`) would be written as '?' by String.getBytes — and the editor keeps showing the
@@ -3071,11 +3070,10 @@ final class FileWorkflowCoordinator {
         // The payload (the save transform and the encoding of the whole text) is worked out here, on the save
         // worker, never on the FX thread (PERF-01, Pauta 6.2.0).
         SavePayload again;
-        com.editora.editorconfig.EditorConfigProperties found = in.rulesUsed();
+        EditorConfigProperties found = in.rulesUsed();
         if (in.resolveOnDisk()) {
-            com.editora.perf.BlockingSites.enter("FileWorkflowCoordinator.reresolveRules");
-            found = com.editora.text.ShellScripts.honoured(
-                    in.language(), com.editora.editorconfig.EditorConfig.resolveFor(request.target()));
+            BlockingSites.enter("FileWorkflowCoordinator.reresolveRules");
+            found = ShellScripts.honoured(in.language(), EditorConfig.resolveFor(request.target()));
             request.rules().found = found;
         }
         String charset;
@@ -3083,7 +3081,7 @@ final class FileWorkflowCoordinator {
             charset = in.effectiveCharset();
             again = payloadOf(in, found, in.lineEnding(), in.lineEndingForced(), charset);
         } else {
-            String eol = com.editora.editops.LineEndings.labelOf(found.endOfLine());
+            String eol = LineEndings.labelOf(found.endOfLine());
             String lineEnding = eol != null ? eol : in.baseLineEnding();
             charset = in.userCharset() != null
                     ? in.userCharset()
@@ -3098,9 +3096,9 @@ final class FileWorkflowCoordinator {
 
     static String fingerprint(byte[] bytes) {
         try {
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
-            return java.util.HexFormat.of().formatHex(digest);
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is unavailable", impossible);
         }
     }
@@ -3117,7 +3115,7 @@ final class FileWorkflowCoordinator {
         try {
             saveExecutor(file).submit(() -> writeAsync(request, false));
             return true;
-        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException shuttingDown) {
             finishRequest(request);
             return false;
         }
@@ -3135,7 +3133,7 @@ final class FileWorkflowCoordinator {
         CompletableFuture<Boolean> completed = new CompletableFuture<>();
         try {
             saveExecutor(file).submit(() -> writeAsync(request, false, completed));
-        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException shuttingDown) {
             finishRequest(request);
             return false;
         }
@@ -3182,7 +3180,7 @@ final class FileWorkflowCoordinator {
         }
         try {
             saveExecutor(file).submit(() -> writeAsync(request, true));
-        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException shuttingDown) {
             finishRequest(request);
         }
     }
@@ -3200,14 +3198,14 @@ final class FileWorkflowCoordinator {
                         ? tr(
                                 "status.save.cannotEncodeChosen",
                                 buffer.getTitle(),
-                                com.editora.editorconfig.EditorConfigCharset.displayName(charset),
+                                EditorConfigCharset.displayName(charset),
                                 first == null ? "?" : first.character(),
                                 first == null ? "?" : String.valueOf(first.line()),
                                 tr("command.buffer.saveWithEncoding"))
                         : tr(
                                 "status.save.cannotEncodeAssumed",
                                 buffer.getTitle(),
-                                com.editora.editorconfig.EditorConfigCharset.displayName(charset),
+                                EditorConfigCharset.displayName(charset),
                                 first == null ? "?" : first.character(),
                                 first == null ? "?" : String.valueOf(first.line()));
     }
@@ -3227,10 +3225,7 @@ final class FileWorkflowCoordinator {
         // resolved its target's. The payload itself is worked out there too (a charset that cannot hold the text
         // refuses the save from there, with the same message).
         SaveInputs inputs = saveInputs(
-                buffer,
-                content,
-                file,
-                !saveAs && host.editorSettings().editorConfigEnabled() && com.editora.vfs.Vfs.isLocal(file));
+                buffer, content, file, !saveAs && host.editorSettings().editorConfigEnabled() && Vfs.isLocal(file));
         SaveRules rules = new SaveRules(inputs);
         SavePayload payload = new SavePayload(content, new SaveEncoding.Plan(null, null, null), SaveNotes.NONE);
         EncryptionCoordinator.Seal seal = encryption.sealFor(buffer, file);
@@ -3249,7 +3244,7 @@ final class FileWorkflowCoordinator {
                 activeSaveRequests.stream()
                         .filter(active -> active.buffer() == buffer)
                         .map(SaveRequest::sequence)
-                        .collect(java.util.stream.Collectors.toUnmodifiableSet()),
+                        .collect(Collectors.toUnmodifiableSet()),
                 saveSequence.incrementAndGet(),
                 host.config().shared().documentWrites().begin(file),
                 saveAs,
@@ -3300,10 +3295,10 @@ final class FileWorkflowCoordinator {
      *
      * <p>Arguments: the file, and the line ending that would be written on every line.
      */
-    volatile java.util.function.BiPredicate<Path, String> mixedBinaryConsent = this::askMixedBinaryConsent;
+    volatile BiPredicate<Path, String> mixedBinaryConsent = this::askMixedBinaryConsent;
 
     /** Buffers the user agreed to normalise although they hold binary data. FX-thread only. */
-    private final Set<EditorBuffer> mixedBinaryAgreed = Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> mixedBinaryAgreed = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
      * The words of the question before a save rewrites every line break of {@code fileName}, a file that mixes line
@@ -3380,14 +3375,14 @@ final class FileWorkflowCoordinator {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return false;
-        } catch (java.util.concurrent.ExecutionException failed) {
+        } catch (ExecutionException failed) {
             throw new IOException(String.valueOf(failed.getCause()), failed.getCause());
         }
     }
 
     private static boolean diskBytesEqual(@Nullable Path target, byte[] expected) {
         try {
-            return java.util.Arrays.equals(expected, Files.readAllBytes(target));
+            return Arrays.equals(expected, Files.readAllBytes(target));
         } catch (IOException missingOrUnreadable) {
             return false;
         }
@@ -3406,7 +3401,7 @@ final class FileWorkflowCoordinator {
             throws IOException {
         PreparedLoad current = prepareLoad(request.target(), false, false);
         byte[] currentBytes = current.sourceBytes();
-        CommittedSave ownCommit = committedSaves.get(com.editora.config.PathKeys.key(request.target()));
+        CommittedSave ownCommit = committedSaves.get(PathKeys.key(request.target()));
         // A preceding request may be acknowledged and retired after this request captured its old
         // disk snapshot. Preserve that relationship across FX callbacks instead of consulting live requests.
         CommittedSave followed = ownCommit != null
@@ -3444,7 +3439,7 @@ final class FileWorkflowCoordinator {
                 EditorBuffer buffer = request.buffer();
                 if (buffer.isDisposed()
                         || buffer.getPath() == null
-                        || !com.editora.config.PathKeys.sameNormalized(buffer.getPath(), request.target())
+                        || !PathKeys.sameNormalized(buffer.getPath(), request.target())
                         || !request.ticket().isCurrent()) {
                     choice.complete(RemoteSaveChoice.CANCEL);
                     return;
@@ -3487,7 +3482,7 @@ final class FileWorkflowCoordinator {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while resolving a remote save conflict", e);
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             Throwable cause = e.getCause();
             if (cause instanceof RuntimeException runtime) {
                 throw runtime;
@@ -3504,7 +3499,7 @@ final class FileWorkflowCoordinator {
      */
     private boolean mayReplaceReadOnly(SaveRequest request, boolean autoSave) throws IOException {
         Path target = request.target();
-        if (com.editora.vfs.Vfs.isWritableOnDisk(target)) {
+        if (Vfs.isWritableOnDisk(target)) {
             return true;
         }
         CompletableFuture<Boolean> answer = new CompletableFuture<>();
@@ -3545,7 +3540,7 @@ final class FileWorkflowCoordinator {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while confirming a save over a read-only file", e);
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             throw new IOException("Failed to confirm a save over a read-only file", e.getCause());
         }
     }
@@ -3554,7 +3549,7 @@ final class FileWorkflowCoordinator {
     void invalidatePendingWrite(@Nullable Path file) {
         if (file != null) {
             host.config().shared().documentWrites().supersede(file);
-            committedSaves.remove(com.editora.config.PathKeys.key(file));
+            committedSaves.remove(PathKeys.key(file));
         }
     }
 
@@ -3565,7 +3560,7 @@ final class FileWorkflowCoordinator {
                 .forEach(request -> request.ticket().invalidate());
         Path file = buffer.getPath();
         if (file != null) {
-            committedSaves.remove(com.editora.config.PathKeys.key(file));
+            committedSaves.remove(PathKeys.key(file));
         }
     }
 
@@ -3574,7 +3569,7 @@ final class FileWorkflowCoordinator {
     }
 
     private void writeAsync(SaveRequest request, boolean autoSave, @Nullable CompletableFuture<Boolean> completed) {
-        java.util.concurrent.atomic.AtomicBoolean autoSaveBlocked = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean autoSaveBlocked = new AtomicBoolean();
         try {
             var outcome = request.ticket().runIfCurrent(() -> {
                 Path target = request.target();
@@ -3582,7 +3577,7 @@ final class FileWorkflowCoordinator {
                 if (request.seal() != null) {
                     request.seal().seal(request.bytes()); // gpg, here on the save worker; fails closed
                 }
-                if (com.editora.vfs.RemoteFileSystems.isDisconnected(target)) {
+                if (RemoteFileSystems.isDisconnected(target)) {
                     throw new IOException(connectionLost(target)); // before a request that can only fail oddly
                 }
                 for (int attempt = 0; request.ticket().isCurrent(); attempt++) {
@@ -3650,7 +3645,7 @@ final class FileWorkflowCoordinator {
                 try {
                     if (request.ticket().isCurrent()) {
                         // A connection that dropped mid-save surfaces as whatever its last request threw.
-                        String why = com.editora.vfs.RemoteFileSystems.isDisconnected(request.target())
+                        String why = RemoteFileSystems.isDisconnected(request.target())
                                 ? connectionLost(request.target())
                                 : e.getMessage();
                         if (e instanceof EncryptionCoordinator.SealFailure failure) {
@@ -3675,7 +3670,7 @@ final class FileWorkflowCoordinator {
     private static String connectionLost(Path target) {
         return tr(
                 "status.remote.connectionLost",
-                com.editora.vfs.Vfs.authorityOf(target),
+                Vfs.authorityOf(target),
                 tr("command.remote.connect"),
                 tr("command.file.saveAs"));
     }
@@ -3691,17 +3686,17 @@ final class FileWorkflowCoordinator {
         acknowledgeLatestCommit(request.buffer());
         if (request.saveAs()
                 && request.buffer().getPath() != null
-                && com.editora.config.PathKeys.sameNormalized(request.buffer().getPath(), request.target())) {
+                && PathKeys.sameNormalized(request.buffer().getPath(), request.target())) {
             saveAsOrigins.remove(request.buffer());
         }
         boolean stillThisFile = !request.buffer().isDisposed()
                 && request.buffer().getPath() != null
-                && com.editora.config.PathKeys.sameNormalized(request.buffer().getPath(), request.target());
+                && PathKeys.sameNormalized(request.buffer().getPath(), request.target());
         if (request.charsetFallback() != null && stillThisFile) {
             // The file on disk is UTF-8 with a BOM now; the status bar and the next save must agree with it.
             host.editorSettings().charsetFellBackToUtf8(request.buffer());
         }
-        com.editora.editorconfig.EditorConfigProperties found = request.rules().found;
+        EditorConfigProperties found = request.rules().found;
         if (found != null && stillThisFile) {
             // The rules the save worker found on disk: the buffer (indent, line ending, charset shown) follows them.
             host.editorSettings().applyRefreshedEditorConfig(request.buffer(), found);
@@ -3742,7 +3737,7 @@ final class FileWorkflowCoordinator {
         SaveNotes notes = request.notes();
         if (buffer.isDisposed()
                 || buffer.getPath() == null
-                || !com.editora.config.PathKeys.sameNormalized(buffer.getPath(), request.target())) {
+                || !PathKeys.sameNormalized(buffer.getPath(), request.target())) {
             return;
         }
         if (notes.keepsBytes()) {
@@ -3763,7 +3758,7 @@ final class FileWorkflowCoordinator {
     }
 
     /** The trash unused pasted images go to; a test puts its own in. Null: the system's. */
-    com.editora.io.Trash.@Nullable Bin pastedImageBin;
+    Trash.@Nullable Bin pastedImageBin;
 
     /** Test seam: runs on the background thread after the sibling scan, before the FX re-check. Null normally. */
     @Nullable
@@ -3777,7 +3772,7 @@ final class FileWorkflowCoordinator {
 
     /** FX thread: the other open Markdown and Typst documents, as they are now. */
     private List<OtherDoc> otherDocs(EditorBuffer buffer) {
-        List<OtherDoc> out = new java.util.ArrayList<>();
+        List<OtherDoc> out = new ArrayList<>();
         for (Tab tab : host.editorArea().tabs()) {
             EditorBuffer other = host.bufferOf(tab);
             if (other != null && other != buffer && (other.isMarkdown() || other.isTypst())) {
@@ -3815,21 +3810,21 @@ final class FileWorkflowCoordinator {
      */
     private void cleanUpPastedImages(SaveRequest request) {
         EditorBuffer buffer = request.buffer();
-        java.util.Set<Path> created = buffer.markdown().sessionImages();
+        Set<Path> created = buffer.markdown().sessionImages();
         if (shutdown || !host.config().getSettings().isMarkdownTrashUnusedPastedImages() || created.isEmpty()) {
             return;
         }
         Path document = request.target();
         List<Path> createdNow = List.copyOf(created);
         List<OtherDoc> others = otherDocs(buffer);
-        com.editora.io.Trash.Bin chosen = pastedImageBin;
-        java.util.function.BooleanSupplier cancelled = () -> shutdown || buffer.isDisposed();
+        Trash.Bin chosen = pastedImageBin;
+        BooleanSupplier cancelled = () -> shutdown || buffer.isDisposed();
         CompletableFuture<Void> done = new CompletableFuture<>();
         pastedImageCleanup = done;
         try {
             fileLoadExecutor.submit(() -> {
                 try {
-                    com.editora.perf.BlockingSites.enter(PASTED_IMAGES_SITE);
+                    BlockingSites.enter(PASTED_IMAGES_SITE);
                     List<Path> candidates = PastedImageCleanup.candidates(
                             document, request.savedText(), createdNow, file -> mentionedIn(others, file));
                     if (candidates.isEmpty()) {
@@ -3853,7 +3848,7 @@ final class FileWorkflowCoordinator {
                             ? List.of()
                             : PastedImageCleanup.candidates(
                                     document, again.text(), again.created(), file -> mentionedIn(again.others(), file));
-                    com.editora.io.Trash.Bin bin = chosen != null ? chosen : com.editora.io.Trash.system();
+                    Trash.Bin bin = chosen != null ? chosen : Trash.system();
                     PastedImageCleanup.Outcome outcome = PastedImageCleanup.trash(confirmed, bin, cancelled);
                     onFx(() -> {
                                 created.removeAll(outcome.trashed());
@@ -3867,21 +3862,21 @@ final class FileWorkflowCoordinator {
                             .get();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt(); // the window is closing
-                } catch (java.util.concurrent.ExecutionException | RuntimeException e) {
+                } catch (ExecutionException | RuntimeException e) {
                     // nothing was trashed that should not have been; the files stay for the next save
                 } finally {
                     done.complete(null);
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException shuttingDown) {
             done.complete(null);
         }
     }
 
     /** Runs {@code task} on the FX thread and hands its result back to a background caller. */
-    private static <T> CompletableFuture<T> onFx(java.util.function.Supplier<T> task) {
+    private static <T> CompletableFuture<T> onFx(Supplier<T> task) {
         CompletableFuture<T> result = new CompletableFuture<>();
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             try {
                 result.complete(task.get());
             } catch (RuntimeException e) {
@@ -3895,19 +3890,16 @@ final class FileWorkflowCoordinator {
     private static String savedStatus(SaveRequest request, DiskWrite disk, boolean autoSave) {
         if (request.charsetFallback() != null) {
             return request.notes()
-                    .appendTo(tr(
-                            "status.charsetFallback",
-                            com.editora.editorconfig.EditorConfigCharset.displayName(request.charsetFallback())));
+                    .appendTo(tr("status.charsetFallback", EditorConfigCharset.displayName(request.charsetFallback())));
         }
         if (disk.inPlace()) {
-            return request.notes()
-                    .appendTo(tr("status.savedInPlace", com.editora.config.PathDisplay.of(request.target())));
+            return request.notes().appendTo(tr("status.savedInPlace", PathDisplay.of(request.target())));
         }
         return request.notes()
                 .appendTo(
                         autoSave
                                 ? tr("status.autoSaved", request.target().getFileName())
-                                : tr("status.saved", com.editora.config.PathDisplay.of(request.target())));
+                                : tr("status.saved", PathDisplay.of(request.target())));
     }
 
     private void rollbackFailedSaveAs(SaveRequest request) {
@@ -3918,7 +3910,7 @@ final class FileWorkflowCoordinator {
         }
         EditorBuffer buffer = request.buffer();
         Path current = buffer.getPath();
-        if (current == null || !com.editora.config.PathKeys.sameNormalized(current, request.target())) {
+        if (current == null || !PathKeys.sameNormalized(current, request.target())) {
             return;
         }
         SaveAsOrigin origin = saveAsOrigins.remove(buffer);
@@ -3950,51 +3942,50 @@ final class FileWorkflowCoordinator {
                 request.target(),
                 request.documentVersion(),
                 request.content().length(),
-                com.editora.editops.TextFingerprint.of(request.content()),
+                TextFingerprint.of(request.content()),
                 fingerprint(request.diskBytes()),
                 request.diskBytes().length,
                 disk,
                 request.lineEnding());
         committedSaves.compute(
-                com.editora.config.PathKeys.key(request.target()),
+                PathKeys.key(request.target()),
                 (ignored, previous) ->
                         previous == null || previous.sequence() < committed.sequence() ? committed : previous);
     }
 
     private boolean matchesOwnCommit(Path target, long modifiedMillis, long size) {
-        CommittedSave committed = committedSaves.get(com.editora.config.PathKeys.key(target));
+        CommittedSave committed = committedSaves.get(PathKeys.key(target));
         if (committed == null || !hasOwnCommitMetadata(committed, target, modifiedMillis, size)) {
             return false;
         }
         try {
-            return committed.wrote(java.nio.file.Files.readAllBytes(target));
+            return committed.wrote(Files.readAllBytes(target));
         } catch (IOException e) {
             return false;
         }
     }
 
     private boolean hasOwnCommitMetadata(Path target, long modifiedMillis, long size) {
-        return hasOwnCommitMetadata(
-                committedSaves.get(com.editora.config.PathKeys.key(target)), target, modifiedMillis, size);
+        return hasOwnCommitMetadata(committedSaves.get(PathKeys.key(target)), target, modifiedMillis, size);
     }
 
     private static boolean hasOwnCommitMetadata(
             @Nullable CommittedSave committed, Path target, long modifiedMillis, long size) {
         return committed != null
-                && com.editora.config.PathKeys.sameNormalized(committed.target(), target)
+                && PathKeys.sameNormalized(committed.target(), target)
                 && committed.disk().modifiedMillis() == modifiedMillis
                 && committed.disk().size() == size;
     }
 
     private void acknowledgeLatestCommit(EditorBuffer buffer) {
         Path path = buffer.getPath();
-        CommittedSave committed = path == null ? null : committedSaves.get(com.editora.config.PathKeys.key(path));
+        CommittedSave committed = path == null ? null : committedSaves.get(PathKeys.key(path));
         if (committed == null || buffer.isDisposed()) {
             return;
         }
         if (buffer.isDisposed()
                 || buffer.getPath() == null
-                || !com.editora.config.PathKeys.sameNormalized(buffer.getPath(), committed.target())) {
+                || !PathKeys.sameNormalized(buffer.getPath(), committed.target())) {
             return;
         }
         // With the ending that was written: a line-ending conversion chosen while this write was in flight is
@@ -4048,7 +4039,7 @@ final class FileWorkflowCoordinator {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return false;
-            } catch (java.util.concurrent.ExecutionException e) {
+            } catch (ExecutionException e) {
                 return false;
             }
         }

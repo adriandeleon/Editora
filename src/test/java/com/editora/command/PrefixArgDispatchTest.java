@@ -36,9 +36,9 @@ class PrefixArgDispatchTest {
         keymap = new KeymapManager();
         keymap.loadNamed("emacs");
         registry = new CommandRegistry();
-        registry.register(com.editora.command.Command.of("edit.universalArgument", () -> {}));
-        registry.register(com.editora.command.Command.of("nav.lineDown", lineDown::incrementAndGet));
-        registry.register(com.editora.command.Command.of("edit.setMark", () -> {
+        registry.register(Command.of("edit.universalArgument", () -> {}));
+        registry.register(Command.of("nav.lineDown", lineDown::incrementAndGet));
+        registry.register(Command.of("edit.setMark", () -> {
             setMarkRuns.incrementAndGet();
             setMarkSawArg = countAwareArg;
         }));

@@ -270,7 +270,7 @@ class KeyEncodingTest {
         assertNull(KeyEncoding.encodePressed(
                 pressedWithText(KeyCode.F, "\u0192", false, true), new RecordingLookup(null), false));
         assertArrayEquals(
-                "\u0192".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                "\u0192".getBytes(StandardCharsets.UTF_8),
                 KeyEncoding.encodeTyped(typed("\u0192", false, true, false), false));
     }
 

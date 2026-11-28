@@ -1,5 +1,11 @@
 package com.editora.markdown;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -35,11 +41,11 @@ public record MarkdownLintOptions(
         int maxBlankLines,
         int linesAbove,
         int linesBelow,
-        java.util.Map<String, Object> extra,
-        java.util.Map<String, String> severities) {
+        Map<String, Object> extra,
+        Map<String, String> severities) {
 
     /** The options kept in {@link #extra}, as {@code CODE.option} — anything else in a config is ignored. */
-    private static final java.util.Set<String> EXTRA_KEYS = java.util.Set.of(
+    private static final Set<String> EXTRA_KEYS = Set.of(
             "MD003.style",
             "MD004.style",
             "MD007.indent",
@@ -67,7 +73,7 @@ public record MarkdownLintOptions(
             "MD055.style");
 
     /** The severities a rule can be given. */
-    public static final java.util.Set<String> SEVERITIES = java.util.Set.of("error", "warning", "hint");
+    public static final Set<String> SEVERITIES = Set.of("error", "warning", "hint");
 
     /** The integer option {@code key} ({@code "MD013.line_length"}), or {@code fallback} when it is not set. */
     public int intOption(String key, int fallback) {
@@ -85,11 +91,11 @@ public record MarkdownLintOptions(
     }
 
     /** The string-list option {@code key}, or {@code fallback} when it is not set. */
-    public java.util.List<String> listOption(String key, java.util.List<String> fallback) {
-        if (!(extra.get(key) instanceof java.util.List<?> list)) {
+    public List<String> listOption(String key, List<String> fallback) {
+        if (!(extra.get(key) instanceof List<?> list)) {
             return fallback;
         }
-        java.util.List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         for (Object o : list) {
             out.add(String.valueOf(o));
         }
@@ -103,11 +109,11 @@ public record MarkdownLintOptions(
 
     /** These options with rule {@code code} reported as {@code severity}; an unknown severity changes nothing. */
     public MarkdownLintOptions withSeverity(String code, String severity) {
-        String sev = severity == null ? "" : severity.strip().toLowerCase(java.util.Locale.ROOT);
+        String sev = severity == null ? "" : severity.strip().toLowerCase(Locale.ROOT);
         if (code == null || !SEVERITIES.contains(sev)) {
             return this;
         }
-        java.util.Map<String, String> next = new java.util.HashMap<>(severities);
+        Map<String, String> next = new HashMap<>(severities);
         next.put(code, sev);
         return new MarkdownLintOptions(
                 brSpaces,
@@ -121,7 +127,7 @@ public record MarkdownLintOptions(
                 linesAbove,
                 linesBelow,
                 extra,
-                java.util.Map.copyOf(next));
+                Map.copyOf(next));
     }
 
     /** markdownlint's default heading punctuation (no question mark), full-width forms included. */
@@ -131,18 +137,7 @@ public record MarkdownLintOptions(
     public static final String DEFAULT_FRONT_MATTER_TITLE = "^\\s*\"?title\"?\\s*[:=]";
 
     public static final MarkdownLintOptions DEFAULT = new MarkdownLintOptions(
-            2,
-            DEFAULT_PUNCTUATION,
-            DEFAULT_FRONT_MATTER_TITLE,
-            1,
-            1,
-            false,
-            0,
-            1,
-            1,
-            1,
-            java.util.Map.of(),
-            java.util.Map.of());
+            2, DEFAULT_PUNCTUATION, DEFAULT_FRONT_MATTER_TITLE, 1, 1, false, 0, 1, 1, 1, Map.of(), Map.of());
 
     /**
      * These options with {@code option} of rule {@code code} set to {@code value} (a {@code Number},
@@ -158,11 +153,11 @@ public record MarkdownLintOptions(
             if (!(value instanceof Number
                     || value instanceof Boolean
                     || value instanceof String
-                    || value instanceof java.util.List<?>)) {
+                    || value instanceof List<?>)) {
                 return this;
             }
-            java.util.Map<String, Object> next = new java.util.HashMap<>(extra);
-            next.put(key, value instanceof java.util.List<?> list ? java.util.List.copyOf(list) : value);
+            Map<String, Object> next = new HashMap<>(extra);
+            next.put(key, value instanceof List<?> list ? List.copyOf(list) : value);
             return new MarkdownLintOptions(
                     brSpaces,
                     punctuation,
@@ -174,7 +169,7 @@ public record MarkdownLintOptions(
                     maxBlankLines,
                     linesAbove,
                     linesBelow,
-                    java.util.Map.copyOf(next),
+                    Map.copyOf(next),
                     severities);
         }
         Integer n = value instanceof Number num ? Integer.valueOf(num.intValue()) : null;

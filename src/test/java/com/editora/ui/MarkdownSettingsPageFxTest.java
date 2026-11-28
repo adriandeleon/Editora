@@ -1,13 +1,22 @@
 package com.editora.ui;
 
+import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+
+import javafx.event.ActionEvent;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
+import com.editora.markdown.MarkdownLint;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -58,7 +67,7 @@ class MarkdownSettingsPageFxTest {
     @Test
     void thePreviewThemeIsAThreeStateChoice() throws Exception {
         ComboBox<String> theme = control("markdownPreviewThemeCombo");
-        assertEquals(java.util.List.of("", "light", "dark"), FxTestSupport.callOnFx(theme::getItems));
+        assertEquals(List.of("", "light", "dark"), FxTestSupport.callOnFx(theme::getItems));
         assertEquals(
                 tr("markdown.previewTheme.follow"),
                 FxTestSupport.callOnFx(() -> theme.getConverter().toString("")));
@@ -83,8 +92,7 @@ class MarkdownSettingsPageFxTest {
     void remoteImagesHaveAPolicyChoiceAndTheOldToggleStillWorks() throws Exception {
         ComboBox<String> policy = row("markdownRemoteImagePolicy");
         assertEquals("ask", FxTestSupport.callOnFx(policy::getValue), "asked by default");
-        assertEquals(
-                Settings.REMOTE_IMAGE_POLICIES, FxTestSupport.callOnFx(() -> java.util.List.copyOf(policy.getItems())));
+        assertEquals(Settings.REMOTE_IMAGE_POLICIES, FxTestSupport.callOnFx(() -> List.copyOf(policy.getItems())));
         FxTestSupport.runOnFx(() -> policy.setValue("always"));
         assertEquals("always", settings.getMarkdownRemoteImagePolicy());
         FxTestSupport.runOnFx(() -> policy.setValue("ask"));
@@ -103,13 +111,13 @@ class MarkdownSettingsPageFxTest {
         assertEquals("assets", FxTestSupport.callOnFx(folder::getText));
         FxTestSupport.runOnFx(() -> {
             folder.setText("docs/img/");
-            folder.getOnAction().handle(new javafx.event.ActionEvent());
+            folder.getOnAction().handle(new ActionEvent());
         });
         assertEquals("docs/img", settings.getMarkdownAssetsFolder());
         assertEquals("docs/img", FxTestSupport.callOnFx(folder::getText));
         FxTestSupport.runOnFx(() -> {
             folder.setText("../../outside");
-            folder.getOnAction().handle(new javafx.event.ActionEvent());
+            folder.getOnAction().handle(new ActionEvent());
         });
         assertEquals("assets", settings.getMarkdownAssetsFolder(), "a folder outside the document's is not kept");
         assertEquals("assets", FxTestSupport.callOnFx(folder::getText), "and the field says so");
@@ -141,7 +149,7 @@ class MarkdownSettingsPageFxTest {
     /** The lint card says what a project's markdownlint config does; the row is absent when there is nothing to say. */
     @Test
     void theLintCardShowsTheProjectConfigNoteWhenThereIsOne() throws Exception {
-        javafx.scene.control.Label note = control("markdownLintConfigNoteLabel");
+        Label note = control("markdownLintConfigNoteLabel");
         assertFalse(FxTestSupport.callOnFx(note::isManaged), "no Markdown file in front: nothing to say");
         String[] text = {"2 rules disabled by .markdownlint.json"};
         FxTestSupport.runOnFx(() -> window.setMarkdownLintConfigNote(() -> text[0]));
@@ -159,19 +167,19 @@ class MarkdownSettingsPageFxTest {
     /** The control of the row for setting {@code key}. */
     @SuppressWarnings("unchecked")
     private static <T> T row(String key) {
-        T control = (T) FxTestSupport.<java.util.Map<String, ?>>field(window, "settingControls")
-                .get(key);
+        T control = (T)
+                FxTestSupport.<Map<String, ?>>field(window, "settingControls").get(key);
         if (control == null) {
             throw new AssertionError("no row for " + key);
         }
         return control;
     }
 
-    private record Switch(String key, java.util.function.Predicate<Settings> get, String command) {}
+    private record Switch(String key, Predicate<Settings> get, String command) {}
 
     @Test
     void everyOnOffSettingHasARowThatWritesItAndACommandTheRowFollows() throws Exception {
-        java.util.List<Switch> switches = java.util.List.of(
+        List<Switch> switches = List.of(
                 new Switch("typewriterMode", Settings::isTypewriterMode, "view.toggleTypewriterMode"),
                 new Switch("statusBarWordCount", Settings::isStatusBarWordCount, "view.toggleStatusBarWordCount"),
                 new Switch("markdownScrollSync", Settings::isMarkdownScrollSync, "view.toggleMarkdownScrollSync"),
@@ -255,12 +263,12 @@ class MarkdownSettingsPageFxTest {
         TextField name = row("markdownImageName");
         FxTestSupport.runOnFx(() -> {
             name.setText("shot");
-            name.getOnAction().handle(new javafx.event.ActionEvent());
+            name.getOnAction().handle(new ActionEvent());
         });
         assertEquals("shot", settings.getMarkdownImageNamePattern());
         FxTestSupport.runOnFx(() -> {
             name.setText("../up");
-            name.getOnAction().handle(new javafx.event.ActionEvent());
+            name.getOnAction().handle(new ActionEvent());
         });
         assertEquals("pasted-image", settings.getMarkdownImageNamePattern());
         assertEquals("pasted-image", FxTestSupport.callOnFx(name::getText));
@@ -268,10 +276,9 @@ class MarkdownSettingsPageFxTest {
 
     @Test
     void aLintRuleRowTurnsItsRuleOnOrOffAndSetsItsSeverity() throws Exception {
-        javafx.scene.layout.VBox rules = control("markdownLintRulesBox");
-        String code = com.editora.markdown.MarkdownLint.RULES.get(0).code();
-        javafx.scene.layout.HBox first = FxTestSupport.callOnFx(
-                () -> (javafx.scene.layout.HBox) rules.getChildren().get(0));
+        VBox rules = control("markdownLintRulesBox");
+        String code = MarkdownLint.RULES.get(0).code();
+        HBox first = FxTestSupport.callOnFx(() -> (HBox) rules.getChildren().get(0));
         CheckBox on = (CheckBox) first.getChildren().get(0);
         @SuppressWarnings("unchecked")
         ComboBox<String> severity =

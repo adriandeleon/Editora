@@ -2,11 +2,12 @@ package com.editora.text;
 
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
 /**
- * What Editora knows about HTML elements, in one table (HTML review E21): which are void, which hold raw text, whose
+ * What Editora knows about HTML elements, in one table: which are void, which hold raw text, whose
  * whitespace is significant, whose end tag may be left out, and which a formatter keeps inline. Tag auto-close,
  * rename and join, the indenter, folding, the Structure outline, spell checking, the built-in formatter and the
  * HTML-to-Markdown paste all read it, where each used to carry its own drifting copy ({@code <title>} was raw text for
@@ -120,7 +121,7 @@ public final class HtmlElements {
         return !BLOCK.contains(lower(name));
     }
 
-    /** The HTML template language id: ERB, EJS, Nunjucks, Jinja, Twig, Liquid and Mustache files (HTML review C7). */
+    /** The HTML template language id: ERB, EJS, Nunjucks, Jinja, Twig, Liquid and Mustache files. */
     public static final String TEMPLATE_LANGUAGE = "html-template";
 
     /** Handlebars templates, which the HTML language server also serves (under this language id). */
@@ -141,7 +142,7 @@ public final class HtmlElements {
 
     /**
      * Elements the HTML parser treats as void although they are not in {@link #VOID}: {@code <image>}, which it reads
-     * as {@code <img>} (HTML review 2 C103). Inside {@code <svg>} it is SVG's own element, which may have content.
+     * as {@code <img>}. Inside {@code <svg>} it is SVG's own element, which may have content.
      */
     public static boolean isVoidInHtml(String name) {
         return isVoid(name) || "image".equals(lower(name));
@@ -155,7 +156,7 @@ public final class HtmlElements {
      * {@code {{ value }}} (Angular, Vue) is only a value and does not count. The markup check does not look for
      * unclosed elements in such text, and the built-in formatter leaves it alone.
      *
-     * <p>Syntax a page only shows or holds as data does not count (HTML review 3 C207): the content of comments,
+     * <p>Syntax a page only shows or holds as data does not count: the content of comments,
      * scripts (an Underscore {@code <script type="text/template">} too), styles, {@code <pre>}, {@code <code>} and
      * {@code <textarea>}, as on a page that documents Jinja.
      */
@@ -190,16 +191,16 @@ public final class HtmlElements {
                 || s.contains("{{") && MUSTACHE_BLOCK.matcher(s).find();
     }
 
-    private static final java.util.regex.Pattern MUSTACHE_BLOCK = java.util.regex.Pattern.compile(
-            "\\{\\{~?-?\\s*(?:[#/^!]|(?:else|end|if|range|with|define|block|unless|each)\\b)");
+    private static final Pattern MUSTACHE_BLOCK =
+            Pattern.compile("\\{\\{~?-?\\s*(?:[#/^!]|(?:else|end|if|range|with|define|block|unless|each)\\b)");
 
     /**
-     * Angular template syntax (HTML review 3 C201): a control-flow block (<code>@if (…) {</code>, <code>@for (…) {</code>,
+     * Angular template syntax: a control-flow block (<code>@if (…) {</code>, <code>@for (…) {</code>,
      * <code>@switch (…) {</code>, <code>@defer {</code>), a structural directive ({@code *ngIf=}) or a property, event or two-way
      * binding ({@code [value]="…"}, {@code (click)="…"}, {@code [(ngModel)]="…"}) in a start tag.
      */
-    private static final java.util.regex.Pattern ANGULAR = java.util.regex.Pattern.compile(
-            "@(?:if|for|switch)\\s*\\([^\\n]*\\)\\s*\\{|@defer\\b[^\\n]*\\{|\\s\\*ng[A-Z]\\w*\\s*="
+    private static final Pattern ANGULAR =
+            Pattern.compile("@(?:if|for|switch)\\s*\\([^\\n]*\\)\\s*\\{|@defer\\b[^\\n]*\\{|\\s\\*ng[A-Z]\\w*\\s*="
                     + "|\\s(?:\\[\\(?[A-Za-z][\\w.:-]*\\)?]|\\([A-Za-z][\\w.:-]*\\))\\s*=\\s*[\"']");
 
     /**

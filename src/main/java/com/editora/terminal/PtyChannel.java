@@ -3,6 +3,7 @@ package com.editora.terminal;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -223,7 +224,7 @@ public final class PtyChannel implements TerminalChannel {
         public void signalTreeNow(boolean force, long millis) {
             Thread closer = startClosing();
             try {
-                closer.join(java.time.Duration.ofMillis(Math.max(1, millis)));
+                closer.join(Duration.ofMillis(Math.max(1, millis)));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }

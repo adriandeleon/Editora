@@ -1,14 +1,17 @@
 package com.editora.install;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -21,13 +24,14 @@ import com.editora.process.ProcessRunner;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The post-install proof that a freshly extracted pom.xml language server can answer a request — not merely
  * start. The lemminx-maven bundle used to pass every install check (it is a zip with jars at the top), answer
  * {@code initialize}, say "Loaded and ready", and then fail every request inside the server with a
- * {@code NoClassDefFoundError} (Maven review C1). A server that only answers the handshake is not installed.
+ * {@code NoClassDefFoundError}. A server that only answers the handshake is not installed.
  *
  * <p>Minimal JSON-RPC over stdio, deliberately independent of the editor's session plumbing: {@code initialize},
  * {@code initialized}, {@code didOpen} on a one-line pom in a temp folder, {@code textDocument/hover} on
@@ -68,7 +72,7 @@ public final class JvmLspSmoke {
     /**
      * Starts {@code argv} and asks it only to {@code initialize}: whether the program runs here and speaks LSP at
      * all. For a native server whose hash already proves it is the release (lemminx): its question is whether this
-     * machine can run it — lemminx needs glibc 2.34 (XML review A4) — not whether its bundle is whole; and its
+     * machine can run it — lemminx needs glibc 2.34 — not whether its bundle is whole; and its
      * hover on the one-line pom fails inside the server even where it works. Empty when it answered.
      */
     public static Optional<String> initializeCheck(List<String> argv, Duration deadline) {
@@ -401,7 +405,7 @@ public final class JvmLspSmoke {
 
     static JsonObject positionParams(String uri, int line, int character) {
         JsonObject p = new JsonObject();
-        p.add("textDocument", wrap("uri", new com.google.gson.JsonPrimitive(uri)));
+        p.add("textDocument", wrap("uri", new JsonPrimitive(uri)));
         JsonObject pos = new JsonObject();
         pos.addProperty("line", line);
         pos.addProperty("character", character);
@@ -419,8 +423,7 @@ public final class JvmLspSmoke {
     private static Thread drain(InputStream err, List<String> into) {
         Thread t = new Thread(
                 () -> {
-                    try (var r =
-                            new java.io.BufferedReader(new java.io.InputStreamReader(err, StandardCharsets.UTF_8))) {
+                    try (var r = new BufferedReader(new InputStreamReader(err, StandardCharsets.UTF_8))) {
                         String line;
                         while ((line = r.readLine()) != null) {
                             synchronized (into) {
@@ -441,7 +444,7 @@ public final class JvmLspSmoke {
 
     private static void deleteQuietly(Path dir) {
         try (var walk = Files.walk(dir)) {
-            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+            walk.sorted(Comparator.reverseOrder()).forEach(p -> {
                 try {
                     Files.deleteIfExists(p);
                 } catch (IOException ignored) {

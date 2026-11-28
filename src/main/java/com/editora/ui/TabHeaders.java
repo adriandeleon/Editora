@@ -7,6 +7,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.SnapshotParameters;
@@ -22,6 +23,8 @@ import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
+import com.editora.editor.crypto.EncryptionState;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -97,7 +100,7 @@ final class TabHeaders {
             title.getStyleClass().add("preview-tab-title"); // italic: this tab will be reused
         }
         Path p = buffer.getPath();
-        boolean remote = com.editora.vfs.Vfs.isRemote(p);
+        boolean remote = Vfs.isRemote(p);
         HBox header = UiZoom.spacing(new HBox(), 6);
         header.getStyleClass().add("tab-header");
         if (dirty) header.getStyleClass().add("dirty");
@@ -135,7 +138,7 @@ final class TabHeaders {
         toggleClass(tab, "read-only", !buffer.isEditable());
         toggleClass(tab, "remote", remote);
         String tip = tooltipText(p);
-        com.editora.editor.crypto.EncryptionState state = buffer.encryption().state();
+        EncryptionState state = buffer.encryption().state();
         if (encrypted && state != null) {
             tip = EncryptionViews.tabTooltip(tip, state);
         }
@@ -185,11 +188,11 @@ final class TabHeaders {
 
     /**
      * The title a buffer tab shows: its file name, with the nearest distinguishing folder appended when
-     * another open file has the same name ({@code pom.xml · core}; Maven review C8).
+     * another open file has the same name ({@code pom.xml · core}).
      */
     private String titleFor(EditorBuffer buffer) {
         Path p = buffer.getPath();
-        if (p == null || com.editora.vfs.Vfs.isRemote(p)) {
+        if (p == null || Vfs.isRemote(p)) {
             return buffer.getTitle();
         }
         return TabTitles.titleFor(p, openPaths());
@@ -203,9 +206,7 @@ final class TabHeaders {
             return out;
         }
         for (Tab t : area.tabs()) {
-            if (t.getUserData() instanceof EditorBuffer b
-                    && b.getPath() != null
-                    && !com.editora.vfs.Vfs.isRemote(b.getPath())) {
+            if (t.getUserData() instanceof EditorBuffer b && b.getPath() != null && !Vfs.isRemote(b.getPath())) {
                 out.add(b.getPath());
             }
         }
@@ -249,7 +250,7 @@ final class TabHeaders {
         tab.getProperties().put(CLOSE_WATCHED, Boolean.TRUE);
         tab.tabPaneProperty().addListener((obs, was, now) -> {
             if (now == null && tab.getUserData() instanceof EditorBuffer b) {
-                javafx.application.Platform.runLater(() -> {
+                Platform.runLater(() -> {
                     EditorArea area = editorArea.get();
                     if (area != null && !area.tabs().contains(tab)) { // gone, not moved between groups
                         refreshSameName(tab, b);
@@ -263,9 +264,7 @@ final class TabHeaders {
     static String tooltipText(@Nullable Path p) {
         return (p == null
                 ? "untitled"
-                : com.editora.vfs.Vfs.isRemote(p)
-                        ? com.editora.vfs.Vfs.displayLabel(p)
-                        : p.toAbsolutePath().toString());
+                : Vfs.isRemote(p) ? Vfs.displayLabel(p) : p.toAbsolutePath().toString());
     }
 
     /** Wires drag-and-drop on a tab's header so the user can reorder the strip with the mouse. */

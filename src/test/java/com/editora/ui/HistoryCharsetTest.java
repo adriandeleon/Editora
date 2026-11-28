@@ -1,7 +1,10 @@
 package com.editora.ui;
 
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
+import com.editora.config.HistoryRevision;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -72,7 +75,7 @@ class HistoryCharsetTest {
 
     @Test
     void restoreToDiskKeepsTheAssumedCharsetOfTheFileItReplaces() {
-        java.nio.charset.Charset cp1252 = java.nio.charset.Charset.forName("windows-1252");
+        Charset cp1252 = Charset.forName("windows-1252");
         byte[] existing = "café €\n".getBytes(cp1252); // not valid UTF-8, no byte-order mark, no rule
         assertArrayEquals(
                 "café € más\n".getBytes(cp1252),
@@ -85,12 +88,10 @@ class HistoryCharsetTest {
     /** Capture → index row (through JSON, as it is stored) → restore with the file gone. */
     private static byte[] deletedThenRestored(byte[] original, String editorConfigCharset) throws Exception {
         String captured = HistoryCoordinator.decodeCaptured(original, editorConfigCharset);
-        com.editora.config.HistoryRevision recorded = HistoryCoordinator.Encoding.of(original, editorConfigCharset)
-                .on(new com.editora.config.HistoryRevision(
-                        "/p/f.txt", 1L, 1L, "sha", com.editora.config.HistoryRevision.REASON_DELETE));
-        var json = new com.fasterxml.jackson.databind.ObjectMapper();
-        com.editora.config.HistoryRevision stored =
-                json.readValue(json.writeValueAsString(recorded), com.editora.config.HistoryRevision.class);
+        HistoryRevision recorded = HistoryCoordinator.Encoding.of(original, editorConfigCharset)
+                .on(new HistoryRevision("/p/f.txt", 1L, 1L, "sha", HistoryRevision.REASON_DELETE));
+        var json = new ObjectMapper();
+        HistoryRevision stored = json.readValue(json.writeValueAsString(recorded), HistoryRevision.class);
         assertEquals(recorded, stored);
         return HistoryCoordinator.restoredBytes(stored, captured, null, editorConfigCharset);
     }
@@ -124,8 +125,7 @@ class HistoryCharsetTest {
 
     @Test
     void aRevisionWithoutRecordedEncodingRestoresAsBefore() {
-        var old = new com.editora.config.HistoryRevision(
-                "/p/f.txt", 1L, 1L, "sha", com.editora.config.HistoryRevision.REASON_DELETE);
+        var old = new HistoryRevision("/p/f.txt", 1L, 1L, "sha", HistoryRevision.REASON_DELETE);
         assertArrayEquals(
                 TEXT.getBytes(StandardCharsets.UTF_8), HistoryCoordinator.restoredBytes(old, TEXT, null, null));
         assertArrayEquals(
@@ -135,14 +135,12 @@ class HistoryCharsetTest {
 
     @Test
     void recordedEncodingYieldsToAFileThatExistsAndToTextItCannotHold() {
-        var utf16 = new com.editora.config.HistoryRevision(
-                "/p/f.txt", 1L, 1L, "sha", "DELETE", "", "utf-16le", true, "CRLF");
+        var utf16 = new HistoryRevision("/p/f.txt", 1L, 1L, "sha", "DELETE", "", "utf-16le", true, "CRLF");
         assertArrayEquals(
                 "one\nTWO\n".getBytes(StandardCharsets.UTF_8),
                 HistoryCoordinator.restoredBytes(utf16, "one\nTWO\n", "x\ny\n".getBytes(StandardCharsets.UTF_8), null),
                 "a file now at the path decides, as for any other restore");
-        var latin1 =
-                new com.editora.config.HistoryRevision("/p/f.txt", 1L, 1L, "sha", "DELETE", "", "latin1", false, "LF");
+        var latin1 = new HistoryRevision("/p/f.txt", 1L, 1L, "sha", "DELETE", "", "latin1", false, "LF");
         assertArrayEquals(
                 "price €\n".getBytes(StandardCharsets.UTF_8),
                 HistoryCoordinator.restoredBytes(latin1, "price €\n", null, null),

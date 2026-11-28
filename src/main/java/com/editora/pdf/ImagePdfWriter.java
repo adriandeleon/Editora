@@ -1,17 +1,24 @@
 package com.editora.pdf;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.IntFunction;
+import javax.imageio.ImageIO;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.apache.pdfbox.pdmodel.graphics.state.RenderingMode;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -50,10 +57,10 @@ public final class ImagePdfWriter {
                 sources,
                 i -> {
                     try {
-                        return javax.imageio.ImageIO.read(
-                                new java.io.ByteArrayInputStream(images.get(i).png()));
+                        return ImageIO.read(
+                                new ByteArrayInputStream(images.get(i).png()));
                     } catch (IOException e) {
-                        throw new java.io.UncheckedIOException(e);
+                        throw new UncheckedIOException(e);
                     }
                 },
                 pageSizeKey,
@@ -117,7 +124,7 @@ public final class ImagePdfWriter {
                 doc.addPage(new PDPage(rect)); // never write a zero-page PDF (PDFBox would fail to save)
             }
             doc.save(out.toFile());
-        } catch (java.io.UncheckedIOException e) {
+        } catch (UncheckedIOException e) {
             throw e.getCause();
         }
     }
@@ -186,7 +193,7 @@ public final class ImagePdfWriter {
         boolean anyText = texts.stream().anyMatch(page -> page != null && !page.isEmpty());
         try (PDDocument doc = new PDDocument();
                 PdfGlyphs glyphs = new PdfGlyphs(doc, anyText ? SystemFontFiles.get() : List.of())) {
-            org.apache.pdfbox.pdmodel.font.PDFont font = anyText ? textFont(doc) : null;
+            PDFont font = anyText ? textFont(doc) : null;
             int index = -1;
             for (BufferedImage img : pages) {
                 index++;
@@ -217,13 +224,12 @@ public final class ImagePdfWriter {
     }
 
     /** The bundled Inter, embedded as a subset: the Map's own face, and what its names are searched in. */
-    private static org.apache.pdfbox.pdmodel.font.PDFont textFont(PDDocument doc) throws IOException {
-        try (java.io.InputStream in =
-                ImagePdfWriter.class.getResourceAsStream("/com/editora/fonts/inter/Inter-Regular.ttf")) {
+    private static PDFont textFont(PDDocument doc) throws IOException {
+        try (InputStream in = ImagePdfWriter.class.getResourceAsStream("/com/editora/fonts/inter/Inter-Regular.ttf")) {
             if (in == null) {
                 throw new IOException("Bundled font not found: Inter-Regular");
             }
-            return org.apache.pdfbox.pdmodel.font.PDType0Font.load(doc, in);
+            return PDType0Font.load(doc, in);
         }
     }
 
@@ -232,12 +238,7 @@ public final class ImagePdfWriter {
      * PDF y is {@code top}) over the page as text that is neither filled nor stroked.
      */
     private static void writeInvisibleText(
-            PDPageContentStream cs,
-            PdfGlyphs glyphs,
-            org.apache.pdfbox.pdmodel.font.PDFont primary,
-            List<TextBox> boxes,
-            double scale,
-            float top)
+            PDPageContentStream cs, PdfGlyphs glyphs, PDFont primary, List<TextBox> boxes, double scale, float top)
             throws IOException {
         for (TextBox box : boxes) {
             if (box == null || box.text() == null || box.text().isBlank() || box.height() <= 0) {
@@ -255,7 +256,7 @@ public final class ImagePdfWriter {
             double target = Math.max(1, box.width() * scale);
             float stretch = (float) Math.max(1, Math.min(1_000, target / natural * 100));
             cs.beginText();
-            cs.setRenderingMode(org.apache.pdfbox.pdmodel.graphics.state.RenderingMode.NEITHER);
+            cs.setRenderingMode(RenderingMode.NEITHER);
             cs.setHorizontalScaling(stretch);
             cs.newLineAtOffset(MARGIN + (float) (box.x() * scale), top - (float) ((box.y() + box.height()) * scale));
             for (PdfGlyphs.Run run : runs) {

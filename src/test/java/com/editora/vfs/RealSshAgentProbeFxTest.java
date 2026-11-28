@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.apache.sshd.sftp.server.SftpSubsystemFactory;
@@ -56,7 +57,7 @@ class RealSshAgentProbeFxTest {
         server.setPublickeyAuthenticator((user, key, session) -> KeyUtils.compareKeys(key, held));
         server.setKeyboardInteractiveAuthenticator(null);
         Path served = Files.createDirectories(dir.resolve("served"));
-        server.setFileSystemFactory(new org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory(served));
+        server.setFileSystemFactory(new VirtualFileSystemFactory(served));
         server.setSubsystemFactories(List.of(new SftpSubsystemFactory()));
         server.start();
         Map<String, String> env = new HashMap<>(System.getenv());

@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -13,6 +14,7 @@ import javafx.application.Platform;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.format.PythonFormatter;
+import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -59,15 +61,12 @@ final class PythonFormatCoordinator {
     private final Supplier<Settings> settings;
 
     /** Saves a buffer to its file off the FX thread, then says on it whether it could (PERF-01). */
-    private final java.util.function.BiConsumer<EditorBuffer, java.util.function.Consumer<Boolean>> save;
+    private final BiConsumer<EditorBuffer, Consumer<Boolean>> save;
 
     /** Buffers being saved again by {@link #afterUserSave}: that save does not start another round. */
     private final Set<EditorBuffer> savingAgain = Collections.newSetFromMap(new WeakHashMap<>());
 
-    PythonFormatCoordinator(
-            Host host,
-            Supplier<Settings> settings,
-            java.util.function.BiConsumer<EditorBuffer, java.util.function.Consumer<Boolean>> save) {
+    PythonFormatCoordinator(Host host, Supplier<Settings> settings, BiConsumer<EditorBuffer, Consumer<Boolean>> save) {
         this.host = host;
         this.settings = settings;
         this.save = save;
@@ -100,7 +99,7 @@ final class PythonFormatCoordinator {
      * A112). Each case used to say "No formatter available for this file", even with Ruff installed.
      */
     static @Nullable String refusal(@Nullable Path path, boolean narrowed, boolean editable) {
-        if (path != null && !com.editora.process.ExecTargets.runsHere(path)) {
+        if (path != null && !ExecTargets.runsHere(path)) {
             return "status.python.formatRemote"; // the tools would have to run on the file's host
         }
         if (narrowed) {
@@ -111,7 +110,7 @@ final class PythonFormatCoordinator {
 
     /**
      * After an explicit save of a local Python file, with Settings' Python format on save on: Ruff or Black, then
-     * the file is saved again when they changed it (Python review 2, A111). Never on autosave (the caller is the
+     * the file is saved again when they changed it. Never on autosave (the caller is the
      * explicit-save path). Typing in the meantime drops the format, as a stale result would be wrong.
      */
     void afterUserSave(@Nullable EditorBuffer buffer) {

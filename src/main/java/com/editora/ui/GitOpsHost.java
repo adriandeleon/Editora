@@ -2,10 +2,18 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import javafx.application.Platform;
 
+import com.editora.command.KeymapManager;
+import com.editora.config.HistoryRevision;
 import com.editora.editor.EditorBuffer;
+import com.editora.git.GitFileStatus;
+import com.editora.git.GitOperation;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -61,7 +69,7 @@ final class GitOpsHost implements GitCoordinator.WindowOps {
     }
 
     @Override
-    public void setGitOperation(com.editora.git.GitOperation operation, int conflicts) {
+    public void setGitOperation(GitOperation operation, int conflicts) {
         mc.statusBar.setGitOperation(operation);
         mc.lastGitOperation = operation;
         if (mc.gitPanel != null) {
@@ -91,7 +99,7 @@ final class GitOpsHost implements GitCoordinator.WindowOps {
     }
 
     @Override
-    public void setProjectGitStatus(java.util.Map<java.nio.file.Path, com.editora.git.GitFileStatus> byPath) {
+    public void setProjectGitStatus(Map<Path, GitFileStatus> byPath) {
         mc.projectGitStatus = byPath; // a panel not built yet shows it when it is
         if (mc.projectPanel != null) {
             mc.projectPanel.setGitStatus(byPath);
@@ -143,7 +151,7 @@ final class GitOpsHost implements GitCoordinator.WindowOps {
             MainController owner = mc.windowManager == null ? mc : mc.windowManager.ownerOf(buffer, mc);
             // REASON_REVERT: the unsaved text the discard replaces stays in Local History, and the edit is undoable.
             owner.fileWorkflows.reloadFromDisk(
-                    owner.tabFor(buffer), buffer, com.editora.config.HistoryRevision.REASON_REVERT, applied -> {});
+                    owner.tabFor(buffer), buffer, HistoryRevision.REASON_REVERT, applied -> {});
         }
     }
 
@@ -154,7 +162,7 @@ final class GitOpsHost implements GitCoordinator.WindowOps {
 
     @Override
     public void closeDeletedBuffers(List<EditorBuffer> buffers) {
-        java.util.function.Predicate<EditorBuffer> approved = buffers::contains;
+        Predicate<EditorBuffer> approved = buffers::contains;
         for (EditorBuffer buffer : buffers) {
             Path file = buffer.getPath();
             if (buffer.isDisposed() || file == null) {
@@ -166,7 +174,7 @@ final class GitOpsHost implements GitCoordinator.WindowOps {
             // not be made the tab stays, marked unsaved, as the only copy left.
             MainController owner = mc.windowManager == null ? mc : mc.windowManager.ownerOf(buffer, mc);
             keepUnsavedTextThen(owner.historyCoordinator, buffer, file, kept -> {
-                java.util.function.Predicate<EditorBuffer> closable = kept ? approved : approved.and(b -> b != buffer);
+                Predicate<EditorBuffer> closable = kept ? approved : approved.and(b -> b != buffer);
                 if (mc.windowManager != null) {
                     mc.windowManager.fileDeletedAcrossWindows(file, closable);
                 } else {
@@ -186,12 +194,12 @@ final class GitOpsHost implements GitCoordinator.WindowOps {
      * file, whose slice is no revision of it.
      */
     static void keepUnsavedTextThen(
-            HistoryCoordinator history, EditorBuffer buffer, Path file, java.util.function.Consumer<Boolean> then) {
+            HistoryCoordinator history, EditorBuffer buffer, Path file, Consumer<Boolean> then) {
         if (!buffer.isDirty() || HistoryCoordinator.holdsPart(buffer)) {
             then.accept(true);
             return;
         }
-        history.recordDurably(file, buffer.getContent(), com.editora.config.HistoryRevision.REASON_REVERT, kept -> {
+        history.recordDurably(file, buffer.getContent(), HistoryRevision.REASON_REVERT, kept -> {
             if (Platform.isFxApplicationThread()) {
                 then.accept(kept);
             } else {
@@ -215,23 +223,22 @@ final class GitOpsHost implements GitCoordinator.WindowOps {
     }
 
     @Override
-    public void captureBeforeDelete(List<Path> files, java.util.function.Consumer<Boolean> completion) {
+    public void captureBeforeDelete(List<Path> files, Consumer<Boolean> completion) {
         mc.historyCoordinator.captureAllBeforeDelete(files, completion);
     }
 
     @Override
-    public void captureBeforeOverwrite(
-            List<Path> files, java.util.function.Consumer<java.util.Optional<Path>> completion) {
+    public void captureBeforeOverwrite(List<Path> files, Consumer<Optional<Path>> completion) {
         HistoryCoordinator history = mc.historyCoordinator;
         if (!history.isEnabled()) {
-            completion.accept(java.util.Optional.empty()); // nothing would be kept: no need to read every file
+            completion.accept(Optional.empty()); // nothing would be kept: no need to read every file
             return;
         }
         history.captureAllBeforeOverwriteDurably(files, completion); // one index write for the batch (F3)
     }
 
     @Override
-    public void saveBeforeGitThen(EditorBuffer buffer, java.util.function.Consumer<Boolean> then) {
+    public void saveBeforeGitThen(EditorBuffer buffer, Consumer<Boolean> then) {
         // The write off the FX thread, its outcome on it: no nested wait (PERF-01, Pauta 6.2.0).
         mc.fileWorkflows.saveThen(buffer, saved -> then.accept(saved && !buffer.isDirty()));
     }
@@ -247,7 +254,7 @@ final class GitOpsHost implements GitCoordinator.WindowOps {
     }
 
     @Override
-    public com.editora.command.KeymapManager keymap() {
+    public KeymapManager keymap() {
         return mc.keymap;
     }
 

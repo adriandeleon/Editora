@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -11,11 +13,14 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.editora.command.KeymapManager;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
+import com.editora.config.Settings;
+import com.editora.i18n.Messages;
 import com.editora.vfs.ConnectFailure;
 import com.editora.vfs.EmbeddedSftpFixture;
 import com.editora.vfs.RemoteConnection;
 import com.editora.vfs.RemoteFileSystems;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -40,7 +45,7 @@ class RemoteProjectWindowFxTest {
     @BeforeAll
     static void bootToolkit() throws Exception {
         FxToolkit.registerPrimaryStage();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @TempDir
@@ -159,7 +164,7 @@ class RemoteProjectWindowFxTest {
             FxTestSupport.runOnFx(() -> remote.reportConnectFailure(
                     conn, new RemoteFileSystems.Result(false, null, "x", new ConnectFailure(kind, "x"))));
             assertNull(dialog.get(), kind + ": they did it themselves, nothing to explain");
-            assertEquals(com.editora.i18n.Messages.tr("status.remote.cancelled", conn.displayLabel()), host.last);
+            assertEquals(Messages.tr("status.remote.cancelled", conn.displayLabel()), host.last);
         }
     }
 
@@ -172,7 +177,7 @@ class RemoteProjectWindowFxTest {
 
     @Test
     void aChangedHostKeySaysHowToForgetTheOldOneAndARefusedLoginWhatToCheck() throws Exception {
-        java.util.Map<String, String> shown = new java.util.LinkedHashMap<>();
+        Map<String, String> shown = new LinkedHashMap<>();
         remote.connectFailureShown = shown::put;
         RemoteConnection conn = sftp.connection();
 
@@ -319,7 +324,7 @@ class RemoteProjectWindowFxTest {
                 window.close();
             }
         });
-        org.junit.jupiter.api.Assumptions.assumeFalse("no panel".equals(shown), "the fixture built no Project panel");
+        Assumptions.assumeFalse("no panel".equals(shown), "the fixture built no Project panel");
         assertEquals("disconnected", shown);
     }
 
@@ -374,11 +379,11 @@ class RemoteProjectWindowFxTest {
     }
 
     private static final class Host extends CoordinatorHostStub {
-        final com.editora.config.Settings settings = new com.editora.config.Settings();
+        final Settings settings = new Settings();
         volatile String last;
 
         @Override
-        public com.editora.config.Settings settings() {
+        public Settings settings() {
             return settings;
         }
 

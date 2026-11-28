@@ -1,5 +1,6 @@
 package com.editora.lsp;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.eclipse.lsp4j.SemanticTokensEdit;
@@ -68,7 +69,7 @@ class SemanticTokensSpliceTest {
 
     @Test
     void toArrayUnboxesAndReadsNullAsZero() {
-        assertArrayEquals(ints(1, 0, 3), SemanticTokensSplice.toArray(java.util.Arrays.asList(1, null, 3)));
+        assertArrayEquals(ints(1, 0, 3), SemanticTokensSplice.toArray(Arrays.asList(1, null, 3)));
         assertArrayEquals(ints(), SemanticTokensSplice.toArray(null));
     }
 }

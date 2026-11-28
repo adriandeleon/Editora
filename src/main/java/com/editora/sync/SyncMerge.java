@@ -14,7 +14,10 @@ import com.editora.config.AbbrevStore;
 import com.editora.config.SharedConfig;
 import com.editora.config.StoreMerge;
 import com.editora.config.migration.ConfigSchema;
+import com.editora.config.migration.UserFileVersion;
 import com.editora.snippet.SnippetFileMerge;
+import com.editora.snippet.SnippetManager;
+import com.editora.template.TemplateRegistry;
 import com.fasterxml.jackson.core.util.DefaultIndenter;
 import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -278,10 +281,10 @@ public final class SyncMerge {
             case SNIPPETS -> {
                 Map<String, String> entries = SnippetFileMerge.entries(text);
                 // The file's format version sits among its entries, as a number.
-                String version = entries.get(com.editora.config.migration.UserFileVersion.KEY);
+                String version = entries.get(UserFileVersion.KEY);
                 if (version != null
                         && version.matches("\\d{1,9}")
-                        && Integer.parseInt(version) > com.editora.snippet.SnippetManager.SCHEMA_VERSION) {
+                        && Integer.parseInt(version) > SnippetManager.SCHEMA_VERSION) {
                     throw new NewerFormatException();
                 }
                 return new Parsed(text, entries, null);
@@ -294,8 +297,7 @@ public final class SyncMerge {
                 if (tree == null || !tree.isObject()) {
                     throw new IOException("not an object");
                 }
-                if (com.editora.config.migration.UserFileVersion.of(tree)
-                        > com.editora.template.TemplateRegistry.SCHEMA_VERSION) {
+                if (UserFileVersion.of(tree) > TemplateRegistry.SCHEMA_VERSION) {
                     throw new NewerFormatException();
                 }
                 return new Parsed(text, Map.of("", MAPPER.writeValueAsString(tree)), null);

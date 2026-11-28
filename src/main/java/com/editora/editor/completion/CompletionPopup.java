@@ -1,5 +1,7 @@
 package com.editora.editor.completion;
 
+import java.net.URL;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -58,7 +60,7 @@ public final class CompletionPopup {
 
     private final Popup popup = new Popup();
     private final ListView<Completion> list = new ListView<>();
-    /** "Waiting for Pyright…" under the rows while a slow server's answer is pending (Python review 2 E103). */
+    /** "Waiting for Pyright…" under the rows while a slow server's answer is pending. */
     private final Label waiting = new Label();
 
     private Consumer<Completion> onAccept = c -> {};
@@ -91,9 +93,9 @@ public final class CompletionPopup {
         // A Popup has its own scene that does NOT inherit the editor scene's stylesheets, so without this
         // app.css (and its `.completion-*` rules + AtlantaFX `-color-*` vars) never apply and the list
         // falls back to bare default colors. Attach it to the content subtree (the note-tooltip idiom).
-        java.net.URL css = CompletionPopup.class.getResource("/com/editora/styles/app.css");
+        URL css = CompletionPopup.class.getResource("/com/editora/styles/app.css");
         if (css != null) {
-            box.getStylesheets().add(com.editora.editor.UiZoom.sheet(css.toExternalForm()));
+            box.getStylesheets().add(UiZoom.sheet(css.toExternalForm()));
         }
         popup.getContent().add(box);
         popup.setAutoHide(true);
@@ -219,7 +221,7 @@ public final class CompletionPopup {
         list.setMinWidth(w);
         list.setMaxWidth(w);
         double x = caretScreen.getMinX();
-        // Above the caret line when the list doesn't fit below it (Java review A8).
+        // Above the caret line when the list doesn't fit below it.
         double y =
                 CaretPopupPlacement.top(caretScreen, ((VBox) popup.getContent().get(0)).prefHeight(-1));
         if (popup.isShowing()) {
@@ -233,7 +235,7 @@ public final class CompletionPopup {
     /**
      * Shows {@code items} (the buffer's words and snippets, possibly none) with {@code waitingText} under them, while
      * the server's own list is on its way: a 20,000-line Python file kept Pyright busy for seconds and the popup
-     * showed nothing at all (Python review 2 E103). The server's answer replaces it through {@link #show}.
+     * showed nothing at all. The server's answer replaces it through {@link #show}.
      */
     public void showWaiting(Window owner, Bounds caretScreen, List<Completion> items, String waitingText) {
         if (owner == null || caretScreen == null) {
@@ -297,7 +299,7 @@ public final class CompletionPopup {
 
     /**
      * A row's detail: the first line of {@code detail}, stripped. Four shell snippets have two-line descriptions,
-     * and the row showed half of the second line and widened the list (Bash review C15); the documentation panel
+     * and the row showed half of the second line and widened the list; the documentation panel
      * still shows the whole text. Pure.
      */
     static String firstLine(@Nullable String detail) {
@@ -375,7 +377,7 @@ public final class CompletionPopup {
                 setAccessibleText(null);
                 return;
             }
-            setAccessibleText(accessibleText(item)); // the row is a graphic: say its words (Python review 2, C112)
+            setAccessibleText(accessibleText(item)); // the row is a graphic: say its words
             // Icon (rebuilt per item — a JavaFX node can only have one parent / the cell is recycled).
             Node icon = CompletionIcons.forKind(item.iconKind());
             if (iconHolder == null) {
@@ -400,7 +402,7 @@ public final class CompletionPopup {
         private List<Text> buildLabel(Completion item) {
             String text = item.label();
             int[][] ranges = MatchHighlighter.matchRanges(text, query);
-            List<Text> parts = new java.util.ArrayList<>();
+            List<Text> parts = new ArrayList<>();
             int pos = 0;
             for (int[] r : ranges) {
                 if (r[0] > pos) {

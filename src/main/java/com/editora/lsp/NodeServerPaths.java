@@ -1,10 +1,15 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Predicate;
 
+import com.editora.install.InstallCatalog;
 import com.editora.process.ProcessRunner;
+import com.editora.run.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,7 +35,7 @@ final class NodeServerPaths {
     /**
      * {@link #typeScriptChoice(Path, Path, List, boolean)} where Editora's own TypeScript ({@code ownTsserver}, null:
      * not installed) comes before the one beside the server: that one is often a TypeScript 6 or 7 a user installed
-     * globally, where Node.js types go missing or there is no tsserver at all (JS review B101).
+     * globally, where Node.js types go missing or there is no tsserver at all.
      */
     static TypeScriptServer.Choice typeScriptChoice(
             Path root, @Nullable Path trustedCeiling, List<String> command, boolean loose, @Nullable Path ownTsserver) {
@@ -67,26 +72,26 @@ final class NodeServerPaths {
         try {
             Path exe = Path.of(resolved.get(0)).toAbsolutePath().normalize();
             return Files.exists(exe) ? exe.toRealPath() : null;
-        } catch (java.io.IOException | java.nio.file.InvalidPathException e) {
+        } catch (IOException | InvalidPathException e) {
             return null;
         }
     }
 
     /** Whether {@code serverId}'s install is an npm package — a Node.js script (HTML, CSS, JSON, YAML, Bash…). Pure. */
     static boolean nodeScriptServer(String serverId) {
-        return com.editora.install.InstallCatalog.npmPackage(serverId) != null;
+        return InstallCatalog.npmPackage(serverId) != null;
     }
 
     /**
      * The bin folder of the Node.js a server under {@code root} runs with, or null: the Settings Node.js, then —
      * only when {@code projectVersionFile} (tsserver, which runs the project's own TypeScript) — the project's
      * {@code .nvmrc}/{@code .node-version}, then PATH. Editora's own npm servers never follow a project's pin: an
-     * old pinned Node.js cannot run them (HTML review 2 A103).
+     * old pinned Node.js cannot run them.
      */
     static @Nullable Path nodeBinDir(Path root, String nodeSetting, boolean projectVersionFile) {
         try {
             Path file = projectVersionFile ? root.resolve("package.json") : null;
-            return com.editora.run.NodeRuntimes.resolveLocal(file, null, "", nodeSetting)
+            return NodeRuntimes.resolveLocal(file, null, "", nodeSetting)
                     .binDir()
                     .orElse(null);
         } catch (RuntimeException e) {
@@ -98,7 +103,7 @@ final class NodeServerPaths {
      * The topmost ancestor of {@code root} (or {@code root} itself) that is still trusted — how far up a
      * search for project-supplied code may go — or {@code null} when {@code root} is not trusted at all.
      */
-    static @Nullable Path trustedCeiling(Path root, java.util.function.Predicate<Path> trusted) {
+    static @Nullable Path trustedCeiling(Path root, Predicate<Path> trusted) {
         if (root == null || trusted == null) {
             return null;
         }
@@ -149,7 +154,7 @@ final class NodeServerPaths {
                     if (installedSdk != null) {
                         return installedSdk;
                     }
-                } catch (java.io.IOException | java.nio.file.InvalidPathException ignored) {
+                } catch (IOException | InvalidPathException ignored) {
                     // Fall through to the trusted project-local path, or to not starting.
                 }
             }

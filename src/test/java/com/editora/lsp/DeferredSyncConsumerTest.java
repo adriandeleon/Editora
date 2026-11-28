@@ -1,6 +1,7 @@
 package com.editora.lsp;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,6 +13,7 @@ import com.google.gson.annotations.JsonAdapter;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonWriter;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
+import org.eclipse.lsp4j.DidCloseTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
 import org.eclipse.lsp4j.DidSaveTextDocumentParams;
 import org.eclipse.lsp4j.DocumentSymbolParams;
@@ -21,6 +23,7 @@ import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.eclipse.lsp4j.TextDocumentItem;
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
+import org.eclipse.lsp4j.jsonrpc.JsonRpcException;
 import org.eclipse.lsp4j.jsonrpc.json.MessageJsonHandler;
 import org.eclipse.lsp4j.jsonrpc.json.StreamMessageConsumer;
 import org.eclipse.lsp4j.jsonrpc.messages.Message;
@@ -28,6 +31,7 @@ import org.eclipse.lsp4j.jsonrpc.messages.NotificationMessage;
 import org.eclipse.lsp4j.jsonrpc.messages.RequestMessage;
 import org.eclipse.lsp4j.jsonrpc.services.ServiceEndpoints;
 import org.eclipse.lsp4j.services.LanguageServer;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -81,9 +85,7 @@ class DeferredSyncConsumerTest {
         }
         out.add(notification(
                 "textDocument/didSave", new DidSaveTextDocumentParams(new TextDocumentIdentifier(URI), text)));
-        out.add(notification(
-                "textDocument/didClose",
-                new org.eclipse.lsp4j.DidCloseTextDocumentParams(new TextDocumentIdentifier(URI))));
+        out.add(notification("textDocument/didClose", new DidCloseTextDocumentParams(new TextDocumentIdentifier(URI))));
         return out;
     }
 
@@ -119,13 +121,13 @@ class DeferredSyncConsumerTest {
 
         static final class Adapter extends TypeAdapter<Probe> {
             @Override
-            public void write(JsonWriter out, Probe value) throws java.io.IOException {
+            public void write(JsonWriter out, Probe value) throws IOException {
                 ENCODED_ON.add(Thread.currentThread().getName());
                 out.beginObject().endObject();
             }
 
             @Override
-            public Probe read(JsonReader in) throws java.io.IOException {
+            public Probe read(JsonReader in) throws IOException {
                 in.skipValue();
                 return new Probe();
             }
@@ -184,12 +186,12 @@ class DeferredSyncConsumerTest {
         writer.close();
         var deferring = new DeferredSyncConsumer(new StreamMessageConsumer(writer, json), writer, () -> json);
 
-        var failure = org.junit.jupiter.api.Assertions.assertThrows(
-                org.eclipse.lsp4j.jsonrpc.JsonRpcException.class,
+        var failure = Assertions.assertThrows(
+                JsonRpcException.class,
                 () -> deferring.consume(notification(
                         "textDocument/didOpen",
                         new DidOpenTextDocumentParams(new TextDocumentItem(URI, "java", 1, "x")))));
 
-        assertTrue(org.eclipse.lsp4j.jsonrpc.JsonRpcException.indicatesStreamClosed(failure));
+        assertTrue(JsonRpcException.indicatesStreamClosed(failure));
     }
 }

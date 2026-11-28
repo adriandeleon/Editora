@@ -1,5 +1,11 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+import javafx.scene.control.Label;
+
 import com.editora.config.RunConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,7 +50,7 @@ class BlankMainClassGuardFxTest {
     }
 
     /** Configurations the guard took us to, in order. */
-    private final java.util.List<String> openedInEditor = new java.util.ArrayList<>();
+    private final List<String> openedInEditor = new ArrayList<>();
 
     /**
      * Substitutes where the Run Configurations page opens.
@@ -57,19 +63,14 @@ class BlankMainClassGuardFxTest {
     void captureEditorOpens() throws Exception {
         openedInEditor.clear();
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                fx.controller,
-                "setRunConfigEditorForTest",
-                new Class[] {java.util.function.Consumer.class},
-                (java.util.function.Consumer<String>) openedInEditor::add));
+                fx.controller, "setRunConfigEditorForTest", new Class[] {Consumer.class}, (Consumer<String>)
+                        openedInEditor::add));
     }
 
     @org.junit.jupiter.api.AfterEach
     void restoreEditor() throws Exception {
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                fx.controller,
-                "setRunConfigEditorForTest",
-                new Class[] {java.util.function.Consumer.class},
-                (java.util.function.Consumer<String>) null));
+                fx.controller, "setRunConfigEditorForTest", new Class[] {Consumer.class}, (Consumer<String>) null));
     }
 
     private String runAndReadStatus(RunConfiguration cfg) throws Exception {
@@ -77,7 +78,7 @@ class BlankMainClassGuardFxTest {
             RunCoordinator run = FxTestSupport.field(fx.controller, "runCoordinator");
             FxTestSupport.call(run, "runConfig", new Class[] {RunConfiguration.class}, cfg);
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            javafx.scene.control.Label echo = FxTestSupport.field(bar, "echo");
+            Label echo = FxTestSupport.field(bar, "echo");
             return echo.getText();
         });
     }
@@ -93,8 +94,7 @@ class BlankMainClassGuardFxTest {
         assertFalse(status.contains("SearchPattern"), "no jdtls internals leak through");
         assertFalse(status.contains("Cannot invoke"), "no raw NPE message leaks through");
         // Naming the problem is half the action; the other half is landing on the field that fixes it.
-        assertEquals(
-                java.util.List.of("New configuration"), openedInEditor, "and takes us to that configuration's form");
+        assertEquals(List.of("New configuration"), openedInEditor, "and takes us to that configuration's form");
     }
 
     /** The debug half takes the same path and must refuse identically, not resolve a class that is not there. */
@@ -104,14 +104,13 @@ class BlankMainClassGuardFxTest {
             DebugCoordinator debug = FxTestSupport.field(fx.controller, "debugCoordinator");
             FxTestSupport.call(debug, "debugConfig", new Class[] {RunConfiguration.class}, freshlyAdded());
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            javafx.scene.control.Label echo = FxTestSupport.field(bar, "echo");
+            Label echo = FxTestSupport.field(bar, "echo");
             return echo.getText();
         });
 
         assertTrue(status.toLowerCase().contains("main class"), "says what is missing, got: " + status);
         assertFalse(status.contains("SearchPattern"), "no jdtls internals leak through");
-        assertEquals(
-                java.util.List.of("New configuration"), openedInEditor, "and takes us to that configuration's form");
+        assertEquals(List.of("New configuration"), openedInEditor, "and takes us to that configuration's form");
     }
 
     /** A script configuration missing its script gets the same treatment — the guard that already existed. */
@@ -121,6 +120,6 @@ class BlankMainClassGuardFxTest {
         String status = runAndReadStatus(script);
 
         assertTrue(status.contains("Deploy"), "names the configuration, got: " + status);
-        assertEquals(java.util.List.of("Deploy"), openedInEditor);
+        assertEquals(List.of("Deploy"), openedInEditor);
     }
 }

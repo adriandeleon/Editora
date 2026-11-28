@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -18,6 +19,7 @@ import com.editora.dap.DapManager;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.dap.TypeRenderer;
 import com.editora.testkit.Await;
+import org.eclipse.lsp4j.debug.Variable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,7 +52,7 @@ class TypeRenderersWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -116,9 +118,8 @@ class TypeRenderersWindowFxTest {
         FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(fx.controller, "registry")).run(command));
     }
 
-    private static org.eclipse.lsp4j.debug.Variable variable(
-            String name, String value, String type, int ref, String evaluateName) {
-        org.eclipse.lsp4j.debug.Variable v = FakeDebugAdapter.Session.variable(name, value, ref);
+    private static Variable variable(String name, String value, String type, int ref, String evaluateName) {
+        Variable v = FakeDebugAdapter.Session.variable(name, value, ref);
         v.setType(type);
         v.setEvaluateName(evaluateName);
         return v;

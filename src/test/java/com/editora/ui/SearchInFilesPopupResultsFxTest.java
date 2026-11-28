@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
@@ -152,7 +153,7 @@ class SearchInFilesPopupResultsFxTest {
                 .toList();
     }
 
-    private static void press(javafx.scene.Node target, KeyCode code) {
+    private static void press(Node target, KeyCode code) {
         Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
     }
 

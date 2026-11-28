@@ -1,5 +1,6 @@
 package com.editora.markdown;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
@@ -72,7 +73,7 @@ public final class MarkdownHeading {
                 || l.indent().length() > 3) {
             return 0;
         }
-        java.util.regex.Matcher m = SETEXT.matcher(underline);
+        Matcher m = SETEXT.matcher(underline);
         return m.matches() ? (m.group(1).charAt(0) == '=' ? 1 : 2) : 0;
     }
 

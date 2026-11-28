@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -189,8 +190,7 @@ class ProjectFileIndexTest {
 
     /** Sets {@code dir}'s modification time well after the list was made, as a change from outside would. */
     private static void touchLater(Path dir) throws IOException {
-        Files.setLastModifiedTime(
-                dir, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 60_000));
+        Files.setLastModifiedTime(dir, FileTime.fromMillis(System.currentTimeMillis() + 60_000));
     }
 
     @Test
@@ -246,8 +246,7 @@ class ProjectFileIndexTest {
         assertNotNull(index.search(
                 root, "Widget", ProjectIndex.Kinds.FILES, 50, ProjectIndex.Freshness.CURRENT, () -> false));
         Path rules = Files.writeString(root.resolve(".gitignore"), "vendor/\n");
-        Files.setLastModifiedTime(
-                rules, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 60_000));
+        Files.setLastModifiedTime(rules, FileTime.fromMillis(System.currentTimeMillis() + 60_000));
         index.revalidate();
         drain();
         drain();

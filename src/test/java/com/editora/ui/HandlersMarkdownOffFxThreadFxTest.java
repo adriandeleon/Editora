@@ -4,16 +4,20 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.markdown.MarkdownBlockMap;
 import com.editora.editor.markdown.MarkdownEditing;
 import com.editora.editor.markdown.MarkdownFormatting;
+import com.editora.editor.markdown.MarkdownPreview;
 import com.editora.editor.markdown.MarkdownPreviewPane;
 import com.editora.markdown.MarkdownBlocks;
 import com.editora.perf.BlockingSites;
@@ -137,7 +141,7 @@ class HandlersMarkdownOffFxThreadFxTest {
         });
         assertTrue(text(b).contains("- item\n"), text(b));
         assertTrue(text(b).contains("# Prose line.") || text(b).contains("```\n# Prose line."), "the commands ran");
-        awaitHeard(com.editora.editor.markdown.MarkdownBlockMap.SITE);
+        awaitHeard(MarkdownBlockMap.SITE);
         awaitHeard(MarkdownBlocks.SCAN_SITE);
         // A typed '*' in prose pairs; inside the fence above it is just a character.
         FxTestSupport.runOnFx(() -> {
@@ -189,7 +193,7 @@ class HandlersMarkdownOffFxThreadFxTest {
             FxTestSupport.drainFx();
         }
         // The scan the key asked for answers the version it saw; the edit after it is scanned at the next pause
-        // (or for whoever waits), not chased at once (perf review 2026-11-23 E1).
+        // (or for whoever waits), not chased at once.
         boolean[] current = {false};
         FxTestSupport.runOnFx(() -> b.markdown().blockMap().whenCurrent(() -> current[0] = true));
         while (!held.isEmpty()) {
@@ -221,9 +225,9 @@ class HandlersMarkdownOffFxThreadFxTest {
         List<Runnable> others = new CopyOnWriteArrayList<>();
         // Read when the scan is asked for (the runner is called on the FX thread then): a later pass, such as the Undo
         // History checkpoint 400 ms into the pause, may build the text by the time the test looks again.
-        java.util.concurrent.atomic.AtomicLong atAsk = new java.util.concurrent.atomic.AtomicLong(-1);
+        AtomicLong atAsk = new AtomicLong(-1);
         OffFx.runnerForTest((name, task) -> {
-            if (name.equals(com.editora.editor.markdown.MarkdownBlockMap.SITE)) {
+            if (name.equals(MarkdownBlockMap.SITE)) {
                 atAsk.compareAndSet(-1, materializations(b));
                 held.add(task);
             } else {
@@ -325,7 +329,7 @@ class HandlersMarkdownOffFxThreadFxTest {
         // A paste of structured HTML: the clipboard is converted off FX.
         String[] pasted = {"none"};
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+            ClipboardContent cc = new ClipboardContent();
             cc.putHtml("<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>");
             cc.putString("a\tb\n1\t2");
             Clipboard.getSystemClipboard().setContent(cc);
@@ -432,7 +436,7 @@ class HandlersMarkdownOffFxThreadFxTest {
                     "the clipboard filled",
                     () -> String.valueOf(Clipboard.getSystemClipboard().getString())
                             .contains("Second paragraph."));
-            awaitHeard(com.editora.editor.markdown.MarkdownPreview.COPY_SITE);
+            awaitHeard(MarkdownPreview.COPY_SITE);
             assertNothingOnFx();
         } finally {
             FxTestSupport.runOnFx(() -> {

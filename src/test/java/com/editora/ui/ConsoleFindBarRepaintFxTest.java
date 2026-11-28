@@ -1,11 +1,13 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import javafx.scene.Scene;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import com.editora.text.SearchMatches;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -16,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * An open find bar over a streaming console searches only the output that arrived (perf review P6), and what it
+ * An open find bar over a streaming console searches only the output that arrived, and what it
  * paints is still every match in the console as it is now: appended lines, a line still growing, the oldest
  * output cut away, a line overwritten after a carriage return, a cleared console.
  */
@@ -70,7 +72,7 @@ class ConsoleFindBarRepaintFxTest {
             FxTestSupport.runOnFx(step);
             FxTestSupport.runOnFx(() -> {}); // the repaint queued behind the change
             FxTestSupport.runOnFx(() -> {
-                com.editora.text.SearchMatches painted = FxTestSupport.field(marks, "matches");
+                SearchMatches painted = FxTestSupport.field(marks, "matches");
                 String expected = pairs(ConsoleFindBar.matches(area[0].getText(), "WARN", false));
                 assertEquals(expected, pairs(painted.toList()), "after a change, text: " + area[0].getText());
             });
@@ -126,7 +128,7 @@ class ConsoleFindBarRepaintFxTest {
                 public void focus() {}
 
                 @Override
-                public Runnable watch(java.util.function.Consumer<int @org.jspecify.annotations.Nullable []> changed) {
+                public Runnable watch(Consumer<int @org.jspecify.annotations.Nullable []> changed) {
                     return real.watch(changed);
                 }
             };

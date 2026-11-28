@@ -2,6 +2,8 @@ package com.editora.text;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -67,8 +69,8 @@ public final class Shebang {
             Map.entry("powershell", "ps1"));
 
     /** {@code env} options whose argument is the next word (GNU and BSD env). */
-    private static final java.util.Set<String> ENV_OPTIONS_WITH_ARGUMENT =
-            java.util.Set.of("-u", "--unset", "-C", "--chdir", "-P", "-a", "--argv0");
+    private static final Set<String> ENV_OPTIONS_WITH_ARGUMENT =
+            Set.of("-u", "--unset", "-C", "--chdir", "-P", "-a", "--argv0");
 
     private Shebang() {}
 
@@ -145,7 +147,7 @@ public final class Shebang {
     }
 
     /** A CPython or PyPy executable name, any version and build suffix ({@code python3.14t}, {@code pypy3}). */
-    private static final java.util.regex.Pattern PYTHON_NAME = java.util.regex.Pattern.compile(
+    private static final Pattern PYTHON_NAME = Pattern.compile(
             "(?:python|pypy|ipython|graalpy|micropython)(?:\\d+(?:\\.\\d+)*)?(?:t|d|w|-dbg)?(?:\\.exe)?");
 
     private static boolean isPython(String name) {
@@ -164,7 +166,7 @@ public final class Shebang {
         if (runner.equals("uv") || runner.equals("pipx")) {
             return true;
         }
-        if (!java.util.Set.of("poetry", "pdm", "hatch", "rye", "pipenv").contains(runner)) {
+        if (!Set.of("poetry", "pdm", "hatch", "rye", "pipenv").contains(runner)) {
             return false;
         }
         for (int i = from + 1; i < tokens.length; i++) {

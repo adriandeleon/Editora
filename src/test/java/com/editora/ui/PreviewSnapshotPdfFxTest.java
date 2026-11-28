@@ -4,7 +4,12 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 
 import com.editora.editor.EditorBuffer;
@@ -40,11 +45,10 @@ class PreviewSnapshotPdfFxTest {
 
     /** Runs the (multi-pulse) snapshot of {@code b} and waits for its result off the FX thread. */
     static PreviewSnapshots.Result snapshot(EditorBuffer b, String lightUa) throws Exception {
-        java.util.concurrent.CompletableFuture<java.util.Optional<PreviewSnapshots.Result>> done =
-                new java.util.concurrent.CompletableFuture<>();
-        FxTestSupport.runOnFx(() ->
-                b.snapshotPreviewChunks(lightUa, (at, of) -> {}, r -> done.complete(java.util.Optional.ofNullable(r))));
-        return done.get(120, java.util.concurrent.TimeUnit.SECONDS).orElse(null);
+        CompletableFuture<Optional<PreviewSnapshots.Result>> done = new CompletableFuture<>();
+        FxTestSupport.runOnFx(
+                () -> b.snapshotPreviewChunks(lightUa, (at, of) -> {}, r -> done.complete(Optional.ofNullable(r))));
+        return done.get(120, TimeUnit.SECONDS).orElse(null);
     }
 
     static EditorBuffer buffer(String lang, String text) throws Exception {
@@ -141,7 +145,7 @@ class PreviewSnapshotPdfFxTest {
         assertEquals(3, PageImage.of(r).size(), "100 rows a chunk");
         List<ImagePaging.Source> sources =
                 PageImage.of(r).stream().map(PageImage::source).toList();
-        List<BufferedImage> decoded = new java.util.ArrayList<>();
+        List<BufferedImage> decoded = new ArrayList<>();
         for (PageImage image : PageImage.of(r)) {
             decoded.add(ImageIO.read(new ByteArrayInputStream(image.png())));
         }
@@ -164,8 +168,7 @@ class PreviewSnapshotPdfFxTest {
                 }
                 breaks++;
                 assertTrue(
-                        java.util.Arrays.stream(sources.get(s.image()).safeCuts())
-                                .anyMatch(c -> c == cut),
+                        Arrays.stream(sources.get(s.image()).safeCuts()).anyMatch(c -> c == cut),
                         "a page break at pixel row " + cut + " is not a row boundary");
                 assertTrue(
                         blank(decoded.get(s.image()), cut - 1) && blank(decoded.get(s.image()), cut),

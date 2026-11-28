@@ -1,6 +1,10 @@
 package com.editora.editor.completion;
 
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 
@@ -49,13 +53,13 @@ class CompletionPopupFxTest {
         assertEquals(1100, onFx(() -> CompletionPopup.contentWidth(List.of(item))));
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> task) throws Exception {
+    private static <T> T onFx(Callable<T> task) throws Exception {
         if (Platform.isFxApplicationThread()) {
             return task.call();
         }
-        var result = new java.util.concurrent.atomic.AtomicReference<T>();
-        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
-        var done = new java.util.concurrent.CountDownLatch(1);
+        var result = new AtomicReference<T>();
+        var failure = new AtomicReference<Throwable>();
+        var done = new CountDownLatch(1);
         Platform.runLater(() -> {
             try {
                 result.set(task.call());
@@ -65,7 +69,7 @@ class CompletionPopupFxTest {
                 done.countDown();
             }
         });
-        if (!done.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
+        if (!done.await(20, TimeUnit.SECONDS)) {
             throw new IllegalStateException("FX task timed out");
         }
         if (failure.get() != null) {
@@ -74,7 +78,7 @@ class CompletionPopupFxTest {
         return result.get();
     }
 
-    /** A two-line snippet description shows its first line in the row; the panel has the rest (Bash review C15). */
+    /** A two-line snippet description shows its first line in the row; the panel has the rest. */
     @Test
     void aRowShowsTheFirstLineOfItsDetail() {
         assertEquals("Defines a function.", CompletionPopup.firstLine("Defines a function.\nThe word is optional."));

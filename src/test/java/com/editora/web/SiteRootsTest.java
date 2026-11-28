@@ -4,6 +4,7 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -67,9 +68,7 @@ class SiteRootsTest {
         assertTrue(SiteRoots.isUnsafeDocRoot(business.resolve("Documents"), home, env::get), "%OneDriveCommercial%");
         assertFalse(SiteRoots.isUnsafeDocRoot(business.resolve("Documents/site"), home, env::get), "a site in it");
         assertFalse(SiteRoots.isUnsafeDocRoot(home.resolve("OneDrive/web"), home, env::get));
-        if (!System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win")) {
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
             for (String t : new String[] {"/tmp", "/var/tmp", "/dev/shm", "/var"}) {
                 assertTrue(SiteRoots.isUnsafeDocRoot(Path.of(t), home), t);
             }

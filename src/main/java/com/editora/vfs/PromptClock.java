@@ -1,5 +1,6 @@
 package com.editora.vfs;
 
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
@@ -27,7 +28,7 @@ final class PromptClock {
      * TEST SEAM — moves {@link #now} on by {@code time}, as if that much had passed: a test plays a person who reads
      * a fingerprint or a code off a phone for longer than the deadline without waiting for it.
      */
-    static void passForTest(java.time.Duration time) {
+    static void passForTest(Duration time) {
         SKEW.addAndGet(time.toNanos());
     }
 

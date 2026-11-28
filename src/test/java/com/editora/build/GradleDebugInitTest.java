@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Gradle's {@code --debug-jvm} always listens on 5005; an init script debugs the named tasks' forked JVMs on a
- * port the system picks (follow-up to review A15). Checked live with Gradle 9.6.1 offline: {@code run} printed
+ * port the system picks. Checked live with Gradle 9.6.1 offline: {@code run} printed
  * "Listening for transport dt_socket at address: 33165", a test task with {@code maxParallelForks = 2} printed
  * two banners on two ports.
  */

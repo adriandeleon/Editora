@@ -1,5 +1,6 @@
 package com.editora.http;
 
+import java.io.EOFException;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.URI;
@@ -98,7 +99,7 @@ public final class HttpErrors {
         if (bad != null && (all.contains("uri") || all.contains("illegal character") || all.contains("scheme"))) {
             return tr("status.http.error.badUrl", detail(bad));
         }
-        if (find(failure, java.io.EOFException.class) != null
+        if (find(failure, EOFException.class) != null
                 || all.contains("header parser received no bytes")
                 || all.contains("connection reset")
                 || all.contains("connection closed")) {

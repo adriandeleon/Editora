@@ -4,19 +4,30 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.control.TreeView;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.config.ProjectReviewFile;
 import com.editora.config.ReviewThread;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
+import com.editora.config.TextAnchor;
+import com.editora.diff.DiffEngine;
 import com.editora.editor.EditorBuffer;
+import com.editora.review.ReviewAnchors;
 import com.editora.review.ReviewKeys;
+import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -64,11 +75,11 @@ class ReviewCoordinatorFxTest {
     private final List<String> events = new ArrayList<>();
     private String promptAnswer = "";
 
-    private final com.editora.config.Settings settings = new com.editora.config.Settings();
+    private final Settings settings = new Settings();
 
     private final CoordinatorHostStub host = new CoordinatorHostStub() {
         @Override
-        public com.editora.config.Settings settings() {
+        public Settings settings() {
             return settings;
         }
 
@@ -119,7 +130,7 @@ class ReviewCoordinatorFxTest {
         }
 
         @Override
-        public void installEmacsKeys(javafx.scene.control.TextInputControl control) {}
+        public void installEmacsKeys(TextInputControl control) {}
 
         @Override
         public DiffViewerPane activeDiffPane() {
@@ -331,16 +342,16 @@ class ReviewCoordinatorFxTest {
         fx(() -> b.getArea().layout());
         fx(() -> coordinator.showThread(b, stored().get(0).id()));
         // A line not laid out yet: scrolled to, and the card opens once it is (a few pulses at most).
-        com.editora.testkit.Await.until(() -> onFxShowing(), "the card opened");
+        Await.until(() -> onFxShowing(), "the card opened");
         assertTrue(FxTestSupport.callOnFx(overlay::isShowing), "the card opened at the line: " + events);
         assertTrue(FxTestSupport.callOnFx(() -> card().lookupAll(".label").stream()
-                .anyMatch(n -> n instanceof javafx.scene.control.Label l && "Rename a.".equals(l.getText()))));
+                .anyMatch(n -> n instanceof Label l && "Rename a.".equals(l.getText()))));
         answer("Done in the next commit.", tr("review.card.reply"));
         assertEquals(2, stored().get(0).comments().size());
         assertEquals(List.of("💬 2 · Rename a."), labelsOn(b, 1));
 
         fx(() -> coordinator.showThread(b, stored().get(0).id()));
-        com.editora.testkit.Await.until(() -> onFxShowing(), "the card opened");
+        Await.until(() -> onFxShowing(), "the card opened");
         fx(() -> button(tr("review.card.resolve")).fire());
         assertEquals(ReviewThread.State.RESOLVED, stored().get(0).state());
     }
@@ -352,7 +363,7 @@ class ReviewCoordinatorFxTest {
         answer("Nit: spacing.", tr("review.dialog.save"));
         fx(() -> b.getArea().layout());
         fx(() -> coordinator.showThread(b, stored().get(0).id()));
-        com.editora.testkit.Await.until(() -> onFxShowing(), "the card opened");
+        Await.until(() -> onFxShowing(), "the card opened");
         promptAnswer = "house style";
         fx(() -> button(tr("review.card.dismiss")).fire());
         assertEquals(ReviewThread.State.DISMISSED, stored().get(0).state());
@@ -417,7 +428,7 @@ class ReviewCoordinatorFxTest {
         ReviewsPanel panel = FxTestSupport.callOnFx(coordinator::panel);
         fx(panel::refresh);
         @SuppressWarnings({"unchecked", "rawtypes"})
-        javafx.scene.control.TreeView<Object> tree = (javafx.scene.control.TreeView) panel.tree();
+        TreeView<Object> tree = (TreeView) panel.tree();
         assertEquals(
                 1,
                 (int) FxTestSupport.callOnFx(() -> tree.getRoot().getChildren().size()),
@@ -445,7 +456,7 @@ class ReviewCoordinatorFxTest {
         Path file = repo.resolve("src/A.java");
         Files.writeString(file, TEXT);
         String base = TEXT.replace("int b = 2;", "int b = 1;");
-        var model = com.editora.diff.DiffEngine.compute(base, TEXT, com.editora.diff.DiffEngine.DiffOptions.DEFAULT);
+        var model = DiffEngine.compute(base, TEXT, DiffEngine.DiffOptions.DEFAULT);
         DiffViewerPane pane = FxTestSupport.callOnFx(() -> new DiffViewerPane(
                 "A.java",
                 "HEAD",
@@ -468,7 +479,7 @@ class ReviewCoordinatorFxTest {
         });
         active = null;
         activeDiff = pane;
-        org.fxmisc.richtext.CodeArea right = FxTestSupport.field(pane, "rightArea");
+        CodeArea right = FxTestSupport.field(pane, "rightArea");
         fx(() -> {
             right.requestFocus();
             right.moveTo(2, 0);
@@ -483,7 +494,7 @@ class ReviewCoordinatorFxTest {
         assertEquals("src/A.java", t.path());
         assertEquals(2, t.anchor().line());
         DiffViewerPane.ReviewHook hook = FxTestSupport.field(pane, "reviewHook");
-        assertEquals(java.util.Set.of(2), FxTestSupport.callOnFx(hook::commentedLines), "marked in the gutter");
+        assertEquals(Set.of(2), FxTestSupport.callOnFx(hook::commentedLines), "marked in the gutter");
         fx(() -> hook.open(2));
         assertTrue(events.contains("open A.java:2"), "a mark opens the thread in the editor: " + events);
         fx(() -> root.getChildren().remove(pane.node()));
@@ -509,7 +520,7 @@ class ReviewCoordinatorFxTest {
         fx(coordinator::addComment);
         answer("Shared with the team.", tr("review.dialog.save"));
         coordinator.awaitWritesForTest();
-        Path file = com.editora.config.ProjectReviewFile.file(repo);
+        Path file = ProjectReviewFile.file(repo);
         assertTrue(Files.readString(file).contains("Shared with the team."), "in the repository");
         assertTrue(shared.allReviewThreads().isEmpty(), "and not in the config folder");
 
@@ -530,9 +541,9 @@ class ReviewCoordinatorFxTest {
         answer("Laid out?", tr("review.dialog.save"));
         fx(() -> coordinator.setLineAnchorForTest((area, first, last) -> null));
         fx(() -> coordinator.showThread(b, stored().get(0).id()));
-        com.editora.testkit.Await.until(() -> onFxShowing(), "the card opened at the editor's top");
+        Await.until(() -> onFxShowing(), "the card opened at the editor's top");
         assertTrue(FxTestSupport.callOnFx(() -> card().lookupAll(".label").stream()
-                .anyMatch(n -> n instanceof javafx.scene.control.Label l && "Laid out?".equals(l.getText()))));
+                .anyMatch(n -> n instanceof Label l && "Laid out?".equals(l.getText()))));
     }
 
     @Test
@@ -567,8 +578,8 @@ class ReviewCoordinatorFxTest {
         fx(coordinator::addComment);
         answer("A person's comment.", tr("review.dialog.save"));
         ReviewCoordinator.Place place = coordinator.placeOf(b);
-        com.editora.config.TextAnchor nitLines = com.editora.review.ReviewAnchors.capture(TEXT, 1, 1);
-        com.editora.config.TextAnchor blockerLines = com.editora.review.ReviewAnchors.capture(TEXT, 3, 3);
+        TextAnchor nitLines = ReviewAnchors.capture(TEXT, 1, 1);
+        TextAnchor blockerLines = ReviewAnchors.capture(TEXT, 3, 3);
         fx(() -> coordinator.agentStart(
                 place, nitLines, "Spacing.", null, ReviewThread.Severity.NIT, "style", "Claude Code"));
         fx(() -> coordinator.agentStart(
@@ -576,7 +587,7 @@ class ReviewCoordinatorFxTest {
         ReviewsPanel panel = FxTestSupport.callOnFx(coordinator::panel);
         fx(panel::toggleFindings);
         @SuppressWarnings({"unchecked", "rawtypes"})
-        javafx.scene.control.TreeView<Object> tree = (javafx.scene.control.TreeView) panel.tree();
+        TreeView<Object> tree = (TreeView) panel.tree();
         assertEquals(
                 2,
                 (int) FxTestSupport.callOnFx(() -> tree.getRoot().getChildren().size()),
@@ -612,7 +623,7 @@ class ReviewCoordinatorFxTest {
         fx(coordinator::addComment);
         answer("Fix me.", tr("review.dialog.save"));
         fx(() -> coordinator.showThread(b, stored().get(0).id()));
-        com.editora.testkit.Await.until(() -> onFxShowing(), "the card opened");
+        Await.until(() -> onFxShowing(), "the card opened");
         fx(() -> button(tr("review.card.fix")).fire());
         assertEquals(1, sent.size());
         assertTrue(sent.get(0).contains("Fix me."));
@@ -622,15 +633,15 @@ class ReviewCoordinatorFxTest {
     void addReviewCommentInAPullRequestsDiffDraftsALineComment() throws Exception {
         String base = "a\nb\n";
         String head = "a\nB\n";
-        var model = com.editora.diff.DiffEngine.compute(base, head, com.editora.diff.DiffEngine.DiffOptions.DEFAULT);
+        var model = DiffEngine.compute(base, head, DiffEngine.DiffOptions.DEFAULT);
         DiffViewerPane pane = FxTestSupport.callOnFx(() ->
                 new DiffViewerPane("A", "Base", "Head", "A", "A", base, head, model, "Monospaced", 13, true, "A"));
         List<String> asked = new ArrayList<>();
         fx(() -> {
             pane.setLineHook(new DiffViewerPane.LineHook() {
                 @Override
-                public java.util.Set<Integer> marked(boolean left) {
-                    return java.util.Set.of();
+                public Set<Integer> marked(boolean left) {
+                    return Set.of();
                 }
 
                 @Override
@@ -647,7 +658,7 @@ class ReviewCoordinatorFxTest {
         });
         active = null;
         activeDiff = pane;
-        org.fxmisc.richtext.CodeArea right = FxTestSupport.field(pane, "rightArea");
+        CodeArea right = FxTestSupport.field(pane, "rightArea");
         fx(() -> {
             right.requestFocus();
             right.moveTo(1, 0);

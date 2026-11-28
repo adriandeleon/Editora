@@ -1,5 +1,6 @@
 package com.editora.diff;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -108,7 +109,7 @@ class DirectoryDiffTest {
         try {
             Files.createSymbolicLink(previous, v1);
             Files.createSymbolicLink(current, v2);
-        } catch (UnsupportedOperationException | java.io.IOException e) {
+        } catch (UnsupportedOperationException | IOException e) {
             Assumptions.abort("symbolic links are not available here");
         }
 

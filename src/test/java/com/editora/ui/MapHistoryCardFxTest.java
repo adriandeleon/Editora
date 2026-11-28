@@ -4,22 +4,31 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
@@ -203,7 +212,7 @@ class MapHistoryCardFxTest {
     void aStructureRowsMenuOpensItAndOneHistoryCardServesEachDeclarationInTurn() throws Exception {
         writeBig();
         List<String> asked = new CopyOnWriteArrayList<>();
-        Map<String, LineHistory.Result> answers = new java.util.concurrent.ConcurrentHashMap<>();
+        Map<String, LineHistory.Result> answers = new ConcurrentHashMap<>();
         map = openMap();
         FxTestSupport.runOnFx(() -> map.view().setFollowCode(new FakeGit(asked, answers)));
         Path big = root.resolve("Big.java");
@@ -254,7 +263,7 @@ class MapHistoryCardFxTest {
 
             // Open Commit, from the picked commit: its old path goes along.
             Region bar = FxTestSupport.field(history, "openCommit");
-            ((javafx.scene.control.Button) bar).fire();
+            ((Button) bar).fire();
         });
         await("opened", () -> opened.size() == 1);
         assertEquals(root + " abcdef0123456789 Big.java Old.java", opened.get(0));
@@ -278,7 +287,7 @@ class MapHistoryCardFxTest {
         Stage[] stage = new Stage[1];
         ProjectMapHistoryCard card = FxTestSupport.callOnFx(() -> {
             ProjectMapHistoryCard made = new ProjectMapHistoryCard();
-            javafx.scene.layout.Pane pane = new javafx.scene.layout.Pane(made);
+            Pane pane = new Pane(made);
             stage[0] = new Stage();
             stage[0].setScene(new Scene(pane, 1000, 800));
             stage[0].getScene()
@@ -348,7 +357,7 @@ class MapHistoryCardFxTest {
                 // Changes and Blame: one of them is always on.
                 ToggleGroupProbe.clear(card);
                 assertEquals(ProjectMapHistoryCard.Mode.CHANGES, card.mode());
-                javafx.scene.control.ToggleButton blameButton = FxTestSupport.field(card, "blameButton");
+                ToggleButton blameButton = FxTestSupport.field(card, "blameButton");
                 blameButton.fire();
                 assertEquals(ProjectMapHistoryCard.Mode.BLAME, card.mode());
                 assertEquals(List.of("BLAME"), modes);
@@ -359,7 +368,7 @@ class MapHistoryCardFxTest {
             // A double click on a commit, or on a blamed line, opens its commit; Enter on a blamed line too.
             FxTestSupport.runOnFx(() -> {
                 ListView<?> commits = FxTestSupport.field(card, "commits");
-                javafx.scene.control.ListCell<?> first = cellOf(commits, 0);
+                ListCell<?> first = cellOf(commits, 0);
                 Event.fireEvent(first, click(1));
                 assertTrue(opened.isEmpty(), "one click picks");
                 Event.fireEvent(first, click(2));
@@ -385,7 +394,7 @@ class MapHistoryCardFxTest {
                 list.getSelectionModel().clearSelection();
                 assertNull(card.pickedCommit());
                 assertTrue(card.diffLines().isEmpty());
-                ((javafx.scene.control.Button) FxTestSupport.field(card, "openCommit")).fire();
+                ((Button) FxTestSupport.field(card, "openCommit")).fire();
                 key(list, KeyCode.ENTER);
                 assertEquals(3, opened.size(), "nothing picked: nothing to open");
                 card.focusContent();
@@ -398,16 +407,16 @@ class MapHistoryCardFxTest {
     /** Presses the mode button that is on again: it stays on. */
     private static final class ToggleGroupProbe {
         static void clear(ProjectMapHistoryCard card) {
-            javafx.scene.control.ToggleGroup group = FxTestSupport.field(card, "modes");
-            javafx.scene.control.ToggleButton on = (javafx.scene.control.ToggleButton) group.getSelectedToggle();
+            ToggleGroup group = FxTestSupport.field(card, "modes");
+            ToggleButton on = (ToggleButton) group.getSelectedToggle();
             on.fire();
             assertSame(on, group.getSelectedToggle(), "one of the two is always on");
         }
     }
 
-    private static javafx.scene.control.ListCell<?> cellOf(ListView<?> list, int index) {
+    private static ListCell<?> cellOf(ListView<?> list, int index) {
         for (Node node : list.lookupAll(".list-cell")) {
-            if (node instanceof javafx.scene.control.ListCell<?> cell && cell.getIndex() == index && !cell.isEmpty()) {
+            if (node instanceof ListCell<?> cell && cell.getIndex() == index && !cell.isEmpty()) {
                 return cell;
             }
         }
@@ -418,8 +427,7 @@ class MapHistoryCardFxTest {
         return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, false, alt, false);
     }
 
-    private static MouseEvent mouse(
-            javafx.event.EventType<MouseEvent> type, MouseButton button, double x, double y, boolean down) {
+    private static MouseEvent mouse(EventType<MouseEvent> type, MouseButton button, double x, double y, boolean down) {
         return new MouseEvent(
                 type,
                 x,
@@ -632,8 +640,7 @@ class MapHistoryCardFxTest {
     }
 
     private static ContextMenu rowMenu(ProjectMapCardStructure column, String label) {
-        java.util.function.Function<ProjectMapStructure.Node, ContextMenu> menuFor =
-                FxTestSupport.field(column, "menuFor");
+        Function<ProjectMapStructure.Node, ContextMenu> menuFor = FxTestSupport.field(column, "menuFor");
         var tree = column.tree();
         for (int i = 0; i < tree.getExpandedItemCount(); i++) {
             ProjectMapStructure.Node node = tree.getTreeItem(i).getValue().node();
@@ -785,9 +792,9 @@ class MapHistoryCardFxTest {
         String who = author == null ? "Nobody" : author;
         Map<String, String> env = builder.environment();
         env.put("GIT_AUTHOR_NAME", who);
-        env.put("GIT_AUTHOR_EMAIL", who.toLowerCase(java.util.Locale.ROOT) + "@example.com");
+        env.put("GIT_AUTHOR_EMAIL", who.toLowerCase(Locale.ROOT) + "@example.com");
         env.put("GIT_COMMITTER_NAME", who);
-        env.put("GIT_COMMITTER_EMAIL", who.toLowerCase(java.util.Locale.ROOT) + "@example.com");
+        env.put("GIT_COMMITTER_EMAIL", who.toLowerCase(Locale.ROOT) + "@example.com");
         env.put("GIT_CONFIG_NOSYSTEM", "1");
         env.put("GIT_CONFIG_GLOBAL", "/dev/null");
         Process process = builder.start();

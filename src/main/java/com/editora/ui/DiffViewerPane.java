@@ -1,19 +1,33 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.InvalidationListener;
+import javafx.beans.Observable;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.SimpleDoubleProperty;
+import javafx.beans.value.ObservableValue;
+import javafx.collections.ObservableList;
 import javafx.geometry.Bounds;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
@@ -22,8 +36,10 @@ import javafx.scene.Node;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.IndexRange;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
@@ -32,6 +48,12 @@ import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -39,27 +61,38 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.diff.DiffEngine;
+import com.editora.diff.DiffLayout;
+import com.editora.diff.DiffModels;
 import com.editora.diff.DiffModels.DiffModel;
 import com.editora.diff.DiffModels.Row;
 import com.editora.diff.DiffModels.RowType;
 import com.editora.diff.DiffModels.UnifiedRow;
 import com.editora.diff.DiffText;
+import com.editora.diff.HunkText;
 import com.editora.diff.PatchWriter;
+import com.editora.editops.LineEndings;
 import com.editora.editor.ControlNames;
 import com.editora.editor.LazyTooltip;
 import com.editora.editor.MenuChords;
 import com.editora.editor.PressableBox;
 import com.editora.editor.TabContent;
+import com.editora.editor.ThemeProbes;
 import com.editora.editor.UiZoom;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
+import com.editora.editorconfig.EditorConfigCharset;
+import com.editora.perf.OffFx;
+import com.editora.review.AgentPromptBlocks;
 import org.eclipse.tm4e.core.grammar.IGrammar;
+import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.fxmisc.richtext.model.StyleSpansBuilder;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -111,7 +144,7 @@ public final class DiffViewerPane implements TabContent {
 
     private String fontStyle; // mutable so text zoom can resize the diff areas live (#533)
     private final boolean showLineNumbers;
-    private java.util.function.Consumer<PatchRequest> onExportPatch = p -> {};
+    private Consumer<PatchRequest> onExportPatch = p -> {};
     private SideFormat leftFormat = SideFormat.DEFAULT;
     private SideFormat rightFormat = SideFormat.DEFAULT;
 
@@ -121,12 +154,11 @@ public final class DiffViewerPane implements TabContent {
      * has to match the file's bytes to apply.
      */
     public record SideFormat(String lineEnding, String charset) {
-        public static final SideFormat DEFAULT =
-                new SideFormat(com.editora.editops.LineEndings.LF, com.editora.editorconfig.EditorConfigCharset.UTF_8);
+        public static final SideFormat DEFAULT = new SideFormat(LineEndings.LF, EditorConfigCharset.UTF_8);
 
         public SideFormat {
-            lineEnding = lineEnding == null ? com.editora.editops.LineEndings.LF : lineEnding;
-            charset = charset == null ? com.editora.editorconfig.EditorConfigCharset.UTF_8 : charset;
+            lineEnding = lineEnding == null ? LineEndings.LF : lineEnding;
+            charset = charset == null ? EditorConfigCharset.UTF_8 : charset;
         }
     }
 
@@ -139,7 +171,7 @@ public final class DiffViewerPane implements TabContent {
             SideFormat leftFormat,
             SideFormat rightFormat) {}
 
-    private java.util.function.Consumer<DiffEngine.DiffOptions> onOptionsChanged = o -> {};
+    private Consumer<DiffEngine.DiffOptions> onOptionsChanged = o -> {};
     /** Re-fetches both sides + re-renders if changed (set by the controller); the file-on-disk refresh. */
     private Runnable refresher = () -> {};
 
@@ -161,7 +193,7 @@ public final class DiffViewerPane implements TabContent {
      */
     public interface ReviewHook {
         /** The 0-based lines of the local file after which an open review thread ends. */
-        java.util.Set<Integer> commentedLines();
+        Set<Integer> commentedLines();
 
         /** A click on the mark of 0-based line {@code line}. */
         void open(int line);
@@ -175,7 +207,7 @@ public final class DiffViewerPane implements TabContent {
      * what Add Review Comment does on the selected lines. Lines are the sides' own numbers, 1-based.
      */
     public interface LineHook {
-        java.util.Set<Integer> marked(boolean left);
+        Set<Integer> marked(boolean left);
 
         void open(boolean left, int line);
 
@@ -188,7 +220,7 @@ public final class DiffViewerPane implements TabContent {
     private java.nio.file.@Nullable Path localFile;
 
     /** Says that the editable side is {@code file} as it is in the editor. */
-    public void setLocalFile(java.nio.file.Path file) {
+    public void setLocalFile(Path file) {
         this.localFile = file;
     }
 
@@ -218,8 +250,7 @@ public final class DiffViewerPane implements TabContent {
 
     private int[] rightLineNos = new int[0];
     /** Receives the editable side's full new text and reports after the controller has applied it. */
-    private java.util.function.BiConsumer<String, java.util.function.Consumer<Boolean>> onApply =
-            (text, done) -> done.accept(false);
+    private BiConsumer<String, Consumer<Boolean>> onApply = (text, done) -> done.accept(false);
 
     private final BorderPane root = new BorderPane();
     private final Label summary = new Label();
@@ -251,18 +282,18 @@ public final class DiffViewerPane implements TabContent {
     private Runnable onExitDiffUi = () -> {};
     private Runnable onUndo = () -> {};
     private Runnable onSave = () -> {};
-    private java.util.function.BiConsumer<String, String> onSwapRequested = (l, r) -> {};
+    private BiConsumer<String, String> onSwapRequested = (l, r) -> {};
     private boolean swapEnabled;
     private boolean swapPending;
     private boolean sidesSwapped;
-    private java.util.function.Consumer<String> onResultEdited = t -> {};
+    private Consumer<String> onResultEdited = t -> {};
     private boolean resultEditingEnabled;
     private boolean applyPending;
     private int unappliedUndoDepth;
     /** Whether the buffer holds changes made from this pane (an apply, or an undo of one) since its last Save. */
     private boolean unsavedApplies;
 
-    private java.util.function.BooleanSupplier undoAvailable = () -> true;
+    private BooleanSupplier undoAvailable = () -> true;
 
     private boolean unified; // false = side-by-side (default)
     private DiffEngine.DiffOptions options = DiffEngine.DiffOptions.DEFAULT;
@@ -271,7 +302,7 @@ public final class DiffViewerPane implements TabContent {
     private final AtomicLong highlightGeneration = new AtomicLong();
     private final AtomicLong resultHighlightGeneration = new AtomicLong();
     private EnumSet<GitHunkAction> gitHunkActions = EnumSet.noneOf(GitHunkAction.class);
-    private java.util.function.Consumer<GitHunkRequest> onGitHunkAction = r -> {};
+    private Consumer<GitHunkRequest> onGitHunkAction = r -> {};
 
     public enum GitHunkAction {
         STAGE,
@@ -295,8 +326,7 @@ public final class DiffViewerPane implements TabContent {
      * rather than at the far edge of the window — on a wide window those controls were a screen away from
      * the diff they act on.
      */
-    private final javafx.beans.property.DoubleProperty leftPaneWidth =
-            new javafx.beans.property.SimpleDoubleProperty(0);
+    private final DoubleProperty leftPaneWidth = new SimpleDoubleProperty(0);
 
     /** The side-by-side left pane, kept so {@link #showSideBySide()} can re-bind {@link #leftPaneWidth}
      *  after a round trip through the unified view (which unbinds it). */
@@ -345,7 +375,7 @@ public final class DiffViewerPane implements TabContent {
             double divider) {}
 
     /** The layouts of {@link #layoutsModel}, the model they were taken for. */
-    private com.editora.diff.DiffLayout.@Nullable Layouts layouts;
+    private DiffLayout.@Nullable Layouts layouts;
 
     private @Nullable DiffModel layoutsModel;
 
@@ -389,7 +419,7 @@ public final class DiffViewerPane implements TabContent {
         resultDiffDelay.setOnFinished(e -> {
             if (resultEditing && resultArea != null) {
                 String text = resultArea.getText();
-                resultDirty = !java.util.Objects.equals(resultBaselineText, text);
+                resultDirty = !Objects.equals(resultBaselineText, text);
                 updateResultControls();
                 onResultEdited.accept(text);
                 highlightResult(text);
@@ -407,7 +437,7 @@ public final class DiffViewerPane implements TabContent {
      * area) is ignored.
      */
     private void installChangeNavKeys() {
-        root.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+        root.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (editableSide != EditableSide.NONE
                     || e.isShortcutDown()
                     || e.isControlDown()
@@ -416,17 +446,17 @@ public final class DiffViewerPane implements TabContent {
                     || e.isShiftDown()) {
                 return;
             }
-            if (e.getCode() == javafx.scene.input.KeyCode.N) {
+            if (e.getCode() == KeyCode.N) {
                 nextChange();
                 e.consume();
-            } else if (e.getCode() == javafx.scene.input.KeyCode.P) {
+            } else if (e.getCode() == KeyCode.P) {
                 prevChange();
                 e.consume();
             }
         });
     }
 
-    public void setOnExportPatch(java.util.function.Consumer<PatchRequest> onExportPatch) {
+    public void setOnExportPatch(Consumer<PatchRequest> onExportPatch) {
         this.onExportPatch = onExportPatch == null ? p -> {} : onExportPatch;
     }
 
@@ -441,13 +471,13 @@ public final class DiffViewerPane implements TabContent {
         return new PatchRequest("a/" + leftName, "b/" + rightName, leftText, rightText, leftFormat, rightFormat);
     }
 
-    public void setOnOptionsChanged(java.util.function.Consumer<DiffEngine.DiffOptions> listener) {
+    public void setOnOptionsChanged(Consumer<DiffEngine.DiffOptions> listener) {
         this.onOptionsChanged = listener == null ? o -> {} : listener;
     }
 
     /** Installs asynchronous side swapping. The callback receives the desired new left/right texts and
      *  must finish with {@link #swapSides(DiffModel)} or {@link #cancelSwap()}. */
-    public void setOnSwapRequested(java.util.function.BiConsumer<String, String> listener) {
+    public void setOnSwapRequested(BiConsumer<String, String> listener) {
         swapEnabled = listener != null;
         onSwapRequested = listener == null ? (l, r) -> {} : listener;
         swapButton.setVisible(swapEnabled);
@@ -456,7 +486,7 @@ public final class DiffViewerPane implements TabContent {
     }
 
     /** Recomputes the comparison after a pause in the editable Result draft. */
-    public void setOnResultEdited(java.util.function.Consumer<String> listener) {
+    public void setOnResultEdited(Consumer<String> listener) {
         resultEditingEnabled = listener != null;
         onResultEdited = listener == null ? t -> {} : listener;
         boolean visible = resultEditingEnabled && editableSide != EditableSide.NONE;
@@ -483,7 +513,7 @@ public final class DiffViewerPane implements TabContent {
         updateWhitespaceButton();
     }
 
-    public void setGitHunkActions(Set<GitHunkAction> actions, java.util.function.Consumer<GitHunkRequest> handler) {
+    public void setGitHunkActions(Set<GitHunkAction> actions, Consumer<GitHunkRequest> handler) {
         gitHunkActions =
                 actions == null || actions.isEmpty() ? EnumSet.noneOf(GitHunkAction.class) : EnumSet.copyOf(actions);
         onGitHunkAction = handler == null ? r -> {} : handler;
@@ -532,8 +562,7 @@ public final class DiffViewerPane implements TabContent {
      * When set (not {@link EditableSide#NONE}), each change block shows an "apply change" chevron at
      * the center seam (side-by-side view) that replaces the hunk with the other side's content.
      */
-    public void setEditable(
-            EditableSide side, java.util.function.Consumer<String> onApply, Runnable onUndo, Runnable onSave) {
+    public void setEditable(EditableSide side, Consumer<String> onApply, Runnable onUndo, Runnable onSave) {
         setEditable(
                 side,
                 text -> {
@@ -547,16 +576,12 @@ public final class DiffViewerPane implements TabContent {
                 onSave);
     }
 
-    public void setEditable(
-            EditableSide side, java.util.function.Predicate<String> onApply, Runnable onUndo, Runnable onSave) {
+    public void setEditable(EditableSide side, Predicate<String> onApply, Runnable onUndo, Runnable onSave) {
         setEditableAsync(side, (text, done) -> done.accept(onApply != null && onApply.test(text)), onUndo, onSave);
     }
 
     public void setEditableAsync(
-            EditableSide side,
-            java.util.function.BiConsumer<String, java.util.function.Consumer<Boolean>> onApply,
-            Runnable onUndo,
-            Runnable onSave) {
+            EditableSide side, BiConsumer<String, Consumer<Boolean>> onApply, Runnable onUndo, Runnable onSave) {
         this.editableSide = side == null ? EditableSide.NONE : side;
         this.onApply = onApply == null ? (text, done) -> done.accept(false) : onApply;
         this.onUndo = onUndo == null ? () -> {} : onUndo;
@@ -589,7 +614,7 @@ public final class DiffViewerPane implements TabContent {
     }
 
     /** Lets the Undo button check that the target still has something to undo before it counts one. */
-    public void setUndoAvailable(java.util.function.BooleanSupplier available) {
+    public void setUndoAvailable(BooleanSupplier available) {
         undoAvailable = available == null ? () -> true : available;
     }
 
@@ -627,7 +652,7 @@ public final class DiffViewerPane implements TabContent {
     private boolean canMutate() {
         return mutationAllowed
                 && editableSide != EditableSide.NONE
-                && model.quality() != com.editora.diff.DiffModels.Quality.METADATA_ONLY;
+                && model.quality() != DiffModels.Quality.METADATA_ONLY;
     }
 
     /**
@@ -668,7 +693,7 @@ public final class DiffViewerPane implements TabContent {
         if (awaitingShown) {
             return;
         }
-        javafx.beans.value.ObservableValue<?> gate = root.sceneProperty();
+        ObservableValue<?> gate = root.sceneProperty();
         if (root.getScene() != null) {
             for (Node node = root; node != null; node = node.getParent()) {
                 if (!node.isVisible()) {
@@ -678,10 +703,10 @@ public final class DiffViewerPane implements TabContent {
             }
         }
         awaitingShown = true;
-        javafx.beans.value.ObservableValue<?> watched = gate;
-        watched.addListener(new javafx.beans.InvalidationListener() {
+        ObservableValue<?> watched = gate;
+        watched.addListener(new InvalidationListener() {
             @Override
-            public void invalidated(javafx.beans.Observable changed) {
+            public void invalidated(Observable changed) {
                 watched.removeListener(this);
                 // Later: a node is attached to its parent before the scene reaches it, and a tab's content
                 // turns visible before the selection change has finished.
@@ -698,11 +723,11 @@ public final class DiffViewerPane implements TabContent {
     /** Whether the displayed content already equals {@code l}/{@code r} (so a refresh can skip a rebuild,
      *  keeping the current view + scroll position). */
     public boolean matches(String l, String r) {
-        return java.util.Objects.equals(leftText, l) && java.util.Objects.equals(rightText, r);
+        return Objects.equals(leftText, l) && Objects.equals(rightText, r);
     }
 
     public boolean matchesEditableText(String text) {
-        return java.util.Objects.equals(editableBaselineText(), text);
+        return Objects.equals(editableBaselineText(), text);
     }
 
     /**
@@ -901,7 +926,7 @@ public final class DiffViewerPane implements TabContent {
      * Fires {@code button} of the result editor as a click would, and answers true; false, doing nothing, while the
      * editor is closed or the button disabled.
      */
-    private java.util.function.BooleanSupplier whileEditing(javafx.scene.control.ButtonBase button) {
+    private BooleanSupplier whileEditing(ButtonBase button) {
         return () -> {
             if (!resultEditing || button.isDisabled()) {
                 return false;
@@ -1020,7 +1045,7 @@ public final class DiffViewerPane implements TabContent {
         // right-aligned is still the sensible place for it.
         Region gap = spacer();
         gap.maxWidthProperty()
-                .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                .bind(Bindings.createDoubleBinding(
                         () -> leftPaneWidth.get() <= 0
                                 ? Double.MAX_VALUE
                                 : Math.max(0, leftPaneWidth.get() - summary.getWidth() - UiZoom.px(TOOLBAR_H_PADDING)),
@@ -1086,14 +1111,14 @@ public final class DiffViewerPane implements TabContent {
      * Works out an apply's text off the FX thread (PERF-01, Pauta 6.2.0), the apply buttons busy meanwhile (a second
      * press does nothing), then hands it to {@code then} unless the diff was computed again meanwhile.
      */
-    private void applyWorkedOut(java.util.concurrent.Callable<String> work, java.util.function.Consumer<String> then) {
+    private void applyWorkedOut(Callable<String> work, Consumer<String> then) {
         if (applyPending) {
             return;
         }
         DiffModel asked = model;
         applyPending = true;
         updateEditButtons();
-        com.editora.perf.OffFx.then(APPLY_SITE, work, a -> {
+        OffFx.then(APPLY_SITE, work, a -> {
             applyPending = false;
             updateEditButtons();
             String text = a.value();
@@ -1115,11 +1140,7 @@ public final class DiffViewerPane implements TabContent {
     }
 
     private void configureToggle(
-            ToggleButton button,
-            String text,
-            String description,
-            boolean selected,
-            java.util.function.Consumer<Boolean> changed) {
+            ToggleButton button, String text, String description, boolean selected, Consumer<Boolean> changed) {
         button.setText(text);
         button.setAccessibleText(text);
         button.setTooltip(descriptiveTooltip(description));
@@ -1337,7 +1358,7 @@ public final class DiffViewerPane implements TabContent {
     }
 
     private static Separator sep() {
-        Separator s = new Separator(javafx.geometry.Orientation.VERTICAL);
+        Separator s = new Separator(Orientation.VERTICAL);
         s.getStyleClass().add("diff-toolbar-separator");
         return s;
     }
@@ -1445,7 +1466,7 @@ public final class DiffViewerPane implements TabContent {
      * back to the baseline is noticed when typing pauses, or here); the flag is set to the answer.
      */
     private boolean draftDiffers() {
-        resultDirty = resultArea != null && !java.util.Objects.equals(resultBaselineText, resultArea.getText());
+        resultDirty = resultArea != null && !Objects.equals(resultBaselineText, resultArea.getText());
         updateResultControls();
         return resultDirty;
     }
@@ -1553,7 +1574,7 @@ public final class DiffViewerPane implements TabContent {
         resetResultButton.setOnAction(e -> resetResult());
         HBox header = UiZoom.spacing(new HBox(label, spacer(), resetResultButton, applyResultButton), 6);
         header.setAlignment(Pos.CENTER_LEFT);
-        var scroll = new org.fxmisc.flowless.VirtualizedScrollPane<>(resultArea);
+        var scroll = new VirtualizedScrollPane<>(resultArea);
         VBox box = UiZoom.spacing(new VBox(header, scroll), 4);
         box.getStyleClass().add("diff-result-box");
         UiZoom.padding(box, 6, 8, 8, 8);
@@ -1594,7 +1615,7 @@ public final class DiffViewerPane implements TabContent {
             if (Boolean.TRUE.equals(applied)) {
                 resultBaselineText = text;
                 String current = resultArea == null ? text : resultArea.getText();
-                resultDirty = !java.util.Objects.equals(current, text);
+                resultDirty = !Objects.equals(current, text);
                 unappliedUndoDepth++;
                 unsavedApplies = true;
                 resultDiffDelay.stop();
@@ -1613,11 +1634,10 @@ public final class DiffViewerPane implements TabContent {
         if (!resultEditing || resultArea == null) {
             return;
         }
-        if (java.util.Objects.equals(resultArea.getText(), resultBaselineText)) {
+        if (Objects.equals(resultArea.getText(), resultBaselineText)) {
             return; // nothing would be lost
         }
-        javafx.stage.Window owner =
-                root.getScene() == null ? null : root.getScene().getWindow();
+        Window owner = root.getScene() == null ? null : root.getScene().getWindow();
         if (!Confirm.ask(owner, resetResultQuestion())) {
             return;
         }
@@ -1708,7 +1728,7 @@ public final class DiffViewerPane implements TabContent {
 
     private void buildSideBySide() {
         // The rows shown and the panes' texts were worked out where the model was made (PERF-01): only put in here.
-        com.editora.diff.DiffLayout.Side layout = layouts().side(collapseContext);
+        DiffLayout.Side layout = layouts().side(collapseContext);
         List<Row> rows = layout.rows();
         sideSourceRows = layout.sourceStarts();
         leftArea = readOnlyArea("diff-left");
@@ -1747,21 +1767,21 @@ public final class DiffViewerPane implements TabContent {
         syncScroll(leftArea, rightArea);
         syncScroll(rightArea, leftArea);
 
-        var leftScroll = new org.fxmisc.flowless.VirtualizedScrollPane<>(leftArea);
-        var rightScroll = new org.fxmisc.flowless.VirtualizedScrollPane<>(rightArea);
+        var leftScroll = new VirtualizedScrollPane<>(leftArea);
+        var rightScroll = new VirtualizedScrollPane<>(rightArea);
         installScrollLeader(leftArea, leftScroll);
         installScrollLeader(rightArea, rightScroll);
         Label leftHeader = paneHeader(headerLeft);
         Label rightHeader = paneHeader(headerRight);
-        javafx.scene.layout.VBox leftBox = new javafx.scene.layout.VBox(leftHeader, leftScroll);
-        javafx.scene.layout.VBox rightBox = new javafx.scene.layout.VBox(rightHeader, rightScroll);
+        VBox leftBox = new VBox(leftHeader, leftScroll);
+        VBox rightBox = new VBox(rightHeader, rightScroll);
         // Reserve a narrow center track without changing SplitPane behavior. The transparent overlay below
         // paints through this gap and slightly into each side, producing JetBrains-style hunk ribbons.
         UiZoom.padding(leftBox, 0, 14, 0, 0);
         UiZoom.padding(rightBox, 0, 0, 0, 14);
-        javafx.scene.layout.VBox.setVgrow(leftScroll, Priority.ALWAYS);
-        javafx.scene.layout.VBox.setVgrow(rightScroll, Priority.ALWAYS);
-        javafx.scene.control.SplitPane split = new javafx.scene.control.SplitPane(leftBox, rightBox);
+        VBox.setVgrow(leftScroll, Priority.ALWAYS);
+        VBox.setVgrow(rightScroll, Priority.ALWAYS);
+        SplitPane split = new SplitPane(leftBox, rightBox);
         split.setDividerPositions(0.5);
         sideSplit = split;
         StackPane layered = new StackPane(split);
@@ -1929,11 +1949,11 @@ public final class DiffViewerPane implements TabContent {
             double opacity = selected ? 0.52 : 0.30;
             // The theme's green for added lines and its accent for changed ones, through probes; removed lines are
             // the neutral, as the diff's rows and the gutter draw them: red is for errors (ICON-18, Pauta 6.2.0).
-            com.editora.editor.ThemeProbes theme = probes;
+            ThemeProbes theme = probes;
             Color base = switch (kind) {
-                case ADDED -> theme == null ? NEUTRAL : theme.get(com.editora.editor.ThemeProbes.GREEN, NEUTRAL);
+                case ADDED -> theme == null ? NEUTRAL : theme.get(ThemeProbes.GREEN, NEUTRAL);
                 case REMOVED -> NEUTRAL;
-                case MODIFIED -> theme == null ? NEUTRAL : theme.get(com.editora.editor.ThemeProbes.ACCENT_FG, NEUTRAL);
+                case MODIFIED -> theme == null ? NEUTRAL : theme.get(ThemeProbes.ACCENT_FG, NEUTRAL);
             };
             return Color.color(base.getRed(), base.getGreen(), base.getBlue(), opacity);
         }
@@ -1943,12 +1963,8 @@ public final class DiffViewerPane implements TabContent {
         /** The theme's colours, once the canvas's container hosts their probes. */
         private com.editora.editor.@Nullable ThemeProbes probes;
 
-        void readThemeFrom(javafx.collections.ObservableList<javafx.scene.Node> host) {
-            probes = new com.editora.editor.ThemeProbes(
-                    host,
-                    this::requestDraw,
-                    com.editora.editor.ThemeProbes.GREEN,
-                    com.editora.editor.ThemeProbes.ACCENT_FG);
+        void readThemeFrom(ObservableList<Node> host) {
+            probes = new ThemeProbes(host, this::requestDraw, ThemeProbes.GREEN, ThemeProbes.ACCENT_FG);
         }
 
         private record VisibleBand(double top, double bottom) {}
@@ -1967,12 +1983,12 @@ public final class DiffViewerPane implements TabContent {
             int offset = -1;
             try {
                 offset = area.hit(e.getX(), e.getY()).getInsertionIndex();
-                clicked = area.offsetToPosition(offset, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+                clicked = area.offsetToPosition(offset, TwoDimensional.Bias.Forward)
                         .getMajor();
             } catch (RuntimeException ignored) {
                 clicked = area.getCurrentParagraph();
             }
-            javafx.scene.control.IndexRange selection = area.getSelection();
+            IndexRange selection = area.getSelection();
             if (offset >= 0 && (offset < selection.getStart() || offset > selection.getEnd())) {
                 area.moveTo(offset); // a right-click outside the selection puts the caret there
             }
@@ -2085,11 +2101,11 @@ public final class DiffViewerPane implements TabContent {
             return null;
         }
         List<Row> rows = model.rows();
-        List<Row> block = new java.util.ArrayList<>();
-        for (int i = start; i < rows.size() && rows.get(i).type() != com.editora.diff.DiffModels.RowType.EQUAL; i++) {
+        List<Row> block = new ArrayList<>();
+        for (int i = start; i < rows.size() && rows.get(i).type() != DiffModels.RowType.EQUAL; i++) {
             block.add(rows.get(i));
         }
-        return com.editora.review.AgentPromptBlocks.change(leftName, rightName, block);
+        return AgentPromptBlocks.change(leftName, rightName, block);
     }
 
     private int changeBlockIndexContaining(int row) {
@@ -2103,10 +2119,7 @@ public final class DiffViewerPane implements TabContent {
     }
 
     private void performGitAction(GitHunkAction action, int row, boolean lineOnly) {
-        if (row < 0
-                || resultEditing
-                || !mutationAllowed
-                || model.quality() == com.editora.diff.DiffModels.Quality.METADATA_ONLY) {
+        if (row < 0 || resultEditing || !mutationAllowed || model.quality() == DiffModels.Quality.METADATA_ONLY) {
             return;
         }
         int start = lineOnly ? row : model.changeBlockStarts().get(changeBlockIndexContaining(row));
@@ -2122,7 +2135,7 @@ public final class DiffViewerPane implements TabContent {
         // own bytes or drop the entry; otherwise the end of the result follows the side supplying its last
         // line. Revert edits the local file and keeps the documented local-apply rule.
         boolean indexAction = action == GitHunkAction.STAGE || action == GitHunkAction.UNSTAGE;
-        boolean wholeFile = indexAction && com.editora.diff.HunkText.coversEveryChange(model.rows(), start, end);
+        boolean wholeFile = indexAction && HunkText.coversEveryChange(model.rows(), start, end);
         if (action == GitHunkAction.OPEN || wholeFile) {
             gitAction(
                     action,
@@ -2139,8 +2152,7 @@ public final class DiffViewerPane implements TabContent {
         boolean target = leftTarget;
         applyWorkedOut( // the side's text parsed and the hunk applied off the FX thread (PERF-01)
                 () -> indexAction
-                        ? com.editora.diff.HunkText.apply(
-                                rows, start, end, !target, DiffText.parse(before), DiffText.parse(other))
+                        ? HunkText.apply(rows, start, end, !target, DiffText.parse(before), DiffText.parse(other))
                         : appliedText(rows, !target, before, start, end),
                 after -> gitAction(action, row, start, end, target, false, before, after));
     }
@@ -2181,9 +2193,9 @@ public final class DiffViewerPane implements TabContent {
                 text.append('+').append(r.right()).append('\n');
             }
         }
-        javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+        ClipboardContent content = new ClipboardContent();
         content.putString(text.toString());
-        javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+        Clipboard.getSystemClipboard().setContent(content);
     }
 
     /** {@link com.editora.perf.BlockingSites} name of a view laid out here because its kept layouts were dropped. */
@@ -2211,8 +2223,8 @@ public final class DiffViewerPane implements TabContent {
         layingOut = true;
         DiffModel m = model;
         boolean collapse = collapseContext;
-        com.editora.diff.DiffLayout.Layouts l = layouts();
-        com.editora.perf.OffFx.then(
+        DiffLayout.Layouts l = layouts();
+        OffFx.then(
                 LAYOUT_SITE,
                 () -> {
                     if (unifiedView) {
@@ -2245,10 +2257,10 @@ public final class DiffViewerPane implements TabContent {
     }
 
     /** The layouts of the model shown: worked out where it was made, or (a model made elsewhere) as asked for. */
-    private com.editora.diff.DiffLayout.Layouts layouts() {
-        com.editora.diff.DiffLayout.Layouts l = layouts;
+    private DiffLayout.Layouts layouts() {
+        DiffLayout.Layouts l = layouts;
         if (l == null || layoutsModel != model) {
-            l = com.editora.diff.DiffLayout.of(model, n -> tr("diff.unchangedLines", n));
+            l = DiffLayout.of(model, n -> tr("diff.unchangedLines", n));
             layouts = l;
             layoutsModel = model;
         }
@@ -2295,13 +2307,13 @@ public final class DiffViewerPane implements TabContent {
      * included — or it gaining focus, which is where key scrolling goes.
      */
     private void installScrollLeader(CodeArea area, Node scrollPane) {
-        area.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, e -> {
+        area.addEventFilter(ScrollEvent.SCROLL, e -> {
             scrollLeader = area;
             if (!area.isFocused()) {
                 area.requestFocus();
             }
         });
-        scrollPane.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> scrollLeader = area);
+        scrollPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> scrollLeader = area);
         area.focusedProperty().addListener((o, was, focused) -> {
             if (focused) {
                 scrollLeader = area;
@@ -2347,7 +2359,7 @@ public final class DiffViewerPane implements TabContent {
 
     private void buildUnified() {
         // Worked out where the model was made (PERF-01): only put in here.
-        com.editora.diff.DiffLayout.Unified layout = layouts().unified(collapseContext);
+        DiffLayout.Unified layout = layouts().unified(collapseContext);
         List<UnifiedRow> rows = layout.rows();
         unifiedSourceRows = layout.sourceStarts();
         unifiedArea = readOnlyArea("diff-unified");
@@ -2359,15 +2371,15 @@ public final class DiffViewerPane implements TabContent {
         for (int i = 0; i < rows.size(); i++) {
             if (layout.collapsed()[i]) {
                 unifiedArea.setParagraphStyle(i, List.of("diff-collapsed"));
-            } else if (rows.get(i).type() == com.editora.diff.DiffModels.UnifiedType.ADD) {
+            } else if (rows.get(i).type() == DiffModels.UnifiedType.ADD) {
                 unifiedArea.setParagraphStyle(i, List.of("diff-added"));
-            } else if (rows.get(i).type() == com.editora.diff.DiffModels.UnifiedType.REMOVE) {
+            } else if (rows.get(i).type() == DiffModels.UnifiedType.REMOVE) {
                 unifiedArea.setParagraphStyle(i, List.of("diff-removed"));
             }
         }
         installUnifiedGutter(unifiedArea, nos, signs);
         installTextMenu(unifiedArea);
-        unifiedNode = new org.fxmisc.flowless.VirtualizedScrollPane<>(unifiedArea);
+        unifiedNode = new VirtualizedScrollPane<>(unifiedArea);
     }
 
     /**
@@ -2521,14 +2533,12 @@ public final class DiffViewerPane implements TabContent {
             return null;
         }
         int[] nos = area == rightArea ? rightLineNos : leftLineNos;
-        int from = area.offsetToPosition(
-                        area.getSelection().getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+        int from = area.offsetToPosition(area.getSelection().getStart(), TwoDimensional.Bias.Forward)
                 .getMajor();
         int end = area.getSelection().getLength() == 0
                 ? area.getSelection().getEnd()
                 : Math.max(area.getSelection().getStart(), area.getSelection().getEnd() - 1);
-        int to = area.offsetToPosition(end, org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
-                .getMajor();
+        int to = area.offsetToPosition(end, TwoDimensional.Bias.Backward).getMajor();
         int[] lines = sourceLines(nos, from, to);
         return lines == null ? null : new int[] {area == leftArea ? 1 : 0, lines[0] + 1, lines[1] + 1};
     }
@@ -2556,11 +2566,11 @@ public final class DiffViewerPane implements TabContent {
         try {
             area.showParagraphInViewport(row);
             area.layout();
-            javafx.geometry.Bounds b = area.getParagraphBoundsOnScreen(row).orElse(null);
+            Bounds b = area.getParagraphBoundsOnScreen(row).orElse(null);
             if (b == null) {
                 return null;
             }
-            javafx.geometry.Bounds s = area.localToScene(area.screenToLocal(b));
+            Bounds s = area.localToScene(area.screenToLocal(b));
             return new double[] {s.getMinX() + 48, s.getMaxY(), s.getMinY()};
         } catch (RuntimeException notLaidOut) {
             return null;
@@ -2593,14 +2603,12 @@ public final class DiffViewerPane implements TabContent {
             return null;
         }
         int[] nos = area == rightArea ? rightLineNos : leftLineNos;
-        int from = area.offsetToPosition(
-                        area.getSelection().getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+        int from = area.offsetToPosition(area.getSelection().getStart(), TwoDimensional.Bias.Forward)
                 .getMajor();
         int end = area.getSelection().getLength() == 0
                 ? area.getSelection().getEnd()
                 : Math.max(area.getSelection().getStart(), area.getSelection().getEnd() - 1);
-        int to = area.offsetToPosition(end, org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
-                .getMajor();
+        int to = area.offsetToPosition(end, TwoDimensional.Bias.Backward).getMajor();
         return sourceLines(nos, from, to);
     }
 
@@ -2771,8 +2779,7 @@ public final class DiffViewerPane implements TabContent {
      *  this replaces the whole local file at once, it asks for confirmation first. */
     private void applyAll() {
         String otherText = editableSide == EditableSide.RIGHT ? leftText : rightText;
-        javafx.stage.Window owner =
-                root.getScene() == null ? null : root.getScene().getWindow();
+        Window owner = root.getScene() == null ? null : root.getScene().getWindow();
         if (Confirm.ask(owner, applyAllQuestion())) {
             deliverApply(otherText);
         }
@@ -2895,12 +2902,9 @@ public final class DiffViewerPane implements TabContent {
         if (model.finalNewlineDiffers()) {
             text += "  ·  " + tr("diff.finalNewlineDiffers");
         }
-        if (model.quality() != com.editora.diff.DiffModels.Quality.FULL) {
+        if (model.quality() != DiffModels.Quality.FULL) {
             text += "  ·  "
-                    + tr(
-                            model.quality() == com.editora.diff.DiffModels.Quality.LINE_ONLY
-                                    ? "diff.simplified"
-                                    : "diff.metadataOnly");
+                    + tr(model.quality() == DiffModels.Quality.LINE_ONLY ? "diff.simplified" : "diff.metadataOnly");
         }
         summary.setText(text);
         updateChangeNav();

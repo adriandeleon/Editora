@@ -12,14 +12,20 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -192,7 +198,7 @@ public final class RecoveryStore implements AutoCloseable {
                 + "-"
                 + ProcessHandle.current().pid()
                 + "-"
-                + Long.toString(java.util.concurrent.ThreadLocalRandom.current().nextLong() & Long.MAX_VALUE, 36);
+                + Long.toString(ThreadLocalRandom.current().nextLong() & Long.MAX_VALUE, 36);
     }
 
     /**
@@ -202,8 +208,8 @@ public final class RecoveryStore implements AutoCloseable {
      * 128-bit random already give.
      */
     public static String newBufferId() {
-        var r = java.util.concurrent.ThreadLocalRandom.current();
-        return new java.util.UUID(r.nextLong(), r.nextLong()).toString();
+        var r = ThreadLocalRandom.current();
+        return new UUID(r.nextLong(), r.nextLong()).toString();
     }
 
     private static String fileName(String bufferId) {
@@ -312,7 +318,7 @@ public final class RecoveryStore implements AutoCloseable {
         if (record.untitled()) {
             return DiskState.NO_FILE;
         }
-        if (com.editora.vfs.Vfs.isRemoteUri(record.path())) {
+        if (Vfs.isRemoteUri(record.path())) {
             return DiskState.REMOTE;
         }
         if (record.baseModifiedMillis() < 0) {
@@ -332,9 +338,8 @@ public final class RecoveryStore implements AutoCloseable {
                 // The bytes decide when they were recorded: a file that was only touched, or rewritten with
                 // the same content (a build step, a checkout), is not a change — and one rewritten at the
                 // same size within the clock's resolution is.
-                byte[] digest =
-                        java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file));
-                return java.util.HexFormat.of().formatHex(digest).equals(record.baseFingerprint())
+                byte[] digest = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file));
+                return HexFormat.of().formatHex(digest).equals(record.baseFingerprint())
                         ? DiskState.UNCHANGED
                         : DiskState.CHANGED;
             }
@@ -342,7 +347,7 @@ public final class RecoveryStore implements AutoCloseable {
                 return DiskState.UNCHANGED;
             }
             return DiskState.CHANGED;
-        } catch (IOException | RuntimeException | java.security.NoSuchAlgorithmException e) {
+        } catch (IOException | RuntimeException | NoSuchAlgorithmException e) {
             return DiskState.UNKNOWN;
         }
     }

@@ -1,14 +1,21 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+
+import javafx.animation.PauseTransition;
 
 import com.editora.config.Settings;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.ElixirLaunch;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.BlockingSites;
 import com.editora.run.ElixirRun;
 import org.jspecify.annotations.Nullable;
 
@@ -42,7 +49,7 @@ final class ElixirDebugLaunch {
     static @Nullable String read(Path file) {
         try {
             return Files.readString(file);
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }
@@ -77,7 +84,7 @@ final class ElixirDebugLaunch {
         d.planOffFx(
                 "debug-elixir-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("ElixirRun.plan");
+                    BlockingSites.enter("ElixirRun.plan");
                     return ElixirRun.plan(file, text, args, line, top, Files::isRegularFile, ElixirDebugLaunch::read);
                 },
                 a -> {
@@ -136,7 +143,7 @@ final class ElixirDebugLaunch {
                 System.nanoTime() + SERVER_START_WAIT.toNanos(),
                 System::nanoTime,
                 again -> {
-                    javafx.animation.PauseTransition pause = new javafx.animation.PauseTransition(SERVER_START_POLL);
+                    PauseTransition pause = new PauseTransition(SERVER_START_POLL);
                     pause.setOnFinished(e -> again.run());
                     pause.play();
                 },
@@ -149,10 +156,10 @@ final class ElixirDebugLaunch {
      * so once ({@code waiting}) and asks again through {@code later}. Pure apart from what it is given.
      */
     static void whenStarted(
-            java.util.function.BooleanSupplier starting,
+            BooleanSupplier starting,
             long deadline,
-            java.util.function.LongSupplier now,
-            java.util.function.Consumer<Runnable> later,
+            LongSupplier now,
+            Consumer<Runnable> later,
             Runnable waiting,
             Runnable start) {
         if (!starting.getAsBoolean() || now.getAsLong() - deadline >= 0) {

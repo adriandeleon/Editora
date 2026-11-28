@@ -1,6 +1,8 @@
 package com.editora.editor;
 
 import com.editora.editops.LineEndings;
+import com.editora.editorconfig.EditorConfigCharset;
+import com.editora.editorconfig.EditorConfigProperties;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -22,8 +24,7 @@ final class BufferFileFormat {
     /** The declared charset could not decode the file, so {@link EditorBuffer#detectedCharset} is a lossless stand-in. */
     private boolean charsetAssumed;
 
-    private com.editora.editorconfig.EditorConfigProperties editorConfigProps =
-            com.editora.editorconfig.EditorConfigProperties.EMPTY;
+    private EditorConfigProperties editorConfigProps = EditorConfigProperties.EMPTY;
     /**
      * Chooses the line ending the next save writes, and marks the buffer unsaved when that changes it. The
      * document always holds bare {@code \n} (RichTextFX splits paragraphs on any terminator), so there is
@@ -66,7 +67,7 @@ final class BufferFileFormat {
     }
     /** {@code assumed}: a lossless stand-in for a file its declared charset could not decode. */
     void setDetectedCharset(String charset, boolean assumed) {
-        b.detectedCharset = charset == null ? com.editora.editorconfig.EditorConfigCharset.UTF_8 : charset;
+        b.detectedCharset = charset == null ? EditorConfigCharset.UTF_8 : charset;
         this.charsetAssumed = assumed;
     }
     /** The charset the file has on disk: the one it was decoded with, or the one a save last wrote. */
@@ -111,11 +112,11 @@ final class BufferFileFormat {
         b.dirty.set(b.dirtyState.differsFromSaved());
     }
 
-    void setEditorConfigProps(com.editora.editorconfig.EditorConfigProperties props) {
-        this.editorConfigProps = props == null ? com.editora.editorconfig.EditorConfigProperties.EMPTY : props;
+    void setEditorConfigProps(EditorConfigProperties props) {
+        this.editorConfigProps = props == null ? EditorConfigProperties.EMPTY : props;
     }
 
-    com.editora.editorconfig.EditorConfigProperties getEditorConfigProps() {
+    EditorConfigProperties getEditorConfigProps() {
         return editorConfigProps;
     }
 }

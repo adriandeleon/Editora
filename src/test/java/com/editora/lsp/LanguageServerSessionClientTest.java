@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import org.eclipse.lsp4j.ApplyWorkspaceEditParams;
+import org.eclipse.lsp4j.CallHierarchyItem;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CodeLens;
 import org.eclipse.lsp4j.CodeLensOptions;
@@ -29,11 +30,15 @@ import org.eclipse.lsp4j.Registration;
 import org.eclipse.lsp4j.RegistrationParams;
 import org.eclipse.lsp4j.SaveOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.ShowMessageRequestParams;
+import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.TextDocumentSyncKind;
 import org.eclipse.lsp4j.TextDocumentSyncOptions;
+import org.eclipse.lsp4j.TypeHierarchyItem;
 import org.eclipse.lsp4j.Unregistration;
 import org.eclipse.lsp4j.UnregistrationParams;
 import org.eclipse.lsp4j.WorkDoneProgressBegin;
+import org.eclipse.lsp4j.WorkDoneProgressCreateParams;
 import org.eclipse.lsp4j.WorkDoneProgressEnd;
 import org.eclipse.lsp4j.WorkDoneProgressReport;
 import org.eclipse.lsp4j.WorkspaceEdit;
@@ -101,15 +106,10 @@ class LanguageServerSessionClientTest {
         assertEquals(List.of(), s.inlayHint(URI, range(0, 0, 1)).get());
         assertEquals(List.of(), s.codeLens(URI, 0, 10).get());
         assertEquals(List.of(), s.prepareCallHierarchy(URI, ORIGIN).get());
-        assertEquals(
-                List.of(),
-                s.incomingCalls(new org.eclipse.lsp4j.CallHierarchyItem()).get());
-        assertEquals(
-                List.of(),
-                s.outgoingCalls(new org.eclipse.lsp4j.CallHierarchyItem()).get());
+        assertEquals(List.of(), s.incomingCalls(new CallHierarchyItem()).get());
+        assertEquals(List.of(), s.outgoingCalls(new CallHierarchyItem()).get());
         assertEquals(List.of(), s.prepareTypeHierarchy(URI, ORIGIN).get());
-        var type = new org.eclipse.lsp4j.TypeHierarchyItem(
-                "T", org.eclipse.lsp4j.SymbolKind.Class, URI, range(0, 0, 1), range(0, 0, 1));
+        var type = new TypeHierarchyItem("T", SymbolKind.Class, URI, range(0, 0, 1), range(0, 0, 1));
         assertEquals(List.of(), s.supertypes(type).get());
         assertEquals(List.of(), s.subtypes(type).get());
         assertEquals(List.of(), s.completion(URI, ORIGIN).get().getLeft());
@@ -202,8 +202,7 @@ class LanguageServerSessionClientTest {
         s.notifyProgress(new ProgressParams(Either.forLeft("t"), Either.forLeft(end)));
         s.notifyProgress(new ProgressParams(Either.forLeft("t"), Either.forRight("a partial result, not progress")));
         s.notifyProgress(null);
-        assertNull(s.createProgress(new org.eclipse.lsp4j.WorkDoneProgressCreateParams())
-                .join());
+        assertNull(s.createProgress(new WorkDoneProgressCreateParams()).join());
 
         assertEquals(List.of("Progress:Indexing — demo (40%)", "ProgressReport:null", "ProgressEnd:done"), statuses);
     }
@@ -319,8 +318,7 @@ class LanguageServerSessionClientTest {
 
         s.showMessage(new MessageParams(MessageType.Warning, "Low memory"));
         s.logMessage(new MessageParams(MessageType.Log, "not for the user"));
-        assertNull(s.showMessageRequest(new org.eclipse.lsp4j.ShowMessageRequestParams())
-                .join());
+        assertNull(s.showMessageRequest(new ShowMessageRequestParams()).join());
 
         assertEquals(
                 List.of(

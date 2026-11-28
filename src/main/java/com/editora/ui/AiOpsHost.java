@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
@@ -24,7 +25,7 @@ final class AiOpsHost implements AiCoordinator.Ops {
     }
 
     @Override
-    public void stagedDiff(Path root, java.util.function.Consumer<String> onResult) {
+    public void stagedDiff(Path root, Consumer<String> onResult) {
         mc.git.service().stagedDiff(root, onResult);
     }
 

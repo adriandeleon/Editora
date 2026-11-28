@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
@@ -132,7 +134,7 @@ class SessionRestoreDeferralFxTest {
     }
 
     /** Polls {@code condition} on the FX thread until it holds, or ~5 s elapse. */
-    private static boolean waitUntil(java.util.function.BooleanSupplier condition) throws Exception {
+    private static boolean waitUntil(BooleanSupplier condition) throws Exception {
         return Await.holdsWithin(() -> onFx(condition::getAsBoolean), Duration.ofSeconds(5));
     }
 
@@ -154,7 +156,7 @@ class SessionRestoreDeferralFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

@@ -1,6 +1,13 @@
 package com.editora.editor;
 
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Labeled;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
+
 import com.editora.editor.markdown.MarkdownPreview;
+import com.editora.editor.markdown.PreviewBlocks;
 
 /** What tests in other packages may ask of this package's test helpers. */
 public final class EditorFxBridge {
@@ -12,23 +19,23 @@ public final class EditorFxBridge {
     public static String previewText(EditorBuffer buffer) {
         MarkdownPreview preview = EditorFx.field(EditorFx.field(buffer, "previewPanes"), "markdownPreview");
         StringBuilder sb = new StringBuilder();
-        for (javafx.scene.Node block : com.editora.editor.markdown.PreviewBlocks.all(preview)) {
+        for (Node block : PreviewBlocks.all(preview)) {
             collect(block, sb);
         }
         return sb.toString();
     }
 
-    private static void collect(javafx.scene.Node node, StringBuilder sb) {
-        if (node instanceof javafx.scene.text.Text t) {
+    private static void collect(Node node, StringBuilder sb) {
+        if (node instanceof Text t) {
             sb.append(t.getText());
-        } else if (node instanceof javafx.scene.control.Labeled l && l.getText() != null) {
+        } else if (node instanceof Labeled l && l.getText() != null) {
             sb.append(l.getText());
         }
-        if (node instanceof javafx.scene.Parent p) {
-            for (javafx.scene.Node c : p.getChildrenUnmodifiable()) {
+        if (node instanceof Parent p) {
+            for (Node c : p.getChildrenUnmodifiable()) {
                 collect(c, sb);
             }
-            if (node instanceof javafx.scene.text.TextFlow) {
+            if (node instanceof TextFlow) {
                 sb.append('\n');
             }
         }

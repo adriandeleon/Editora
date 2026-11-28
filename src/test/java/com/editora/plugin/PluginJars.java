@@ -1,11 +1,14 @@
 package com.editora.plugin;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +39,7 @@ public final class PluginJars {
                     out.toString(),
                     "-proc:none",
                     "-classpath",
-                    editoraClasses() + java.io.File.pathSeparator + work.resolve("lib-classes")));
+                    editoraClasses() + File.pathSeparator + work.resolve("lib-classes")));
             for (Map.Entry<String, String> e : sources.entrySet()) {
                 Path file = src.resolve(e.getKey().replace('.', '/') + ".java");
                 Files.createDirectories(file.getParent());
@@ -103,7 +106,7 @@ public final class PluginJars {
                             .getLocation()
                             .toURI())
                     .toString();
-        } catch (java.net.URISyntaxException e) {
+        } catch (URISyntaxException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -116,7 +119,7 @@ public final class PluginJars {
                     Files.createDirectories(t);
                 } else {
                     Files.createDirectories(t.getParent());
-                    Files.copy(p, t, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    Files.copy(p, t, StandardCopyOption.REPLACE_EXISTING);
                 }
             }
         }

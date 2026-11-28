@@ -48,7 +48,7 @@ class MessageLogTest {
         assertEquals("m50", entries.get(entries.size() - 1).text());
     }
 
-    /** A message said again at once is one entry and one unread error: the start refusal counted 2 (eighth review DQ3). */
+    /** A message said again at once is one entry and one unread error: the start refusal counted 2. */
     @Test
     void anImmediateRepeatIsOneEntry() {
         MessageLog log = new MessageLog();

@@ -1,11 +1,14 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+
+import javafx.scene.control.Button;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
@@ -27,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Folder trust for the lemminx servers (XML/pom review 2): an untrusted pom never reaches lemminx-maven, which would
+ * Folder trust for the lemminx servers: an untrusted pom never reaches lemminx-maven, which would
  * resolve and load what it names (E1, D11); its tab offers Trust Folder, and trusting moves it there. A blocked schema
  * download in an XML-only folder offers the same (C6).
  */
@@ -118,10 +121,10 @@ class XmlFolderTrustFxTest {
             trust = FxTestSupport.field(coordinator, "xmlTrust"); // the window's own: its notices' button
         });
         // The project is already applied: the first sync would otherwise re-configure and re-probe every server.
-        java.lang.reflect.Field applied = LspCoordinator.class.getDeclaredField("appliedProjectRoot");
+        Field applied = LspCoordinator.class.getDeclaredField("appliedProjectRoot");
         applied.setAccessible(true);
         applied.set(coordinator, project);
-        java.lang.reflect.Field overrides = LspCoordinator.class.getDeclaredField("appliedProjectOverrides");
+        Field overrides = LspCoordinator.class.getDeclaredField("appliedProjectOverrides");
         overrides.setAccessible(true);
         overrides.set(
                 coordinator,
@@ -265,12 +268,12 @@ class XmlFolderTrustFxTest {
         trust.confirmer = (owner, root) -> asked.add(root);
         List<String> told = new ArrayList<>();
         trust.broadcast = () -> told.add("broadcast");
-        javafx.scene.control.Button action = FxTestSupport.callOnFx(() -> {
+        Button action = FxTestSupport.callOnFx(() -> {
             Object bar = FxTestSupport.field(FxTestSupport.field(pom, "banners"), "fileNotice");
-            return (javafx.scene.control.Button) FxTestSupport.field(bar, "action");
+            return (Button) FxTestSupport.field(bar, "action");
         });
         FxTestSupport.runOnFx(action::fire);
-        // The button is the decision: no second question (r/JavaFX dry run, 2026-11-27). Its link asks it.
+        // The button is the decision: no second question. Its link asks it.
         assertEquals(List.of(), asked);
         assertEquals(List.of("broadcast"), told);
         assertTrue(config.getTrustStore().isTrusted(project));
@@ -279,10 +282,10 @@ class XmlFolderTrustFxTest {
     @Test
     void thePromptSaysWhatTrustAllowsAndCancelIsItsDefault() throws Exception {
         TrustPrompts.Prompt prompt = FxTestSupport.callOnFx(() -> TrustPrompts.folder(null, project));
-        javafx.scene.control.Button cancel = FxTestSupport.callOnFx(() -> (javafx.scene.control.Button)
-                prompt.alert().getDialogPane().lookupButton(Dialogs.cancelOf(prompt.alert())));
-        javafx.scene.control.Button accept = FxTestSupport.callOnFx(() ->
-                (javafx.scene.control.Button) prompt.alert().getDialogPane().lookupButton(prompt.trust()));
+        Button cancel = FxTestSupport.callOnFx(
+                () -> (Button) prompt.alert().getDialogPane().lookupButton(Dialogs.cancelOf(prompt.alert())));
+        Button accept = FxTestSupport.callOnFx(
+                () -> (Button) prompt.alert().getDialogPane().lookupButton(prompt.trust()));
         assertTrue(cancel.isDefaultButton());
         assertFalse(accept.isDefaultButton(), "a stray Enter never trusts a folder");
         String body = prompt.alert().getContentText();
@@ -299,7 +302,7 @@ class XmlFolderTrustFxTest {
         assertEquals(p, XmlFolderTrust.trustTarget(p, p.resolve("a/pom.xml"), p.resolve("a"), loose));
         assertEquals(
                 Path.of("/x/lib"), XmlFolderTrust.trustTarget(p, Path.of("/x/lib/pom.xml"), Path.of("/x/lib"), loose));
-        // a file outside the project never stands for the project (XML/pom review 3, A24/C23)
+        // a file outside the project never stands for the project
         assertNull(XmlFolderTrust.trustTarget(p, Path.of("/x/a.xml"), loose, loose));
         assertNull(XmlFolderTrust.trustTarget(p, Path.of("/x/a.java"), null, loose));
         assertEquals(p, XmlFolderTrust.trustTarget(p, null, null, loose), "no file: the project");

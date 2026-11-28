@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 import com.editora.crypto.GpgKey;
@@ -65,8 +68,7 @@ class RecipientPickerTest {
         assertEquals(tr("encryption.key.revoked"), RecipientPicker.unusableText(GONE));
         assertEquals(
                 tr("encryption.key.expired"), RecipientPicker.unusableText(key("1".repeat(40), "x", 'e', "E", false)));
-        String day = java.time.LocalDate.ofInstant(
-                        java.time.Instant.ofEpochSecond(1_000_000_000L), java.time.ZoneId.systemDefault())
+        String day = LocalDate.ofInstant(Instant.ofEpochSecond(1_000_000_000L), ZoneId.systemDefault())
                 .toString();
         assertEquals(
                 tr("encryption.key.expiredOn", day),

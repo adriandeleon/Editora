@@ -1,5 +1,6 @@
 package com.editora.editor.http;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
@@ -34,7 +35,7 @@ public final class HttpVariableMarks {
 
     private @Nullable BiConsumer<String, Consumer<List<MarkdownLint.Diagnostic>>> validator;
     /** The language checks (HTML markup, JSON Lines) and when each applies; the first that applies runs. */
-    private final List<MarkupCheck> markup = new java.util.ArrayList<>();
+    private final List<MarkupCheck> markup = new ArrayList<>();
 
     private boolean enabled;
     /** Bumped on every request and on/off switch: a result for an older one is dropped. */

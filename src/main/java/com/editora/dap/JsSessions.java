@@ -1,15 +1,30 @@
 package com.editora.dap;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import com.editora.process.BusyExecutable;
+import com.editora.process.ExecSpec;
+import com.editora.process.ExecTargets;
+import com.editora.process.PortForward;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
+import com.editora.run.DenoRun;
+import com.editora.run.NodeRunPlan;
+import com.editora.run.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -65,7 +80,7 @@ final class JsSessions {
                     : cwd;
             env = planned.env();
             String exe = runtime.get(0);
-            boolean node = com.editora.run.NodeRunPlan.isNodeName(exe);
+            boolean node = NodeRunPlan.isNodeName(exe);
             String version = node ? AdapterDetection.nodeVersion(exe) : null;
             adapterNode = node
                     ? adapterNodeFor(exe, version)
@@ -83,8 +98,7 @@ final class JsSessions {
                 return;
             }
         } else {
-            com.editora.run.NodeRuntimes.NodeRuntime resolved =
-                    com.editora.run.NodeRuntimes.resolveLocal(file, projectRoot, "", dap.shared.nodePath);
+            NodeRuntimes.NodeRuntime resolved = NodeRuntimes.resolveLocal(file, projectRoot, "", dap.shared.nodePath);
             String version = AdapterDetection.nodeVersion(resolved.executable());
             String problem = JsLaunch.launchProblemKey(file.getFileName().toString(), version);
             if (problem != null) {
@@ -105,19 +119,19 @@ final class JsSessions {
             runtime = JsLaunch.withNodeArgs(resolved.command(), dap.jsNodeArgs);
             program = file.toString();
             args = dap.programArgs;
-            cwd = com.editora.run.NodeRuntimes.workingDirectory(file, projectRoot);
+            cwd = NodeRuntimes.workingDirectory(file, projectRoot);
             // The workspace folder js-debug resolves ${workspaceFolder} from (source maps): the project when the
             // file is in it, else its package root.
             workspace = projectRoot != null && file.toAbsolutePath().startsWith(projectRoot.toAbsolutePath())
                     ? projectRoot
                     : cwd;
-            env = JsLaunch.colourEnvironment(System.getenv("NO_COLOR")); // as Run (review D104)
+            env = JsLaunch.colourEnvironment(System.getenv("NO_COLOR")); // as Run
         }
         int denoPort = -1;
-        if (!runtime.isEmpty() && com.editora.run.DenoRun.isDeno(runtime.get(0))) {
+        if (!runtime.isEmpty() && DenoRun.isDeno(runtime.get(0))) {
             // Deno is not started through NODE_OPTIONS: it waits on an inspector port, and js-debug attaches there.
             denoPort = DapManager.freePort();
-            runtime = com.editora.run.DenoRun.inspected(runtime, denoPort);
+            runtime = DenoRun.inspected(runtime, denoPort);
         }
         boolean clientConsole = dap.shared.programConsole;
         Map<String, Object> launch = DapManager.overlay(
@@ -134,11 +148,11 @@ final class JsSessions {
         if (denoPort > 0) {
             launch.put("attachSimplePort", denoPort);
             // js-debug gives up on the port after 10 s by default; a cold Deno (its first type load) can take longer.
-            launch.putIfAbsent("timeout", com.editora.run.DenoRun.ATTACH_TIMEOUT_MS);
+            launch.putIfAbsent("timeout", DenoRun.ATTACH_TIMEOUT_MS);
         }
         dap.jsClientConsole = clientConsole;
         // The command line that runs is printed when js-debug asks Editora to start it (startDebuggee): js-debug may
-        // run another file than the one planned — a .ts source's compiled output (review D106).
+        // run another file than the one planned — a .ts source's compiled output.
         List<String> chip = runtime;
         JsAdapter adapter = startJsAdapter(server, adapterNode, epoch);
         if (adapter == null) {
@@ -161,7 +175,7 @@ final class JsSessions {
     /**
      * The Node.js that runs js-debug for a program on {@code programNode} ({@code version}): that one when it is
      * new enough, else the Node.js setting's when that is, else the newest nvm one or {@code node} on PATH — found
-     * without the setting, so an old Node.js chosen in Settings does not stop debugging (review D101); null when
+     * without the setting, so an old Node.js chosen in Settings does not stop debugging; null when
      * none is new enough. The program still runs on its own Node.
      */
     @Nullable
@@ -181,15 +195,15 @@ final class JsSessions {
     /**
      * Starts js-debug on a port it picks itself and waits for the line announcing it ({@link #listeningPort}) —
      * as on a remote host. A guessed free port, then connect retries for about two seconds, lost to any slower
-     * start (review D15). A server that dies first is reported with what it wrote to stderr; null then.
+     * start. A server that dies first is reported with what it wrote to stderr; null then.
      */
-    private @Nullable JsAdapter startJsAdapter(Path server, String node, long epoch) throws java.io.IOException {
+    private @Nullable JsAdapter startJsAdapter(Path server, String node, long epoch) throws IOException {
         List<String> cmd = ProcessRunner.resolveExecutable(List.of(node, server.toString(), "0", "127.0.0.1"));
         ProcessBuilder pb = new ProcessBuilder(cmd);
         ProcessRunner.applyUserEnv(pb);
         Process proc = BusyExecutable.start(pb);
         AdapterStderr stderr = dap.adapterStderr(epoch, AdapterStderr.drain(proc));
-        int port = listeningPort(proc.getInputStream(), java.time.Duration.ofSeconds(20));
+        int port = listeningPort(proc.getInputStream(), Duration.ofSeconds(20));
         if (port < 0) {
             boolean ended = false;
             try {
@@ -197,7 +211,7 @@ final class JsSessions {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            com.editora.process.ProcessRegistry.killTree(proc);
+            ProcessRegistry.killTree(proc);
             dap.fail(
                     epoch,
                     tr(ended ? "debug.error.jsAdapterExited" : "debug.error.jsAdapterNoStart", node)
@@ -225,8 +239,7 @@ final class JsSessions {
     }
 
     /** Starts js-debug and sends it the request {@code body} makes; {@code restart} repeats it. */
-    void startJsRequest(
-            @Nullable Path anchor, java.util.function.Supplier<Map<String, Object>> body, Runnable restart) {
+    void startJsRequest(@Nullable Path anchor, Supplier<Map<String, Object>> body, Runnable restart) {
         if (dap.managerClosed) {
             return;
         }
@@ -311,7 +324,7 @@ final class JsSessions {
             boolean runsDebuggee,
             @Nullable List<String> runtime) {
         if (!dap.isCurrent(epoch)) {
-            com.editora.process.ProcessRegistry.killTree(proc);
+            ProcessRegistry.killTree(proc);
             if (forward != null) {
                 forward.close();
             }
@@ -392,14 +405,14 @@ final class JsSessions {
             long epoch)
             throws Exception {
         dap.jsClientConsole = false; // js-debug starts the program on the host
-        var target = com.editora.process.ExecTargets.forPath(file);
+        var target = ExecTargets.forPath(file);
         Path dir = file.getParent();
-        String configured = com.editora.process.ExecTargets.remoteTool(file, "dap.js");
-        String nodeTool = com.editora.process.ExecTargets.remoteTool(file, "node");
+        String configured = ExecTargets.remoteTool(file, "dap.js");
+        String nodeTool = ExecTargets.remoteTool(file, "node");
         String node = nodeTool == null || nodeTool.isBlank() ? spec.defaultInterpreter() : nodeTool.strip();
         ProcessRunner.Result found = ProcessRunner.run(
                 dir,
-                java.time.Duration.ofSeconds(20),
+                Duration.ofSeconds(20),
                 List.of(
                         "sh",
                         "-c",
@@ -419,33 +432,30 @@ final class JsSessions {
         if (!dap.isCurrent(epoch)) {
             return;
         }
-        // The package root as the working folder and workspace, as on this machine (review D110): a compiled
+        // The package root as the working folder and workspace, as on this machine: a compiled
         // project's source maps map, and process.cwd() is what a local Debug gets. Looked up on the host's files.
         Path projectRoot = dap.jsProjectRoot;
         Path root = projectRoot != null && projectRoot.getFileSystem() == file.getFileSystem() ? projectRoot : null;
-        Path remoteCwd = com.editora.run.NodeRuntimes.packageRoot(file, root, null, Files::isRegularFile)
-                .orElse(dir);
+        Path remoteCwd =
+                NodeRuntimes.packageRoot(file, root, null, Files::isRegularFile).orElse(dir);
         Path remoteWorkspace =
                 root != null && file.toAbsolutePath().startsWith(root.toAbsolutePath()) ? root : remoteCwd;
         // Port 0: the host picks a free one and the server prints it; 127.0.0.1, so the tunnel's end is known.
-        Process proc = target.start(com.editora.process.ExecSpec.of(
-                        List.of(node, server, "0", "127.0.0.1"),
-                        dir,
-                        java.util.Map.of(),
-                        com.editora.process.ExecSpec.Locale.USER)
-                .withLongLived(true)
-                .withDiscardedOutput(false, true));
-        int remotePort = listeningPort(proc.getInputStream(), java.time.Duration.ofSeconds(20));
+        Process proc =
+                target.start(ExecSpec.of(List.of(node, server, "0", "127.0.0.1"), dir, Map.of(), ExecSpec.Locale.USER)
+                        .withLongLived(true)
+                        .withDiscardedOutput(false, true));
+        int remotePort = listeningPort(proc.getInputStream(), Duration.ofSeconds(20));
         if (remotePort < 0) {
-            com.editora.process.ProcessRegistry.killTree(proc);
+            ProcessRegistry.killTree(proc);
             dap.fail(epoch, tr("debug.error.remoteJsNoStart", target.id()));
             return;
         }
-        com.editora.process.PortForward forward;
+        PortForward forward;
         try {
             forward = target.forwardLocal("127.0.0.1", remotePort);
-        } catch (java.io.IOException e) {
-            com.editora.process.ProcessRegistry.killTree(proc);
+        } catch (IOException e) {
+            ProcessRegistry.killTree(proc);
             throw e;
         }
         attachSocket(
@@ -472,18 +482,16 @@ final class JsSessions {
     }
 
     /** Matches the line vscode-js-debug's server prints once it listens: {@code … listening at host:port}. */
-    private static final java.util.regex.Pattern LISTENING =
-            java.util.regex.Pattern.compile("listening at .*:(\\d+)\\s*$");
+    private static final Pattern LISTENING = Pattern.compile("listening at .*:(\\d+)\\s*$");
 
     /**
      * The port an adapter announces on {@code out} ({@link #LISTENING}), or -1 when it ends or says nothing
      * in {@code timeout}. Whatever it prints afterwards is read and dropped, so its channel never fills.
      */
-    static int listeningPort(java.io.InputStream out, java.time.Duration timeout) {
+    static int listeningPort(InputStream out, Duration timeout) {
         CompletableFuture<Integer> port = new CompletableFuture<>();
         Thread.ofVirtual().name("dap-adapter-stdout").start(() -> {
-            try (var reader = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(out, java.nio.charset.StandardCharsets.UTF_8))) {
+            try (var reader = new BufferedReader(new InputStreamReader(out, StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     var m = LISTENING.matcher(line);
@@ -491,7 +499,7 @@ final class JsSessions {
                         port.complete(Integer.parseInt(m.group(1)));
                     }
                 }
-            } catch (java.io.IOException | RuntimeException ended) {
+            } catch (IOException | RuntimeException ended) {
                 // the adapter is gone
             } finally {
                 port.complete(-1);

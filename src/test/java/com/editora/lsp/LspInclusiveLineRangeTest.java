@@ -1,5 +1,7 @@
 package com.editora.lsp;
 
+import java.util.Arrays;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,7 +75,7 @@ class LspInclusiveLineRangeTest {
         for (int[] in : inputs) {
             for (int[] doc : docs) {
                 var r = LspInlineHints.inclusiveLineRange(in[0], in[1], doc[0], doc[1]);
-                String at = java.util.Arrays.toString(in) + " in " + java.util.Arrays.toString(doc) + " → " + r;
+                String at = Arrays.toString(in) + " in " + Arrays.toString(doc) + " → " + r;
                 int lastLine = Math.max(0, doc[0] - 1);
                 assertTrue(r.getStart().getLine() >= 0, "negative start: " + at);
                 assertTrue(r.getStart().getCharacter() >= 0, "negative start char: " + at);

@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import javafx.scene.Node;
@@ -178,7 +179,7 @@ final class MapMenuCommands {
         if (found == null) {
             return false;
         }
-        java.util.function.BooleanSupplier action = found.action();
+        BooleanSupplier action = found.action();
         if (action == null || !action.getAsBoolean()) {
             String reason = found.reason(); // a grayed row says why, as its tooltip does (KBD-04)
             status.accept(

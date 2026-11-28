@@ -9,15 +9,28 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import javafx.application.Platform;
+import javafx.scene.image.Image;
+import javafx.scene.image.WritableImage;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.install.InstallCatalog;
 import com.editora.io.TestArchives;
+import com.editora.lsp.WorkspaceEditMapper;
+import com.editora.markdown.MarkdownEmoji;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
+import com.editora.process.BlockingTasks;
 import com.editora.process.ProcessRunner;
 import com.editora.template.NewFileCatalog;
 import com.editora.typst.TypstRenderer;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.RenameFile;
+import org.eclipse.lsp4j.TextDocumentEdit;
+import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
+import org.eclipse.lsp4j.WorkspaceEdit;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -145,9 +158,9 @@ class FilesOffFxThreadFxTest {
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
                 mc.editing,
                 "savePastedImage",
-                new Class<?>[] {EditorBuffer.class, javafx.scene.image.Image.class, String.class},
+                new Class<?>[] {EditorBuffer.class, Image.class, String.class},
                 markdown,
-                new javafx.scene.image.WritableImage(4, 3),
+                new WritableImage(4, 3),
                 "dot"));
         SettingsRig.awaitFx("the image link", () -> markdown.getContent().contains("![dot]("));
         assertHeard("EditingCoordinator.writePng");
@@ -168,9 +181,9 @@ class FilesOffFxThreadFxTest {
         assertHeard("clone-entry");
 
         // The emoji table, as the launch reads it: off the FX thread, so a completion on it finds it read.
-        Thread warm = Thread.ofVirtual().start(com.editora.markdown.MarkdownEmoji::warm);
+        Thread warm = Thread.ofVirtual().start(MarkdownEmoji::warm);
         warm.join(10_000);
-        FxTestSupport.runOnFx(() -> assertTrue(com.editora.markdown.MarkdownEmoji.lookup("rocket") != null));
+        FxTestSupport.runOnFx(() -> assertTrue(MarkdownEmoji.lookup("rocket") != null));
 
         FxTestSupport.drainFx();
         assertNothingOnFx();
@@ -189,17 +202,12 @@ class FilesOffFxThreadFxTest {
 
         // A server's refactoring, as it asks: a closed file edited, another renamed. The disk is looked at, the
         // rename staged and put in place off the FX thread; the edited file opens in a background tab.
-        var textEdit = new org.eclipse.lsp4j.TextDocumentEdit(
-                new org.eclipse.lsp4j.VersionedTextDocumentIdentifier(c.toUri().toString(), null),
-                List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(new org.eclipse.lsp4j.TextEdit(
-                        new org.eclipse.lsp4j.Range(
-                                new org.eclipse.lsp4j.Position(0, 5), new org.eclipse.lsp4j.Position(0, 10)),
-                        "beta"))));
-        var rename =
-                new org.eclipse.lsp4j.RenameFile(a.toUri().toString(), b.toUri().toString());
-        var mapped = com.editora.lsp.WorkspaceEditMapper.map(new org.eclipse.lsp4j.WorkspaceEdit(List.of(
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(textEdit),
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(rename))));
+        var textEdit = new TextDocumentEdit(
+                new VersionedTextDocumentIdentifier(c.toUri().toString(), null),
+                List.of(Either.forLeft(new TextEdit(new Range(new Position(0, 5), new Position(0, 10)), "beta"))));
+        var rename = new RenameFile(a.toUri().toString(), b.toUri().toString());
+        var mapped =
+                WorkspaceEditMapper.map(new WorkspaceEdit(List.of(Either.forLeft(textEdit), Either.forRight(rename))));
         assertTrue(mapped != null);
         CompletableFuture<Boolean> applied = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> lsp.applyWorkspaceEditsConfirmed(mapped, applied::complete));
@@ -274,7 +282,7 @@ class FilesOffFxThreadFxTest {
         try (ProjectPanelRig r = new ProjectPanelRig(dir)) {
             OffFx.runnerForTest(null); // the rig runs it in place; here it runs where the app runs it
             r.panel.watchWork = FxTestSupport.field(r.panel, "watchPool");
-            FxTestSupport.runOnFx(() -> r.panel.deleteWork = com.editora.process.BlockingTasks.named("project-delete"));
+            FxTestSupport.runOnFx(() -> r.panel.deleteWork = BlockingTasks.named("project-delete"));
             r.open.add(r.alpha); // an open tab
             listen();
 

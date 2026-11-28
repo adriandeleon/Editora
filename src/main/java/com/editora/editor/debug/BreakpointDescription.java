@@ -11,7 +11,7 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * Pure: what a breakpoint is, in words — the gutter glyph's hover text and the breakpoints list's detail. Its
- * condition, log message and hit count were visible only by opening the edit form (review C11).
+ * condition, log message and hit count were visible only by opening the edit form.
  */
 public final class BreakpointDescription {
 

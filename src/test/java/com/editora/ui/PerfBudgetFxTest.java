@@ -2,23 +2,33 @@ package com.editora.ui;
 
 import java.lang.management.ManagementFactory;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
+import javafx.event.Event;
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.TabPane;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.shape.Rectangle;
 import javafx.stage.PopupWindow;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.editor.EditorBuffer;
+import com.sun.management.ThreadMXBean;
+import jdk.jfr.Configuration;
+import jdk.jfr.Recording;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -133,7 +143,7 @@ class PerfBudgetFxTest {
         AtomicInteger frames = changedFrameCounter();
         AtomicInteger rendered = frameCounter();
         long alloc0 = fxAllocated();
-        jdk.jfr.Recording jfr = startJfr();
+        Recording jfr = startJfr();
         for (int i = 0; i < keys; i++) {
             char ch = (i % 9 == 8) ? ' ' : (char) ('a' + (i % 26));
             FxTestSupport.runOnFx(() -> fireRaw(b.getFocusedArea(), ch));
@@ -280,9 +290,9 @@ class PerfBudgetFxTest {
     @Test
     void theFrameCountSeesEveryChangeAndNothingElse() throws Exception {
         Stage[] stage = new Stage[1];
-        javafx.scene.shape.Rectangle[] box = new javafx.scene.shape.Rectangle[1];
+        Rectangle[] box = new Rectangle[1];
         FxTestSupport.runOnFx(() -> {
-            box[0] = new javafx.scene.shape.Rectangle(20, 20);
+            box[0] = new Rectangle(20, 20);
             stage[0] = new Stage();
             stage[0].setScene(new Scene(new StackPane(box[0]), 200, 100));
             stage[0].show();
@@ -293,7 +303,7 @@ class PerfBudgetFxTest {
             OnFx.pulses(30);
             assertEquals(0, changes.get(), "an untouched scene has no change to draw");
 
-            javafx.animation.AnimationTimer grow = new javafx.animation.AnimationTimer() {
+            AnimationTimer grow = new AnimationTimer() {
                 @Override
                 public void handle(long now) {
                     box[0].setWidth(box[0].getWidth() % 100 + 1);
@@ -357,7 +367,7 @@ class PerfBudgetFxTest {
         if (System.getProperty("perf.budget.jfr") == null) {
             return null;
         }
-        jdk.jfr.Recording r = new jdk.jfr.Recording(jdk.jfr.Configuration.getConfiguration("profile"));
+        Recording r = new Recording(Configuration.getConfiguration("profile"));
         r.start();
         return r;
     }
@@ -384,10 +394,10 @@ class PerfBudgetFxTest {
         return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed() / 1048576.0;
     }
 
-    private static int countNodes(javafx.scene.Node n) {
+    private static int countNodes(Node n) {
         int c = 1;
-        if (n instanceof javafx.scene.Parent p) {
-            for (javafx.scene.Node k : p.getChildrenUnmodifiable()) {
+        if (n instanceof Parent p) {
+            for (Node k : p.getChildrenUnmodifiable()) {
                 c += countNodes(k);
             }
         }
@@ -469,7 +479,7 @@ class PerfBudgetFxTest {
     }
 
     private static void fireRaw(CodeArea area, char ch) {
-        javafx.event.Event.fireEvent(
+        Event.fireEvent(
                 area, new KeyEvent(KeyEvent.KEY_TYPED, String.valueOf(ch), "", null, false, false, false, false));
     }
 
@@ -500,9 +510,9 @@ class PerfBudgetFxTest {
         AtomicInteger n = new AtomicInteger();
         FxTestSupport.runOnFx(() -> {
             try {
-                java.lang.reflect.Field nodes = Scene.class.getDeclaredField("dirtyNodes");
-                java.lang.reflect.Field size = Scene.class.getDeclaredField("dirtyNodesSize");
-                java.lang.reflect.Field bits = Scene.class.getDeclaredField("dirtyBits");
+                Field nodes = Scene.class.getDeclaredField("dirtyNodes");
+                Field size = Scene.class.getDeclaredField("dirtyNodesSize");
+                Field bits = Scene.class.getDeclaredField("dirtyBits");
                 nodes.setAccessible(true);
                 size.setAccessible(true);
                 bits.setAccessible(true);
@@ -510,7 +520,7 @@ class PerfBudgetFxTest {
                     try {
                         boolean changed = nodes.get(scene) == null
                                 || size.getInt(scene) > 0
-                                || !((java.util.Set<?>) bits.get(scene)).isEmpty();
+                                || !((Set<?>) bits.get(scene)).isEmpty();
                         if (changed) {
                             n.incrementAndGet();
                         }
@@ -533,7 +543,7 @@ class PerfBudgetFxTest {
         FxTestSupport.runOnFx(() -> {
             try {
                 Class<?> c = Class.forName("com.sun.javafx.perf.PerformanceTracker");
-                Object tracker = c.getMethod("getSceneTracker", javafx.scene.Scene.class)
+                Object tracker = c.getMethod("getSceneTracker", Scene.class)
                         .invoke(null, tabPane().getScene());
                 Runnable count = n::incrementAndGet;
                 c.getMethod("setOnRenderedFrameTask", Runnable.class).invoke(tracker, count);
@@ -546,7 +556,7 @@ class PerfBudgetFxTest {
 
     private static long fxAllocated() throws Exception {
         long id = FxTestSupport.callOnFx(() -> Thread.currentThread().threadId());
-        return ((com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean()).getThreadAllocatedBytes(id);
+        return ((ThreadMXBean) ManagementFactory.getThreadMXBean()).getThreadAllocatedBytes(id);
     }
 
     /** AnimationTimers and other pulse receivers registered with the toolkit, or -1 where this JavaFX hides them. */
@@ -563,7 +573,7 @@ class PerfBudgetFxTest {
             if (c == null) {
                 return -1;
             }
-            java.lang.reflect.Field n = c.getDeclaredField("receiversLength");
+            Field n = c.getDeclaredField("receiversLength");
             n.setAccessible(true);
             return (int) n.get(primary);
         } catch (ReflectiveOperationException | RuntimeException e) {

@@ -5,15 +5,24 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.NoteScope;
+import com.editora.config.PersonalNote;
+import com.editora.config.TextAnchor;
+import com.editora.editops.BraceMatcher;
 import com.editora.editor.CaretLook;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.markdown.MarkdownFormatting;
+import com.editora.editor.notes.NoteManager;
+import com.editora.editor.search.QueryReplace;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
 import org.fxmisc.richtext.CodeArea;
@@ -212,12 +221,8 @@ class HandlersEditorOffFxThreadFxTest {
             return b;
         });
         try {
-            com.editora.config.PersonalNote note = com.editora.config.PersonalNote.create(
-                    null,
-                    com.editora.config.NoteScope.WORD,
-                    new com.editora.config.TextAnchor(1, 4, 1, 9, "noted", "the ", " words"),
-                    "a note",
-                    List.of());
+            PersonalNote note = PersonalNote.create(
+                    null, NoteScope.WORD, new TextAnchor(1, 4, 1, 9, "noted", "the ", " words"), "a note", List.of());
             boolean[] landed = {false};
             FxTestSupport.runOnFx(() -> buffer.applyNotes(List.of(note), m -> landed[0] = true));
             SettingsRig.awaitFx("the notes placed", () -> landed[0]);
@@ -225,7 +230,7 @@ class HandlersEditorOffFxThreadFxTest {
             // A Replace All / format rewrite of the whole text: the note's text moved two lines down inside it.
             FxTestSupport.runOnFx(() -> buffer.getArea()
                     .replaceText(0, buffer.getArea().getLength(), "a\nb\nintro\nthe noted words here\n"));
-            awaitHeard(com.editora.editor.notes.NoteManager.REPLACEMENT_SITE);
+            awaitHeard(NoteManager.REPLACEMENT_SITE);
             int at = "a\nb\nintro\nthe ".length();
             SettingsRig.awaitFx("the note on its text again", () -> noteStart(buffer) == at);
             FxTestSupport.drainFx();
@@ -361,9 +366,9 @@ class HandlersEditorOffFxThreadFxTest {
             FxTestSupport.call(
                     FxTestSupport.field(fx.controller, "editing"),
                     "beginQueryReplace",
-                    new Class[] {EditorBuffer.class, com.editora.editor.search.QueryReplace.Spec.class},
+                    new Class[] {EditorBuffer.class, QueryReplace.Spec.class},
                     buffer,
-                    new com.editora.editor.search.QueryReplace.Spec("needle", "pin", false, false, false, false));
+                    new QueryReplace.Spec("needle", "pin", false, false, false, false));
         });
         awaitHeard(EditingCoordinator.QUERY_REPLACE_SITE);
         SettingsRig.awaitFx("the first match shown", () -> area.getCaretPosition() > 0);
@@ -422,9 +427,9 @@ class HandlersEditorOffFxThreadFxTest {
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
                 FxTestSupport.field(fx.controller, "editing"),
                 "beginQueryReplace",
-                new Class[] {EditorBuffer.class, com.editora.editor.search.QueryReplace.Spec.class},
+                new Class[] {EditorBuffer.class, QueryReplace.Spec.class},
                 b,
-                new com.editora.editor.search.QueryReplace.Spec("a", "z", false, false, false, false)));
+                new QueryReplace.Spec("a", "z", false, false, false, false)));
         FxTestSupport.runOnFx(() -> b.getArea()
                 .fireEvent(new KeyEvent(KeyEvent.KEY_TYPED, "y", "", KeyCode.UNDEFINED, false, false, false, false)));
         assertEquals("a b a\n", FxTestSupport.callOnFx(b::getContent), "no match known yet: nothing replaced");
@@ -452,7 +457,7 @@ class HandlersEditorOffFxThreadFxTest {
         FxTestSupport.runOnFx(() -> CaretLook.then(
                 "test.look",
                 area,
-                at -> com.editora.editops.BraceMatcher.jumpTarget(at.text(), at.caret(), 1000),
+                at -> BraceMatcher.jumpTarget(at.text(), at.caret(), 1000),
                 target -> moved[0] = true));
         assertTrue(FxTestSupport.callOnFx(() -> CaretLook.busy(area)));
         assertFalse(
@@ -511,12 +516,8 @@ class HandlersEditorOffFxThreadFxTest {
             return b;
         });
         try {
-            com.editora.config.PersonalNote note = com.editora.config.PersonalNote.create(
-                    null,
-                    com.editora.config.NoteScope.WORD,
-                    new com.editora.config.TextAnchor(1, 4, 1, 9, "noted", "the ", " words"),
-                    "a note",
-                    List.of());
+            PersonalNote note = PersonalNote.create(
+                    null, NoteScope.WORD, new TextAnchor(1, 4, 1, 9, "noted", "the ", " words"), "a note", List.of());
             boolean[] landed = {false};
             FxTestSupport.runOnFx(() -> buffer.applyNotes(List.of(note), m -> landed[0] = true));
             SettingsRig.awaitFx("the notes placed", () -> landed[0]);
@@ -588,8 +589,7 @@ class HandlersEditorOffFxThreadFxTest {
         try {
             listen();
             String marker = "logged on the FX thread " + System.nanoTime();
-            FxTestSupport.runOnFx(
-                    () -> java.util.logging.Logger.getLogger("perf.guard").warning(marker));
+            FxTestSupport.runOnFx(() -> Logger.getLogger("perf.guard").warning(marker));
             assertTrue(DebugLog.flushWrites(10_000), "the writer caught up");
             awaitHeard(DebugLog.WRITE_SITE);
             assertTrue(Files.readString(DebugLog.sessionFile(logDir)).contains(marker), "the record is in the file");
@@ -598,9 +598,9 @@ class HandlersEditorOffFxThreadFxTest {
             awaitHeard(StatusBar.SIZE_SITE);
 
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+                ClipboardContent content = new ClipboardContent();
                 content.putString("curl -X PUT https://example.test/b -H 'Accept: text/plain'");
-                javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+                Clipboard.getSystemClipboard().setContent(content);
             });
             run("http.importCurl");
             awaitHeard(HttpClientCoordinator.CURL_IMPORT_SITE);

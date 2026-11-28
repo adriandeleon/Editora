@@ -2,10 +2,13 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
@@ -20,10 +23,13 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.stage.Window;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
+import com.editora.git.GitConflicts;
 import com.editora.git.GitOperation;
 import com.editora.git.GitPullMode;
 import com.editora.git.GitService;
@@ -126,7 +132,7 @@ class GitOperationsFxTest {
             });
             async.await(accepted, "the accept-theirs confirmation");
             async.await(resolved, "the conflict being resolved");
-            awaitThat(() -> com.editora.git.GitConflicts.unmerged(git.status()).isEmpty(), "no unmerged files");
+            awaitThat(() -> GitConflicts.unmerged(git.status()).isEmpty(), "no unmerged files");
             assertEquals(
                     tr(
                             "gitpanel.operation.inProgress",
@@ -255,7 +261,7 @@ class GitOperationsFxTest {
             });
             async.await(accepted, "the accept-ours confirmation");
             async.await(resolved, "the conflict being resolved");
-            awaitThat(() -> com.editora.git.GitConflicts.unmerged(git.status()).isEmpty(), "no unmerged files");
+            awaitThat(() -> GitConflicts.unmerged(git.status()).isEmpty(), "no unmerged files");
             // Ours is identical to HEAD, so nothing is staged — and the merge can still be concluded.
             assertFalse(FxTestSupport.callOnFx(() -> commitButton(fx).isDisable()), "Commit concludes the merge");
 
@@ -348,15 +354,15 @@ class GitOperationsFxTest {
             // Resolved in the three-way resolver: applying a finished resolution saves and stages the file.
             CountDownLatch staged = watchStatus(fx, tr("status.git.conflictResolved", "story.txt")::equals);
             DiffCoordinator diffs = FxTestSupport.field(fx.controller, "diffCoordinator");
-            java.util.concurrent.CompletableFuture<Boolean> applied = new java.util.concurrent.CompletableFuture<>();
+            CompletableFuture<Boolean> applied = new CompletableFuture<>();
             FxTestSupport.runOnFx(() ->
                     diffs.applyMergeResolution(buffer, buffer.getContent(), "resolved by hand\n", applied::complete));
-            assertTrue(applied.get(10, java.util.concurrent.TimeUnit.SECONDS), "the open document takes it");
+            assertTrue(applied.get(10, TimeUnit.SECONDS), "the open document takes it");
             async.await(staged, "the resolution being staged");
             assertEquals("resolved by hand\n", Files.readString(story), "saved");
             assertEquals(
                     "M  story.txt\n", repo.git("status", "--porcelain=v1").text(), "and staged: no longer unmerged");
-            awaitThat(() -> com.editora.git.GitConflicts.unmerged(git.status()).isEmpty(), "no unmerged files");
+            awaitThat(() -> GitConflicts.unmerged(git.status()).isEmpty(), "no unmerged files");
 
             CountDownLatch continued =
                     watchStatus(fx, tr("status.git.operationContinued", tr("git.operation.revert"))::equals);
@@ -388,7 +394,7 @@ class GitOperationsFxTest {
             FxTestSupport.runOnFx(git::gitStashPop);
             async.await(stopped, "the pop stopping on the conflict");
             assertNoDialog();
-            awaitThat(() -> !com.editora.git.GitConflicts.unmerged(git.status()).isEmpty(), "the unmerged file");
+            awaitThat(() -> !GitConflicts.unmerged(git.status()).isEmpty(), "the unmerged file");
 
             // No operation to continue or abort — the banner says what to do and offers neither.
             assertFalse(git.operationInProgress());
@@ -471,15 +477,7 @@ class GitOperationsFxTest {
                         tree.getRoot().getChildren().get(0).getChildren().get(0);
                 tree.getSelectionModel().clearSelection();
                 tree.getSelectionModel().select(conflict);
-                tree.fireEvent(new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED,
-                        "",
-                        "",
-                        javafx.scene.input.KeyCode.ENTER,
-                        false,
-                        false,
-                        false,
-                        false));
+                tree.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
             });
 
             awaitThat(
@@ -515,8 +513,7 @@ class GitOperationsFxTest {
             assertEquals(GitOperation.Kind.MERGE, inLinked.operation().kind());
             assertEquals(
                     "Merge branch 'feature' into work", inLinked.operation().message());
-            assertEquals(
-                    1, com.editora.git.GitConflicts.unmerged(inLinked.status()).size());
+            assertEquals(1, GitConflicts.unmerged(inLinked.status()).size());
 
             GitService.RepoState inMain = status(async, service, repo.root);
             assertFalse(inMain.operation().inProgress(), "the main work tree is not merging");
@@ -676,7 +673,7 @@ class GitOperationsFxTest {
     }
 
     private static void awaitThat(Callable<Boolean> condition, String description) throws Exception {
-        FxTestSupport.awaitFxCondition(condition, description, java.time.Duration.ofSeconds(15));
+        FxTestSupport.awaitFxCondition(condition, description, Duration.ofSeconds(15));
     }
 
     private static void awaitBufferContains(EditorBuffer buffer, String expected) throws Exception {

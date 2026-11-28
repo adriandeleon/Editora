@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 /**
  * The names a shell script defines and uses — its functions and variables — offered after the snippets when no Bash
- * server is running (Bash review C9). LSP is off by default, and a shell buffer's completion was the 13 snippets
+ * server is running. LSP is off by default, and a shell buffer's completion was the 13 snippets
  * only: {@code $GR} had nothing, though {@code GREETING} is set three lines up. Pure.
  */
 public final class ShellBufferNames {

@@ -1,7 +1,11 @@
 package com.editora.ui;
 
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+
+import javafx.animation.AnimationTimer;
 
 import com.editora.testkit.Await;
 
@@ -56,8 +60,8 @@ final class PulseChecks {
      * a pulse, and on what the FX thread queued meanwhile. The pulse is the event, not a fixed time.
      */
     static void pulses(int count) throws Exception {
-        java.util.concurrent.CountDownLatch seen = new java.util.concurrent.CountDownLatch(count);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        CountDownLatch seen = new CountDownLatch(count);
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 seen.countDown();
@@ -65,7 +69,7 @@ final class PulseChecks {
         };
         FxTestSupport.runOnFx(counter::start);
         try {
-            if (!seen.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!seen.await(10, TimeUnit.SECONDS)) {
                 throw new AssertionError("the FX pulses stopped");
             }
         } finally {

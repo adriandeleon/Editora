@@ -1,12 +1,23 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import javafx.geometry.Bounds;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.layout.StackPane;
+import javafx.stage.Stage;
 
+import com.editora.i18n.Messages;
 import com.editora.text.LspDiagnostic;
 import com.editora.text.LspDiagnostic.Severity;
 import org.junit.jupiter.api.BeforeAll;
@@ -38,7 +49,7 @@ class ProblemsPanelFxTest {
             ProblemsPanel panel = new ProblemsPanel(NOOP);
             // An open tool window is in a scene; out of one the panel defers its rebuilds (see
             // ProblemsPanelHiddenFxTest).
-            new javafx.scene.Scene(new javafx.scene.layout.StackPane(panel), 300, 400);
+            new Scene(new StackPane(panel), 300, 400);
             return panel;
         });
     }
@@ -83,8 +94,8 @@ class ProblemsPanelFxTest {
         LspDiagnostic boom = diag(2, Severity.ERROR, "boom");
         FxTestSupport.runOnFx(() -> {
             ProblemsPanel p = new ProblemsPanel(NOOP);
-            javafx.stage.Stage stage = new javafx.stage.Stage();
-            stage.setScene(new javafx.scene.Scene(new javafx.scene.layout.StackPane(p), 300, 400));
+            Stage stage = new Stage();
+            stage.setScene(new Scene(new StackPane(p), 300, 400));
             stage.show();
             p.setProblems(Map.of(java, List.of(boom, diag(1, Severity.WARNING, "meh"))));
             assertTrue(p.reveal(java, boom));
@@ -92,18 +103,17 @@ class ProblemsPanelFxTest {
             p.layout();
             TreeView<Object> tree = tree(p);
             int index = tree.getSelectionModel().getSelectedIndex();
-            tree.fireEvent(new javafx.scene.input.ContextMenuEvent(
-                    javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED, 0, 0, 0, 0, true, null));
-            javafx.scene.control.TreeCell<?> cell = null;
-            for (javafx.scene.Node node : tree.lookupAll(".tree-cell")) {
-                if (node instanceof javafx.scene.control.TreeCell<?> c && c.getIndex() == index && !c.isEmpty()) {
+            tree.fireEvent(new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 0, 0, 0, 0, true, null));
+            TreeCell<?> cell = null;
+            for (Node node : tree.lookupAll(".tree-cell")) {
+                if (node instanceof TreeCell<?> c && c.getIndex() == index && !c.isEmpty()) {
                     cell = c;
                 }
             }
             assertTrue(cell != null && cell.getContextMenu() != null, "the selected problem's cell has a menu");
-            javafx.scene.control.ContextMenu menu = cell.getContextMenu();
+            ContextMenu menu = cell.getContextMenu();
             assertTrue(menu.isShowing(), "the keyboard's request opened the row's menu");
-            javafx.geometry.Bounds row = cell.localToScreen(cell.getBoundsInLocal());
+            Bounds row = cell.localToScreen(cell.getBoundsInLocal());
             assertTrue(
                     menu.getAnchorX() >= row.getMinX() - 0.5 && menu.getAnchorX() <= row.getMaxX() + 0.5,
                     menu.getAnchorX() + " in " + row);
@@ -117,28 +127,27 @@ class ProblemsPanelFxTest {
 
     /**
      * Showing and scrolling the rows builds no menus: each row's is made when it is asked for, and a header row
-     * reusing a problem's cell opens none (perf review 2026-11-23 L7).
+     * reusing a problem's cell opens none.
      */
     @Test
     void rowMenusAreBuiltOnlyWhenAskedFor() throws Exception {
         Path java = Path.of("/proj/Main.java");
         FxTestSupport.runOnFx(() -> {
             ProblemsPanel p = new ProblemsPanel(NOOP);
-            javafx.stage.Stage stage = new javafx.stage.Stage();
-            stage.setScene(new javafx.scene.Scene(new javafx.scene.layout.StackPane(p), 300, 400));
+            Stage stage = new Stage();
+            stage.setScene(new Scene(new StackPane(p), 300, 400));
             stage.show();
             p.setProblems(Map.of(java, List.of(diag(2, Severity.ERROR, "boom"), diag(1, Severity.WARNING, "meh"))));
             p.applyCss();
             p.layout();
-            List<javafx.scene.control.TreeCell<?>> cells = tree(p).lookupAll(".tree-cell").stream()
-                    .filter(n -> n instanceof javafx.scene.control.TreeCell<?> c && !c.isEmpty())
-                    .<javafx.scene.control.TreeCell<?>>map(n -> (javafx.scene.control.TreeCell<?>) n)
+            List<TreeCell<?>> cells = tree(p).lookupAll(".tree-cell").stream()
+                    .filter(n -> n instanceof TreeCell<?> c && !c.isEmpty())
+                    .<TreeCell<?>>map(n -> (TreeCell<?>) n)
                     .toList();
             assertEquals(4, cells.size(), "language, file and two problems");
-            for (javafx.scene.control.TreeCell<?> c : cells) {
+            for (TreeCell<?> c : cells) {
                 assertEquals(null, c.getContextMenu(), "no menu before it is asked for: " + c.getText());
-                c.fireEvent(new javafx.scene.input.ContextMenuEvent(
-                        javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED, 0, 0, 0, 0, false, null));
+                c.fireEvent(new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 0, 0, 0, 0, false, null));
                 boolean problem = c.getText().contains("boom") || c.getText().contains("meh");
                 assertEquals(problem, c.getContextMenu() != null, "a menu only for a problem row: " + c.getText());
                 if (c.getContextMenu() != null) {
@@ -191,11 +200,11 @@ class ProblemsPanelFxTest {
 
     /**
      * A row shows the rule's code, and its context menu opens the rule's documentation and copies the code
-     * (shell review C9).
+     *.
      */
     @Test
     void aRowNamesItsRuleAndItsMenuOpensTheDocsAndCopiesTheCode() throws Exception {
-        List<String> opened = new java.util.ArrayList<>();
+        List<String> opened = new ArrayList<>();
         LspDiagnostic d = new LspDiagnostic(
                 2,
                 5,
@@ -209,21 +218,18 @@ class ProblemsPanelFxTest {
                 false);
         assertEquals("3:  Double quote to prevent globbing and word splitting.  [SC2086]", ProblemsPanel.rowText(d));
 
-        javafx.scene.control.ContextMenu menu =
-                FxTestSupport.callOnFx(() -> new ProblemsPanel(new ProblemsPanel.Actions() {
-                            @Override
-                            public void open(Path file, int line, int col) {}
+        ContextMenu menu = FxTestSupport.callOnFx(() -> new ProblemsPanel(new ProblemsPanel.Actions() {
+                    @Override
+                    public void open(Path file, int line, int col) {}
 
-                            @Override
-                            public void openUrl(String url) {
-                                opened.add(url);
-                            }
-                        })
-                        .contextMenuFor(d));
+                    @Override
+                    public void openUrl(String url) {
+                        opened.add(url);
+                    }
+                })
+                .contextMenuFor(d));
         assertEquals(
-                List.of(
-                        com.editora.i18n.Messages.tr("problems.menu.openRuleDocs"),
-                        com.editora.i18n.Messages.tr("problems.menu.copyCode")),
+                List.of(Messages.tr("problems.menu.openRuleDocs"), Messages.tr("problems.menu.copyCode")),
                 FxTestSupport.callOnFx(
                         () -> menu.getItems().stream().map(i -> i.getText()).toList()));
         FxTestSupport.runOnFx(() -> menu.getItems().get(0).fire());
@@ -231,8 +237,7 @@ class ProblemsPanelFxTest {
         FxTestSupport.runOnFx(() -> menu.getItems().get(1).fire());
         assertEquals(
                 "SC2086",
-                FxTestSupport.callOnFx(
-                        () -> javafx.scene.input.Clipboard.getSystemClipboard().getString()));
+                FxTestSupport.callOnFx(() -> Clipboard.getSystemClipboard().getString()));
 
         LspDiagnostic plain = new LspDiagnostic(0, 0, 0, 1, Severity.ERROR, "boom", null, "x");
         assertEquals("1:  boom", ProblemsPanel.rowText(plain));

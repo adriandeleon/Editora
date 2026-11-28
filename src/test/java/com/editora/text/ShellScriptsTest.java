@@ -1,5 +1,6 @@
 package com.editora.text;
 
+import com.editora.editorconfig.EditorConfigProperties;
 import com.editora.text.ShellScripts.Problem;
 import org.junit.jupiter.api.Test;
 
@@ -31,8 +32,7 @@ class ShellScriptsTest {
         assertNull(ShellScripts.charset("shell", "utf-8-bom"));
         assertEquals("latin1", ShellScripts.charset("shell", "latin1"));
         assertEquals("utf-8-bom", ShellScripts.charset("markdown", "utf-8-bom"));
-        var rules = new com.editora.editorconfig.EditorConfigProperties(
-                true, 2, null, "crlf", "utf-8-bom", true, true, 100);
+        var rules = new EditorConfigProperties(true, 2, null, "crlf", "utf-8-bom", true, true, 100);
         var shell = ShellScripts.honoured("shell", rules);
         assertNull(shell.endOfLine());
         assertNull(shell.charset());
@@ -66,7 +66,7 @@ class ShellScriptsTest {
         assertEquals(body, ShellScripts.snippetBody(body, ""), "no shebang: a .sh is run by bash");
     }
 
-    /** ShellCheck has no zsh mode: the counter says such a script is not checked (Bash review C14). */
+    /** ShellCheck has no zsh mode: the counter says such a script is not checked. */
     @Test
     void zshIsToldByItsNameItsShebangOrAShellcheckDirective() {
         assertTrue(ShellDialect.isZsh("prompt.zsh", ""));

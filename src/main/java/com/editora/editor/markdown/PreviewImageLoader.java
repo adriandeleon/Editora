@@ -1,29 +1,60 @@
 package com.editora.editor.markdown;
 
+import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.Proxy;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.net.URLConnection;
 import java.net.URLDecoder;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
+import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
 
+import com.editora.perf.BlockingSites;
 import com.github.weisj.jsvg.SVGDocument;
 import com.github.weisj.jsvg.parser.LoaderContext;
 import com.github.weisj.jsvg.parser.SVGLoader;
@@ -64,11 +95,10 @@ public final class PreviewImageLoader {
      * a logger, so without a strong ref of our own the logger is eventually GC'd, the SEVERE level is lost,
      * and the warning leaks back through at the inherited level. (Mirrors {@code App.TM4E_LOG}/{@code LSP4J_LOG}.)
      */
-    private static final java.util.logging.Logger JSVG_LOG =
-            java.util.logging.Logger.getLogger("com.github.weisj.jsvg");
+    private static final Logger JSVG_LOG = Logger.getLogger("com.github.weisj.jsvg");
 
     static {
-        JSVG_LOG.setLevel(java.util.logging.Level.SEVERE);
+        JSVG_LOG.setLevel(Level.SEVERE);
     }
 
     /** Cap on cached decoded images. Each holds a GPU texture, so the cache is bounded (LRU) instead
@@ -78,9 +108,9 @@ public final class PreviewImageLoader {
     private static final int MAX_CACHED_IMAGES = 64;
 
     private static final Map<String, Loaded> CACHE =
-            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, Loaded>(32, 0.75f, true) {
+            Collections.synchronizedMap(new LinkedHashMap<String, Loaded>(32, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(java.util.Map.Entry<String, Loaded> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, Loaded> eldest) {
                     return size() > MAX_CACHED_IMAGES;
                 }
             });
@@ -92,9 +122,9 @@ public final class PreviewImageLoader {
 
     /** A synchronized, access-ordered map that forgets its least recently used entry beyond {@code max}. */
     static Map<String, Long> failureMemory(int max) {
-        return java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, Long>(32, 0.75f, true) {
+        return Collections.synchronizedMap(new LinkedHashMap<String, Long>(32, 0.75f, true) {
             @Override
-            protected boolean removeEldestEntry(java.util.Map.Entry<String, Long> eldest) {
+            protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
                 return size() > max;
             }
         });
@@ -191,26 +221,26 @@ public final class PreviewImageLoader {
 
     /** Applies {@code zoom} to every image under {@code root} that is sized through {@link #fit}; a diagram
      *  host still waiting for its render is told too, and passes it on ({@link #zoomOf}). */
-    static void zoomAll(javafx.scene.Node root, double zoom) {
+    static void zoomAll(Node root, double zoom) {
         if (root instanceof ImageView view) {
             zoom(view, zoom);
-        } else if (root instanceof javafx.scene.Parent parent) {
+        } else if (root instanceof Parent parent) {
             if (parent.getStyleClass().contains("md-mermaid")) {
                 parent.getProperties().put(ZOOM, zoom);
             }
-            for (javafx.scene.Node child : parent.getChildrenUnmodifiable()) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
                 zoomAll(child, zoom);
             }
         }
     }
 
     /** The zoom recorded on {@code host} by {@link #zoomAll}, or 1. */
-    static double zoomOf(javafx.scene.Node host) {
+    static double zoomOf(Node host) {
         return host.getProperties().get(ZOOM) instanceof Double z ? z : 1.0;
     }
 
     /** Size and modification time of each cached {@code file:} image when it was read (see {@link #fileStamp}). */
-    private static final Map<String, String> STAMPS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, String> STAMPS = new ConcurrentHashMap<>();
 
     /**
      * What identifies the current content of the local file behind a {@code file:} URL — its size and
@@ -224,12 +254,11 @@ public final class PreviewImageLoader {
         }
         try {
             Path file = Path.of(URI.create(url));
-            if (file.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+            if (file.getFileSystem() != FileSystems.getDefault()) {
                 return "";
             }
-            com.editora.perf.BlockingSites.enter("PreviewImageLoader.fileStamp");
-            java.nio.file.attribute.BasicFileAttributes a =
-                    Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class);
+            BlockingSites.enter("PreviewImageLoader.fileStamp");
+            BasicFileAttributes a = Files.readAttributes(file, BasicFileAttributes.class);
             return a.size() + ":" + a.lastModifiedTime().toMillis();
         } catch (IOException | RuntimeException e) {
             return "";
@@ -250,7 +279,7 @@ public final class PreviewImageLoader {
         } else {
             STAMPS.put(url, stamp);
             if (STAMPS.size() > 4 * MAX_CACHED_IMAGES) {
-                STAMPS.keySet().retainAll(java.util.Set.copyOf(CACHE.keySet())); // forget evicted images
+                STAMPS.keySet().retainAll(Set.copyOf(CACHE.keySet())); // forget evicted images
                 STAMPS.put(url, stamp);
             }
         }
@@ -268,9 +297,9 @@ public final class PreviewImageLoader {
      * A URL that failed, or was still loading at the deadline, is simply absent from the result. Blocks; call
      * off the FX thread.
      */
-    static Map<String, Loaded> loadAll(java.util.Collection<String> urls, long timeoutMs) {
-        Map<String, Loaded> out = new java.util.HashMap<>();
-        java.util.List<String> pending = new java.util.ArrayList<>();
+    static Map<String, Loaded> loadAll(Collection<String> urls, long timeoutMs) {
+        Map<String, Loaded> out = new HashMap<>();
+        List<String> pending = new ArrayList<>();
         for (String url : urls) {
             Loaded hit = CACHE.get(url);
             if (hit != null) {
@@ -282,13 +311,12 @@ public final class PreviewImageLoader {
         if (pending.isEmpty()) {
             return out;
         }
-        java.util.List<java.util.concurrent.Callable<Loaded>> tasks = new java.util.ArrayList<>();
+        List<Callable<Loaded>> tasks = new ArrayList<>();
         for (String url : pending) {
             tasks.add(() -> loadAndCache(url));
         }
         try {
-            java.util.List<java.util.concurrent.Future<Loaded>> done =
-                    EXEC.invokeAll(tasks, Math.max(1, timeoutMs), java.util.concurrent.TimeUnit.MILLISECONDS);
+            List<Future<Loaded>> done = EXEC.invokeAll(tasks, Math.max(1, timeoutMs), TimeUnit.MILLISECONDS);
             for (int i = 0; i < done.size(); i++) {
                 Loaded loaded = finished(done.get(i));
                 if (loaded != null) {
@@ -301,10 +329,10 @@ public final class PreviewImageLoader {
         return out;
     }
 
-    private static @Nullable Loaded finished(java.util.concurrent.Future<Loaded> f) throws InterruptedException {
+    private static @Nullable Loaded finished(Future<Loaded> f) throws InterruptedException {
         try {
             return f.isCancelled() ? null : f.get();
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             return null;
         }
     }
@@ -351,13 +379,12 @@ public final class PreviewImageLoader {
 
     /** The pixel width in an image's header, read without decoding it; 0 when the format is unknown here. */
     static int naturalWidth(byte[] bytes) {
-        try (javax.imageio.stream.ImageInputStream in =
-                javax.imageio.ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
-            java.util.Iterator<javax.imageio.ImageReader> readers = javax.imageio.ImageIO.getImageReaders(in);
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
             if (!readers.hasNext()) {
                 return 0;
             }
-            javax.imageio.ImageReader reader = readers.next();
+            ImageReader reader = readers.next();
             try {
                 reader.setInput(in, true, true);
                 return reader.getWidth(0);
@@ -450,7 +477,7 @@ public final class PreviewImageLoader {
      * pixels through a {@code PixelReader} into an ARGB {@link BufferedImage}, then {@code ImageIO}. Returns
      * {@code null} when the image has no reader (still loading / broken). Read the pixels on the FX thread.
      */
-    public static byte @Nullable [] imageToPng(javafx.scene.image.Image img) {
+    public static byte @Nullable [] imageToPng(Image img) {
         if (img == null || img.getPixelReader() == null) {
             return null;
         }
@@ -460,7 +487,7 @@ public final class PreviewImageLoader {
             return null;
         }
         try {
-            javafx.scene.image.PixelReader reader = img.getPixelReader();
+            PixelReader reader = img.getPixelReader();
             BufferedImage buf = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
             int[] row = new int[w];
             for (int y = 0; y < h; y++) {
@@ -469,9 +496,9 @@ public final class PreviewImageLoader {
                 }
                 buf.setRGB(0, y, w, 1, row, 0, w);
             }
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            return javax.imageio.ImageIO.write(buf, "png", out) ? out.toByteArray() : null;
-        } catch (RuntimeException | java.io.IOException e) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            return ImageIO.write(buf, "png", out) ? out.toByteArray() : null;
+        } catch (RuntimeException | IOException e) {
             return null;
         }
     }
@@ -494,7 +521,7 @@ public final class PreviewImageLoader {
         // loopback/internal target past the guard. Each hop connects to the address that passed the check
         // (PinnedHttp), not to whatever the name resolves to a moment later.
         for (int hop = 0; hop < MAX_REDIRECTS; hop++) {
-            java.net.InetAddress address = publicAddress(uri);
+            InetAddress address = publicAddress(uri);
             if (address == null) {
                 return null; // SSRF / internal-network guard — see isBlockedTarget
             }
@@ -552,13 +579,13 @@ public final class PreviewImageLoader {
                     return true;
                 }
                 try {
-                    for (java.net.InetAddress addr : java.net.InetAddress.getAllByName(host)) {
+                    for (InetAddress addr : InetAddress.getAllByName(host)) {
                         if (isInternalAddress(addr)) {
                             return true; // literal internal IP, or a hostname that resolves to one
                         }
                     }
                     return false;
-                } catch (java.net.UnknownHostException e) {
+                } catch (UnknownHostException e) {
                     return true; // can't resolve → don't reach out
                 }
             }
@@ -571,12 +598,12 @@ public final class PreviewImageLoader {
     /** Whether the system sends {@code uri} through a proxy: then the proxy makes the connection, not us. */
     static boolean viaProxy(URI uri) {
         try {
-            java.net.ProxySelector selector = java.net.ProxySelector.getDefault();
+            ProxySelector selector = ProxySelector.getDefault();
             if (selector == null) {
                 return false;
             }
-            for (java.net.Proxy proxy : selector.select(uri)) {
-                if (proxy.type() != java.net.Proxy.Type.DIRECT) {
+            for (Proxy proxy : selector.select(uri)) {
+                if (proxy.type() != Proxy.Type.DIRECT) {
                     return true;
                 }
             }
@@ -596,7 +623,7 @@ public final class PreviewImageLoader {
         con.setConnectTimeout(TIMEOUT_MS);
         con.setReadTimeout(TIMEOUT_MS);
         con.setRequestProperty("User-Agent", "Editora"); // some CDNs (shields.io) reject a missing UA
-        if (con instanceof java.net.HttpURLConnection http) {
+        if (con instanceof HttpURLConnection http) {
             http.setInstanceFollowRedirects(false);
             int code = http.getResponseCode();
             if (code >= 300 && code < 400) {
@@ -621,14 +648,14 @@ public final class PreviewImageLoader {
             return null;
         }
         try {
-            java.net.InetAddress[] all = java.net.InetAddress.getAllByName(host);
-            for (java.net.InetAddress a : all) {
+            InetAddress[] all = InetAddress.getAllByName(host);
+            for (InetAddress a : all) {
                 if (isInternalAddress(a)) {
                     return null;
                 }
             }
             return all.length == 0 ? null : all[0];
-        } catch (java.net.UnknownHostException e) {
+        } catch (UnknownHostException e) {
             return null;
         }
     }
@@ -648,7 +675,7 @@ public final class PreviewImageLoader {
         /** The policy a setting names ({@code "always"} / {@code "ask"} / {@code "never"}, any case);
          *  anything else is {@link #ALWAYS}, the default. Pure. */
         public static RemotePolicy of(String setting) {
-            String name = setting == null ? "" : setting.strip().toUpperCase(java.util.Locale.ROOT);
+            String name = setting == null ? "" : setting.strip().toUpperCase(Locale.ROOT);
             for (RemotePolicy p : values()) {
                 if (p.name().equals(name)) {
                     return p;
@@ -689,7 +716,7 @@ public final class PreviewImageLoader {
 
     /** Pure: an address the preview must not fetch from — loopback, link-local (incl. {@code 169.254.169.254}
      *  cloud metadata), any-local, multicast, IPv4 site-local (RFC-1918), or IPv6 ULA ({@code fc00::/7}). */
-    static boolean isInternalAddress(java.net.InetAddress a) {
+    static boolean isInternalAddress(InetAddress a) {
         if (a.isLoopbackAddress()
                 || a.isLinkLocalAddress()
                 || a.isAnyLocalAddress()
@@ -800,8 +827,7 @@ public final class PreviewImageLoader {
         g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         g.scale(r.scale(), r.scale());
-        doc.render(
-                (java.awt.Component) null, g, new ViewBox(0, 0, (float) r.logicalWidth(), (float) r.logicalHeight()));
+        doc.render((Component) null, g, new ViewBox(0, 0, (float) r.logicalWidth(), (float) r.logicalHeight()));
         g.dispose();
         return buf;
     }
@@ -836,9 +862,9 @@ public final class PreviewImageLoader {
             }
             Raster r = rasterFor(doc.size().width, doc.size().height, wanted);
             BufferedImage buf = paint(doc, r);
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            return javax.imageio.ImageIO.write(buf, "png", out) ? new SvgPng(out.toByteArray(), r.scale()) : null;
-        } catch (RuntimeException | java.io.IOException | OutOfMemoryError e) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            return ImageIO.write(buf, "png", out) ? new SvgPng(out.toByteArray(), r.scale()) : null;
+        } catch (RuntimeException | IOException | OutOfMemoryError e) {
             return null;
         }
     }

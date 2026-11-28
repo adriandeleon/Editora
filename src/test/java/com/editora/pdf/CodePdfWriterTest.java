@@ -68,7 +68,7 @@ class CodePdfWriterTest {
         Path out = dir.resolve("content.pdf");
         String longLine = "0123456789".repeat(30);
         int missing = CodePdfWriter.write(
-                "if (x) {\n\treturn y;\n}\n" + longLine + "\n", null, true, 4, "letter", out, java.util.List.of());
+                "if (x) {\n\treturn y;\n}\n" + longLine + "\n", null, true, 4, "letter", out, List.of());
         assertEquals(0, missing);
         String text = PdfProbe.text(out);
         assertTrue(text.contains("return y;"), text);
@@ -82,7 +82,7 @@ class CodePdfWriterTest {
         Path out = dir.resolve("cjk.pdf");
         // No fallback fonts: JetBrains Mono has no CJK glyphs, and neither U+2011 nor an arrow counts as lost
         // when it has a glyph or a readable stand-in.
-        int missing = CodePdfWriter.write("// 中文 ok\nint x = 1;\n", null, false, 4, "letter", out, java.util.List.of());
+        int missing = CodePdfWriter.write("// 中文 ok\nint x = 1;\n", null, false, 4, "letter", out, List.of());
         assertEquals(2, missing, "both ideographs are reported, not silently turned into '?'");
         String text = PdfProbe.text(out);
         assertTrue(text.contains("int x = 1;"), text);
@@ -90,7 +90,7 @@ class CodePdfWriterTest {
 
         // 60 wide characters are 120 columns: they must wrap by display width, not by character count.
         Path wide = dir.resolve("wide.pdf");
-        CodePdfWriter.write("中".repeat(60) + "\n", null, false, 4, "letter", wide, java.util.List.of());
+        CodePdfWriter.write("中".repeat(60) + "\n", null, false, 4, "letter", wide, List.of());
         assertTrue(PdfProbe.rightmostInk(wide) <= 612f - 40f + 0.5f, "wide characters stay inside the margin");
         assertEquals(60, PdfProbe.squeezed(wide).length(), "all sixty cells were drawn");
     }

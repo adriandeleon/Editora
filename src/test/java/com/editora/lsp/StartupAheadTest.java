@@ -2,10 +2,12 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.editora.perf.BlockingSites;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -58,7 +60,7 @@ class StartupAheadTest {
         listen();
         XmlBundledSchemas.ensureInBackground(config);
         assertEquals(List.of(), heard, "nothing on the calling thread");
-        com.editora.testkit.Await.holdsWithin(() -> Files.isRegularFile(catalog), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> Files.isRegularFile(catalog), Duration.ofSeconds(10));
         assertTrue(Files.isRegularFile(catalog), "written by the background run");
     }
 

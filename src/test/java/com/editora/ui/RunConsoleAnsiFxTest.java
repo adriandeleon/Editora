@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.Collection;
+import java.util.List;
 
 import javafx.scene.control.Label;
 
@@ -52,7 +53,7 @@ class RunConsoleAnsiFxTest {
         assertTrue(styleAt(p, 1).contains("ansi-green"), styleAt(p, 1).toString());
         assertFalse(styleAt(p, 8).contains("ansi-green"));
         int fail = "[ OK ] step one\n".length() + 1;
-        assertTrue(styleAt(p, fail).containsAll(java.util.List.of("run-stderr", "ansi-red")));
+        assertTrue(styleAt(p, fail).containsAll(List.of("run-stderr", "ansi-red")));
     }
 
     @Test

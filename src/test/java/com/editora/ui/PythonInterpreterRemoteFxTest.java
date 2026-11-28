@@ -2,7 +2,12 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.TimeUnit;
 
+import javafx.stage.Window;
+
+import com.editora.config.ConfigManager;
+import com.editora.editor.EditorBuffer;
 import com.editora.process.ExecTargets;
 import com.editora.run.PythonInterpreters;
 import com.editora.vfs.EmbeddedSftpFixture;
@@ -10,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,14 +23,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A Python file on a remote host (Python review B1, remote half): Pyright running there is told the project's
+ * A Python file on a remote host (remote half): Pyright running there is told the project's
  * venv as the host names it, found there through Run's own planning; the status-bar item names it; and a
  * dropped connection falls back to the host's own python3, as Run does. Before, a remote Pyright was told
  * nothing and the item was hidden.
  */
 @Tag("fx")
 @org.junit.jupiter.api.condition.DisabledOnOs(
-        value = org.junit.jupiter.api.condition.OS.WINDOWS,
+        value = OS.WINDOWS,
         disabledReason =
                 "the embedded host runs commands with this machine's /bin/sh (EmbeddedSftpFixture.startWithShell)")
 class PythonInterpreterRemoteFxTest {
@@ -53,9 +59,8 @@ class PythonInterpreterRemoteFxTest {
     }
 
     private PythonInterpreterCoordinator coordinator(Path projectRoot, String[] item) throws Exception {
-        // The host's folder is trusted: an untrusted folder's own .venv is never used (HN dry run, 2026-11-27).
-        com.editora.config.ConfigManager config =
-                new com.editora.config.ConfigManager(Files.createDirectories(base.resolve("cfg")));
+        // The host's folder is trusted: an untrusted folder's own .venv is never used.
+        ConfigManager config = new ConfigManager(Files.createDirectories(base.resolve("cfg")));
         config.getTrustStore().trust(projectRoot);
         return new PythonInterpreterCoordinator(new PythonInterpreterCoordinator.Host() {
             @Override
@@ -64,7 +69,7 @@ class PythonInterpreterRemoteFxTest {
             }
 
             @Override
-            public com.editora.config.ConfigManager config() {
+            public ConfigManager config() {
                 return config;
             }
 
@@ -82,7 +87,7 @@ class PythonInterpreterRemoteFxTest {
             }
 
             @Override
-            public javafx.stage.Window window() {
+            public Window window() {
                 return null;
             }
 
@@ -107,14 +112,14 @@ class PythonInterpreterRemoteFxTest {
                 PythonInterpreters.Source.PROJECT_VENV,
                 c.resolve(sftp.remotePath("app/main.py")).source());
 
-        com.editora.editor.EditorBuffer buffer = FxTestSupport.callOnFx(() -> {
-            var b = new com.editora.editor.EditorBuffer();
+        EditorBuffer buffer = FxTestSupport.callOnFx(() -> {
+            var b = new EditorBuffer();
             b.setPath(sftp.remotePath("app/main.py"));
             b.setLanguageOverride("python");
             return b;
         });
         FxTestSupport.runOnFx(() -> c.refreshStatus(buffer));
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
         while (item[0] == null && System.nanoTime() < deadline) {
             FxTestSupport.drainFx();
         }
@@ -126,7 +131,7 @@ class PythonInterpreterRemoteFxTest {
 
     /**
      * A remote Python file is not handed to Pyright (which cannot format) nor run through this machine's Ruff: Format
-     * Document says remote formatting is not supported yet (Python review 2, A112).
+     * Document says remote formatting is not supported yet.
      */
     @Test
     void aRemotePythonFileSaysItCannotBeFormattedYet() {

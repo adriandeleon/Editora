@@ -1,8 +1,11 @@
 package com.editora.editor.fold;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import com.editora.text.FoldRegions.Region;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -106,11 +109,11 @@ class StickyScrollTest {
 
     @Test
     void theIndexAnswersExactlyAsTheLinearScanDoes() {
-        java.util.Random random = new java.util.Random(20261005);
+        Random random = new Random(20261005);
         for (int round = 0; round < 300; round++) {
             // Arbitrary intervals: nested, adjacent, sharing a start line, and overlapping without nesting
             // (the "} else {" shape, where one region ends on the line the next starts on).
-            List<Region> regions = new java.util.ArrayList<>();
+            List<Region> regions = new ArrayList<>();
             int lines = 20 + random.nextInt(200);
             for (int i = random.nextInt(40); i > 0; i--) {
                 int start = random.nextInt(lines);
@@ -131,8 +134,8 @@ class StickyScrollTest {
     @Test
     void theIndexIsReusedOnlyForTheListItWasBuiltFrom() {
         StickyScroll.Index index = StickyScroll.Index.of(NESTED);
-        org.junit.jupiter.api.Assertions.assertTrue(index.isFor(NESTED));
-        org.junit.jupiter.api.Assertions.assertFalse(index.isFor(List.copyOf(new java.util.ArrayList<>(NESTED))));
+        Assertions.assertTrue(index.isFor(NESTED));
+        Assertions.assertFalse(index.isFor(List.copyOf(new ArrayList<>(NESTED))));
         assertEquals(List.of(), StickyScroll.Index.EMPTY.headerLines(25, 5));
         assertEquals(List.of(), StickyScroll.Index.of(null).headerLines(25, 5));
     }
@@ -140,7 +143,7 @@ class StickyScrollTest {
     @Test
     void aQueryWalksTheNestingDepthNotTheFile() {
         // 50,000 sibling methods inside one class: only the class and one method enclose any line.
-        List<Region> regions = new java.util.ArrayList<>();
+        List<Region> regions = new ArrayList<>();
         regions.add(r(0, 500_001));
         for (int i = 0; i < 50_000; i++) {
             regions.add(r(1 + i * 10, 9 + i * 10));

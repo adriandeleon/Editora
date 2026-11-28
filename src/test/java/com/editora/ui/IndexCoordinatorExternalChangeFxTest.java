@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.ui.ProjectPanel.FsChange;
 import com.editora.ui.ProjectPanel.FsKind;
@@ -33,10 +34,10 @@ class IndexCoordinatorExternalChangeFxTest {
     }
 
     private static IndexCoordinator coordinator(Path root) throws Exception {
-        com.editora.config.Settings settings = new com.editora.config.Settings();
+        Settings settings = new Settings();
         CoordinatorHostStub host = new CoordinatorHostStub() {
             @Override
-            public com.editora.config.Settings settings() {
+            public Settings settings() {
                 return settings;
             }
         };

@@ -1,5 +1,6 @@
 package com.editora.logviewer;
 
+import java.time.ZoneOffset;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,7 @@ class LogRecordFilterTest {
     }
 
     private static LogFilter.Patterns between(String from, String to) {
-        LogTimes.Context utc = new LogTimes.Context(java.time.ZoneOffset.UTC, 2026);
+        LogTimes.Context utc = new LogTimes.Context(ZoneOffset.UTC, 2026);
         return new LogFilter.Patterns(
                 null, null, new LogFilter.TimeRange(LogTimes.of(from, utc), LogTimes.of(to, utc), utc));
     }

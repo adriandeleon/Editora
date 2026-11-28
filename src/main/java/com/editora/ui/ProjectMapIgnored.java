@@ -15,7 +15,7 @@ import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Why a Project Map row is not the project's own code, so the Map can dim it (review 3 A11, E7): ignored by
+ * Why a Project Map row is not the project's own code, so the Map can dim it: ignored by
  * {@code .gitignore}, a dependency folder ({@code node_modules}), vendored ({@code vendor/}, {@code third_party/}),
  * or marked {@code linguist-generated} / {@code linguist-vendored} in the root's {@code .gitattributes}. The search
  * already skips ignored files; the map showed them like source, and a file it showed could not be found.

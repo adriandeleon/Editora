@@ -2,6 +2,7 @@ package com.editora.editor.undo;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -104,7 +105,7 @@ public final class UndoHistory {
     /** Checkpoints newest-first (the order the panel lists them). */
     public List<Checkpoint> entriesNewestFirst() {
         List<Checkpoint> out = new ArrayList<>(entries);
-        java.util.Collections.reverse(out);
+        Collections.reverse(out);
         return out;
     }
 

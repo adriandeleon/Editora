@@ -5,8 +5,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.scene.Scene;
+import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.StackPane;
 
 import com.editora.command.KeymapManager;
 import com.editora.dap.DapModels;
@@ -71,12 +74,11 @@ class DebugExpressionFieldFxTest {
     void aLongPromptStaysInsideANarrowField() throws Exception {
         FxTestSupport.runOnFx(() -> {
             field.setPromptText("Evaluate an expression (Enter) — Shift+Enter for several lines");
-            javafx.scene.layout.StackPane root = new javafx.scene.layout.StackPane(field.node());
-            javafx.scene.Scene scene = new javafx.scene.Scene(root, 160, 40);
+            StackPane root = new StackPane(field.node());
+            Scene scene = new Scene(root, 160, 40);
             root.applyCss();
             root.layout();
-            javafx.scene.control.Label prompt =
-                    (javafx.scene.control.Label) field.area().getPlaceholder();
+            Label prompt = (Label) field.area().getPlaceholder();
             assertTrue(prompt.isVisible(), "the empty field shows its prompt");
             assertTrue(
                     prompt.getWidth() <= field.area().getWidth(),

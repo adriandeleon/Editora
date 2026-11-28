@@ -1,10 +1,13 @@
 package com.editora.dap;
 
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.editora.run.DenoRun;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -177,10 +180,9 @@ class JsLaunchTest {
                 });
                 """;
         assertEquals(
-                List.of("--test-name-pattern", "outer", com.editora.run.DenoRun.FILTER_ARG + "outer"),
-                JsLaunch.testArgsAt(src, 0));
+                List.of("--test-name-pattern", "outer", DenoRun.FILTER_ARG + "outer"), JsLaunch.testArgsAt(src, 0));
         assertEquals(
-                List.of("--test-name-pattern", "outer", com.editora.run.DenoRun.FILTER_ARG + "outer"),
+                List.of("--test-name-pattern", "outer", DenoRun.FILTER_ARG + "outer"),
                 JsLaunch.testArgsAt(src, 1),
                 "Node's nearest name above (t.step is no test() call); Deno's top-level test");
         assertEquals(List.of(), JsLaunch.testArgsAt("const a = 1;\n", 0));
@@ -204,10 +206,10 @@ class JsLaunchTest {
     void aBuiltFileOlderThanItsSourceIsStale() {
         Path src = Path.of("main.ts");
         Path out = Path.of("main.js");
-        java.time.Instant t = java.time.Instant.parse("2026-11-03T10:00:00Z");
-        Map<Path, java.time.Instant> times = Map.of(src, t, out, t.minusSeconds(60));
+        Instant t = Instant.parse("2026-11-03T10:00:00Z");
+        Map<Path, Instant> times = Map.of(src, t, out, t.minusSeconds(60));
         assertTrue(JsLaunch.builtIsStale(src, out, p -> Optional.ofNullable(times.get(p))));
-        Map<Path, java.time.Instant> fresh = Map.of(src, t, out, t.plusSeconds(1));
+        Map<Path, Instant> fresh = Map.of(src, t, out, t.plusSeconds(1));
         assertFalse(JsLaunch.builtIsStale(src, out, p -> Optional.ofNullable(fresh.get(p))));
         assertFalse(JsLaunch.builtIsStale(src, out, p -> Optional.empty()), "unknown times: no warning");
     }
@@ -322,7 +324,7 @@ class JsLaunchTest {
         assertNull(JsLaunch.compiledInstead(Path.of("/p/a.ts"), cwd, null));
         assertNull(
                 JsLaunch.compiledInstead(Path.of("/p/a.js"), cwd, List.of("node", "a.js")), "the source runs itself");
-        java.util.List<String> argv = new java.util.ArrayList<>(List.of("node", "--x", "b.js", "\u0000.js"));
+        List<String> argv = new ArrayList<>(List.of("node", "--x", "b.js", "\u0000.js"));
         argv.add(null);
         argv.add("a.cjs");
         assertEquals(Path.of("/p/a.cjs"), JsLaunch.compiledInstead(Path.of("/p/src/a.ts"), cwd, argv));

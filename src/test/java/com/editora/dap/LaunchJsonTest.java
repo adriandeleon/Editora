@@ -1,5 +1,6 @@
 package com.editora.dap;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -7,6 +8,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.Os;
+import com.editora.run.ProgramArgs;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonPrimitive;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -78,9 +84,9 @@ class LaunchJsonTest {
         assertEquals("${workspaceFolder}/build/app-linux", linux.get("program"));
         assertTrue(!linux.containsKey("linux") && !linux.containsKey("windows"));
         assertEquals(body.get("program"), LaunchJson.forPlatform(body, "osx").get("program"), "no osx part");
-        assertEquals("linux", LaunchJson.osKey(com.editora.Os.parse("Linux")));
-        assertEquals("osx", LaunchJson.osKey(com.editora.Os.parse("Mac OS X")));
-        assertEquals("windows", LaunchJson.osKey(com.editora.Os.parse("Windows 11")));
+        assertEquals("linux", LaunchJson.osKey(Os.parse("Linux")));
+        assertEquals("osx", LaunchJson.osKey(Os.parse("Mac OS X")));
+        assertEquals("windows", LaunchJson.osKey(Os.parse("Windows 11")));
     }
 
     @Test
@@ -106,7 +112,7 @@ class LaunchJsonTest {
         body.put("e", Map.of("x", "${cwd}${pathSeparator}${fileWorkspaceFolder}"));
         @SuppressWarnings("unchecked")
         Map<String, Object> out = (Map<String, Object>) LaunchJson.substitute(body, ctx, inputs, answers);
-        String sep = java.io.File.separator;
+        String sep = File.separator;
         assertEquals(ws + "|" + ws.getFileName() + "|" + file + "|main.c", out.get("a"));
         assertEquals("main|.c|" + file.getParent() + "|src", out.get("b"));
         assertEquals("src" + sep + "main.c|src|12|sel|/h|", out.get("c"));
@@ -224,7 +230,7 @@ class LaunchJsonTest {
         assertEquals("''", LaunchJson.shellQuote(""));
         assertEquals(
                 List.of("it's", "a b", "plain"),
-                com.editora.run.ProgramArgs.parse(String.join(
+                ProgramArgs.parse(String.join(
                         " ",
                         LaunchJson.shellQuote("it's"),
                         LaunchJson.shellQuote("a b"),
@@ -235,7 +241,7 @@ class LaunchJsonTest {
     @Test
     void theSamplesLaunchJsonsAreRead() throws Exception {
         Path cpp = Path.of("samples/debug/cpp/.vscode");
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isDirectory(cpp), "run from the source tree");
+        Assumptions.assumeTrue(Files.isDirectory(cpp), "run from the source tree");
         LaunchJson.File c = LaunchJson.parse(Files.readString(cpp.resolve("launch.json")));
         assertEquals(
                 List.of("lldb", "gdb", "cppdbg"),
@@ -341,13 +347,11 @@ class LaunchJsonTest {
     @Test
     void jsonValuesBecomePlainJava() {
         assertNull(LaunchJson.toJava(null));
-        assertNull(LaunchJson.toJava(com.google.gson.JsonNull.INSTANCE));
-        assertEquals(1.5, LaunchJson.toJava(new com.google.gson.JsonPrimitive(1.5)));
-        assertEquals(3L, LaunchJson.toJava(new com.google.gson.JsonPrimitive(3)));
-        assertEquals(1e16, LaunchJson.toJava(new com.google.gson.JsonPrimitive(1e16)), "past a long's exact range");
-        assertEquals(
-                Double.POSITIVE_INFINITY,
-                LaunchJson.toJava(new com.google.gson.JsonPrimitive(Double.POSITIVE_INFINITY)));
+        assertNull(LaunchJson.toJava(JsonNull.INSTANCE));
+        assertEquals(1.5, LaunchJson.toJava(new JsonPrimitive(1.5)));
+        assertEquals(3L, LaunchJson.toJava(new JsonPrimitive(3)));
+        assertEquals(1e16, LaunchJson.toJava(new JsonPrimitive(1e16)), "past a long's exact range");
+        assertEquals(Double.POSITIVE_INFINITY, LaunchJson.toJava(new JsonPrimitive(Double.POSITIVE_INFINITY)));
     }
 
     @Test
@@ -362,7 +366,7 @@ class LaunchJsonTest {
         assertEquals(
                 String.valueOf(outside.getParent()),
                 LaunchJson.substitute("${relativeFileDirname}", ctx, Map.of(), answers));
-        assertEquals(java.io.File.separator, LaunchJson.substitute("${/}", ctx, Map.of(), answers));
+        assertEquals(File.separator, LaunchJson.substitute("${/}", ctx, Map.of(), answers));
         assertEquals(ws.toString(), LaunchJson.substitute("${workspaceRoot}", ctx, Map.of(), answers));
         assertEquals(
                 "pre-set", LaunchJson.substitute("${input:id}", ctx, Map.of(), new HashMap<>(Map.of("id", "pre-set"))));

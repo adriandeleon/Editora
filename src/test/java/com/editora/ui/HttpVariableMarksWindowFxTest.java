@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -68,7 +69,7 @@ class HttpVariableMarksWindowFxTest {
     }
 
     private static void await(String what, BooleanSupplier done) throws Exception {
-        FxTestSupport.awaitFxCondition(done::getAsBoolean, what, java.time.Duration.ofSeconds(20));
+        FxTestSupport.awaitFxCondition(done::getAsBoolean, what, Duration.ofSeconds(20));
     }
 
     private void applySettings() throws Exception {

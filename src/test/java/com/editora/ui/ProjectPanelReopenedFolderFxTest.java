@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -65,7 +66,7 @@ class ProjectPanelReopenedFolderFxTest {
             FxTestSupport.runOnFx(() -> r.item(r.docs).setExpanded(true));
             r.await("the reopened folder to be listed again", () -> r.item(r.docs.resolve("added.md")) != null);
             assertEquals(
-                    java.util.List.of("added.md"),
+                    List.of("added.md"),
                     FxTestSupport.callOnFx(() -> r.item(r.docs).getChildren().stream()
                             .map(i -> i.getValue().getFileName().toString())
                             .toList()),

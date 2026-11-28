@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.testfx.api.FxToolkit;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -31,7 +33,7 @@ class LspClosedFileSymbolsFxTest {
 
     @BeforeAll
     static void boot() throws Exception {
-        org.testfx.api.FxToolkit.registerPrimaryStage();
+        FxToolkit.registerPrimaryStage();
     }
 
     @AfterEach
@@ -45,7 +47,7 @@ class LspClosedFileSymbolsFxTest {
     void withNoRunningServerAClosedFileIsNotOutlinedAndNoServerStarts() throws Exception {
         Path file = Files.writeString(temp.resolve("Demo.java"), "class Demo {}\n");
         manager = new LspManager((f, d) -> {}, (t, m) -> {});
-        manager.configure(true, java.util.Map.of());
+        manager.configure(true, Map.of());
         assertFalse(manager.outlinesClosedFile(file), "no session: no outline");
         CountDownLatch done = new CountDownLatch(1);
         AtomicReference<List<SymbolNode>> got = new AtomicReference<>(List.of());

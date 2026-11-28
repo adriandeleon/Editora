@@ -1,10 +1,12 @@
 package com.editora.dap;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.config.RunConfiguration;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -414,11 +416,11 @@ class LaunchRouteTest {
         assertFalse(lldb.containsKey("args"));
         assertFalse(lldb.containsKey("env"));
         assertEquals(false, lldb.get("stopOnEntry"));
-        java.util.Map<String, Object> env = new java.util.HashMap<>();
+        Map<String, Object> env = new HashMap<>();
         env.put("A", null);
-        java.util.Map<String, Object> unnamed = new java.util.HashMap<>();
+        Map<String, Object> unnamed = new HashMap<>();
         unnamed.put("value", "v");
-        java.util.Map<String, Object> noValue = new java.util.HashMap<>();
+        Map<String, Object> noValue = new HashMap<>();
         noValue.put("name", "B");
         noValue.put("value", null);
         assertEquals(
@@ -434,7 +436,7 @@ class LaunchRouteTest {
                 new RustLaunch.Artifact("app", List.of("lib"), Path.of("/s/lib.rs"), Path.of("/t/lib"), false);
         assertEquals(Path.of("/t/app"), LaunchRoute.cargoExecutable(List.of(bin, lib), false, null, "bin"));
         assertNull(LaunchRoute.cargoExecutable(List.of(bin, lib), false, null, null), "two left");
-        com.editora.config.RunConfiguration config =
+        RunConfiguration config =
                 LaunchRoute.javaRunConfiguration("x", Map.of("cwd", " ", "javaExec", "java", "args", 3), Path.of("/w"));
         assertEquals(Path.of("/w").toString(), config.workingDir());
         assertEquals("", config.jdkHome(), "a bare java names no JDK folder");

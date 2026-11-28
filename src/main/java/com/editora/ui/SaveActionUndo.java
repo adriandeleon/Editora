@@ -12,7 +12,7 @@ final class SaveActionUndo {
 
     /**
      * Makes what the actions on save did one undo step: undoing it took one Undo per action, and the states in
-     * between were never on disk (re-review AN7). Undoes the actions' steps back to {@code saved}, then puts
+     * between were never on disk. Undoes the actions' steps back to {@code saved}, then puts
      * their result back as a single edit. The history is left as it was when those steps cannot be told apart
      * from the user's own (they do not lead back to {@code saved}) or the buffer shows only part of its text.
      */

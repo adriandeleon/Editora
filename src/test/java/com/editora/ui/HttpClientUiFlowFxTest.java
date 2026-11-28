@@ -4,11 +4,14 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -25,6 +28,7 @@ import javafx.stage.Window;
 import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.http.HttpHooks;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -73,7 +77,7 @@ class HttpClientUiFlowFxTest {
     @BeforeEach
     void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -141,8 +145,8 @@ class HttpClientUiFlowFxTest {
     }
 
     /** Waits until {@code check} holds on the FX thread (a saved history is read off it). */
-    private static void await(java.util.concurrent.Callable<Boolean> check) throws Exception {
-        FxTestSupport.awaitFxCondition(check, "the condition", java.time.Duration.ofSeconds(WAIT_SECONDS));
+    private static void await(Callable<Boolean> check) throws Exception {
+        FxTestSupport.awaitFxCondition(check, "the condition", Duration.ofSeconds(WAIT_SECONDS));
     }
 
     @Test
@@ -278,7 +282,7 @@ class HttpClientUiFlowFxTest {
             EditorBuffer b = new EditorBuffer();
             buffers.add(b);
             b.setDisplayName("api.http");
-            b.setHttpHooks(new com.editora.editor.http.HttpHooks(
+            b.setHttpHooks(new HttpHooks(
                     line -> runs[0] = line, () -> runs[1]++, null, () -> "Run this request (C-M-r)", null, null));
             b.setHttpEnabled(true);
             b.setContent("### one\nGET http://127.0.0.1:1/\nAccept: */*\n");

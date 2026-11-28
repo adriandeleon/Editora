@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A file with no telling extension that opens with an XML declaration becomes an XML buffer — XML grammar, XML spell
- * mode, the XML server — the way a shebang promotes a script (XML review A8). A {@code .txt} file stays text.
+ * mode, the XML server — the way a shebang promotes a script. A {@code .txt} file stays text.
  */
 @Tag("fx")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

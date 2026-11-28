@@ -5,16 +5,31 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
 import com.editora.command.Command;
@@ -22,7 +37,13 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
+import com.editora.config.NoteScope;
+import com.editora.config.NoteStatus;
+import com.editora.config.PersonalNote;
+import com.editora.config.TextAnchor;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.notes.NoteDraft;
 import com.editora.ui.ProjectMapPreview.Content;
 import org.junit.jupiter.api.BeforeAll;
@@ -102,7 +123,7 @@ class ProjectMapCardsReviewFxTest {
             }));
         }
 
-        void await(String what, java.util.function.BooleanSupplier condition) throws Exception {
+        void await(String what, BooleanSupplier condition) throws Exception {
             SaveGuardsFxTest.awaitOnFx(async, what, condition);
         }
 
@@ -129,7 +150,7 @@ class ProjectMapCardsReviewFxTest {
             if (tr(key).equals(item.getText())) {
                 return item;
             }
-            if (item instanceof javafx.scene.control.Menu menu) {
+            if (item instanceof Menu menu) {
                 MenuItem inner = deep(menu.getItems(), key);
                 if (inner != null) {
                     return inner;
@@ -139,7 +160,7 @@ class ProjectMapCardsReviewFxTest {
         return null;
     }
 
-    private static void key(javafx.scene.Node target, KeyCode code, boolean control) {
+    private static void key(Node target, KeyCode code, boolean control) {
         Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, control, false, false));
     }
 
@@ -198,7 +219,7 @@ class ProjectMapCardsReviewFxTest {
                 KeymapManager keymap = new KeymapManager();
                 keymap.loadNamed("emacs"); // C-n is nav.lineDown there: a chord the card keeps for itself
                 // As the CUA, VS Code, Sublime and IntelliJ keymaps bind them, whatever the platform.
-                keymap.applyOverrides(java.util.Map.of("C-g", "nav.goToLine", "C-S-t", "nav.relatedFile"));
+                keymap.applyOverrides(Map.of("C-g", "nav.goToLine", "C-S-t", "nav.relatedFile"));
                 CommandRegistry registry = new CommandRegistry();
                 for (String id : List.of("nav.goToLine", "nav.relatedFile", "nav.lineDown")) {
                     registry.register(Command.of(id, id, () -> ran.add(id)));
@@ -242,18 +263,14 @@ class ProjectMapCardsReviewFxTest {
 
                 // The card menu's rows that do the same say so: each shows the chord of its command.
                 FxTestSupport.call(r.card, "rebuildEditorContextMenu", new Class<?>[] {int.class}, 0);
-                assertEquals(
-                        "nav.goToLine",
-                        com.editora.editor.MenuChords.commandOf(r.item("project.map.preview.goToLine.menu")));
-                assertEquals(
-                        "nav.relatedFile",
-                        com.editora.editor.MenuChords.commandOf(r.item("project.map.follow.related")));
+                assertEquals("nav.goToLine", MenuChords.commandOf(r.item("project.map.preview.goToLine.menu")));
+                assertEquals("nav.relatedFile", MenuChords.commandOf(r.item("project.map.follow.related")));
             });
         }
     }
 
     /** Ctrl + {@code code} pressed on {@code target}, with Shift for {@code shift}. */
-    private static void press(javafx.scene.Node target, KeyCode code, boolean shift) {
+    private static void press(Node target, KeyCode code, boolean shift) {
         Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, true, false, false));
     }
 
@@ -300,10 +317,10 @@ class ProjectMapCardsReviewFxTest {
     }
 
     private static String status(ProjectMapPreview card) {
-        return FxTestSupport.<javafx.scene.control.Label>field(card, "status").getText();
+        return FxTestSupport.<Label>field(card, "status").getText();
     }
 
-    private static void altKey(javafx.scene.Node target, KeyCode code, boolean shift) {
+    private static void altKey(Node target, KeyCode code, boolean shift) {
         Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, false, true, false));
     }
 
@@ -354,10 +371,7 @@ class ProjectMapCardsReviewFxTest {
                         "project.map.links.hover.show")) {
                     MenuItem row = deep(r.menu().getItems(), key);
                     if (row != null) {
-                        assertEquals(
-                                tr("row.unavailable.declarationGone"),
-                                com.editora.editor.RowReasons.reasonOf(row),
-                                key);
+                        assertEquals(tr("row.unavailable.declarationGone"), RowReasons.reasonOf(row), key);
                     }
                 }
                 assertTrue(r.card.runMarkerCommand("bookmarks.toggle"));
@@ -449,21 +463,19 @@ class ProjectMapCardsReviewFxTest {
             });
             r.await("the file's facts", r.card::showsFileInfo);
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.layout.BorderPane frame = FxTestSupport.field(r.card, "frame");
-                javafx.scene.layout.VBox info = (javafx.scene.layout.VBox) frame.getCenter();
+                BorderPane frame = FxTestSupport.field(r.card, "frame");
+                VBox info = (VBox) frame.getCenter();
                 List<String> texts = info.getChildren().stream()
-                        .filter(javafx.scene.control.Labeled.class::isInstance)
-                        .map(node -> ((javafx.scene.control.Labeled) node).getText())
+                        .filter(Labeled.class::isInstance)
+                        .map(node -> ((Labeled) node).getText())
                         .toList();
                 assertEquals(tr("project.map.preview.binaryTitle"), texts.getFirst());
                 assertTrue(
                         texts.contains(tr("project.map.preview.infoSize", StatusBar.formatSize(3000))),
                         texts::toString);
-                assertTrue(FxTestSupport.<javafx.scene.control.Button>field(r.card, "open")
-                        .isDisable());
+                assertTrue(FxTestSupport.<Button>field(r.card, "open").isDisable());
                 assertEquals(ProjectMapPreview.MIN_WIDTH, r.card.getWidth(), 0.5, "a compact card");
-                javafx.scene.control.Button reveal =
-                        (javafx.scene.control.Button) info.getChildren().getLast();
+                Button reveal = (Button) info.getChildren().getLast();
                 assertEquals(tr("project.menu.revealInFileManager"), reveal.getText());
                 reveal.fire();
                 assertEquals(List.of(file.toAbsolutePath().normalize()), revealed);
@@ -484,11 +496,11 @@ class ProjectMapCardsReviewFxTest {
             FxTestSupport.runOnFx(() -> r.card.showFile(file, Content.closed(null), null));
             r.await("the file's facts", r.card::showsFileInfo);
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.layout.BorderPane frame = FxTestSupport.field(r.card, "frame");
-                javafx.scene.layout.VBox info = (javafx.scene.layout.VBox) frame.getCenter();
+                BorderPane frame = FxTestSupport.field(r.card, "frame");
+                VBox info = (VBox) frame.getCenter();
                 assertEquals(
                         tr("project.map.preview.imageTooLarge", StatusBar.formatSize(21L << 20)),
-                        ((javafx.scene.control.Label) info.getChildren().getFirst()).getText());
+                        ((Label) info.getChildren().getFirst()).getText());
             });
         }
     }
@@ -501,7 +513,7 @@ class ProjectMapCardsReviewFxTest {
         try (Rig r = new Rig()) {
             FxTestSupport.runOnFx(() -> {
                 r.card.showFile(file, new Content("one\n", false), null);
-                r.card.setEditorFont(javafx.scene.text.Font.font("Serif", 15));
+                r.card.setEditorFont(Font.font("Serif", 15));
                 {
                     assertTrue(
                             r.card.editor().getStyle().contains("'Serif'"),
@@ -511,14 +523,13 @@ class ProjectMapCardsReviewFxTest {
                             r.card.editor().getStyle());
                     List<Double> zooms = new ArrayList<>();
                     r.card.setOnContentZoomed(zooms::add);
-                    FxTestSupport.<javafx.scene.control.Button>field(r.card, "zoomIn")
-                            .fire();
+                    FxTestSupport.<Button>field(r.card, "zoomIn").fire();
                     assertTrue(
                             r.card.editor().getStyle().contains("16.5"),
                             r.card.editor().getStyle());
                     assertEquals(1, zooms.size(), "the owner is told, to open its next card at it");
                     ProjectMapPreview next = new ProjectMapPreview(ignored -> {});
-                    next.setEditorFont(javafx.scene.text.Font.font("Serif", 15));
+                    next.setEditorFont(Font.font("Serif", 15));
                     next.setInitialContentZoom(zooms.getFirst());
                     assertTrue(next.editor().getStyle().contains("16.5"));
                     next.dispose();
@@ -569,7 +580,7 @@ class ProjectMapCardsReviewFxTest {
                 r.card.showFile(file, new Content("one\n", false), null);
                 r.card.setNoteCount(2, true);
                 r.card.setNotesShown(true);
-                javafx.scene.control.ToggleButton notes = FxTestSupport.field(r.card, "notes");
+                ToggleButton notes = FxTestSupport.field(r.card, "notes");
                 assertTrue(notes.isSelected());
 
                 r.card.setNotesSuppressed(true);
@@ -665,7 +676,7 @@ class ProjectMapCardsReviewFxTest {
             int[] reads = {0};
             String[] text = {"one\n"};
             long[] version = {1};
-            java.util.function.Supplier<Content> content = () -> Content.buffer(
+            Supplier<Content> content = () -> Content.buffer(
                     () -> {
                         reads[0]++;
                         return text[0];
@@ -687,16 +698,15 @@ class ProjectMapCardsReviewFxTest {
         }
     }
 
-    private static com.editora.config.PersonalNote note(
-            com.editora.config.NoteScope scope, int line, int column, int endColumn, String text, String prefix) {
-        return new com.editora.config.PersonalNote(
-                java.util.UUID.randomUUID(),
+    private static PersonalNote note(NoteScope scope, int line, int column, int endColumn, String text, String prefix) {
+        return new PersonalNote(
+                UUID.randomUUID(),
                 null,
                 scope,
-                new com.editora.config.TextAnchor(line, column, line, endColumn, text, prefix, ""),
+                new TextAnchor(line, column, line, endColumn, text, prefix, ""),
                 "body " + line,
                 List.of(),
-                com.editora.config.NoteStatus.ACTIVE,
+                NoteStatus.ACTIVE,
                 line,
                 line);
     }
@@ -706,13 +716,13 @@ class ProjectMapCardsReviewFxTest {
     @Test
     void storedNotesAreFoundAgainInTheCardsTextOrMarkedOrphaned() {
         String text = "// one\n// two\n// three\nclass App {\n  void main() {}\n}\n";
-        var moved = note(com.editora.config.NoteScope.WORD, 1, 2, 6, "main", "  void ");
-        var gone = note(com.editora.config.NoteScope.WORD, 0, 0, 4, "gone", "");
-        List<com.editora.config.PersonalNote> found = ProjectMapStickyNotes.reanchored(List.of(moved, gone), text);
+        var moved = note(NoteScope.WORD, 1, 2, 6, "main", "  void ");
+        var gone = note(NoteScope.WORD, 0, 0, 4, "gone", "");
+        List<PersonalNote> found = ProjectMapStickyNotes.reanchored(List.of(moved, gone), text);
         assertEquals(4, found.get(0).anchor().line(), "three lines were added above it on disk");
         assertEquals(7, found.get(0).anchor().column());
-        assertEquals(com.editora.config.NoteStatus.ACTIVE, found.get(0).status());
-        assertEquals(com.editora.config.NoteStatus.ORPHANED, found.get(1).status());
+        assertEquals(NoteStatus.ACTIVE, found.get(0).status());
+        assertEquals(NoteStatus.ORPHANED, found.get(1).status());
         assertEquals(tr("project.map.sticky.orphaned"), ProjectMapStickyNotes.where(found.get(1)));
         assertEquals(List.of(moved), ProjectMapStickyNotes.reanchored(List.of(moved), ""), "no text: as stored");
     }
@@ -733,20 +743,18 @@ class ProjectMapCardsReviewFxTest {
         assertEquals(3, ProjectMapStickyNotes.sheetsShown(List.of(0.0, 0.0, 0.0), 420), "few notes: all");
 
         try (Rig r = new Rig()) {
-            List<com.editora.config.PersonalNote> notes = new ArrayList<>();
+            List<PersonalNote> notes = new ArrayList<>();
             StringBuilder text = new StringBuilder();
             for (int i = 0; i < 30; i++) {
                 text.append("line ").append(i).append('\n');
-                notes.add(note(com.editora.config.NoteScope.LINE, i, 0, 0, "", ""));
+                notes.add(note(NoteScope.LINE, i, 0, 0, "", ""));
             }
             FxTestSupport.runOnFx(() -> {
                 r.card.showFile(Path.of("notes30.txt"), new Content(text.toString(), false), null);
                 r.host.layout();
                 r.card.setNoteCount(ProjectMapStickyNotes.notesFor(notes, null).size(), true);
                 assertEquals(
-                        "30",
-                        FxTestSupport.<javafx.scene.control.ToggleButton>field(r.card, "notes")
-                                .getText());
+                        "30", FxTestSupport.<ToggleButton>field(r.card, "notes").getText());
                 int[] more = {0};
                 ProjectMapStickyNotes stuck =
                         new ProjectMapStickyNotes(r.card, r.host, (n, b) -> {}, () -> {}, () -> {}, () -> {});
@@ -754,9 +762,9 @@ class ProjectMapCardsReviewFxTest {
                 stuck.show(notes);
                 assertTrue(stuck.sheetCount() < 30);
                 assertEquals(30, stuck.sheetCount() + stuck.moreCount(), "every note is in a sheet or the +K sheet");
-                javafx.scene.control.Button open = r.host.getChildren().stream()
+                Button open = r.host.getChildren().stream()
                         .filter(node -> node.getStyleClass().contains("project-map-sticky-more"))
-                        .map(node -> (javafx.scene.control.Button) node.lookup(".project-map-sticky-more-button"))
+                        .map(node -> (Button) node.lookup(".project-map-sticky-more-button"))
                         .findFirst()
                         .orElseThrow();
                 assertEquals(tr("project.map.sticky.more", stuck.moreCount()), open.getText());
@@ -775,14 +783,13 @@ class ProjectMapCardsReviewFxTest {
             List<String> opened = new ArrayList<>();
             ProjectMapNotePreview card = new ProjectMapNotePreview((n, b) -> {});
             card.setOnOpenAt((file, line) -> opened.add(file.getFileName() + ":" + line));
-            var onLine = note(com.editora.config.NoteScope.WORD, 7, 4, 7, "add", "int ");
-            var folder = note(com.editora.config.NoteScope.FOLDER, 0, 0, 0, "", "");
+            var onLine = note(NoteScope.WORD, 7, 4, 7, "add", "int ");
+            var folder = note(NoteScope.FOLDER, 0, 0, 0, "", "");
             card.showNotes(
                     Path.of("App.java"), List.of(onLine, folder), new ProjectMapPreview.Placement(0, 0, 400, 300));
             assertEquals(List.of(tr("project.map.sticky.line", 8)), card.headings(), "a folder's note has none");
-            javafx.scene.layout.VBox rows = FxTestSupport.field(card, "notes");
-            javafx.scene.control.Button heading =
-                    (javafx.scene.control.Button) rows.getChildren().getFirst();
+            VBox rows = FxTestSupport.field(card, "notes");
+            Button heading = (Button) rows.getChildren().getFirst();
             assertTrue(ControlNames.tipText(heading).startsWith("add"), "the noted text");
             heading.fire();
             assertEquals(List.of("App.java:7"), opened);
@@ -803,7 +810,7 @@ class ProjectMapCardsReviewFxTest {
                 try {
                     r.card.showFile(Path.of("note.txt"), new Content("one\ntwo\n", false), null);
                     r.host.layout();
-                    var onLine = note(com.editora.config.NoteScope.LINE, 0, 0, 0, "", "");
+                    var onLine = note(NoteScope.LINE, 0, 0, 0, "", "");
                     ProjectMapStickyNotes stuck =
                             new ProjectMapStickyNotes(r.card, r.host, (n, b) -> {}, () -> {}, () -> {}, () -> {});
                     stuck.show(List.of(onLine));
@@ -813,7 +820,7 @@ class ProjectMapCardsReviewFxTest {
                     ProjectMapNotePreview card = new ProjectMapNotePreview((n, b) -> {});
                     card.showNotes(
                             Path.of("App.java"), List.of(onLine), new ProjectMapPreview.Placement(0, 0, 400, 300));
-                    javafx.scene.layout.VBox rows = FxTestSupport.field(card, "notes");
+                    VBox rows = FxTestSupport.field(card, "notes");
                     assertEmacsMoves(rows.getChildren().stream()
                             .filter(TextArea.class::isInstance)
                             .map(TextArea.class::cast)
@@ -893,12 +900,12 @@ class ProjectMapCardsReviewFxTest {
             Path three = awaitSymbol(structure, entry, "add(int, int, int)");
 
             text[0] = two.replace("class App {\n", "class App {\n  int add(String s) {\n    return 0;\n  }\n");
-            FxTestSupport.runOnFx(() -> structure.refresh(java.util.Set.of()));
+            FxTestSupport.runOnFx(() -> structure.refresh(Set.of()));
             awaitSymbol(structure, entry, "add(String)");
             assertEquals(three, awaitSymbol(structure, entry, "add(int, int, int)"), "an overload above: same path");
 
             text[0] = text[0].replace("add(int a, int b, int c)", "add(long a, int b, int c)");
-            FxTestSupport.runOnFx(() -> structure.refresh(java.util.Set.of()));
+            FxTestSupport.runOnFx(() -> structure.refresh(Set.of()));
             Path edited = awaitSymbol(structure, entry, "add(long, int, int)");
             assertEquals(edited, FxTestSupport.callOnFx(() -> structure.successor(three)), "followed to its new path");
         } finally {
@@ -1051,12 +1058,12 @@ class ProjectMapCardsReviewFxTest {
             map.setRememberedFlow(ProjectMapView.FlowDirection.LEFT_TO_RIGHT.name(), ignored -> {});
             map.setRememberedNavigation(true, false, (keep, focus) -> {});
             map.setRoot(root);
-            FxTestSupport.<java.util.Set<Path>>field(map, "expanded").addAll(folders);
+            FxTestSupport.<Set<Path>>field(map, "expanded").addAll(folders);
             FxTestSupport.invoke(map, "reload");
             return map;
         });
         try {
-            javafx.scene.layout.Region surface = FxTestSupport.callOnFx(() -> FxTestSupport.field(view, "surface"));
+            Region surface = FxTestSupport.callOnFx(() -> FxTestSupport.field(view, "surface"));
             awaitFx("the App.java row", () -> rowBox(surface, app) != null);
             FxTestSupport.drainFx();
             FxTestSupport.runOnFx(() -> {
@@ -1066,7 +1073,7 @@ class ProjectMapCardsReviewFxTest {
             });
             FxTestSupport.drainFx();
             FxTestSupport.runOnFx(() -> {
-                ProjectMapPreview card = FxTestSupport.<java.util.Map<Path, ProjectMapPreview>>field(view, "previews")
+                ProjectMapPreview card = FxTestSupport.<Map<Path, ProjectMapPreview>>field(view, "previews")
                         .get(app);
                 assertNotNull(card);
                 double[] rect = cardRect(card);
@@ -1085,7 +1092,7 @@ class ProjectMapCardsReviewFxTest {
                     view, "toggleStructure", new Class<?>[] {ProjectMapModel.Entry.class}, rowEntry(surface, app)));
             awaitFx("the Structure column", () -> columnOf(surface, app) != null);
             FxTestSupport.runOnFx(() -> {
-                ProjectMapPreview card = FxTestSupport.<java.util.Map<Path, ProjectMapPreview>>field(view, "previews")
+                ProjectMapPreview card = FxTestSupport.<Map<Path, ProjectMapPreview>>field(view, "previews")
                         .get(app);
                 assertEquals(0, overlap(cardRect(card), boxRect(columnOf(surface, app))), 0.5, "not under the card");
             });
@@ -1094,11 +1101,11 @@ class ProjectMapCardsReviewFxTest {
         }
     }
 
-    private static void awaitFx(String what, java.util.function.BooleanSupplier condition) throws Exception {
+    private static void awaitFx(String what, BooleanSupplier condition) throws Exception {
         PulseChecks.untilOnFx(condition, "timed out waiting for " + what, Duration.ofSeconds(10));
     }
 
-    private static Object rowBox(javafx.scene.layout.Region surface, Path path) {
+    private static Object rowBox(Region surface, Path path) {
         for (Object box : FxTestSupport.<List<?>>field(surface, "boxes")) {
             ProjectMapModel.Entry entry = (ProjectMapModel.Entry) FxTestSupport.call(box, "entry", new Class<?>[0]);
             if (entry.path().equals(path)) {
@@ -1108,11 +1115,11 @@ class ProjectMapCardsReviewFxTest {
         return null;
     }
 
-    private static ProjectMapModel.Entry rowEntry(javafx.scene.layout.Region surface, Path path) {
+    private static ProjectMapModel.Entry rowEntry(Region surface, Path path) {
         return (ProjectMapModel.Entry) FxTestSupport.call(rowBox(surface, path), "entry", new Class<?>[0]);
     }
 
-    private static Object columnOf(javafx.scene.layout.Region surface, Path parent) {
+    private static Object columnOf(Region surface, Path parent) {
         for (Object box : FxTestSupport.<List<?>>field(surface, "columnBoxes")) {
             ProjectMapModel.Column column = (ProjectMapModel.Column) FxTestSupport.call(box, "column", new Class<?>[0]);
             if (parent.equals(column.parent())) {

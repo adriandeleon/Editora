@@ -1,8 +1,10 @@
 package com.editora.search;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 
 import com.editora.search.FuzzyMatch.Match;
@@ -224,7 +226,7 @@ class FuzzyMatchTest {
             int prevEnd = -1;
             for (int[] r : m.ranges()) {
                 assertTrue(r[0] < r[1], "range must be non-empty");
-                assertTrue(r[0] >= prevEnd, "ranges must not overlap: " + java.util.Arrays.deepToString(m.ranges()));
+                assertTrue(r[0] >= prevEnd, "ranges must not overlap: " + Arrays.deepToString(m.ranges()));
                 prevEnd = r[1];
             }
         }
@@ -256,7 +258,7 @@ class FuzzyMatchTest {
         @Test
         void termsMatchOutOfOrder() {
             // The whole point: a single ordered subsequence cannot find this.
-            assertNull(FuzzyMatch.of("Git: Toggle Blame", "toggleGit".toLowerCase(java.util.Locale.ROOT)));
+            assertNull(FuzzyMatch.of("Git: Toggle Blame", "toggleGit".toLowerCase(Locale.ROOT)));
             assertNotNull(FuzzyMatch.of("Git: Toggle Blame", "toggle git"));
         }
 

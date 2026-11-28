@@ -3,13 +3,16 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
 import com.editora.externaltool.ExternalTool;
 import com.editora.externaltool.ExternalToolService;
 import com.editora.externaltool.ToolContext;
@@ -136,8 +139,7 @@ final class ExternalToolCoordinator {
         for (ExternalTool t : tools) {
             ExternalTool tool = t;
             // The tool's own command runs it too, so a chord the user gave that command shows here.
-            MenuItem item = com.editora.editor.MenuChords.tag(
-                    new MenuItem(t.getName()), ExternalTool.commandIdFor(t.getName()));
+            MenuItem item = MenuChords.tag(new MenuItem(t.getName()), ExternalTool.commandIdFor(t.getName()));
             item.setOnAction(e -> run(tool));
             submenu.getItems().add(item);
         }
@@ -196,7 +198,7 @@ final class ExternalToolCoordinator {
     }
 
     /** Asked before a tool runs on the active buffer — an encrypted file's text goes to it unencrypted. */
-    volatile java.util.function.Predicate<com.editora.editor.EditorBuffer> plaintextOut = buffer -> true;
+    volatile Predicate<EditorBuffer> plaintextOut = buffer -> true;
 
     /** Runs an external tool against the active buffer; applies its output per the tool's {@code OutputTarget}. */
     private void run(ExternalTool tool) {
@@ -357,7 +359,7 @@ final class ExternalToolCoordinator {
             // The range selected at launch (the text is unchanged, so its offsets still hold) — not whatever
             // is selected now.
             case REPLACE_SELECTION -> {
-                String replacement = com.editora.editops.LineEndings.toLf(stripOneTrailingNewline(r.out()));
+                String replacement = LineEndings.toLf(stripOneTrailingNewline(r.out()));
                 area.replaceText(launch.selectionStart(), launch.selectionEnd(), replacement);
                 area.moveTo(launch.selectionStart() + replacement.length());
             }

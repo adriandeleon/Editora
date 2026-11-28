@@ -1,7 +1,15 @@
 package com.editora.editor;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
+
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.layout.VBox;
 
 import org.jspecify.annotations.Nullable;
 
@@ -66,7 +74,7 @@ final class BufferBanners {
      * Whether a local file may be written, when the window has not said: the window injects an answer from memory, as
      * the file was looked at off the FX thread when it was read (PERF-01, Pauta 6.2.0).
      */
-    static volatile java.util.function.Predicate<java.nio.file.Path> writableCheck = java.nio.file.Files::isWritable;
+    static volatile Predicate<Path> writableCheck = Files::isWritable;
 
     /**
      * Whether the file's permissions allow writing it, from the layer that can tell: {@code Files.isWritable}
@@ -111,7 +119,7 @@ final class BufferBanners {
     /** Puts the active top bars into {@code outer.setTop}: the install banner above the view-mode banner
      *  (a {@code VBox} when both show), or {@code null} when neither does. */
     void refreshTopBars() {
-        java.util.List<javafx.scene.Node> bars = new java.util.ArrayList<>(3);
+        List<Node> bars = new ArrayList<>(3);
         if (b.encryption.notice() != null) {
             bars.add(b.encryption.notice());
         }
@@ -133,7 +141,7 @@ final class BufferBanners {
         } else if (bars.size() == 1) {
             b.outer.setTop(bars.get(0));
         } else {
-            b.outer.setTop(new javafx.scene.layout.VBox(bars.toArray(new javafx.scene.Node[0])));
+            b.outer.setTop(new VBox(bars.toArray(new Node[0])));
         }
     }
 

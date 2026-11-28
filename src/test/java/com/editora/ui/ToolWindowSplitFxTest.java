@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
@@ -50,7 +51,7 @@ class ToolWindowSplitFxTest {
             return FxTestSupport.field(manager, "hSplit");
         }
 
-        java.util.Map<ToolWindow.Side, Region> containers() {
+        Map<ToolWindow.Side, Region> containers() {
             return FxTestSupport.field(manager, "sideContainers");
         }
     }

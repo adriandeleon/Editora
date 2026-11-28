@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.ConfigManager;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.markdown.PreviewLayout;
 import org.junit.jupiter.api.AfterAll;
@@ -47,7 +48,7 @@ class PreviewLayoutFxTest {
     @Test
     void aFilesPreviewZoomIsStoredAndComesBackWhenItIsOpenedAgain(@TempDir Path dir) throws Exception {
         Path file = Files.writeString(dir.resolve("notes.md"), "# Notes\n\ntext\n");
-        var layouts = FxTestSupport.<com.editora.config.ConfigManager>field(fx.controller, "config")
+        var layouts = FxTestSupport.<ConfigManager>field(fx.controller, "config")
                 .getWorkspaceState()
                 .getMarkdownPreviewLayouts();
         FxTestSupport.runOnFx(() -> fx.controller.openAndNavigate(file, 0));

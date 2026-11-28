@@ -2,7 +2,9 @@ package com.editora.index;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +90,7 @@ public final class SymbolIndex {
         public List<Symbol> symbolsIn(Path file) {
             Map<Path, List<Symbol>> map = byFile;
             if (map == null) {
-                map = new java.util.HashMap<>(entries.size() * 2);
+                map = new HashMap<>(entries.size() * 2);
                 for (Map.Entry<Path, List<Symbol>> e : entries) {
                     map.put(e.getKey(), e.getValue());
                 }
@@ -189,8 +191,7 @@ public final class SymbolIndex {
         return search(byFile.entrySet(), query, limit);
     }
 
-    private static List<Hit> search(
-            java.util.Collection<Map.Entry<Path, List<Symbol>>> byFile, String query, int limit) {
+    private static List<Hit> search(Collection<Map.Entry<Path, List<Symbol>>> byFile, String query, int limit) {
         if (query == null || query.isBlank() || limit <= 0) {
             return List.of();
         }

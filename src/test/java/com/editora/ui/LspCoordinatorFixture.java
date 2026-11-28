@@ -6,7 +6,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -19,12 +23,14 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.lsp.CodeAction;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.editora.text.LspDiagnostic;
 import org.eclipse.lsp4j.ServerCapabilities;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -148,10 +154,10 @@ final class LspCoordinatorFixture implements AutoCloseable {
         }
 
         /** The config the coordinator reads Editora's folders from; null as in a window without one. */
-        com.editora.config.ConfigManager configManager;
+        ConfigManager configManager;
 
         @Override
-        public com.editora.config.ConfigManager config() {
+        public ConfigManager config() {
             return configManager;
         }
 
@@ -164,7 +170,7 @@ final class LspCoordinatorFixture implements AutoCloseable {
         /** Whether {@link #selectBufferTab} finds the tab (false models a tab the user has closed). */
         boolean tabsSelectable = true;
         /** Called for each read-only document opened, to put it in the window. */
-        java.util.function.Function<ReadOnlyDoc, EditorBuffer> readOnlyOpener = doc -> null;
+        Function<ReadOnlyDoc, EditorBuffer> readOnlyOpener = doc -> null;
 
         Path projectRoot;
 
@@ -275,7 +281,7 @@ final class LspCoordinatorFixture implements AutoCloseable {
     final Ops ops = new Ops();
     final ServerCapabilities capabilities;
     /** The diagnostics the manager published last for each file, as the window would show them. */
-    final Map<Path, List<com.editora.text.LspDiagnostic>> published = new java.util.concurrent.ConcurrentHashMap<>();
+    final Map<Path, List<LspDiagnostic>> published = new ConcurrentHashMap<>();
 
     LspCoordinator coordinator;
     private Stage stage;
@@ -327,7 +333,7 @@ final class LspCoordinatorFixture implements AutoCloseable {
     <T extends EditorBuffer> T open(String name, String content, T buffer) throws Exception {
         Path file = root.resolve(name);
         Files.writeString(file, content);
-        var firstPass = new java.util.concurrent.CountDownLatch(1);
+        var firstPass = new CountDownLatch(1);
         highlighted.put(buffer, firstPass);
         FxTestSupport.runOnFx(() -> {
             buffer.setOnSymbolsChanged(firstPass::countDown);
@@ -351,7 +357,7 @@ final class LspCoordinatorFixture implements AutoCloseable {
         return buffer;
     }
 
-    private final Map<EditorBuffer, java.util.concurrent.CountDownLatch> highlighted = new HashMap<>();
+    private final Map<EditorBuffer, CountDownLatch> highlighted = new HashMap<>();
 
     /**
      * Waits for {@code buffer}'s first syntax-highlighting pass (signalled by the outline it produces, so the
@@ -360,9 +366,7 @@ final class LspCoordinatorFixture implements AutoCloseable {
      * lets the pass land first.
      */
     void awaitHighlighted(EditorBuffer buffer) throws Exception {
-        assertTrue(
-                highlighted.get(buffer).await(60, java.util.concurrent.TimeUnit.SECONDS),
-                "the buffer was never highlighted");
+        assertTrue(highlighted.get(buffer).await(60, TimeUnit.SECONDS), "the buffer was never highlighted");
         settle();
         layout();
     }

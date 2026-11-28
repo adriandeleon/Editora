@@ -1,15 +1,22 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -29,9 +36,11 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.search.ProjectWalk;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -71,13 +80,8 @@ final class MapResultsList extends MapSideColumn {
         boolean open(Place place);
     }
 
-    private static final Executor READER = new java.util.concurrent.ThreadPoolExecutor(
-            0,
-            1,
-            30,
-            java.util.concurrent.TimeUnit.SECONDS,
-            new java.util.concurrent.LinkedBlockingQueue<>(),
-            runnable -> {
+    private static final Executor READER =
+            new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), runnable -> {
                 Thread thread = new Thread(runnable, "project-map-results");
                 thread.setDaemon(true);
                 return thread;
@@ -121,7 +125,7 @@ final class MapResultsList extends MapSideColumn {
         tests.setFocusTraversable(false);
         ControlNames.tip(tests, tr("project.map.places.testsHelp"));
         count.getStyleClass().add("project-map-card-structure-line");
-        count.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+        count.setMinWidth(Region.USE_PREF_SIZE);
         HBox filters = UiZoom.spacing(new HBox(filter, tests, count), 6);
         filters.setAlignment(Pos.CENTER_LEFT);
         UiZoom.padding(filters, 4, 6, 2, 8);
@@ -194,7 +198,7 @@ final class MapResultsList extends MapSideColumn {
             List<MapCardLinks.Hit> hits, List<MapCardLinks.Group> groups, Function<Path, List<String>> lines) {
         Map<MapCardLinks.Group, List<Place>> byGroup = new LinkedHashMap<>();
         groups.forEach(group -> byGroup.put(group, new ArrayList<>()));
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        Set<String> seen = new HashSet<>();
         for (MapCardLinks.Hit hit : hits) {
             MapCardLinks.Group group = groupOf(groups, hit.file(), hit.line());
             if (group == null || !seen.add(hit.file() + ":" + hit.line())) {
@@ -212,7 +216,7 @@ final class MapResultsList extends MapSideColumn {
         }
         List<Place> all = new ArrayList<>();
         for (List<Place> of : byGroup.values()) {
-            of.sort(java.util.Comparator.comparingInt(Place::line));
+            of.sort(Comparator.comparingInt(Place::line));
             all.addAll(of);
         }
         return all;
@@ -253,7 +257,7 @@ final class MapResultsList extends MapSideColumn {
                 return List.of();
             }
             return Files.readAllLines(file);
-        } catch (java.io.IOException | RuntimeException unreadable) {
+        } catch (IOException | RuntimeException unreadable) {
             return List.of();
         }
     }
@@ -334,7 +338,7 @@ final class MapResultsList extends MapSideColumn {
     /** How a row names {@code file}: its project path, a library class's archive and name, else the whole path. Pure. */
     static String relative(@Nullable Path root, Path file) {
         if (root != null && file.startsWith(root)) {
-            return com.editora.search.ProjectWalk.relativize(root, file);
+            return ProjectWalk.relativize(root, file);
         }
         MapLibrarySources.Library library = MapLibrarySources.of(file);
         return library == null ? file.toString() : library.where() + "/" + file.getFileName();
@@ -402,7 +406,7 @@ final class MapResultsList extends MapSideColumn {
 
     /** The groups of its places, for its owner's bookkeeping. */
     Set<MapCardLinks.Group> groups() {
-        Set<MapCardLinks.Group> all = new java.util.LinkedHashSet<>();
+        Set<MapCardLinks.Group> all = new LinkedHashSet<>();
         places.forEach(place -> all.add(place.group()));
         return all;
     }

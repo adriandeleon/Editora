@@ -1,10 +1,19 @@
 package com.editora.editor.markdown;
 
+import java.awt.image.BufferedImage;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+import javax.imageio.ImageIO;
 
+import javafx.geometry.Bounds;
+import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.image.ImageView;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.PickResult;
@@ -15,6 +24,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
 import com.editora.editor.EditorFx;
 import com.editora.testkit.Await;
+import com.editora.ui.OffFxInPlace;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -27,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The in-tab preview's selection through the buffer: Preview: Copy, the editor's Copy / Select All when the
  *  preview is where the user is, and the context menu. */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(com.editora.ui.OffFxInPlace.class)
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class)
 class PreviewSelectionCommandsFxTest {
 
     private static final String DOC = "# Title\n\nFirst **bold** paragraph.\n\nSecond paragraph.\n";
@@ -61,15 +71,15 @@ class PreviewSelectionCommandsFxTest {
                             && pane.getScene().getWindow().isShowing();
                 }),
                 "the preview never rendered",
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
         EditorFx.drain();
         return EditorFx.callFx(
                 () -> EditorFx.<MarkdownPreview>field(EditorFx.field(buffer, "previewPanes"), "markdownPreview"));
     }
 
     /** Waits (off the FX thread) until {@code done}, checked on it, holds. */
-    private static void await(java.util.concurrent.Callable<Boolean> done, String otherwise) throws Exception {
-        Await.until(EditorFx.checkOnFx(done), otherwise, java.time.Duration.ofSeconds(20));
+    private static void await(Callable<Boolean> done, String otherwise) throws Exception {
+        Await.until(EditorFx.checkOnFx(done), otherwise, Duration.ofSeconds(20));
         EditorFx.drain();
     }
 
@@ -159,10 +169,9 @@ class PreviewSelectionCommandsFxTest {
     }
 
     @Test
-    void theContextMenuOpensAPictureEnlarged(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        javax.imageio.ImageIO.write(
-                new java.awt.image.BufferedImage(40, 20, java.awt.image.BufferedImage.TYPE_INT_RGB),
+    void theContextMenuOpensAPictureEnlarged(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        ImageIO.write(
+                new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB),
                 "png",
                 dir.resolve("pic.png").toFile());
         EditorFx.onFx(() -> {
@@ -182,15 +191,15 @@ class PreviewSelectionCommandsFxTest {
                             && pane.getScene() != null
                             && pane.getScene().getWindow() != null
                             && p.column().lookupAll(".md-image").stream()
-                                    .anyMatch(n -> ((javafx.scene.image.ImageView) n).getImage() != null);
+                                    .anyMatch(n -> ((ImageView) n).getImage() != null);
                 },
                 "the picture never loaded");
         EditorFx.onFx(() -> {
             MarkdownPreview preview = EditorFx.field(EditorFx.field(buffer, "previewPanes"), "markdownPreview");
             ScrollPane pane = EditorFx.field(EditorFx.field(buffer, "previewPanes"), "previewPane");
-            javafx.scene.Node picture = preview.column().lookup(".md-image");
-            javafx.scene.Node text = preview.column().lookup(".md-text");
-            java.util.function.Consumer<javafx.scene.Node> ask = on -> pane.fireEvent(new ContextMenuEvent(
+            Node picture = preview.column().lookup(".md-image");
+            Node text = preview.column().lookup(".md-text");
+            Consumer<Node> ask = on -> pane.fireEvent(new ContextMenuEvent(
                     ContextMenuEvent.CONTEXT_MENU_REQUESTED, 5, 5, 200, 200, false, new PickResult(on, 5, 5)));
             ask.accept(text);
             ContextMenu menu = EditorFx.field(EditorFx.field(buffer, "previewMenu"), "menu");
@@ -216,7 +225,7 @@ class PreviewSelectionCommandsFxTest {
                     .filter(n -> "Second paragraph.".equals(((Text) n).getText()))
                     .findFirst()
                     .orElseThrow();
-            javafx.geometry.Bounds b = second.localToScene(second.getBoundsInLocal());
+            Bounds b = second.localToScene(second.getBoundsInLocal());
             Runnable ask = () -> pane.fireEvent(new ContextMenuEvent(
                     ContextMenuEvent.CONTEXT_MENU_REQUESTED,
                     b.getMinX() + 2,

@@ -1,11 +1,17 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -27,6 +33,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.editor.LazyTooltip;
+import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
 import com.editora.run.StackTraceLinks;
 import com.editora.test.TestCounts;
@@ -94,10 +101,9 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
     /**
      * The tree's cells, redrawn in place after a live update: a node's status changes inside the same object, so
      * the tree cannot see it, and {@code tree.refresh()} threw every visible cell away and built it again — new
-     * rows, labels and tooltips up to 60 times a second (perf review P4). Weak: the tree owns its cells.
+     * rows, labels and tooltips up to 60 times a second. Weak: the tree owns its cells.
      */
-    private final java.util.Set<TestTreeCell> cells =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<TestTreeCell> cells = Collections.newSetFromMap(new WeakHashMap<>());
 
     private @Nullable TestNode lastRoot;
     private @Nullable TestRun lastRun; // for the no-selection run summary in the detail pane
@@ -109,7 +115,7 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
     private @Nullable Consumer<TestNode> onActivate;
     private @Nullable Consumer<TestNode> onRerunOne;
     private @Nullable Consumer<TestNode> onDebugOne;
-    private java.util.function.BooleanSupplier debugAvailable = () -> false;
+    private BooleanSupplier debugAvailable = () -> false;
     private @Nullable Consumer<StackTraceLinks.Link> onLink;
 
     TestRunnerPanel() {
@@ -189,7 +195,7 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
 
         // The keymap's find chord, pressed in the output, opens a find bar over it (Escape closes it).
         // The output under the layer that paints every match of its find bar.
-        javafx.scene.Node detailScroll = ConsoleFindBar.withMarks(detail, new VirtualizedScrollPane<>(detail));
+        Node detailScroll = ConsoleFindBar.withMarks(detail, new VirtualizedScrollPane<>(detail));
         findBar = ConsoleFindBar.install(detail);
         VBox detailBox = new VBox(findBar, detailScroll);
         VBox.setVgrow(detailScroll, Priority.ALWAYS);
@@ -225,7 +231,7 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
     }
 
     /** Whether "Debug Test" is offered (Java debugging configured + a JVM build tool). */
-    void setDebugAvailable(java.util.function.BooleanSupplier available) {
+    void setDebugAvailable(BooleanSupplier available) {
         this.debugAvailable = available == null ? () -> false : available;
     }
 
@@ -409,7 +415,7 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
     }
 
     /**
-     * As {@link #finishRun(TestRun, int)}; {@code stopped} when the user ended the run (Maven review B5): the
+     * As {@link #finishRun(TestRun, int)}; {@code stopped} when the user ended the run: the
      * header then reads "Stopped" with what had been counted so far — neither a pass nor "Run failed (exit
      * code 143)", which is SIGTERM's code and not a verdict — and the bar is not painted as failed unless a
      * test had already failed.
@@ -502,8 +508,7 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
         if (sameOrder(current, desired)) {
             return;
         }
-        java.util.Set<TreeItem<TestNode>> wanted =
-                java.util.Collections.newSetFromMap(new IdentityHashMap<>(desired.size() * 2));
+        Set<TreeItem<TestNode>> wanted = Collections.newSetFromMap(new IdentityHashMap<>(desired.size() * 2));
         wanted.addAll(desired);
         current.removeIf(item -> !wanted.contains(item)); // an identity set: not a scan of desired per row (P9)
         for (int i = 0; i < desired.size(); i++) {
@@ -550,7 +555,7 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
             }
             menu.getItems().setAll(rows);
             // The Menu key / Shift+F10 open it under the selected row (scrolled into view first), not mid-tree.
-            javafx.geometry.Point2D at = RowContextMenu.menuPoint(tree, e);
+            Point2D at = RowContextMenu.menuPoint(tree, e);
             menu.show(tree, at.getX(), at.getY());
             e.consume();
         });
@@ -572,7 +577,7 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
             return List.of();
         }
         boolean isTest = node.kind() == TestNodeKind.TEST;
-        List<MenuItem> rows = new java.util.ArrayList<>();
+        List<MenuItem> rows = new ArrayList<>();
         MenuItem goTo = new MenuItem(isTest ? tr("testrunner.menu.goToTest") : tr("testrunner.menu.goToClass"));
         goTo.setGraphic(Icons.find());
         goTo.setOnAction(a -> {
@@ -589,8 +594,8 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
             }
         });
 
-        rows.add(com.editora.editor.MenuChords.tag(goTo, "test.goToSelected"));
-        rows.add(com.editora.editor.MenuChords.tag(rerun, "test.rerunSelected"));
+        rows.add(MenuChords.tag(goTo, "test.goToSelected"));
+        rows.add(MenuChords.tag(rerun, "test.rerunSelected"));
         if (debugAvailable.getAsBoolean()) {
             MenuItem debug = new MenuItem(isTest ? tr("testrunner.menu.debugTest") : tr("testrunner.menu.debugClass"));
             debug.setGraphic(Icons.debug());
@@ -599,7 +604,7 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
                     onDebugOne.accept(node);
                 }
             });
-            rows.add(com.editora.editor.MenuChords.tag(debug, "test.debugSelected"));
+            rows.add(MenuChords.tag(debug, "test.debugSelected"));
         }
         return rows;
     }
@@ -795,7 +800,7 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
         private final Label duration = new Label();
         private final Label retries = new Label();
         private final HBox row = UiZoom.spacing(new HBox(), 6);
-        private final java.util.EnumMap<TestStatus, Node> icons = new java.util.EnumMap<>(TestStatus.class);
+        private final EnumMap<TestStatus, Node> icons = new EnumMap<>(TestStatus.class);
 
         TestTreeCell() {
             duration.getStyleClass().add("test-duration");
@@ -825,7 +830,7 @@ final class TestRunnerPanel extends VBox implements ToolWindowContent {
             }
             boolean showRetries = test && node.retries() > 0;
             if (showRetries) {
-                // Surefire re-ran it: passed in the end (flaky) or failed every try (review D16).
+                // Surefire re-ran it: passed in the end (flaky) or failed every try.
                 retries.setText(tr(node.isFlaky() ? "testrunner.flaky" : "testrunner.retried", node.retries()));
             }
             TestStatus status = node.status();

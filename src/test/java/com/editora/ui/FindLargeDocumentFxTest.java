@@ -2,11 +2,14 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executor;
 
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -101,10 +104,7 @@ class FindLargeDocumentFxTest {
             new Scene(new VBox(h.bar, h.buffer.getNode()), 800, 600);
             // Every search runs off the FX thread now (PERF-01); "inline" runs the worker and the delivery in place.
             boolean inline = syncChars > 0;
-            h.bar.searchOn(
-                    inline ? Runnable::run : h.worker,
-                    inline ? Runnable::run : javafx.application.Platform::runLater,
-                    page);
+            h.bar.searchOn(inline ? Runnable::run : h.worker, inline ? Runnable::run : Platform::runLater, page);
             h.bar.show(false);
             return h;
         });
@@ -334,7 +334,7 @@ class FindLargeDocumentFxTest {
     }
 
     /** Polls a value on the FX thread until it is there: rendering has no barrier to wait on. */
-    private static <T> T await(java.util.concurrent.Callable<T> probe) throws Exception {
-        return FxTestSupport.awaitFxValue(probe, "the editor", java.time.Duration.ofSeconds(30));
+    private static <T> T await(Callable<T> probe) throws Exception {
+        return FxTestSupport.awaitFxValue(probe, "the editor", Duration.ofSeconds(30));
     }
 }

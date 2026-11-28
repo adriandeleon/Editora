@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Local History window keeps the user's place in a real window (review U1, U2): relabelling the shown revision,
+ * The Local History window keeps the user's place in a real window: relabelling the shown revision,
  * a save of another file in a listed folder, and restoring a deleted file from the folder view all leave the
  * selected revision selected and its diff up.
  */

@@ -1,6 +1,7 @@
 package com.editora.ai;
 
 import java.io.BufferedReader;
+import java.io.EOFException;
 import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -48,7 +49,7 @@ class LmStudioClientTest {
                                 int offset = 0;
                                 while (offset < length) {
                                     int count = reader.read(body, offset, length - offset);
-                                    if (count < 0) throw new java.io.EOFException();
+                                    if (count < 0) throw new EOFException();
                                     offset += count;
                                 }
                                 requests.add(headers + "\n" + new String(body));

@@ -1,13 +1,18 @@
 package com.editora.run;
 
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -103,7 +108,7 @@ public final class NodeRuntimes {
             try {
                 Path exe = Path.of(executable());
                 return exe.isAbsolute() && exe.getParent() != null ? Optional.of(exe.getParent()) : Optional.empty();
-            } catch (java.nio.file.InvalidPathException e) {
+            } catch (InvalidPathException e) {
                 return Optional.empty();
             }
         }
@@ -203,7 +208,7 @@ public final class NodeRuntimes {
                     return xdg;
                 }
             }
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return null;
         }
         return null;
@@ -285,7 +290,7 @@ public final class NodeRuntimes {
             @Nullable Path projectRoot,
             String configured,
             @Nullable String hostTool,
-            java.util.function.Supplier<List<String>> nvmNodes) {
+            Supplier<List<String>> nvmNodes) {
         if (configured != null && !configured.isBlank()) {
             List<String> cmd = ProgramArgs.tokenize(configured.strip());
             if (!cmd.isEmpty()) {
@@ -325,7 +330,7 @@ public final class NodeRuntimes {
         }
         int[] want = parseVersion(wanted).orElseThrow();
         int parts = wanted.strip().replaceFirst("^v", "").split("\\.").length;
-        java.util.Map<String, List<String>> byRoot = new java.util.LinkedHashMap<>();
+        Map<String, List<String>> byRoot = new LinkedHashMap<>();
         for (String line : nodePaths) {
             Matcher m = HOST_NVM_NODE.matcher(line.strip());
             if (m.matches()) {
@@ -617,7 +622,7 @@ public final class NodeRuntimes {
     private static Optional<String> readSmall(Path p) {
         try {
             return Files.size(p) > 4096 ? Optional.empty() : Optional.of(Files.readString(p));
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return Optional.empty();
         }
     }
@@ -625,7 +630,7 @@ public final class NodeRuntimes {
     private static List<Path> list(Path dir) {
         try (var s = Files.list(dir)) {
             return s.toList();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return List.of();
         }
     }

@@ -1,15 +1,24 @@
 package com.editora.dap;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 
+import com.editora.i18n.Messages;
+import com.editora.perf.BlockingSites;
+import com.editora.process.BlockingTasks;
+import com.editora.process.ExecTargets;
+import com.editora.process.PortForward;
 import com.editora.process.ProcessRunner;
+import com.editora.run.MainMethodScanner;
+import org.eclipse.lsp4j.debug.Capabilities;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -79,7 +88,7 @@ final class JavaLaunches {
             // The reply's parse and the file's own main are read off the FX thread (PERF-01, Pauta 6.2.0).
             DapPaths paths = DapManager.pathsFor(file);
             JAVA_LAUNCH_PLAN.execute(() -> {
-                com.editora.perf.BlockingSites.enter("DapManager.ownMainClass");
+                BlockingSites.enter("DapManager.ownMainClass");
                 List<DapManager.MainClassOption> options = JdtlsReplies.parseMainClasses(res);
                 String own = ownMainClass(file);
                 String fromFile = options.isEmpty() && own == null ? JavaCompilation.mainClassFromFile(file) : null;
@@ -151,8 +160,7 @@ final class JavaLaunches {
             DapManager.MainClassOption only = options.get(0);
             notice(
                     epoch,
-                    com.editora.i18n.Messages.tr(
-                            "debug.console.noMainInFile", file.getFileName(), String.valueOf(only.className())));
+                    Messages.tr("debug.console.noMainInFile", file.getFileName(), String.valueOf(only.className())));
             launchOption(file, only, cwd, javaExecOverride, projectRoot, epoch);
         } else {
             picker.pick(options, chosen -> {
@@ -171,7 +179,7 @@ final class JavaLaunches {
      * Launches {@code opt}. Outside a build project the classes come from jdtls's "invisible project" only when
      * the build before this launch brought them up to date; otherwise the file is compiled here, from its own
      * source ({@link LooseJavaLaunch#classesFor}): jdtls builds that output once, at import, and an old class
-     * file there ran old code after every edit (review 2, A101).
+     * file there ran old code after every edit.
      */
     private void launchOption(
             Path file,
@@ -188,7 +196,7 @@ final class JavaLaunches {
         Path dir = cwd == null ? null : DapManager.pathsFor(file).fromAdapter(cwd);
         // The source's package clause is read off the FX thread (PERF-01, Pauta 6.2.0).
         Runnable compile = () -> JAVA_LAUNCH_PLAN.execute(() -> {
-            com.editora.perf.BlockingSites.enter("DapManager.declaredPackage");
+            BlockingSites.enter("DapManager.declaredPackage");
             String pkg = JavaLaunchSupport.declaredPackage(source);
             dap.fx(() -> {
                 if (dap.isCurrent(epoch)) {
@@ -236,10 +244,9 @@ final class JavaLaunches {
             if (file == null || Files.size(file) > 2_000_000) {
                 return null;
             }
-            List<com.editora.run.MainMethodScanner.MainMethod> mains =
-                    com.editora.run.MainMethodScanner.scan(Files.readString(file));
+            List<MainMethodScanner.MainMethod> mains = MainMethodScanner.scan(Files.readString(file));
             return mains.isEmpty() ? null : mains.get(0).fqn();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }
@@ -255,7 +262,7 @@ final class JavaLaunches {
     private void correctSourceRoot(Path file, long epoch, Runnable then) {
         // The file's package clause is read off the FX thread (PERF-01, Pauta 6.2.0).
         JAVA_LAUNCH_PLAN.execute(() -> {
-            com.editora.perf.BlockingSites.enter("DapManager.declaredPackage");
+            BlockingSites.enter("DapManager.declaredPackage");
             String declared = JavaLaunchSupport.declaredPackage(file);
             dap.fx(() -> {
                 if (dap.isCurrent(epoch)) {
@@ -330,7 +337,7 @@ final class JavaLaunches {
             }
             // The type's position is read from the file off the FX thread (PERF-01, Pauta 6.2.0).
             JAVA_LAUNCH_PLAN.execute(() -> {
-                com.editora.perf.BlockingSites.enter("DapManager.typeNamePosition");
+                BlockingSites.enter("DapManager.typeNamePosition");
                 int[] at = JavaLaunchSupport.typeNamePosition(file);
                 dap.fx(() -> {
                     if (at == null) {
@@ -352,9 +359,9 @@ final class JavaLaunches {
             return false;
         }
         boolean hostPlugin = file != null
-                && !com.editora.process.ExecTargets.runsHere(file)
+                && !ExecTargets.runsHere(file)
                 && dap.shared.enabled
-                && com.editora.process.ExecTargets.remoteTool(file, "dap.java") != null;
+                && ExecTargets.remoteTool(file, "dap.java") != null;
         if (!dap.detection.javaDebugUsable() && !hostPlugin) {
             dap.listener.onError(tr("debug.error.javaUnavailable"));
             return false;
@@ -402,14 +409,14 @@ final class JavaLaunches {
             Map<String, String> environment = dap.env;
             LaunchConfig.Target target = DapManager.targetFor(file);
             JAVA_LAUNCH_PLAN.execute(() -> {
-                com.editora.perf.BlockingSites.enter("DapManager.planJavaLaunch");
+                BlockingSites.enter("DapManager.planJavaLaunch");
                 boolean compileHere = ifNoClassFile != null
                         && LooseJavaLaunch.classesFor(
                                         true,
                                         JavaLaunchSupport.classFilePresent(r.classPaths(), opt.mainClass())
                                                 || JavaLaunchSupport.classFilePresent(r.modulePaths(), opt.mainClass()))
                                 == LooseJavaLaunch.Classes.COMPILE_HERE;
-                if (com.editora.process.ExecTargets.runsHere(file)) {
+                if (ExecTargets.runsHere(file)) {
                     DebuggeeProcesses.prepareExitWrapper(
                             javaExec); // its exit-code wrapper, ready when the session starts
                 }
@@ -450,19 +457,18 @@ final class JavaLaunches {
     }
 
     /** Where a Java launch reads the disk it decides by: a virtual thread per launch (PERF-01, Pauta 6.2.0). */
-    private static final java.util.concurrent.Executor JAVA_LAUNCH_PLAN =
-            com.editora.process.BlockingTasks.named("java-launch-plan");
+    private static final Executor JAVA_LAUNCH_PLAN = BlockingTasks.named("java-launch-plan");
 
     /**
      * The last word on a project launch's class files, whatever built them (the jdtls build before the launch,
      * a before-launch step — or nothing, when no build could run): a main class with no class file, or one
      * older than its source, is launched with a warning in the console that says to build the project first —
-     * the ClassNotFoundException or the old code that follows then has its explanation (review A2). A remote
+     * the ClassNotFoundException or the old code that follows then has its explanation. A remote
      * project's files are the host's and are not read from here.
      */
     private static @Nullable String classesWarning(
             Path file, DapManager.MainClassOption opt, DapManager.ResolvedLaunch r) {
-        if (!com.editora.process.ExecTargets.runsHere(file)) {
+        if (!ExecTargets.runsHere(file)) {
             return null;
         }
         List<String> paths = new ArrayList<>(r.classPaths());
@@ -472,8 +478,8 @@ final class JavaLaunches {
             return null; // classState has nothing to judge by either
         }
         return switch (JavaLaunchSupport.classState(paths, opt.mainClass(), optionSource(file, opt))) {
-            case MISSING -> com.editora.i18n.Messages.tr("debug.console.classesMissing", cls);
-            case STALE -> com.editora.i18n.Messages.tr("debug.console.classesStale", cls);
+            case MISSING -> Messages.tr("debug.console.classesMissing", cls);
+            case STALE -> Messages.tr("debug.console.classesStale", cls);
             default -> null; // current, or nothing to judge by
         };
     }
@@ -562,7 +568,7 @@ final class JavaLaunches {
 
     /**
      * As above; {@code plainFolder} for a project with no build file, whose classes jdtls never compiles —
-     * the chosen class is then compiled from its own source when its class file is missing (review A16).
+     * the chosen class is then compiled from its own source when its class file is missing.
      */
     void startLaunchMainClass(
             Path routingFile, DapManager.MainClassOption opt, Path cwd, String javaExecOverride, boolean plainFolder) {
@@ -626,7 +632,7 @@ final class JavaLaunches {
             Path routing) {
         dap.javacEpoch = epoch; // this session runs javac's classes, not jdtls's output (review 3 verify, A201)
         // A remote file is compiled on its host, with its javac, into a folder of the host's cache.
-        boolean remote = !com.editora.process.ExecTargets.runsHere(file);
+        boolean remote = !ExecTargets.runsHere(file);
         DapPaths paths = DapManager.pathsFor(file);
         Map<String, String> launchEnvironment = dap.env;
         dap.startupTask = dap.io.submit(() -> {
@@ -673,7 +679,7 @@ final class JavaLaunches {
                     dap.failWithConsole(
                             epoch,
                             JavaLaunchSupport.compilerReport(r.out(), r.err(), compileFile, file),
-                            com.editora.i18n.Messages.tr("status.debug.compileFailed", file.getFileName()),
+                            Messages.tr("status.debug.compileFailed", file.getFileName()),
                             true);
                     return;
                 }
@@ -743,9 +749,9 @@ final class JavaLaunches {
             sourceAlias = null;
         }
         if (directory != null) {
-            java.util.concurrent.CompletableFuture.runAsync(
+            CompletableFuture.runAsync(
                     () -> JavaCompilation.removeCompilation(directory, removal),
-                    com.editora.process.BlockingTasks.named("dap-remove-compilation"));
+                    BlockingTasks.named("dap-remove-compilation"));
         }
     }
 
@@ -802,7 +808,7 @@ final class JavaLaunches {
     }
 
     private void startDebugSessionAndConnect(
-            @Nullable Path file, java.util.Map<String, Object> args, boolean attach, long epoch) {
+            @Nullable Path file, Map<String, Object> args, boolean attach, long epoch) {
         if (!dap.isCurrent(epoch)) {
             return;
         }
@@ -816,8 +822,7 @@ final class JavaLaunches {
         });
     }
 
-    private void startDebugSession(
-            @Nullable Path file, java.util.Map<String, Object> args, boolean attach, long epoch) {
+    private void startDebugSession(@Nullable Path file, Map<String, Object> args, boolean attach, long epoch) {
         if (!dap.isCurrent(epoch)) {
             return;
         }
@@ -876,7 +881,7 @@ final class JavaLaunches {
                         if (le != null) {
                             String refused = attach ? DapErrors.refusedAttach(DapManager.msg(le)) : null;
                             if (refused != null) {
-                                // Nothing listens there: say so, and how a JVM is made to listen (review 2, A109).
+                                // Nothing listens there: say so, and how a JVM is made to listen.
                                 dap.failWithConsole(
                                         epoch,
                                         tr("debug.console.attachRefused", refused),
@@ -916,17 +921,15 @@ final class JavaLaunches {
      * Connects to the java-debug adapter jdtls opened on {@code port}: on this machine directly, on a remote
      * file's host through a tunnel that closes with the session.
      */
-    private CompletableFuture<org.eclipse.lsp4j.debug.Capabilities> connectJava(
-            DapClient c, @Nullable Path file, int port) {
-        if (com.editora.process.ExecTargets.runsHere(file)) {
+    private CompletableFuture<Capabilities> connectJava(DapClient c, @Nullable Path file, int port) {
+        if (ExecTargets.runsHere(file)) {
             return c.connect(port, "java");
         }
         try {
-            com.editora.process.PortForward forward =
-                    com.editora.process.ExecTargets.forPath(file).forwardLocal("127.0.0.1", port);
+            PortForward forward = ExecTargets.forPath(file).forwardLocal("127.0.0.1", port);
             c.closeOnDispose(forward);
             return c.connect(forward.localPort(), "java");
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return CompletableFuture.failedFuture(e);
         }
     }

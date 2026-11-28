@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.Callable;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
@@ -39,7 +40,7 @@ class McpReadToolsFxTest {
         }
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> c) {
+    private static <T> T onFx(Callable<T> c) {
         try {
             return FxTestSupport.callOnFx(c);
         } catch (Exception e) {

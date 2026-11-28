@@ -4,6 +4,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import javafx.scene.control.TreeItem;
@@ -12,9 +14,11 @@ import javafx.scene.control.TreeView;
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -249,17 +253,15 @@ class DebugQuickWinsProbeFxTest {
 
     /** Whether java-debug walks the "worker" thread's stack ("Thread [worker]" there), which it does only for a suspended thread. */
     private static boolean workerSuspended(DapManager dap) throws Exception {
-        java.util.concurrent.CompletableFuture<List<com.editora.dap.DapModels.ThreadStack>> stacks =
-                new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<List<DapModels.ThreadStack>> stacks = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> dap.threadStacks(stacks::complete));
-        return stacks.get(20, java.util.concurrent.TimeUnit.SECONDS).stream()
+        return stacks.get(20, TimeUnit.SECONDS).stream()
                 .anyMatch(s -> s.thread().name().equals("Thread [worker]")
                         && !s.frames().isEmpty());
     }
 
     private static int ticks(DebugCoordinator debug) {
-        String text =
-                call(() -> ((org.fxmisc.richtext.CodeArea) FxTestSupport.field(debug.panel(), "console")).getText());
+        String text = call(() -> ((CodeArea) FxTestSupport.field(debug.panel(), "console")).getText());
         return (int) text.lines().filter(l -> l.startsWith("tick ")).count();
     }
 }

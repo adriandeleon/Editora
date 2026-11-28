@@ -4,6 +4,9 @@ import java.util.Random;
 
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.TextDocumentSyncKind;
+import org.eclipse.lsp4j.TextDocumentSyncOptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -166,15 +169,15 @@ class TextSyncDiffTest {
     @Test
     void changeSyncKindReadsBothCapabilityForms() {
         assertNull(LanguageServerSession.changeSyncKind(null));
-        var caps = new org.eclipse.lsp4j.ServerCapabilities();
+        var caps = new ServerCapabilities();
         assertNull(LanguageServerSession.changeSyncKind(caps));
-        caps.setTextDocumentSync(org.eclipse.lsp4j.TextDocumentSyncKind.Incremental);
-        assertEquals(org.eclipse.lsp4j.TextDocumentSyncKind.Incremental, LanguageServerSession.changeSyncKind(caps));
-        var opts = new org.eclipse.lsp4j.TextDocumentSyncOptions();
-        opts.setChange(org.eclipse.lsp4j.TextDocumentSyncKind.Full);
-        var caps2 = new org.eclipse.lsp4j.ServerCapabilities();
+        caps.setTextDocumentSync(TextDocumentSyncKind.Incremental);
+        assertEquals(TextDocumentSyncKind.Incremental, LanguageServerSession.changeSyncKind(caps));
+        var opts = new TextDocumentSyncOptions();
+        opts.setChange(TextDocumentSyncKind.Full);
+        var caps2 = new ServerCapabilities();
         caps2.setTextDocumentSync(opts);
-        assertEquals(org.eclipse.lsp4j.TextDocumentSyncKind.Full, LanguageServerSession.changeSyncKind(caps2));
+        assertEquals(TextDocumentSyncKind.Full, LanguageServerSession.changeSyncKind(caps2));
         assertTrue(true);
     }
 }

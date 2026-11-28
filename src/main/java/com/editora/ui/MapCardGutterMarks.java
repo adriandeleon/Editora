@@ -14,7 +14,7 @@ import com.editora.test.JavaTestScanner;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Where a Project Map card's gutter reads its marks in an editor window (Map gaps round 3, item 1): the window's
+ * Where a Project Map card's gutter reads its marks in an editor window: the window's
  * breakpoints and bookmarks — a tab's own when the file is open, else the stored ones — its Run and Test Runner gates,
  * and Git's change bars, a tab's live ones when the file is open. Built with the Project panel on its first open.
  */

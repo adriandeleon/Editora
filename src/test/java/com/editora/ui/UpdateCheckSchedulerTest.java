@@ -40,7 +40,7 @@ class UpdateCheckSchedulerTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): the check ran on the very first launch, five seconds in, before it could
+     * Regression: the check ran on the very first launch, five seconds in, before it could
      * be turned off. A fresh install asks nothing of GitHub until the Welcome page's question is answered.
      */
     @Test

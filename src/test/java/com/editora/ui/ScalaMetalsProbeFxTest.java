@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
@@ -14,13 +15,16 @@ import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapTestSettings;
 import com.editora.editor.EditorBuffer;
+import com.editora.install.InstallCatalog;
 import com.editora.testkit.Await;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -36,7 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 class ScalaMetalsProbeFxTest {
 
     /** Not cleaned up: Metals' Bloop server outlives the window and still writes the build's {@code .bloop}. */
-    @TempDir(cleanup = org.junit.jupiter.api.io.CleanupMode.NEVER)
+    @TempDir(cleanup = CleanupMode.NEVER)
     Path dir;
 
     private static void await(String what, long minutes, BooleanSupplier condition) throws Exception {
@@ -94,8 +98,7 @@ class ScalaMetalsProbeFxTest {
                 var s = fx.shared.getSettings();
                 s.setLspSupport(true);
                 s.setScalaLspEnabled(true);
-                s.setScalaLspCommand(com.editora.install.InstallCatalog.coursierLspCommand(
-                        Path.of(lib), com.editora.install.InstallCatalog.METALS));
+                s.setScalaLspCommand(InstallCatalog.coursierLspCommand(Path.of(lib), InstallCatalog.METALS));
                 s.setMavenJdkHome(System.getProperty("java.home"));
                 s.setDebugSupport(true);
             });
@@ -125,7 +128,7 @@ class ScalaMetalsProbeFxTest {
             });
 
             DapManager manager = FxTestSupport.field(c, "dapManager");
-            FxTestSupport.runOnFx(() -> com.editora.dap.DapTestSettings.set(manager, "enabled", true));
+            FxTestSupport.runOnFx(() -> DapTestSettings.set(manager, "enabled", true));
             FxTestSupport.runOnFx(() -> c.openAndNavigate(main, 1));
             await(
                     "Main.scala to be active",
@@ -150,7 +153,7 @@ class ScalaMetalsProbeFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

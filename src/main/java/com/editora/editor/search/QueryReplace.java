@@ -3,6 +3,8 @@ package com.editora.editor.search;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
+import java.util.function.IntSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -69,8 +71,7 @@ public final class QueryReplace {
         /** The text of {@code [start, end)}. */
         String text(int start, int end);
 
-        static Source of(
-                java.util.function.IntSupplier length, java.util.function.BiFunction<Integer, Integer, String> text) {
+        static Source of(IntSupplier length, BiFunction<Integer, Integer, String> text) {
             return new Source() {
                 @Override
                 public int length() {

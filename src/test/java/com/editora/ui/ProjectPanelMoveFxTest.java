@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -91,7 +92,7 @@ class ProjectPanelMoveFxTest {
         settle();
     }
 
-    /** Lets a drag's later moves run: each one follows on the next pulse (fifth review BV1). */
+    /** Lets a drag's later moves run: each one follows on the next pulse. */
     private static void settle() throws Exception {
         for (int i = 0; i < 12; i++) {
             FxTestSupport.drainFx();
@@ -189,7 +190,7 @@ class ProjectPanelMoveFxTest {
     /**
      * A drag-move asks the rename participant first, as a tree rename does, so a moved {@code .java} file has
      * its package line and its users' imports edited by jdtls; Undo Move asks again on the way back; a move the
-     * participant refuses is not made (Java review 3, BT1).
+     * participant refuses is not made.
      */
     @Test
     void aDragMoveAndItsUndoGoThroughTheRenameParticipant(@TempDir Path root) throws Exception {
@@ -224,7 +225,7 @@ class ProjectPanelMoveFxTest {
     /**
      * The drag ends only after the participant's callback for its last move has returned: the participant records
      * what a move did when that callback returns, and a drag that ended first lost its last file's edit, so undoing
-     * it left that file in the wrong package (fifth review BV1).
+     * it left that file in the wrong package.
      */
     @Test
     void aDragEndsAfterTheLastMovesCallbackHasReturned(@TempDir Path root) throws Exception {
@@ -235,7 +236,7 @@ class ProjectPanelMoveFxTest {
         List<String> events = new ArrayList<>();
         FxTestSupport.runOnFx(() -> p.panel().setRenameParticipant(new ProjectPanel.RenameParticipant() {
             @Override
-            public void willRename(Path from, Path to, java.util.function.Consumer<Boolean> proceed) {
+            public void willRename(Path from, Path to, Consumer<Boolean> proceed) {
                 proceed.accept(true);
                 events.add("recorded " + from.getFileName());
             }
@@ -262,7 +263,7 @@ class ProjectPanelMoveFxTest {
 
     /**
      * A move whose Java edit failed is said as a failure, not as the user's No; and a second drop while a drag is
-     * under way waits instead of sharing the first's state (seventh review BR4).
+     * under way waits instead of sharing the first's state.
      */
     @Test
     void aFailedEditIsNoCancelAndASecondDropWaits(@TempDir Path root) throws Exception {
@@ -271,12 +272,12 @@ class ProjectPanelMoveFxTest {
         Path sub = Files.createDirectory(root.resolve("sub"));
         Panel p = panel(root);
         List<String> statuses = new ArrayList<>();
-        List<java.util.function.Consumer<Boolean>> pending = new ArrayList<>();
+        List<Consumer<Boolean>> pending = new ArrayList<>();
         FxTestSupport.runOnFx(() -> {
             p.panel().setOnStatus(statuses::add);
             p.panel().setRenameParticipant(new ProjectPanel.RenameParticipant() {
                 @Override
-                public void willRename(Path from, Path to, java.util.function.Consumer<Boolean> proceed) {
+                public void willRename(Path from, Path to, Consumer<Boolean> proceed) {
                     pending.add(proceed); // jdtls has not answered yet
                 }
 
@@ -300,7 +301,7 @@ class ProjectPanelMoveFxTest {
         assertTrue(Files.exists(root.resolve("A.java")));
     }
 
-    /** A folder counts as a Java item only with Java in it: a folder of text files asked about (eighth review BV3). */
+    /** A folder counts as a Java item only with Java in it: a folder of text files asked about. */
     @Test
     void onlyAFolderWithJavaIsAJavaItem(@TempDir Path root) throws Exception {
         Path docs = Files.createDirectories(root.resolve("docs"));

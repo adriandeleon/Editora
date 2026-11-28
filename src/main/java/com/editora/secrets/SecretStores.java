@@ -1,5 +1,7 @@
 package com.editora.secrets;
 
+import com.editora.Os;
+
 /** Picks the keychain of the machine Editora runs on. */
 public final class SecretStores {
 
@@ -21,10 +23,10 @@ public final class SecretStores {
             return SecretStore.NONE;
         }
         try {
-            if (com.editora.Os.isMac()) {
+            if (Os.isMac()) {
                 return new MacKeychainStore(SERVICE);
             }
-            if (com.editora.Os.isWindows()) {
+            if (Os.isWindows()) {
                 return new WindowsCredentialStore(SERVICE);
             }
             return new LinuxSecretServiceStore(SERVICE);

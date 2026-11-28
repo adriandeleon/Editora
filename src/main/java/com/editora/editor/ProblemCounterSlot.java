@@ -1,11 +1,15 @@
 package com.editora.editor;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import javafx.scene.Node;
 
+import com.editora.i18n.Messages;
 import com.editora.text.LspDiagnostic;
 import org.jspecify.annotations.Nullable;
 
@@ -31,13 +35,13 @@ public final class ProblemCounterSlot {
     private @Nullable String note;
 
     /** Why the server, though it has the file, does not lint it (ShellCheck has no zsh mode), or null. */
-    private java.util.function.Supplier<@Nullable String> unchecked = () -> null;
+    private Supplier<@Nullable String> unchecked = () -> null;
 
-    private java.util.function.Function<String, @Nullable String> chords = id -> null;
+    private Function<String, @Nullable String> chords = id -> null;
 
     /**
      * Whether the file's server has finished loading its project. jdtls publishes an empty list for an open file
-     * before the project is imported and built, so until then an empty list is no "no problems" (sixth review AS1).
+     * before the project is imported and built, so until then an empty list is no "no problems".
      */
     private BooleanSupplier settled = () -> true;
 
@@ -87,7 +91,7 @@ public final class ProblemCounterSlot {
 
     /** Why the file is not checked although a server has it (its project did not import), or null to clear it. */
     public void setNote(@Nullable String reason) {
-        if (!java.util.Objects.equals(note, reason)) {
+        if (!Objects.equals(note, reason)) {
             note = reason;
             update();
         }
@@ -96,14 +100,14 @@ public final class ProblemCounterSlot {
     /**
      * What says, each time the counter updates, why the file's server does not lint it although it serves it (a zsh
      * script on the Bash server: completion and hover, no ShellCheck), or null when it does. Such a file showed a
-     * check over a script nothing had checked (Bash review C14).
+     * check over a script nothing had checked.
      */
-    public void setUncheckedReason(java.util.function.Supplier<@Nullable String> reason) {
+    public void setUncheckedReason(Supplier<@Nullable String> reason) {
         this.unchecked = reason == null ? () -> null : reason;
     }
 
     /** The active keymap's chords for command ids, for the arrows' tooltips. */
-    public void setChords(java.util.function.Function<String, @Nullable String> chords) {
+    public void setChords(Function<String, @Nullable String> chords) {
         this.chords = chords == null ? id -> null : chords;
         if (counter != null) {
             counter.setChords(this.chords);
@@ -135,10 +139,7 @@ public final class ProblemCounterSlot {
         String noteNow = note != null ? note : unchecked.get();
         boolean known = checked && (!diagnostics.isEmpty() || settled.getAsBoolean());
         counter.show(
-                diagnostics,
-                noteNow != null
-                        ? noteNow
-                        : known ? null : com.editora.i18n.Messages.tr("editor.problemCounter.analyzing"));
+                diagnostics, noteNow != null ? noteNow : known ? null : Messages.tr("editor.problemCounter.analyzing"));
         mount.accept(counter);
         mounted = true;
     }

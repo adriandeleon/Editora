@@ -70,7 +70,7 @@ public final class WikiTargets {
     }
 
     /** Every file, in no particular order (for completion). */
-    public java.util.Collection<Path> files() {
+    public Collection<Path> files() {
         return all;
     }
 

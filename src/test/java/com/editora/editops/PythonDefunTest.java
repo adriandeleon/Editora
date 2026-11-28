@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Python's defun for Narrow to Defun and the defun motions (review 2 A102). */
+/** Python's defun for Narrow to Defun and the defun motions. */
 class PythonDefunTest {
 
     private static final String SRC = String.join(

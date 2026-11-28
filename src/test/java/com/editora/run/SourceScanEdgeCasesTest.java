@@ -1,8 +1,12 @@
 package com.editora.run;
 
+import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.editora.build.BuildTool;
 import com.editora.test.JavaTestScanner;
@@ -216,7 +220,7 @@ class SourceScanEdgeCasesTest {
         assertEquals(List.of("test"), TestRunRecognizer.defaultTestTask(BuildTool.LEIN));
         assertEquals(List.of("run", "test"), TestRunRecognizer.defaultTestTask(BuildTool.BABASHKA));
         // sbt, Mill and Scala CLI tests stream to their console too: Test Results does not read them yet.
-        java.util.Set<BuildTool> consoleOnly = java.util.EnumSet.of(
+        Set<BuildTool> consoleOnly = EnumSet.of(
                 BuildTool.CLOJURE,
                 BuildTool.LEIN,
                 BuildTool.BABASHKA,
@@ -249,8 +253,8 @@ class SourceScanEdgeCasesTest {
 
     @Test
     void aSelectedJdkGoesFirstOnThePathAndABlankOneChangesNothing(@TempDir Path home) throws Exception {
-        String sep = java.io.File.pathSeparator;
-        Path bin = java.nio.file.Files.createDirectories(home.resolve("bin"));
+        String sep = File.pathSeparator;
+        Path bin = Files.createDirectories(home.resolve("bin"));
 
         assertEquals(Map.of(), JdkToolchain.environment(" ", "/usr/bin"));
         Map<String, String> env = JdkToolchain.environment(home.toString(), "/usr/bin");

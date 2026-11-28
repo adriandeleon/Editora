@@ -4,13 +4,19 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+
+import javafx.application.Platform;
 
 import com.editora.i18n.Messages;
 import com.sun.net.httpserver.HttpServer;
@@ -40,11 +46,11 @@ class HttpFormatFlowsIntegrationTest {
     @BeforeAll
     static void bootFx() {
         try {
-            javafx.application.Platform.startup(() -> {});
+            Platform.startup(() -> {});
         } catch (IllegalStateException alreadyRunning) {
             // another test booted it
         }
-        javafx.application.Platform.setImplicitExit(false);
+        Platform.setImplicitExit(false);
         Messages.init("en");
     }
 
@@ -242,16 +248,15 @@ class HttpFormatFlowsIntegrationTest {
 
     @Test
     void fullMonthAndWeekdayNamesReachTheServer() throws Exception {
-        java.time.format.DateTimeFormatter english =
-                java.time.format.DateTimeFormatter.ofPattern("MMMM EEEE", java.util.Locale.ENGLISH);
-        String before = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC).format(english);
+        DateTimeFormatter english = DateTimeFormatter.ofPattern("MMMM EEEE", Locale.ENGLISH);
+        String before = ZonedDateTime.now(ZoneOffset.UTC).format(english);
         run(
                 "POST " + host() + "/d\nContent-Type: text/plain\n\n{{$datetime 'MMMM dddd'}}\n",
                 0,
                 Map.of(),
                 null,
                 new CapturedResponses());
-        String after = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC).format(english);
+        String after = ZonedDateTime.now(ZoneOffset.UTC).format(english);
         String got = seen.get(0);
         assertTrue(got.endsWith(" body=" + before) || got.endsWith(" body=" + after), got);
     }

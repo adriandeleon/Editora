@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * Opt-in ({@code -Dlsp.probe=true}), real jdtls + java-debug, through the window as a user drives it (Java debug
  * review 3, C208): F5 in a plain-folder project builds it with jdtls before launching, an edit runs on the next F5,
  * and a compile error the program reaches stops the launch. The folder has two packages — jdtls gives such a folder
- * a nested source root, and its build's errors used to refuse a program javac compiles (review 3, A201).
+ * a nested source root, and its build's errors used to refuse a program javac compiles.
  */
 @Tag("probe")
 @Tag("fx")

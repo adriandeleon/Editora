@@ -2,22 +2,49 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import javafx.geometry.Orientation;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import com.editora.command.KeymapManager;
+import com.editora.command.TextInputKeymap;
+import com.editora.config.PathKeys;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.config.RecentFiles;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
+import com.editora.editor.fold.FoldTree;
+import com.editora.editor.fold.NarrowLines;
+import com.editora.editor.undo.UndoHistory;
+import com.editora.perf.Looked;
+import com.editora.perf.OffFx;
+import com.editora.search.RelatedFiles;
+import com.editora.snippet.Snippet;
+import com.editora.snippet.SnippetManager;
+import com.editora.snippet.SnippetPreview;
+import com.editora.snippet.SurroundSnippets;
+import com.editora.template.NewFileContent;
+import com.editora.text.FoldRegions;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -40,7 +67,7 @@ final class NavigationCoordinator {
 
         OverlayHost overlayHost();
 
-        com.editora.snippet.SnippetManager snippets();
+        SnippetManager snippets();
 
         ProjectManager projects();
 
@@ -74,7 +101,7 @@ final class NavigationCoordinator {
 
         void openAndGoto(@Nullable Path file, int line0, int col0);
 
-        java.util.Map<String, String> invertBindings();
+        Map<String, String> invertBindings();
 
         void splitEditorGroup(Orientation orientation);
 
@@ -83,9 +110,9 @@ final class NavigationCoordinator {
         @Nullable
         EditorBuffer activeBuffer();
 
-        java.util.List<com.editora.editor.undo.UndoHistory.Checkpoint> undoHistoryCheckpoints();
+        List<UndoHistory.Checkpoint> undoHistoryCheckpoints();
 
-        void restoreUndoCheckpoint(com.editora.editor.undo.UndoHistory.Checkpoint c);
+        void restoreUndoCheckpoint(UndoHistory.Checkpoint c);
 
         @Nullable
         CodeArea activeArea();
@@ -109,7 +136,7 @@ final class NavigationCoordinator {
         void persistFolds(EditorBuffer buffer);
     }
 
-    QuickOpen<com.editora.snippet.Snippet> snippetPalette;
+    QuickOpen<Snippet> snippetPalette;
     private final Host host;
 
     NavigationCoordinator(Host host) {
@@ -135,7 +162,7 @@ final class NavigationCoordinator {
 
     QuickOpen<ToolWindow> splitToolWindowPalette;
 
-    QuickOpen<com.editora.editor.undo.UndoHistory.Checkpoint> undoHistoryPalette;
+    QuickOpen<UndoHistory.Checkpoint> undoHistoryPalette;
 
     QuickOpen<NavigationHistory.Location> recentLocationsPalette;
 
@@ -174,7 +201,7 @@ final class NavigationCoordinator {
                     return panel.outline();
                 },
                 StructurePanel.Outline::label,
-                o -> java.util.Objects.requireNonNullElse(o.kind(), ""),
+                o -> Objects.requireNonNullElse(o.kind(), ""),
                 entry -> host.navigateToLine(entry.line()));
         openFilesPalette = new QuickOpen<>(
                 tr("nav.openFiles.title"),
@@ -194,7 +221,7 @@ final class NavigationCoordinator {
                 () -> host.toolWindows().getRegisteredToolWindows().stream()
                         .filter(tw -> host.git().isEnabled() || !"tool.commit".equals(tw.getCommandId()))
                         .filter(tw -> host.projectsEnabled() || !"tool.project".equals(tw.getCommandId()))
-                        .collect(java.util.stream.Collectors.toCollection(ArrayList::new)),
+                        .collect(Collectors.toCollection(ArrayList::new)),
                 ToolWindow::getTitle,
                 tw -> host.invertBindings().getOrDefault(tw.getCommandId(), ""),
                 host.toolWindows()::open);
@@ -203,7 +230,7 @@ final class NavigationCoordinator {
                 tr("toolwindow.splitPrompt"),
                 () -> host.toolWindows().getRegisteredToolWindows().stream()
                         .filter(host.toolWindows()::canSplitWith)
-                        .collect(java.util.stream.Collectors.toCollection(ArrayList::new)),
+                        .collect(Collectors.toCollection(ArrayList::new)),
                 ToolWindow::getTitle,
                 tw -> host.invertBindings().getOrDefault(tw.getCommandId(), ""),
                 host.toolWindows()::openInSplit);
@@ -244,11 +271,11 @@ final class NavigationCoordinator {
                     }
                     var area = b.getFocusedArea(); // over a selection only what wraps it (AN4)
                     var sel = area.getSelection();
-                    return new ArrayList<>(com.editora.snippet.SurroundSnippets.forSelection(
-                            all, area.getText(), sel.getStart(), sel.getEnd()));
+                    return new ArrayList<>(
+                            SurroundSnippets.forSelection(all, area.getText(), sel.getStart(), sel.getEnd()));
                 },
-                com.editora.snippet.SnippetPreview::label,
-                com.editora.snippet.SnippetPreview::detail,
+                SnippetPreview::label,
+                SnippetPreview::detail,
                 s -> s.prefix() + " " + s.name() + " " + s.description(),
                 s -> {
                     EditorBuffer b = host.activeBuffer();
@@ -260,7 +287,7 @@ final class NavigationCoordinator {
     }
 
     /** Shows the snippet picker under {@code title}; {@code onCancelled} runs when it closes with no choice. */
-    void showSnippetPalette(String title, Runnable onCancelled, javafx.stage.Window owner) {
+    void showSnippetPalette(String title, Runnable onCancelled, Window owner) {
         snippetPalette.setTitle(title);
         snippetPalette.setOnCancelled(onCancelled);
         snippetPalette.show(owner);
@@ -288,7 +315,7 @@ final class NavigationCoordinator {
             return;
         }
         // there already? looked at off the FX thread (PERF-01, Pauta 6.2.0); on a host it is a round trip
-        com.editora.perf.OffFx.then("find-file-look", () -> Files.isRegularFile(target), there -> {
+        OffFx.then("find-file-look", () -> Files.isRegularFile(target), there -> {
             if (there.or(false)) {
                 host.fileWorkflows().openPath(target);
             } else {
@@ -300,7 +327,7 @@ final class NavigationCoordinator {
     private void newFileChosen(Path target) {
         Tab existing = host.tabForPath(target);
         if (existing != null) {
-            TabFocus.select(host.editorArea(), existing); // an image or PDF too (thirteenth review AK1)
+            TabFocus.select(host.editorArea(), existing); // an image or PDF too
             return;
         }
         EditorBuffer buffer = new EditorBuffer();
@@ -316,7 +343,7 @@ final class NavigationCoordinator {
         }
         // Non-buffer tabs (the Welcome tab) carry their title in the TabContent (the tab text is empty
         // because the title lives in a draggable graphic header).
-        return tab != null && tab.getUserData() instanceof com.editora.editor.TabContent tc ? tc.title() : "";
+        return tab != null && tab.getUserData() instanceof TabContent tc ? tc.title() : "";
     }
 
     String bufferParentDir(Tab tab) {
@@ -353,7 +380,7 @@ final class NavigationCoordinator {
      */
     int documentLine(EditorBuffer buffer, int areaLine) {
         return buffer.isNarrowed()
-                ? areaLine + com.editora.editor.fold.NarrowLines.firstLine(buffer.getContent(), buffer.narrowStart())
+                ? areaLine + NarrowLines.firstLine(buffer.getContent(), buffer.narrowStart())
                 : areaLine;
     }
 
@@ -367,9 +394,9 @@ final class NavigationCoordinator {
         if (buffer == null || !buffer.isNarrowed()) {
             return documentLine;
         }
-        int first = com.editora.editor.fold.NarrowLines.firstLine(buffer.getContent(), buffer.narrowStart());
-        int local = com.editora.editor.fold.NarrowLines.toRegionLine(
-                first, buffer.getArea().getParagraphs().size(), documentLine);
+        int first = NarrowLines.firstLine(buffer.getContent(), buffer.narrowStart());
+        int local =
+                NarrowLines.toRegionLine(first, buffer.getArea().getParagraphs().size(), documentLine);
         if (local >= 0) {
             return local;
         }
@@ -515,7 +542,7 @@ final class NavigationCoordinator {
                 return;
             }
             if (!READABLE.knows(place)) {
-                com.editora.perf.OffFx.then("recent-locations-look", () -> READABLE.get(place), looked -> {
+                OffFx.then("recent-locations-look", () -> READABLE.get(place), looked -> {
                     if (Boolean.TRUE.equals(looked.value()) && loc.equals(previewWanted)) {
                         previewLocation(loc);
                     }
@@ -595,7 +622,7 @@ final class NavigationCoordinator {
      * exist and only the user knows which was meant.
      *
      * <p>An HTML page also offers the stylesheets and scripts it loads, first, and a stylesheet or script the
-     * project's pages that load it ({@link HtmlRelated}, HTML review C16): names alone never reach the usual
+     * project's pages that load it ({@link HtmlRelated}): names alone never reach the usual
      * {@code css/} and {@code js/} folders.
      */
     void gotoRelatedFile() {
@@ -605,8 +632,7 @@ final class NavigationCoordinator {
             host.setStatus(tr("status.related.noFile"));
             return;
         }
-        List<String> names =
-                com.editora.search.RelatedFiles.candidates(current.getFileName().toString());
+        List<String> names = RelatedFiles.candidates(current.getFileName().toString());
         if (names.isEmpty() && !HtmlRelated.isPage(current) && !HtmlRelated.isAsset(current)) {
             host.setStatus(tr("status.related.none", current.getFileName()));
             return;
@@ -625,8 +651,8 @@ final class NavigationCoordinator {
     }
 
     /** Whether a visited place is readable: looked at off the FX thread, answered from memory as rows move. */
-    private static final com.editora.perf.Looked<Path, Boolean> READABLE =
-            new com.editora.perf.Looked<>("NavigationCoordinator.readable", java.nio.file.Files::isReadable);
+    private static final Looked<Path, Boolean> READABLE =
+            new Looked<>("NavigationCoordinator.readable", Files::isReadable);
 
     /** The Recent Locations row last highlighted: a look that lands for another one shows nothing. */
     private NavigationHistory.@Nullable Location previewWanted;
@@ -639,14 +665,14 @@ final class NavigationCoordinator {
         // (PERF-01, Pauta 6.2.0).
         IndexCoordinator.Corpus corpus = host.indexCoordinator().corpus();
         boolean asset = HtmlRelated.isAsset(current);
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "related-look",
                 () -> {
                     List<Path> found = new ArrayList<>(linked);
                     for (String name : names) {
                         Path sibling = dir == null ? null : dir.resolve(name);
                         if (sibling != null
-                                && java.nio.file.Files.isRegularFile(sibling)
+                                && Files.isRegularFile(sibling)
                                 && !sibling.equals(current)
                                 && !found.contains(sibling)) {
                             found.add(sibling);
@@ -690,13 +716,13 @@ final class NavigationCoordinator {
     /** Opens the one counterpart found, offers a picker over several, or says there is none. */
     private void showRelated(Path current, List<Path> found) {
         if (found.isEmpty()) {
-            Path test = com.editora.search.RelatedFiles.testFor(current);
+            Path test = RelatedFiles.testFor(current);
             if (test == null) {
                 host.setStatus(tr("status.related.none", current.getFileName()));
                 return;
             }
             // there already? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-            com.editora.perf.OffFx.then("related-look", () -> java.nio.file.Files.exists(test), there -> {
+            OffFx.then("related-look", () -> Files.exists(test), there -> {
                 if (!there.or(true) && createTestConfirmer.test(test)) {
                     createTest(test);
                 } else {
@@ -718,25 +744,24 @@ final class NavigationCoordinator {
     List<Path> relatedCandidates = List.of();
 
     /** Asks whether to create the missing test {@code test}; a field so a test can answer. */
-    java.util.function.Predicate<Path> createTestConfirmer = this::confirmCreateTest;
+    Predicate<Path> createTestConfirmer = this::confirmCreateTest;
 
     private boolean confirmCreateTest(Path test) {
-        javafx.scene.control.ButtonType create = new javafx.scene.control.ButtonType(
-                tr("dialog.related.createTest.create"), javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
-        javafx.scene.control.Alert ask = Dialogs.styled(new javafx.scene.control.Alert(
-                javafx.scene.control.Alert.AlertType.CONFIRMATION,
+        ButtonType create = new ButtonType(tr("dialog.related.createTest.create"), ButtonBar.ButtonData.OK_DONE);
+        Alert ask = Dialogs.styled(new Alert(
+                Alert.AlertType.CONFIRMATION,
                 tr("dialog.related.createTest.body", host.homeCollapsed(test.toString())),
                 create,
-                javafx.scene.control.ButtonType.CANCEL));
+                ButtonType.CANCEL));
         ask.initOwner(host.stage());
         ask.setTitle(tr("dialog.related.createTest.title"));
         ask.setHeaderText(null);
-        return Dialogs.showAndWait(ask).orElse(javafx.scene.control.ButtonType.CANCEL) == create;
+        return Dialogs.showAndWait(ask).orElse(ButtonType.CANCEL) == create;
     }
 
     /**
      * Creates the JUnit 5 test a class has none of, where Maven and Gradle look for it, and opens it — IntelliJ's
-     * Navigate ▸ Test ▸ Create New Test (Java review B21).
+     * Navigate ▸ Test ▸ Create New Test.
      */
     private void createTest(Path test) {
         String name = test.getFileName().toString();
@@ -746,15 +771,14 @@ final class NavigationCoordinator {
             return; // testFor always answers a path inside a src/test/java
         }
         // written off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.run(
+        OffFx.run(
                 "create-test",
                 () -> {
-                    java.nio.file.Files.createDirectories(dir);
-                    java.nio.file.Files.writeString(
+                    Files.createDirectories(dir);
+                    Files.writeString(
                             test,
-                            com.editora.template.NewFileContent.junitTest(
-                                    com.editora.template.NewFileContent.packageFor(dir), className),
-                            java.nio.file.StandardOpenOption.CREATE_NEW);
+                            NewFileContent.junitTest(NewFileContent.packageFor(dir), className),
+                            StandardOpenOption.CREATE_NEW);
                 },
                 failure -> {
                     if (failure != null) {
@@ -781,7 +805,7 @@ final class NavigationCoordinator {
         host.lspCoordinator().gotoDefinition(() -> {
             EditorBuffer landed = host.activeBuffer();
             Path landedPath = landed == null ? null : landed.getPath();
-            if (landedPath != null && !com.editora.config.PathKeys.samePath(landedPath, originPath)) {
+            if (landedPath != null && !PathKeys.samePath(landedPath, originPath)) {
                 host.splitEditorGroup(Orientation.HORIZONTAL);
             }
         });
@@ -927,7 +951,7 @@ final class NavigationCoordinator {
     }
 
     /** Moves the caret to {@code target}'s header line, revealing it if it's hidden inside a fold. */
-    void gotoFold(com.editora.text.FoldRegions.@Nullable Region target) {
+    void gotoFold(FoldRegions.@Nullable Region target) {
         EditorBuffer buffer = host.activeBuffer();
         if (buffer == null) {
             return;
@@ -949,8 +973,7 @@ final class NavigationCoordinator {
         EditorBuffer buffer = host.activeBuffer();
         CodeArea area = host.activeArea();
         if (buffer != null && area != null) {
-            gotoFold(com.editora.editor.fold.FoldTree.parentFold(
-                    buffer.getFoldManager().regions(), area.getCurrentParagraph()));
+            gotoFold(FoldTree.parentFold(buffer.getFoldManager().regions(), area.getCurrentParagraph()));
         }
     }
 
@@ -958,8 +981,7 @@ final class NavigationCoordinator {
         EditorBuffer buffer = host.activeBuffer();
         CodeArea area = host.activeArea();
         if (buffer != null && area != null) {
-            gotoFold(com.editora.editor.fold.FoldTree.nextFold(
-                    buffer.getFoldManager().regions(), area.getCurrentParagraph()));
+            gotoFold(FoldTree.nextFold(buffer.getFoldManager().regions(), area.getCurrentParagraph()));
         }
     }
 
@@ -967,8 +989,7 @@ final class NavigationCoordinator {
         EditorBuffer buffer = host.activeBuffer();
         CodeArea area = host.activeArea();
         if (buffer != null && area != null) {
-            gotoFold(com.editora.editor.fold.FoldTree.previousFold(
-                    buffer.getFoldManager().regions(), area.getCurrentParagraph()));
+            gotoFold(FoldTree.previousFold(buffer.getFoldManager().regions(), area.getCurrentParagraph()));
         }
     }
 
@@ -985,7 +1006,7 @@ final class NavigationCoordinator {
         Label promptLabel = new Label(tr("dialog.goToLine.content", total));
         TextField field = new TextField(String.valueOf(area.getCurrentParagraph() + 1));
         field.setPrefColumnCount(32);
-        com.editora.command.TextInputKeymap.install(field, host.keymap());
+        TextInputKeymap.install(field, host.keymap());
         Label note = new Label(tr("dialog.goToLine.header"));
         note.getStyleClass().add("overlay-note");
         note.setWrapText(true);
@@ -1033,10 +1054,10 @@ final class NavigationCoordinator {
     }
 
     /** The checkpoint's capture time as {@code HH:mm:ss} for the popup's detail column. */
-    static String undoCheckpointTime(com.editora.editor.undo.UndoHistory.Checkpoint c) {
-        return UNDO_TIME.format(java.time.Instant.ofEpochMilli(c.epochMillis()));
+    static String undoCheckpointTime(UndoHistory.Checkpoint c) {
+        return UNDO_TIME.format(Instant.ofEpochMilli(c.epochMillis()));
     }
 
-    private static final java.time.format.DateTimeFormatter UNDO_TIME =
-            java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss").withZone(java.time.ZoneId.systemDefault());
+    private static final DateTimeFormatter UNDO_TIME =
+            DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
 }

@@ -100,7 +100,7 @@ public final class PythonIndent {
 
     /**
      * Whether Enter between {@code before} and {@code after} splits a just-opened triple-quoted string from its
-     * closing quotes ({@code """|"""}), which then go on a line of their own (review 2 A110).
+     * closing quotes ({@code """|"""}), which then go on a line of their own.
      */
     static boolean splitsTripleQuote(String before, String after) {
         String b = before.stripTrailing();
@@ -224,7 +224,7 @@ public final class PythonIndent {
             }
             String word = PythonScan.keyword(above, l);
             // `finally` continues an `else` only when that `else` belongs to a `try` (`try` … `except` … `else`),
-            // not the `else` of an `if` inside the `try` body (review 2 D106).
+            // not the `else` of an `if` inside the `try` body.
             if (openers.contains(word)
                     && !("finally".equals(keyword)
                             && word.equals("else")

@@ -1,10 +1,19 @@
 package com.editora.config;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
+import com.editora.perf.BlockingSites;
+import com.editora.vfs.Vfs;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -98,7 +107,7 @@ public class ProjectSettings {
 
     /**
      * The top-level {@code "html.format.wrapAttributes"}-style keys, as {@code .vscode/settings.json} writes them,
-     * without their {@code html.} (HTML review 2, A107): {@link #getHtml} lays them over {@link #html}.
+     * without their {@code html.}: {@link #getHtml} lays them over {@link #html}.
      */
     private final Map<String, Object> dottedHtml = new LinkedHashMap<>();
 
@@ -113,12 +122,12 @@ public class ProjectSettings {
 
     /** Reads a project's overrides; empty (never null, never throwing) when absent or unreadable. */
     public static ProjectSettings load(Path projectRoot) {
-        if (projectRoot == null || com.editora.vfs.Vfs.isRemote(projectRoot)) {
+        if (projectRoot == null || Vfs.isRemote(projectRoot)) {
             // A remote project's overrides would be read over the network on the FX thread, and trust for
             // a remote folder is not yet keyed for this: none for now.
             return new ProjectSettings();
         }
-        com.editora.perf.BlockingSites.enter("ProjectSettings.load");
+        BlockingSites.enter("ProjectSettings.load");
         Path file = fileFor(projectRoot);
         ObjectMapper mapper = JSON;
         if (!Files.isReadable(file)) {
@@ -142,8 +151,8 @@ public class ProjectSettings {
      * untouched and reported to the caller instead of being replaced by empty overrides. The converted TOML
      * file is kept as {@code settings.toml.migrated}.
      */
-    public static Path migrateLegacyForEditing(Path projectRoot) throws java.io.IOException {
-        com.editora.perf.BlockingSites.enter("ProjectSettings.migrateLegacyForEditing");
+    public static Path migrateLegacyForEditing(Path projectRoot) throws IOException {
+        BlockingSites.enter("ProjectSettings.migrateLegacyForEditing");
         Path file = fileFor(projectRoot);
         if (Files.exists(file)) {
             return file;
@@ -223,10 +232,8 @@ public class ProjectSettings {
      * replaces ({@code "java: /opt/jdtls/bin/jdtls"}) or that it switches on against the user's global
      * setting ({@code "rust"}). Empty when it asks for nothing that needs trust. Sorted by server id.
      */
-    public java.util.List<String> trustRequests(
-            java.util.function.Function<String, String> globalCommand,
-            java.util.function.Predicate<String> globalEnabled) {
-        java.util.Map<String, String> requests = new java.util.TreeMap<>();
+    public List<String> trustRequests(Function<String, String> globalCommand, Predicate<String> globalEnabled) {
+        Map<String, String> requests = new TreeMap<>();
         lspEnabled.forEach((serverId, on) -> {
             if (serverId != null && Boolean.TRUE.equals(on) && !globalEnabled.test(serverId)) {
                 requests.put(serverId, serverId);
@@ -241,7 +248,7 @@ public class ProjectSettings {
                 requests.put(serverId, serverId + ": " + command.strip());
             }
         });
-        return java.util.List.copyOf(requests.values());
+        return List.copyOf(requests.values());
     }
 
     // --- version 2: the values Settings' Project scope edits ---------------------------------------------------
@@ -315,17 +322,17 @@ public class ProjectSettings {
         if (e.getSpellLanguage() != null && !e.getSpellLanguage().isBlank()) {
             out.put("editor.spellLanguage", e.getSpellLanguage().strip());
         }
-        new java.util.TreeMap<>(buildCommands).forEach((id, cmd) -> {
+        new TreeMap<>(buildCommands).forEach((id, cmd) -> {
             if (cmd != null && !cmd.isBlank()) {
                 out.put("build." + id, cmd.strip());
             }
         });
-        new java.util.TreeMap<>(debugTools).forEach((id, cmd) -> {
+        new TreeMap<>(debugTools).forEach((id, cmd) -> {
             if (cmd != null && !cmd.isBlank()) {
                 out.put("debug." + id, cmd.strip());
             }
         });
-        for (String tool : java.util.List.of("jdk", "maven", "gradle")) {
+        for (String tool : List.of("jdk", "maven", "gradle")) {
             String own = ownToolchain(tool);
             if (!own.isEmpty()) {
                 out.put("toolchain." + tool, own);
@@ -406,7 +413,7 @@ public class ProjectSettings {
         private @Nullable String indentStyle;
         private @Nullable Integer tabSize;
         private java.util.@Nullable List<Integer> rulers;
-        private @Nullable Map<String, java.util.List<Integer>> languageRulers;
+        private @Nullable Map<String, List<Integer>> languageRulers;
         private @Nullable Boolean wordWrap;
         private @Nullable Boolean wordWrapProse;
         private @Nullable Boolean trimTrailingWhitespace;
@@ -438,8 +445,8 @@ public class ProjectSettings {
             return tabSize != null && tabSize >= MIN_TAB && tabSize <= MAX_TAB ? tabSize : null;
         }
 
-        java.util.List<Integer> cleanRulers() {
-            java.util.TreeSet<Integer> set = new java.util.TreeSet<>();
+        List<Integer> cleanRulers() {
+            TreeSet<Integer> set = new TreeSet<>();
             if (rulers != null) {
                 for (Integer c : rulers) {
                     if (c != null && c > 0 && c <= MAX_COLUMN) {
@@ -447,24 +454,24 @@ public class ProjectSettings {
                     }
                 }
             }
-            return java.util.List.copyOf(set);
+            return List.copyOf(set);
         }
 
-        Map<String, java.util.List<Integer>> cleanLanguageRulers() {
-            Map<String, java.util.List<Integer>> out = new java.util.TreeMap<>();
+        Map<String, List<Integer>> cleanLanguageRulers() {
+            Map<String, List<Integer>> out = new TreeMap<>();
             if (languageRulers != null) {
                 languageRulers.forEach((lang, cols) -> {
                     if (lang != null && !lang.isBlank()) {
                         Editor one = new Editor();
                         one.rulers = cols;
-                        out.put(lang.strip().toLowerCase(java.util.Locale.ROOT), one.cleanRulers());
+                        out.put(lang.strip().toLowerCase(Locale.ROOT), one.cleanRulers());
                     }
                 });
             }
             return out;
         }
 
-        static String columns(java.util.List<Integer> cols) {
+        static String columns(List<Integer> cols) {
             StringBuilder b = new StringBuilder();
             for (Integer c : cols) {
                 if (b.length() > 0) {
@@ -485,19 +492,18 @@ public class ProjectSettings {
             return trusted && own != null ? own : user;
         }
 
-        public java.util.List<Integer> rulers(java.util.List<Integer> user, boolean trusted) {
+        public List<Integer> rulers(List<Integer> user, boolean trusted) {
             return trusted && rulers != null ? cleanRulers() : user;
         }
 
         /** The user's per-language rulers with the project's laid over them, language by language. */
-        public Map<String, java.util.List<Integer>> languageRulers(
-                Map<String, java.util.List<Integer>> user, boolean trusted) {
+        public Map<String, List<Integer>> languageRulers(Map<String, List<Integer>> user, boolean trusted) {
             if (!trusted || languageRulers == null || languageRulers.isEmpty()) {
                 return user;
             }
-            Map<String, java.util.List<Integer>> out = new LinkedHashMap<>();
+            Map<String, List<Integer>> out = new LinkedHashMap<>();
             if (user != null) {
-                user.forEach((lang, cols) -> out.put(lang.toLowerCase(java.util.Locale.ROOT), cols));
+                user.forEach((lang, cols) -> out.put(lang.toLowerCase(Locale.ROOT), cols));
             }
             out.putAll(cleanLanguageRulers());
             return out;
@@ -522,7 +528,7 @@ public class ProjectSettings {
         }
 
         /** The default spelling dictionary: the project's when {@code available} has it, else {@code user}. */
-        public String spellLanguage(String user, boolean trusted, java.util.function.Predicate<String> available) {
+        public String spellLanguage(String user, boolean trusted, Predicate<String> available) {
             String own = spellLanguage == null ? null : spellLanguage.strip();
             return trusted && own != null && !own.isEmpty() && available.test(own) ? own : user;
         }
@@ -547,15 +553,15 @@ public class ProjectSettings {
             return rulers;
         }
 
-        public void setRulers(java.util.List<Integer> rulers) {
+        public void setRulers(List<Integer> rulers) {
             this.rulers = rulers;
         }
 
-        public @Nullable Map<String, java.util.List<Integer>> getLanguageRulers() {
+        public @Nullable Map<String, List<Integer>> getLanguageRulers() {
             return languageRulers;
         }
 
-        public void setLanguageRulers(Map<String, java.util.List<Integer>> languageRulers) {
+        public void setLanguageRulers(Map<String, List<Integer>> languageRulers) {
             this.languageRulers = languageRulers;
         }
 

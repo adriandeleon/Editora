@@ -6,10 +6,16 @@ import java.util.List;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.skin.VirtualFlow;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
 
 import com.editora.cron.Crontab;
+import com.editora.editor.UiZoom;
 import com.editora.editor.structured.CrontabPreview;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -68,10 +74,10 @@ class CrontabPreviewFxTest {
         LocalDateTime now = LocalDateTime.of(2026, 7, 10, 9, 41);
         FxTestSupport.runOnFx(() -> {
             Node live = CrontabPreview.build(crontab, now);
-            javafx.stage.Stage stage = new javafx.stage.Stage();
-            javafx.scene.Scene scene = new javafx.scene.Scene(new javafx.scene.layout.StackPane(live), 700, 500);
+            Stage stage = new Stage();
+            Scene scene = new Scene(new StackPane(live), 700, 500);
             scene.getStylesheets()
-                    .add(com.editora.editor.UiZoom.sheet(CrontabPreviewFxTest.class
+                    .add(UiZoom.sheet(CrontabPreviewFxTest.class
                             .getResource("/com/editora/styles/app.css")
                             .toExternalForm()));
             stage.setScene(scene);
@@ -79,7 +85,7 @@ class CrontabPreviewFxTest {
             try {
                 scene.getRoot().applyCss();
                 scene.getRoot().layout();
-                javafx.scene.control.ListView<?> list = (javafx.scene.control.ListView<?>) live;
+                ListView<?> list = (ListView<?>) live;
                 assertEquals(5_002, list.getItems().size(), "the header, the assignment and every job are rows");
                 int jobs = live.lookupAll(".crontab-job").size();
                 assertTrue(jobs > 0 && jobs < 60, "job rows with nodes: " + jobs);
@@ -99,8 +105,7 @@ class CrontabPreviewFxTest {
                 // ListView.scrollTo puts the row at the top by estimated row heights; with macOS's taller rows it
                 // stopped one row short of the end (rows 4994..5000). The flow's own scrollTo brings the row fully
                 // into view, laid out until it has its node.
-                javafx.scene.control.skin.VirtualFlow<?> flow =
-                        (javafx.scene.control.skin.VirtualFlow<?>) live.lookup(".virtual-flow");
+                VirtualFlow<?> flow = (VirtualFlow<?>) live.lookup(".virtual-flow");
                 List<String> end = new ArrayList<>();
                 for (int pass = 0; pass < 5 && !end.contains("/opt/job-4999.sh"); pass++) {
                     if (pass > 0 && flow != null) {

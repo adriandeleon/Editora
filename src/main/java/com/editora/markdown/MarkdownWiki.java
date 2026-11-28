@@ -1,5 +1,9 @@
 package com.editora.markdown;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -181,7 +185,7 @@ public final class MarkdownWiki {
         if (path.startsWith("./")) {
             path = path.substring(2);
         }
-        if (!link.image() && path.toLowerCase(java.util.Locale.ROOT).endsWith(".md")) {
+        if (!link.image() && path.toLowerCase(Locale.ROOT).endsWith(".md")) {
             path = path.substring(0, path.length() - 3);
         }
         String address = fragment == null ? path : path + "#" + fragment;
@@ -194,9 +198,7 @@ public final class MarkdownWiki {
 
     private static String decode(String s) {
         try {
-            return s.indexOf('%') < 0
-                    ? s
-                    : java.net.URLDecoder.decode(s.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8);
+            return s.indexOf('%') < 0 ? s : URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             return s; // a stray percent sign: it is what it is
         }

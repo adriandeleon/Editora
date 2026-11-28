@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorStatus;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -15,14 +16,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Doctor's TypeScript / JavaScript row: a TypeScript 6 beside the server is a warning with Update (JS review B101),
+ * Doctor's TypeScript / JavaScript row: a TypeScript 6 beside the server is a warning with Update,
  * Editora's own TypeScript 5.9 is OK and named, and a row that offers no Update never says "Click Update…" (B113).
  */
 class DoctorTypeScriptRowTest {
 
     @BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static Path server(Path dir, String besideVersion, boolean tsserver) throws Exception {
@@ -39,7 +40,7 @@ class DoctorTypeScriptRowTest {
     }
 
     private static String tip(DoctorCheck c) {
-        return com.editora.i18n.Messages.tr(c.tipKey(), c.tipArgs().toArray());
+        return Messages.tr(c.tipKey(), c.tipArgs().toArray());
     }
 
     private static DoctorCheck base() {

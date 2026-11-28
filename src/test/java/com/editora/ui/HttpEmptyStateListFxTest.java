@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -87,7 +88,7 @@ class HttpEmptyStateListFxTest {
 
     private static List<ListCell<?>> cells(HttpEmptyState empty) {
         List<ListCell<?>> out = new ArrayList<>();
-        for (javafx.scene.Node n : empty.lookupAll(".http-empty-row")) {
+        for (Node n : empty.lookupAll(".http-empty-row")) {
             if (n instanceof ListCell<?> c && !c.isEmpty()) {
                 out.add(c);
             }

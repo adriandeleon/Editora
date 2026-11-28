@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.Os;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -59,7 +60,7 @@ public final class Gpg {
         if (configured != null && !configured.isBlank()) {
             return configured.strip();
         }
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         String onPath = ProcessRunner.resolveExecutable(List.of("gpg")).get(0);
         if (!"gpg".equals(onPath)) {
             return onPath;

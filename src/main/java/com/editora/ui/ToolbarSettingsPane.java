@@ -17,6 +17,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
@@ -165,7 +166,7 @@ final class ToolbarSettingsPane {
                 current,
                 ListRowCommands.commandButtonRow(current, ListRowCommands.MOVE_UP, up, null),
                 ListRowCommands.commandButtonRow(current, ListRowCommands.MOVE_DOWN, down, null),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.buttonRow(current, ListRowCommands.REMOVE, remove, null));
 
         available.setOnMouseClicked(e -> {

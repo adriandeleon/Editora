@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * Why Ruff/Black cannot format a buffer now (Python review 2, A112): each case used to say "No formatter available
+ * Why Ruff/Black cannot format a buffer now: each case used to say "No formatter available
  * for this file", even with Ruff installed.
  */
 class PythonFormatRefusalTest {

@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * attributes), in a comment, or in the CSS of a {@code <style>} or the JavaScript of a {@code <script>}. Local
  * snippets are chosen by it: the buffer's language is {@code html} throughout, and HTML element snippets offered
  * everywhere put {@code <col>} into a CSS rule ({@code p { col}), {@code <var></var>} into a script and {@code
- * <hr>} into a start tag ({@code <a hr}) — preselected above the server's own item (HTML review B5/C4).
+ * <hr>} into a start tag ({@code <a hr}) — preselected above the server's own item.
  *
  * <p>One forward pass over a bounded window, like {@link TagAutoClose}: quotes count only inside a tag, a {@code
  * <script>}/{@code <style>} (and {@code <textarea>}/{@code <title>}) holds no markup until its own end tag, and a
@@ -45,7 +45,7 @@ public final class HtmlCaretRegion {
      * The text before {@code caret} the region scans read: the {@link #MAX_SCAN} characters before it, headed by
      * the start tag of the {@code <script>}, {@code <style>} (or other raw-text element) that window begins inside.
      * Read from the middle of a long inline script, the window looked like markup: its {@code i<n} opened a tag, so
-     * {@code total=} got quotes and HTML snippets were offered in the code (HTML review 2 E112). Whether it begins
+     * {@code total=} got quotes and HTML snippets were offered in the code. Whether it begins
      * inside one is read backwards from the window's start (up to {@link #MAX_LOOK_BACK} characters): the last start
      * or end tag of a raw-text element there, outside comments, is a start tag.
      */
@@ -157,7 +157,7 @@ public final class HtmlCaretRegion {
             return false; // not in a start tag (an end tag, a doctype), or inside a value already
         }
         if (inTemplateTag(before, s.tagStart())) {
-            return false; // `<option {% if a==b %}`: the template's code, not an attribute (HTML review 2 C104)
+            return false; // `<option {% if a==b %}`: the template's code, not an attribute
         }
         int i = before.length();
         while (i > 0 && isAttributeNameChar(before.charAt(i - 1))) {
@@ -188,7 +188,7 @@ public final class HtmlCaretRegion {
     /**
      * A character of an attribute name as {@link #quotesAfterEquals} reads it: a name character, Vue and Alpine's
      * {@code @}, and the brackets, parentheses, {@code *} and {@code #} of Angular's {@code [value]},
-     * {@code (click)}, {@code [(ngModel)]}, {@code *ngIf} and {@code #ref} (HTML review 3 C209), which the HTML
+     * {@code (click)}, {@code [(ngModel)]}, {@code *ngIf} and {@code #ref}, which the HTML
      * tokenizer reads as part of the name too.
      */
     private static boolean isAttributeNameChar(char c) {

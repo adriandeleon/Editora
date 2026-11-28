@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.application.Platform;
+
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.fold.NarrowLines;
 import org.fxmisc.richtext.CodeArea;
@@ -68,7 +70,7 @@ final class ReloadViewState {
             // A pulse later, like every other "show this line" in the app: asked for in the same turn as the
             // replace, the scroll target is resolved against the old layout and lands somewhere in between.
             int top = clamp(pane.top(), last);
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 try {
                     area.showParagraphAtTop(Math.min(top, area.getParagraphs().size() - 1));
                 } catch (RuntimeException notLaidOut) {

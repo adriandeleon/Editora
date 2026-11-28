@@ -1,12 +1,18 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -14,8 +20,10 @@ import javafx.scene.layout.Background;
 import javafx.scene.paint.Color;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.markdown.MarkdownLint;
 import com.editora.text.ColorSwatch;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.Inlay;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -269,12 +277,12 @@ class HtmlLinksFxTest {
                 assertTrue(red.getWidth() > 0, "the swatch takes room in the line");
                 assertEquals("a { color: red; }\nb { color: #00ff0080; }\n", b.text(), "never text");
                 // The sheet is the text area's: on the buffer's root it re-styled every node of the buffer (perf E7).
-                javafx.scene.Parent area = b.getFocusedArea();
+                Parent area = b.getFocusedArea();
                 String sheet = area.getStylesheets().stream()
                         .filter(u -> u.startsWith("data:text/css"))
                         .findFirst()
                         .orElseThrow();
-                for (javafx.scene.Parent p = area.getParent(); p != null; p = p.getParent()) {
+                for (Parent p = area.getParent(); p != null; p = p.getParent()) {
                     assertFalse(p.getStylesheets().contains(sheet), p.toString());
                 }
             });
@@ -285,7 +293,7 @@ class HtmlLinksFxTest {
 
     /**
      * Typing before a colour moves its swatch with the text until the server answers again; it stayed at its column
-     * and landed inside the words typed (HTML review 2 C111/B108). The server's answer is stood in for by the cache.
+     * and landed inside the words typed. The server's answer is stood in for by the cache.
      */
     @Test
     void swatchesMoveWithTheTextTypedBeforeThem(@TempDir Path dir) throws Exception {
@@ -295,7 +303,7 @@ class HtmlLinksFxTest {
             LspCoordinator coordinator = w.field("lspCoordinator");
             HtmlLspAids aids = coordinator.html;
             FxTestSupport.runOnFx(() -> {
-                java.util.Map<EditorBuffer, List<ColorSwatch>> colors = FxTestSupport.field(aids, "colors");
+                Map<EditorBuffer, List<ColorSwatch>> colors = FxTestSupport.field(aids, "colors");
                 colors.put(
                         b,
                         List.of(
@@ -309,20 +317,18 @@ class HtmlLinksFxTest {
             FxTestSupport.runOnFx(() -> b.getArea().insertText(4, "border-top-color: navy; "));
             FxTestSupport.runOnFx(() -> {
                 Object inlays = FxTestSupport.field(FxTestSupport.field(b, "inlayDecor"), "swatchInlays");
-                java.util.Map<Integer, List<org.fxmisc.richtext.Inlay>> byLine = FxTestSupport.field(inlays, "byLine");
+                Map<Integer, List<Inlay>> byLine = FxTestSupport.field(inlays, "byLine");
                 assertEquals(
                         List.of(35, 52),
-                        byLine.get(0).stream()
-                                .map(org.fxmisc.richtext.Inlay::getColumn)
-                                .toList(),
+                        byLine.get(0).stream().map(Inlay::getColumn).toList(),
                         "still before `red` and `lime`");
                 assertEquals(11, byLine.get(1).getFirst().getColumn(), "the next line's stays");
             });
             FxTestSupport.runOnFx(() -> b.getArea().replaceText(0, 0, "x {}\n"));
             FxTestSupport.runOnFx(() -> {
                 Object inlays = FxTestSupport.field(FxTestSupport.field(b, "inlayDecor"), "swatchInlays");
-                java.util.Map<Integer, List<org.fxmisc.richtext.Inlay>> byLine = FxTestSupport.field(inlays, "byLine");
-                assertEquals(java.util.Set.of(1, 2), byLine.keySet(), "a line added above moves them down");
+                Map<Integer, List<Inlay>> byLine = FxTestSupport.field(inlays, "byLine");
+                assertEquals(Set.of(1, 2), byLine.keySet(), "a line added above moves them down");
             });
         }
     }
@@ -333,11 +339,9 @@ class HtmlLinksFxTest {
      */
     private static void settleChecks(EditorBuffer b) throws Exception {
         FxTestSupport.awaitSettled(b);
-        java.lang.reflect.Field field = HtmlLspAids.class.getDeclaredField("CHECKS");
+        Field field = HtmlLspAids.class.getDeclaredField("CHECKS");
         field.setAccessible(true);
-        ((java.util.concurrent.ExecutorService) field.get(null))
-                .submit(() -> {})
-                .get(20, java.util.concurrent.TimeUnit.SECONDS);
+        ((ExecutorService) field.get(null)).submit(() -> {}).get(20, TimeUnit.SECONDS);
         FxTestSupport.drainFx();
     }
 
@@ -347,7 +351,7 @@ class HtmlLinksFxTest {
                 () -> FxTestSupport.<Integer>field(FxTestSupport.field(b, "httpVariableMarks"), "generation"));
     }
 
-    private static List<com.editora.markdown.MarkdownLint.Diagnostic> marks(EditorBuffer b) {
+    private static List<MarkdownLint.Diagnostic> marks(EditorBuffer b) {
         return b.httpVariableDiagnostics();
     }
 

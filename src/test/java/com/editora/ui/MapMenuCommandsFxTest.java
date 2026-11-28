@@ -4,27 +4,42 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.TreeView;
 import javafx.scene.input.Clipboard;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.config.MapTrails;
+import com.editora.config.NoteScope;
+import com.editora.config.NoteStatus;
+import com.editora.config.PersonalNote;
+import com.editora.config.TextAnchor;
 import com.editora.editor.MenuChords;
 import com.editora.i18n.Messages;
 import com.editora.ui.ProjectMapView.FlowDirection;
@@ -195,8 +210,7 @@ class MapMenuCommandsFxTest {
                     fx.controller.registry.run(id);
                     assertEquals(
                             tr("status.projectMap.notShowing"),
-                            FxTestSupport.<javafx.scene.control.Label>field(statusBar, "echo")
-                                    .getText(),
+                            FxTestSupport.<Label>field(statusBar, "echo").getText(),
                             id + " acts on no Map behind the user's back");
                 }
             });
@@ -213,7 +227,7 @@ class MapMenuCommandsFxTest {
             FxTestSupport.runOnFx(() -> {
                 ProjectMapView view = h.view();
                 CheckMenuItem hideNotes = FxTestSupport.field(view, "hideOpenNotes");
-                Map<String, BooleanSupplier> options = new java.util.LinkedHashMap<>();
+                Map<String, BooleanSupplier> options = new LinkedHashMap<>();
                 options.put("projectMap.toggleKeepZoom", view::isKeepZoom);
                 options.put("projectMap.toggleFocusNewColumn", view::isFocusNewColumn);
                 options.put("projectMap.toggleSingleClickOpens", view::isSingleClickOpens);
@@ -516,7 +530,7 @@ class MapMenuCommandsFxTest {
 
             // With the keyboard outside the map's rows and cards, a row command finds no row to act on.
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.TextField elsewhere = new javafx.scene.control.TextField();
+                TextField elsewhere = new TextField();
                 ((StackPane) h.stage().getScene().getRoot()).getChildren().add(elsewhere);
                 elsewhere.requestFocus();
                 h.run("projectMap.preview");
@@ -655,8 +669,7 @@ class MapMenuCommandsFxTest {
                             && h.view().cards.cardStructures.get(card).tree().getExpandedItemCount() > 0,
                     "the card's Structure column");
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.TreeView<?> tree =
-                        h.view().cards.cardStructures.get(card).tree();
+                TreeView<?> tree = h.view().cards.cardStructures.get(card).tree();
                 tree.getSelectionModel().clearSelection();
                 tree.requestFocus();
                 h.run("projectMap.preview");
@@ -693,7 +706,7 @@ class MapMenuCommandsFxTest {
             FxTestSupport.runOnFx(() -> card.setGutterSource(new MapCardGutter.Source() {
                 @Override
                 public MapCardGutter.Marks marks(Path file) {
-                    return new MapCardGutter.Marks(true, Map.of(), java.util.Set.of(), false, true);
+                    return new MapCardGutter.Marks(true, Map.of(), Set.of(), false, true);
                 }
 
                 @Override
@@ -804,16 +817,16 @@ class MapMenuCommandsFxTest {
     void theMoreNotesSheetIsACommandOfItsCard() throws Exception {
         try (Harness h = open()) {
             Path file = Files.writeString(h.project().resolve("notes.txt"), "line\n".repeat(60));
-            List<com.editora.config.PersonalNote> notes = new java.util.ArrayList<>();
+            List<PersonalNote> notes = new ArrayList<>();
             for (int i = 0; i < ProjectMapStickyNotes.MAX_NOTES + 6; i++) {
-                notes.add(new com.editora.config.PersonalNote(
-                        java.util.UUID.randomUUID(),
+                notes.add(new PersonalNote(
+                        UUID.randomUUID(),
                         null,
-                        com.editora.config.NoteScope.LINE,
-                        new com.editora.config.TextAnchor(i, 0, i, 0, "", "", ""),
+                        NoteScope.LINE,
+                        new TextAnchor(i, 0, i, 0, "", "", ""),
                         "note " + i,
                         List.of(),
-                        com.editora.config.NoteStatus.ACTIVE,
+                        NoteStatus.ACTIVE,
                         i,
                         i));
             }
@@ -840,7 +853,7 @@ class MapMenuCommandsFxTest {
                 public void addPersonalNote(Path path) {}
 
                 @Override
-                public List<com.editora.config.PersonalNote> personalNotes(Path path) {
+                public List<PersonalNote> personalNotes(Path path) {
                     return path.equals(file) ? notes : List.of();
                 }
             }));
@@ -885,7 +898,7 @@ class MapMenuCommandsFxTest {
             // A view in no window and with no folder: the Type list cannot open, and there are no sets to pick.
             FxTestSupport.runOnFx(() -> {
                 ProjectMapView loose = new ProjectMapView(path -> {}, path -> false, path -> false);
-                List<String> said = new java.util.ArrayList<>();
+                List<String> said = new ArrayList<>();
                 loose.setOnStatus(said::add);
                 MapMenuCommands.run(loose, "projectMap.filterType");
                 ComboBox<?> type = FxTestSupport.field(loose, "typeFilter");
@@ -915,7 +928,7 @@ class MapMenuCommandsFxTest {
             try {
                 stage.setScene(new Scene(new StackPane(changes), 700, 500));
                 stage.show();
-                javafx.scene.control.MenuButton against = FxTestSupport.field(changes, "against");
+                MenuButton against = FxTestSupport.field(changes, "against");
                 assertTrue(run(changes, "projectMap.changesAgainst"));
                 assertTrue(against.isShowing(), "Against's list is open");
                 against.hide();
@@ -987,7 +1000,7 @@ class MapMenuCommandsFxTest {
             List<Path> openedCards = new CopyOnWriteArrayList<>();
             deps.setOnReveal(revealed::add);
             deps.setOnOpen((path, line) -> openedCards.add(path));
-            javafx.scene.control.Button file = new javafx.scene.control.Button("x");
+            Button file = new Button("x");
             file.setContextMenu((ContextMenu) FxTestSupport.call(
                     deps, "placeMenu", new Class<?>[] {String.class, boolean.class}, "src/App.java", false));
             MapButtonCommands.ownMenu(file);
@@ -1018,9 +1031,8 @@ class MapMenuCommandsFxTest {
             assertNull(MenuChords.commandOf(quiet), "no chord shown");
 
             CheckMenuItem check = MapButtonCommands.row(new CheckMenuItem("check"), "projectMap.toggleCompactRows");
-            javafx.scene.control.RadioMenuItem radio = MapButtonCommands.row(
-                    new javafx.scene.control.RadioMenuItem("radio"), "projectMap.flowTopToBottom");
-            javafx.scene.control.ToggleGroup group = new javafx.scene.control.ToggleGroup();
+            RadioMenuItem radio = MapButtonCommands.row(new RadioMenuItem("radio"), "projectMap.flowTopToBottom");
+            ToggleGroup group = new ToggleGroup();
             radio.setToggleGroup(group);
             MenuItem hidden = MapButtonCommands.row(new MenuItem("hidden"), "projectMap.metrics");
             hidden.setVisible(false);
@@ -1081,7 +1093,7 @@ class MapMenuCommandsFxTest {
             assertNull(MapButtonCommands.rowIn(List.of("not a row", plain), "projectMap.cardFiles", false));
 
             // press(): refused while its button is hidden or disabled, which a click could not press either.
-            javafx.scene.control.Button button = new javafx.scene.control.Button("b");
+            Button button = new Button("b");
             int[] pressed = {0};
             button.setOnAction(event -> pressed[0]++);
             StackPane owner = new StackPane();
@@ -1101,7 +1113,7 @@ class MapMenuCommandsFxTest {
                     .getAsBoolean());
             assertEquals(1, pressed[0]);
             // runs(): the button and the command, one action.
-            javafx.scene.control.Button words = new javafx.scene.control.Button("Open");
+            Button words = new Button("Open");
             MapButtonCommands.runs(owner, words, "projectMap.openInEditor", () -> pressed[0]++);
             words.fire();
             assertTrue(MapButtonCommands.find(owner, "projectMap.openInEditor")
@@ -1110,11 +1122,11 @@ class MapMenuCommandsFxTest {
             assertEquals(3, pressed[0]);
             assertEquals("Open", words.getText(), "it keeps its words");
             // ownMenu(): a control with no menu offers none.
-            javafx.scene.control.Button bare = new javafx.scene.control.Button("bare");
+            Button bare = new Button("bare");
             MapButtonCommands.ownMenu(bare);
             assertNull(MapButtonCommands.find(bare, "projectMap.showOnMap"));
             // A radio row with no group turns over as a check row does.
-            javafx.scene.control.RadioMenuItem loose = new javafx.scene.control.RadioMenuItem("loose");
+            RadioMenuItem loose = new RadioMenuItem("loose");
             MapButtonCommands.choose(loose);
             assertTrue(loose.isSelected());
         });

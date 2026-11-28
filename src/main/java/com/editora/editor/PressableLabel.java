@@ -1,9 +1,10 @@
 package com.editora.editor;
 
 import javafx.scene.AccessibleAction;
+import javafx.scene.control.Label;
 
 /** {@link Pressable} as a label ({@code Label}): a button to the keyboard and to a screen reader. */
-public class PressableLabel extends javafx.scene.control.Label implements Pressable.Owner {
+public class PressableLabel extends Label implements Pressable.Owner {
 
     private Runnable action;
 

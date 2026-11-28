@@ -1,15 +1,26 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Level;
 
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
+import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 
+import com.editora.AppInfo;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.mcp.McpConnectCommand;
+import com.editora.mcp.McpServer;
+import com.editora.mcp.ide.ClaudeIdeServer;
+import com.editora.terminal.LocalShell;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -46,7 +57,7 @@ final class WindowMcpSupport {
         if (on && MainController.mcpServer == null) {
             // The loopback socket is bound and the server started off the FX thread (PERF-01, Pauta 6.2.0); the
             // status bar says it runs once it does.
-            com.editora.mcp.McpServer s = new com.editora.mcp.McpServer(mc, mc.config.getConfigDir());
+            McpServer s = new McpServer(mc, mc.config.getConfigDir());
             MainController.mcpServer = s;
             MainController.mcpOwner = mc;
             Thread.ofVirtual().name("mcp-start").start(() -> {
@@ -59,7 +70,7 @@ final class WindowMcpSupport {
                 Exception why = failed;
                 Platform.runLater(() -> {
                     if (why != null) {
-                        MainController.LOG.log(java.util.logging.Level.WARNING, "MCP server failed to start", why);
+                        MainController.LOG.log(Level.WARNING, "MCP server failed to start", why);
                         if (MainController.mcpServer == s) {
                             MainController.mcpServer = null;
                             MainController.mcpOwner = null;
@@ -80,7 +91,7 @@ final class WindowMcpSupport {
                 });
             });
         } else if (!on && MainController.mcpServer != null && MainController.mcpOwner == mc) {
-            com.editora.mcp.McpServer s = MainController.mcpServer;
+            McpServer s = MainController.mcpServer;
             Thread.ofVirtual().name("mcp-stop").start(s::stop); // waits for a start under way, off the FX thread
             MainController.mcpServer = null;
             MainController.mcpOwner = null;
@@ -100,12 +111,11 @@ final class WindowMcpSupport {
     void applyClaudeIde() {
         boolean on = mcpEnabled() && mc.config.getSettings().isClaudeIdeTrial();
         if (on && claudeIde == null) {
-            Path dir = com.editora.mcp.ide.ClaudeIdeServer.ideDir(
+            Path dir = ClaudeIdeServer.ideDir(
                     System.getenv("CLAUDE_CONFIG_DIR"), Path.of(System.getProperty("user.home")));
             Thread.ofVirtual().name("claude-ide-start").start(() -> {
                 try {
-                    var server = new com.editora.mcp.ide.ClaudeIdeServer(
-                            mc, this::claudeIdeFolders, dir, com.editora.AppInfo.VERSION);
+                    var server = new ClaudeIdeServer(mc, this::claudeIdeFolders, dir, AppInfo.VERSION);
                     Platform.runLater(() -> {
                         if (claudeIde != null
                                 || !(mcpEnabled() && mc.config.getSettings().isClaudeIdeTrial())) {
@@ -114,15 +124,15 @@ final class WindowMcpSupport {
                         }
                         claudeIde = server;
                         refreshClaudeIde(); // the project may have been set while the server was starting
-                        com.editora.terminal.LocalShell.setExtraEnvironment(java.util.Map.of(
+                        LocalShell.setExtraEnvironment(Map.of(
                                 "CLAUDE_CODE_SSE_PORT",
                                 String.valueOf(server.port()),
                                 "ENABLE_IDE_INTEGRATION",
                                 "true"));
                         mc.setStatus(tr("status.claudeIde.started", server.port()));
                     });
-                } catch (java.io.IOException | RuntimeException e) {
-                    MainController.LOG.log(java.util.logging.Level.WARNING, "Claude Code IDE trial failed to start", e);
+                } catch (IOException | RuntimeException e) {
+                    MainController.LOG.log(Level.WARNING, "Claude Code IDE trial failed to start", e);
                     Platform.runLater(
                             () -> mc.setStatus(tr("status.claudeIde.failed", String.valueOf(e.getMessage()))));
                 }
@@ -133,9 +143,9 @@ final class WindowMcpSupport {
     }
 
     /** The window's folders as Claude Code's lock file names them: its project's root, or none. */
-    private java.util.List<Path> claudeIdeFolders() {
+    private List<Path> claudeIdeFolders() {
         Path root = mc.windowProjectRoot();
-        return root == null ? java.util.List.of() : java.util.List.of(root);
+        return root == null ? List.of() : List.of(root);
     }
 
     /** The window's project changed: the lock file names the new folder (off the FX thread). */
@@ -145,9 +155,8 @@ final class WindowMcpSupport {
             Thread.ofVirtual().name("claude-ide-lock").start(() -> {
                 try {
                     server.refreshLockFile();
-                } catch (java.io.IOException e) {
-                    MainController.LOG.log(
-                            java.util.logging.Level.FINE, "Could not rewrite the Claude Code lock file", e);
+                } catch (IOException e) {
+                    MainController.LOG.log(Level.FINE, "Could not rewrite the Claude Code lock file", e);
                 }
             });
         }
@@ -160,8 +169,8 @@ final class WindowMcpSupport {
             return;
         }
         String port = String.valueOf(server.port());
-        if (port.equals(com.editora.terminal.LocalShell.extraEnvironment().get("CLAUDE_CODE_SSE_PORT"))) {
-            com.editora.terminal.LocalShell.setExtraEnvironment(java.util.Map.of());
+        if (port.equals(LocalShell.extraEnvironment().get("CLAUDE_CODE_SSE_PORT"))) {
+            LocalShell.setExtraEnvironment(Map.of());
         }
         Thread.ofVirtual().name("claude-ide-stop").start(server::close);
     }
@@ -183,11 +192,11 @@ final class WindowMcpSupport {
         }
         var area = b.getArea();
         var sel = area.getSelection();
-        int first = area.offsetToPosition(sel.getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+        int first = area.offsetToPosition(sel.getStart(), TwoDimensional.Bias.Forward)
                 .getMajor();
         int last = sel.getLength() == 0
                 ? first
-                : area.offsetToPosition(sel.getEnd() - 1, org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
+                : area.offsetToPosition(sel.getEnd() - 1, TwoDimensional.Bias.Backward)
                         .getMajor();
         int offset = mc.navigation.documentLine(b, 0); // a narrowed buffer's lines are counted in the whole file
         Path file = b.getPath();
@@ -233,8 +242,7 @@ final class WindowMcpSupport {
             MainController.mcpOwner = survivor;
             survivor.statusBar.setMcpRunning(MainController.mcpServer.isRunning());
         } else {
-            com.editora.mcp.McpServer last =
-                    MainController.mcpServer; // last window — really stop + remove the endpoint file,
+            McpServer last = MainController.mcpServer; // last window — really stop + remove the endpoint file,
             Thread.ofVirtual().name("mcp-stop").start(last::stop); // off the FX thread (a file left is reaped)
             MainController.mcpServer = null;
             MainController.mcpOwner = null;
@@ -272,10 +280,10 @@ final class WindowMcpSupport {
      * while the server is off too (the status line says to turn it on).
      */
     void copyMcpEndpoint() {
-        String cmd = com.editora.mcp.McpConnectCommand.stdio(mc.config.getConfigDir());
+        String cmd = McpConnectCommand.stdio(mc.config.getConfigDir());
         ClipboardContent cc = new ClipboardContent();
         cc.putString(cmd);
-        javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+        Clipboard.getSystemClipboard().setContent(cc);
         boolean running = MainController.mcpServer != null && MainController.mcpServer.isRunning();
         mc.setStatus(tr(running ? "status.mcp.endpointCopied" : "status.mcp.connectCopiedOff"));
     }
@@ -286,11 +294,10 @@ final class WindowMcpSupport {
             mc.setStatus(tr("status.mcp.notRunning"));
             return;
         }
-        String cmd = com.editora.mcp.McpConnectCommand.http(
-                MainController.mcpServer.url(), MainController.mcpServer.token());
+        String cmd = McpConnectCommand.http(MainController.mcpServer.url(), MainController.mcpServer.token());
         ClipboardContent cc = new ClipboardContent();
         cc.putString(cmd);
-        javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+        Clipboard.getSystemClipboard().setContent(cc);
         mc.setStatus(tr("status.mcp.endpointCopied"));
     }
 }

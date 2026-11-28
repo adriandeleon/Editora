@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.AbstractList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.RandomAccess;
 
@@ -14,7 +15,7 @@ import java.util.RandomAccess;
 final class MapProjectedRows extends AbstractList<MapSurface.NodeBox> implements RandomAccess {
 
     private List<MapSurface.NodeBox> world = List.of();
-    /** The rows {@link #boxes} and {@link #madeIn} were made for: kept over a {@link #clear()} (perf review S6). */
+    /** The rows {@link #boxes} and {@link #madeIn} were made for: kept over a {@link #clear()}. */
     private List<MapSurface.NodeBox> sizedFor = List.of();
 
     private MapSurface.NodeBox[] boxes = new MapSurface.NodeBox[0];
@@ -47,7 +48,7 @@ final class MapProjectedRows extends AbstractList<MapSurface.NodeBox> implements
         this.offsetY = offsetY;
         projection = projection == Integer.MAX_VALUE ? 1 : projection + 1;
         if (projection == 1) {
-            java.util.Arrays.fill(madeIn, 0); // wrapped round: no stamp may match by chance
+            Arrays.fill(madeIn, 0); // wrapped round: no stamp may match by chance
         }
     }
 
@@ -60,7 +61,7 @@ final class MapProjectedRows extends AbstractList<MapSurface.NodeBox> implements
         world = List.of();
         projection = projection == Integer.MAX_VALUE ? 1 : projection + 1;
         if (projection == 1) {
-            java.util.Arrays.fill(madeIn, 0);
+            Arrays.fill(madeIn, 0);
         }
     }
 

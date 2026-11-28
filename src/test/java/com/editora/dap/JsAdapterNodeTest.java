@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Which Node.js runs vscode-js-debug when the chosen one is too old (review D101). */
+/** Which Node.js runs vscode-js-debug when the chosen one is too old. */
 class JsAdapterNodeTest {
 
     @Test

@@ -2,11 +2,22 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.scene.control.Tab;
+
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
+import com.editora.config.ConfigManager;
+import com.editora.config.Project;
+import com.editora.editor.EditorBuffer;
+import com.editora.maven.ArchetypeDescriptor;
+import com.editora.maven.GeneratedProject;
 import com.editora.maven.MavenArchetype;
 import com.editora.maven.MavenProjectExtras;
 import com.editora.maven.MavenProjectSpec;
@@ -63,7 +74,7 @@ class MavenProjectWizardFxTest {
         MavenProjectCoordinator c =
                 FxTestSupport.callOnFx(() -> FxTestSupport.field(fx.controller, "mavenProjectCoordinator"));
         // Whatever ~/.m2 holds on this machine must not decide what the wizard does with the Java release.
-        c.setDescriptorsForTest(a -> com.editora.maven.ArchetypeDescriptor.NONE);
+        c.setDescriptorsForTest(a -> ArchetypeDescriptor.NONE);
         return c;
     }
 
@@ -121,9 +132,8 @@ class MavenProjectWizardFxTest {
     void aWrapperInTheTargetFolderIsNeverUsedToGenerate() throws Exception {
         Path parent = Files.createTempDirectory("editora-maven-wrapper");
         try {
-            boolean windows = System.getProperty("os.name", "")
-                    .toLowerCase(java.util.Locale.ROOT)
-                    .contains("win");
+            boolean windows =
+                    System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
             Path wrapper = Files.writeString(parent.resolve(windows ? "mvnw.cmd" : "mvnw"), "#!/bin/sh\nexit 99\n");
             wrapper.toFile().setExecutable(true);
             MavenProjectCoordinator c = coordinator();
@@ -187,20 +197,19 @@ class MavenProjectWizardFxTest {
             assertTrue(Files.isDirectory(projectDir));
             Object projects = FxTestSupport.field(fx.controller, "projects");
             @SuppressWarnings("unchecked")
-            List<com.editora.config.Project> list =
-                    (List<com.editora.config.Project>) FxTestSupport.call(projects, "list", new Class[] {});
+            List<Project> list = (List<Project>) FxTestSupport.call(projects, "list", new Class[] {});
             assertTrue(
                     list.stream().anyMatch(p -> Path.of(p.root()).equals(projectDir)),
                     "a successful generation registers the new folder as a project");
 
             // ...and it is ready to run on the first click: a configuration named after the project,
             // pre-selected, pointing at the main class the archetype actually wrote.
-            com.editora.config.Project created = list.stream()
+            Project created = list.stream()
                     .filter(p -> Path.of(p.root()).equals(projectDir))
                     .findFirst()
                     .orElseThrow();
-            com.editora.config.ConfigManager seeded = new com.editora.config.ConfigManager(fx.shared, (Path)
-                    FxTestSupport.call(projects, "stateFile", new Class[] {com.editora.config.Project.class}, created));
+            ConfigManager seeded = new ConfigManager(
+                    fx.shared, (Path) FxTestSupport.call(projects, "stateFile", new Class[] {Project.class}, created));
             seeded.load();
             var configs = seeded.getWorkspaceState().getRunConfigurations();
             assertEquals(1, configs.size(), "exactly one seeded configuration");
@@ -230,8 +239,8 @@ class MavenProjectWizardFxTest {
             assertTrue(seeded.getWorkspaceState().getActiveFile().endsWith("App.java"), "and it is the active tab");
             Object editorArea = FxTestSupport.field(fx.controller, "editorArea");
             @SuppressWarnings("unchecked")
-            List<javafx.scene.control.Tab> tabs = (List<javafx.scene.control.Tab>)
-                    FxTestSupport.callOnFx(() -> FxTestSupport.call(editorArea, "tabs", new Class[] {}));
+            List<Tab> tabs =
+                    (List<Tab>) FxTestSupport.callOnFx(() -> FxTestSupport.call(editorArea, "tabs", new Class[] {}));
             assertTrue(
                     tabs.stream().noneMatch(t -> String.valueOf(t.getText()).contains("pom.xml")),
                     "the pom is not opened in the window the wizard ran from");
@@ -272,7 +281,7 @@ class MavenProjectWizardFxTest {
     private static final class DecliningOps implements MavenProjectCoordinator.Ops {
 
         @Override
-        public com.editora.editor.EditorBuffer openBuffer(java.nio.file.Path file) {
+        public EditorBuffer openBuffer(Path file) {
             return null; // nothing is open in this fixture, so callers fall back to writing the file
         }
 
@@ -282,14 +291,14 @@ class MavenProjectWizardFxTest {
         }
 
         @Override
-        public void openProject(Path root, String name, com.editora.maven.GeneratedProject.MainClass main) {}
+        public void openProject(Path root, String name, GeneratedProject.MainClass main) {}
 
         @Override
         public void openPath(Path file) {}
 
         @Override
-        public com.editora.command.KeymapManager keymap() {
-            return new com.editora.command.KeymapManager();
+        public KeymapManager keymap() {
+            return new KeymapManager();
         }
 
         @Override
@@ -306,7 +315,7 @@ class MavenProjectWizardFxTest {
             return;
         }
         try (var walk = Files.walk(root)) {
-            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+            walk.sorted(Comparator.reverseOrder()).forEach(p -> {
                 try {
                     Files.deleteIfExists(p);
                 } catch (Exception ignored) {
@@ -402,7 +411,7 @@ class MavenProjectWizardFxTest {
         try {
             MavenProjectCoordinator c = coordinator();
             Path projectDir = parent.resolve("demo");
-            List<List<String>> runs = new java.util.ArrayList<>();
+            List<List<String>> runs = new ArrayList<>();
             FxTestSupport.runOnFx(() -> c.setRunnerForTest((dir, command, listener) -> {
                 runs.add(command);
                 try {

@@ -3,6 +3,7 @@ package com.editora.build;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BuildToolRepoWrapperTest {
 
     private static final boolean WINDOWS =
-            System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+            System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
 
     /** Only these two ship a wrapper; every other tool must never be gated. */
     private static final Set<BuildTool> WRAPPER_TOOLS = Set.of(BuildTool.MAVEN, BuildTool.GRADLE);

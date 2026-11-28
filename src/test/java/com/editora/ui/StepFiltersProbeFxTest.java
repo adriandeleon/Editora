@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -16,6 +17,7 @@ import com.editora.dap.DebugAdapterLocator;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.StepFilter;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -40,7 +42,7 @@ class StepFiltersProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static final Path HOME = Path.of(System.getProperty("user.home"));
@@ -161,8 +163,7 @@ class StepFiltersProbeFxTest {
         SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
-        seed.getSettings()
-                .setDebugStepFilterList(new java.util.ArrayList<>(List.of(new StepFilter(true, language, pattern))));
+        seed.getSettings().setDebugStepFilterList(new ArrayList<>(List.of(new StepFilter(true, language, pattern))));
         settings.accept(seed.getSettings());
         assertTrue(seed.saveSettings());
         seed.shutdown();

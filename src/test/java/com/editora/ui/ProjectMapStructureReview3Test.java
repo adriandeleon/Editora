@@ -3,13 +3,16 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import javafx.animation.Animation;
@@ -21,6 +24,7 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.layout.Region;
 
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -48,7 +52,7 @@ class ProjectMapStructureReview3Test {
     @BeforeAll
     static void startToolkit() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     /** A Go file of {@code types} structs, then {@code type Tail struct}: about 650 characters a type. */
@@ -91,7 +95,7 @@ class ProjectMapStructureReview3Test {
             Label status = FxTestSupport.callOnFx(() -> FxTestSupport.field(card, "status"));
             waitFor(() -> status.getText().startsWith("Showing lines 1–"), "the card says how much it holds");
             String said = FxTestSupport.callOnFx(status::getText);
-            assertTrue(said.contains(String.format(java.util.Locale.getDefault(), "%,d", fileLines)), said);
+            assertTrue(said.contains(String.format(Locale.getDefault(), "%,d", fileLines)), said);
             Label footer = FxTestSupport.callOnFx(card::cutFooter);
             assertNotNull(footer, "a last line says the text stops");
             assertEquals(tr("project.map.preview.endsHere"), FxTestSupport.callOnFx(footer::getText));
@@ -160,7 +164,7 @@ class ProjectMapStructureReview3Test {
             FxTestSupport.runOnFx(() -> openPreview(map, file));
             ProjectMapPreview card = waitForCard(map, file);
             Label status = FxTestSupport.callOnFx(() -> FxTestSupport.field(card, "status"));
-            String total = String.format(java.util.Locale.getDefault(), "%,d", ProjectMapPreview.lineCount(big));
+            String total = String.format(Locale.getDefault(), "%,d", ProjectMapPreview.lineCount(big));
             waitFor(
                     () -> status.getText().startsWith("Showing lines 1–")
                             && status.getText().contains(total),
@@ -304,7 +308,7 @@ class ProjectMapStructureReview3Test {
     private static List<String> labels(ProjectMapStructure structure, Path file) {
         try {
             return FxTestSupport.callOnFx(() -> {
-                List<String> out = new java.util.ArrayList<>();
+                List<String> out = new ArrayList<>();
                 collect(structure.view(file).roots(), out);
                 return out;
             });
@@ -326,8 +330,7 @@ class ProjectMapStructureReview3Test {
         }
     }
 
-    private static Fixture openMap(
-            Path root, java.util.function.Consumer<Path> onOpen, Function<Path, ProjectMapPreview.Content> content)
+    private static Fixture openMap(Path root, Consumer<Path> onOpen, Function<Path, ProjectMapPreview.Content> content)
             throws Exception {
         return FxTestSupport.callOnFx(() -> {
             ProjectMapView view = new ProjectMapView(onOpen, path -> false, path -> false, content);

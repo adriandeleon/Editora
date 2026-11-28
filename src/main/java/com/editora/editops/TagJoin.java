@@ -8,7 +8,7 @@ import com.editora.text.HtmlElements;
 
 /**
  * Pure: whether a close tag the user starts typing by hand may join the {@code </name>} already after the caret
- * (XML review 2 C2). The join is for the habit of typing {@code </item>} although auto-close already put it
+ *. The join is for the habit of typing {@code </item>} although auto-close already put it
  * there; it must only take the closer of the element the user is actually closing — the innermost one still
  * open. Joining any closer that happened to follow the caret turned {@code <p>Hello <b>world|</p>} plus a typed
  * {@code </b>} into {@code <bp>Hello <b>world</b>p>}: the {@code b} landed inside {@code </p>}'s name, and

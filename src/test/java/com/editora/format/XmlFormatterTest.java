@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** The built-in XML formatter Format Document falls back to without a server (XML review C8). */
+/** The built-in XML formatter Format Document falls back to without a server. */
 class XmlFormatterTest {
 
     @Test

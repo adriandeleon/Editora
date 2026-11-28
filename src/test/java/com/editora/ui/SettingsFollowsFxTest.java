@@ -2,11 +2,16 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.animation.PauseTransition;
 import javafx.event.Event;
 import javafx.scene.TraversalDirection;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -325,8 +330,7 @@ class SettingsFollowsFxTest {
             for (String field : List.of("aiApiKeyField", "aiModelField", "aiCompletionModelField")) {
                 TextField f = rig.control(field);
                 assertTrue(
-                        SettingsRig.all(f.getParent(), javafx.scene.control.Button.class)
-                                .isEmpty(),
+                        SettingsRig.all(f.getParent(), Button.class).isEmpty(),
                         field + " has no Browse… (it pasted a file path in as the key)");
             }
         });
@@ -350,7 +354,7 @@ class SettingsFollowsFxTest {
             CheckBox master = rig.control("aiMasterCheck");
             int before = probes.size();
             master.setSelected(false);
-            javafx.animation.PauseTransition debounce = rig.control("aiStatusDebounce");
+            PauseTransition debounce = rig.control("aiStatusDebounce");
             debounce.getOnFinished().handle(null); // the debounce elapsing
             assertEquals(before + 1, probes.size(), "the switch re-checks");
             assertEquals(tr("settings.ai.checking"), status.getText(), "no stale Connected");
@@ -442,8 +446,8 @@ class SettingsFollowsFxTest {
             // The master switch gates the two features under it.
             CheckBox master = rig.control("aiMasterCheck");
             CheckBox actions = rig.control("aiCheck");
-            TextField agentCommand = rig.<java.util.Map<String, TextField>>control("agentCommandFields")
-                    .get("claude");
+            TextField agentCommand =
+                    rig.<Map<String, TextField>>control("agentCommandFields").get("claude");
             master.setSelected(false);
             assertFalse(settings.isAiEnabled());
             assertTrue(endpoint.isDisabled() && agentCommand.isDisabled());
@@ -478,7 +482,7 @@ class SettingsFollowsFxTest {
             rig.stage().getScene().getRoot().layout();
             List<String> shown = SettingsRig.all(list, ListCell.class).stream()
                     .map(ListCell::getText)
-                    .filter(java.util.Objects::nonNull)
+                    .filter(Objects::nonNull)
                     .toList();
             assertEquals(List.of("Format", tr("settings.externalTool.unnamed")), shown);
             list.getSelectionModel().select(0);
@@ -637,7 +641,7 @@ class SettingsFollowsFxTest {
     void aBodyIsHighlightedForItsLanguageAndLeftPlainForNone() throws Exception {
         // Tokenized off the FX thread (PERF-01, Pauta 6.2.0): the styles land a moment later.
         CodeArea area = FxTestSupport.callOnFx(() -> new CodeArea("class A { int x = 1; }"));
-        java.util.function.BooleanSupplier styled = () -> area.getStyleSpans(0, area.getLength()).stream()
+        BooleanSupplier styled = () -> area.getStyleSpans(0, area.getLength()).stream()
                 .anyMatch(span -> !span.getStyle().isEmpty());
         FxTestSupport.runOnFx(() -> SettingsSnippetPages.highlightSnippetBody(area, "java"));
         SettingsRig.awaitFx("Java source gets token styles", styled::getAsBoolean);

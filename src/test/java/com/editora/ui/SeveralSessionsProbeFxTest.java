@@ -13,8 +13,10 @@ import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
+import com.editora.dap.LaunchJson;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -138,7 +140,7 @@ class SeveralSessionsProbeFxTest {
             EditorBuffer first = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> first.toggleBreakpoint(2));
             Path launchJson = app.resolve(".vscode/launch.json");
-            com.editora.dap.LaunchJson.File parsed = com.editora.dap.LaunchJson.parse(Files.readString(launchJson));
+            LaunchJson.File parsed = LaunchJson.parse(Files.readString(launchJson));
             DebugCoordinator.LaunchFile launch = new DebugCoordinator.LaunchFile(launchJson, app, parsed);
             FxTestSupport.runOnFx(() -> debug.launchJson.runLaunchCompound(
                     launch, parsed.compounds().getFirst(), first));
@@ -151,7 +153,7 @@ class SeveralSessionsProbeFxTest {
             await("the client ran to its end", 60, () -> !call(b.dap::isActive));
             assertTrue(call(a.dap::isActive), "a session that ends by itself leaves the others (stopAll is for Stop)");
             assertTrue(
-                    call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(b.panel, "console")
+                    call(() -> FxTestSupport.<CodeArea>field(b.panel, "console")
                             .getText()
                             .contains("client 13")),
                     "the client's output, in its own console");
@@ -246,7 +248,7 @@ class SeveralSessionsProbeFxTest {
                     60,
                     () -> call(() -> debug.sessions().all().stream().noneMatch(s -> s.dap.isActive())));
             assertTrue(
-                    call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(parent.panel, "console")
+                    call(() -> FxTestSupport.<CodeArea>field(parent.panel, "console")
                             .getText()
                             .contains("parent done 0")),
                     "the parent ran on to its end");

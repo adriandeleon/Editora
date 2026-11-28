@@ -1,5 +1,7 @@
 package com.editora.search;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -9,7 +11,7 @@ import java.util.Set;
  * {@code node_modules}. A project walk skips them while "respect .gitignore" is on, even when no
  * {@code .gitignore} names them: a Node folder made with {@code npm init} and {@code npm install} has no
  * {@code .gitignore} until {@code git init}, and its {@code node_modules} (often 50,000+ files) filled the
- * index cap and the Find in Files budget before the walk reached {@code src/} (review E1). The remote listing
+ * index cap and the Find in Files budget before the walk reached {@code src/}. The remote listing
  * ({@link RemoteFiles}) and the language-server watcher already skipped it. Pure.
  *
  * <p>Two ways back in: a {@code .gitignore} rule that re-includes the folder ({@code !node_modules/}) — the
@@ -25,13 +27,12 @@ public final class DependencyDirs {
     /**
      * {@link #NAMES} plus a caller's own folder names ({@code target}, {@code .venv}, {@code vendor}…), dependency
      * folders first: every list of "folders to skip" takes its dependency folders from here, so a new one (a
-     * {@code bower_components}, a {@code jspm_packages}) is added once instead of in nine places (JS review E110).
+     * {@code bower_components}, a {@code jspm_packages}) is added once instead of in nine places.
      */
     public static Set<String> with(String... more) {
-        java.util.LinkedHashSet<String> all =
-                new java.util.LinkedHashSet<>(NAMES.stream().sorted().toList());
+        LinkedHashSet<String> all = new LinkedHashSet<>(NAMES.stream().sorted().toList());
         all.addAll(List.of(more));
-        return java.util.Collections.unmodifiableSet(all);
+        return Collections.unmodifiableSet(all);
     }
 
     /** Whether the directory at root-relative {@code relDir} ('/'-separated) is a dependency folder. */

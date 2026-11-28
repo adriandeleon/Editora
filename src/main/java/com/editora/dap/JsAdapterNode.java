@@ -7,7 +7,7 @@ import com.editora.run.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Which Node.js runs the vscode-js-debug server itself (review D101).
+ * Which Node.js runs the vscode-js-debug server itself.
  *
  * <p>The program runs on the Node.js the user chose (a run configuration, the Node.js setting, a project's
  * {@code .nvmrc}). js-debug needs Node.js {@link JsLaunch#MIN_ADAPTER_NODE_MAJOR} or newer. When the chosen one is

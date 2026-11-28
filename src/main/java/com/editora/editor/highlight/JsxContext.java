@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  * Whether a place in a JavaScript/TypeScript file is JSX children — markup between {@code <div>} and
  * {@code </div>}, where {@code //} is page text and a comment is written {@code {/* *}{@code /}}. Read from the TSX
  * grammar (the one JavaScript, JSX and TSX share), resumed from the state the line starts in, so it costs one
- * line's tokenizing. Toggle Comment (JS/TS review A103) and Enter after an opening tag (A104) ask it.
+ * line's tokenizing. Toggle Comment and Enter after an opening tag (A104) ask it.
  */
 public final class JsxContext {
 

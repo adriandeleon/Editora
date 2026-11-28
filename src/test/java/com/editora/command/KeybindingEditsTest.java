@@ -1,8 +1,10 @@
 package com.editora.command;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -92,9 +94,8 @@ class KeybindingEditsTest {
 
     @Test
     void defaultChordsFindsAll() {
-        assertTrue(KeybindingEdits.defaultChords(base(), "edit.completion")
-                .containsAll(java.util.List.of("C-M-i", "M-/")));
-        assertEquals(java.util.List.of("C-x C-s"), KeybindingEdits.defaultChords(base(), "file.save"));
+        assertTrue(KeybindingEdits.defaultChords(base(), "edit.completion").containsAll(List.of("C-M-i", "M-/")));
+        assertEquals(List.of("C-x C-s"), KeybindingEdits.defaultChords(base(), "file.save"));
     }
 
     // --- prefix-collision detection (#438) --------------------------------------------------------
@@ -163,7 +164,7 @@ class KeybindingEditsTest {
         Map<String, String> ov = KeybindingEdits.rebind(base(), map(), "file.save", "C-s");
         assertNull(effective(base(), ov, "C-x C-s"));
         assertEquals(
-                java.util.List.of(new KeybindingEdits.Conflict("C-s", "file.save", KeybindingEdits.ConflictKind.EXACT)),
+                List.of(new KeybindingEdits.Conflict("C-s", "file.save", KeybindingEdits.ConflictKind.EXACT)),
                 KeybindingEdits.taken(base(), ov, "find.show"));
         Map<String, String> reset = KeybindingEdits.reset(base(), ov, "find.show");
         assertEquals("find.show", effective(base(), reset, "C-s"), "Reset gives the chord back");
@@ -179,7 +180,7 @@ class KeybindingEditsTest {
         for (String s : new String[] {
             "C-e", "M-e", "Cmd-e", "C-S-e", "f5", "S-f5", "tab", "enter", "escape", "C--", "C-x e", "", " "
         }) {
-            org.junit.jupiter.api.Assertions.assertFalse(KeybindingEdits.typesText(s), s);
+            Assertions.assertFalse(KeybindingEdits.typesText(s), s);
         }
     }
 
@@ -203,8 +204,7 @@ class KeybindingEditsTest {
         Map<String, String> before = KeybindingEdits.rebind(base(), map(), "file.save", "C-M-s");
         Map<String, String> after = KeybindingEdits.clear(base(), before, "file.save");
         assertEquals(
-                before,
-                KeybindingEdits.restored(before, after, after, active(after), "file.save", java.util.List.of("C-M-s")));
+                before, KeybindingEdits.restored(before, after, after, active(after), "file.save", List.of("C-M-s")));
     }
 
     @Test
@@ -212,9 +212,7 @@ class KeybindingEditsTest {
         Map<String, String> after = KeybindingEdits.clear(base(), map(), "file.save");
         assertEquals(map("C-x C-s", KeymapManager.UNBIND), after);
         assertEquals(
-                map(),
-                KeybindingEdits.restored(
-                        map(), after, after, active(after), "file.save", java.util.List.of("C-x C-s")));
+                map(), KeybindingEdits.restored(map(), after, after, active(after), "file.save", List.of("C-x C-s")));
     }
 
     @Test
@@ -223,7 +221,7 @@ class KeybindingEditsTest {
         Map<String, String> after = KeybindingEdits.clear(base(), before, "file.save");
         Map<String, String> now = KeybindingEdits.rebind(base(), after, "edit.copy", "C-M-c");
         Map<String, String> restored =
-                KeybindingEdits.restored(before, after, now, active(now), "file.save", java.util.List.of("C-M-s"));
+                KeybindingEdits.restored(before, after, now, active(now), "file.save", List.of("C-M-s"));
         assertEquals("file.save", restored.get("C-M-s"));
         assertEquals("edit.copy", restored.get("C-M-c"), "what was bound since is kept");
     }
@@ -234,7 +232,7 @@ class KeybindingEditsTest {
         Map<String, String> after = KeybindingEdits.clear(base(), before, "file.save");
         Map<String, String> now = KeybindingEdits.rebind(base(), after, "edit.copy", "C-M-s");
         assertNull(
-                KeybindingEdits.restored(before, after, now, active(now), "file.save", java.util.List.of("C-M-s")),
+                KeybindingEdits.restored(before, after, now, active(now), "file.save", List.of("C-M-s")),
                 "Copy has that key now");
     }
 
@@ -244,7 +242,7 @@ class KeybindingEditsTest {
         Map<String, String> after = KeybindingEdits.clear(base(), before, "file.save");
         Map<String, String> now = KeybindingEdits.rebind(base(), after, "edit.copy", "C-M-s");
         assertNull(
-                KeybindingEdits.restored(before, after, now, active(now), "file.save", java.util.List.of("C-M-s x")),
+                KeybindingEdits.restored(before, after, now, active(now), "file.save", List.of("C-M-s x")),
                 "its first key runs Copy now, so the chord could never be typed");
     }
 
@@ -253,7 +251,7 @@ class KeybindingEditsTest {
         Map<String, String> before = KeybindingEdits.rebind(base(), map(), "file.save", "C-M-s");
         Map<String, String> after = KeybindingEdits.clear(base(), before, "file.save");
         Map<String, String> now = KeybindingEdits.rebind(base(), after, "file.save", "C-M-w");
-        assertNull(KeybindingEdits.restored(before, after, now, active(now), "file.save", java.util.List.of("C-M-s")));
+        assertNull(KeybindingEdits.restored(before, after, now, active(now), "file.save", List.of("C-M-s")));
     }
 
     @Test
@@ -263,7 +261,6 @@ class KeybindingEditsTest {
         Map<String, String> after = KeybindingEdits.reset(base(), before, "file.save");
         assertEquals(map(), after);
         assertEquals(
-                before,
-                KeybindingEdits.restored(before, after, after, active(after), "file.save", java.util.List.of("C-M-s")));
+                before, KeybindingEdits.restored(before, after, after, active(after), "file.save", List.of("C-M-s")));
     }
 }

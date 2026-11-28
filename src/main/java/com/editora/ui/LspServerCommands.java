@@ -1,8 +1,20 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
+import com.editora.config.Settings;
+import com.editora.install.ElixirServerInstall;
+import com.editora.install.MavenServerInstall;
+import com.editora.install.PowerShellServerInstall;
+import com.editora.install.TypeScriptServerInstall;
+import com.editora.install.WebServerInstall;
+import com.editora.install.XmlServerInstall;
+import com.editora.lsp.JvmServerCommand;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.perf.ProbeCache;
 import org.jspecify.annotations.Nullable;
 
 /** The language server ids Editora knows and each one's configured command from {@link com.editora.config.Settings}. Pure. */
@@ -40,7 +52,7 @@ final class LspServerCommands {
         "dart",
         "elixir",
         "powershell",
-        com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID
+        LspServerRegistry.MAVEN_POM_SERVER_ID
     };
 
     /**
@@ -59,8 +71,8 @@ final class LspServerCommands {
      * config where the field was explicitly nulled, which {@code Map.ofEntries} would turn into an NPE
      * escaping {@code applySupport} — i.e. LSP silently dead for the session.
      */
-    static Map<String, String> commandsForAllServers(com.editora.config.Settings s) {
-        Map<String, String> commands = new java.util.HashMap<>();
+    static Map<String, String> commandsForAllServers(Settings s) {
+        Map<String, String> commands = new HashMap<>();
         for (String serverId : SERVER_IDS) {
             commands.put(serverId, serverCommand(s, serverId));
         }
@@ -69,12 +81,12 @@ final class LspServerCommands {
 
     /** Pure: {@code serverId}'s configured command from {@code s} — the id→Settings-field mapping, kept
      *  static so {@link #commandsForAllServers} (and its guard test) need no window/host (#723). */
-    static String serverCommand(com.editora.config.Settings s, String serverId) {
+    static String serverCommand(Settings s, String serverId) {
         return switch (serverId) {
             case "typescript" -> s.getTypescriptLspCommand();
             case "python" -> s.getPythonLspCommand();
             // A Java lemminx (the pom.xml server's, where the native build cannot run) runs on the Maven JDK too.
-            case "xml" -> com.editora.lsp.JvmServerCommand.withJdk(s.getXmlLspCommand(), s.getMavenJdkHome());
+            case "xml" -> JvmServerCommand.withJdk(s.getXmlLspCommand(), s.getMavenJdkHome());
             case "json" -> s.getJsonLspCommand();
             case "bash" -> s.getBashLspCommand();
             case "yaml" -> s.getYamlLspCommand();
@@ -86,8 +98,8 @@ final class LspServerCommands {
             case "html" -> s.getHtmlLspCommand();
             case "css" -> s.getCssLspCommand();
             case "kotlin" -> s.getKotlinLspCommand();
-            case "groovy" -> com.editora.lsp.JvmServerCommand.withJdk(s.getGroovyLspCommand(), s.getMavenJdkHome());
-            case "scala" -> com.editora.lsp.JvmServerCommand.withJdk(s.getScalaLspCommand(), s.getMavenJdkHome());
+            case "groovy" -> JvmServerCommand.withJdk(s.getGroovyLspCommand(), s.getMavenJdkHome());
+            case "scala" -> JvmServerCommand.withJdk(s.getScalaLspCommand(), s.getMavenJdkHome());
             case "clojure" -> s.getClojureLspCommand();
             case "lua" -> s.getLuaLspCommand();
             case "dart" -> s.getDartLspCommand();
@@ -100,15 +112,14 @@ final class LspServerCommands {
             case "csharp" -> s.getCsharpLspCommand();
             case "typst" -> s.getTypstLspCommand();
             case "astro" -> s.getAstroLspCommand();
-            // The stored command starts with a bare `java`: run it on the Maven JDK like groovy/scala (review C4).
-            case "maven-pom" ->
-                com.editora.lsp.JvmServerCommand.withJdk(s.getMavenPomLspCommand(), s.getMavenJdkHome());
+            // The stored command starts with a bare `java`: run it on the Maven JDK like groovy/scala.
+            case "maven-pom" -> JvmServerCommand.withJdk(s.getMavenPomLspCommand(), s.getMavenJdkHome());
             default -> s.getJavaLspCommand();
         };
     }
 
     /** Sets {@code serverId}'s per-server enable toggle in {@code s} — the mirror of the window's enable read. */
-    static void setServerEnabled(com.editora.config.Settings s, String serverId, boolean on) {
+    static void setServerEnabled(Settings s, String serverId, boolean on) {
         switch (serverId) {
             case "typescript" -> s.setTypescriptLspEnabled(on);
             case "python" -> s.setPythonLspEnabled(on);
@@ -144,12 +155,12 @@ final class LspServerCommands {
     }
 
     /** Known server ids in Settings-page order (read by the Doctor screen's check catalog). */
-    static java.util.List<String> serverIds() {
-        return java.util.List.of(SERVER_IDS);
+    static List<String> serverIds() {
+        return List.of(SERVER_IDS);
     }
 
     /** {@code command} for {@code serverId}: Editora's own copy, kept outside PATH, for a blank XML, pom, HTML, CSS,
-     *  JSON or Elixir command (review A9, review 2 A3, HTML A2), on the Maven JDK ({@code jdkHome}). Pure but for file lookups. */
+     *  JSON or Elixir command, on the Maven JDK ({@code jdkHome}). Pure but for file lookups. */
     static String withOwnCopy(
             String serverId, @Nullable String command, @Nullable Path configDir, @Nullable String jdkHome) {
         return OWN_COPIES.get(
@@ -181,8 +192,8 @@ final class LspServerCommands {
      * servers, twice, and each probe stats files under the config folder. The launch fills it off the FX thread
      * ({@link #prepareOwnCopies}); an install {@linkplain #forgetOwnCopies forgets} it.
      */
-    private static final com.editora.perf.ProbeCache<OwnCopyKey, String> OWN_COPIES =
-            new com.editora.perf.ProbeCache<>("lsp-own-copies", LspServerCommands::probeOwnCopySafely);
+    private static final ProbeCache<OwnCopyKey, String> OWN_COPIES =
+            new ProbeCache<>("lsp-own-copies", LspServerCommands::probeOwnCopySafely);
 
     /** {@link #probeOwnCopy}, never throwing: a copy that cannot be looked at is not used (the command as set). */
     private static String probeOwnCopySafely(OwnCopyKey key) {
@@ -194,7 +205,7 @@ final class LspServerCommands {
     }
 
     /** Looks up, on the calling thread, every server's launch command for {@code s}: the launch's warm-up. */
-    static void prepareOwnCopies(com.editora.config.Settings s, @Nullable Path configDir) {
+    static void prepareOwnCopies(Settings s, @Nullable Path configDir) {
         String jdk = s.getMavenJdkHome() == null ? "" : s.getMavenJdkHome();
         commandsForAllServers(s)
                 .forEach((id, command) ->
@@ -221,26 +232,26 @@ final class LspServerCommands {
         String raw = key.raw();
         String jdk = key.jdk();
         Path configDir = key.configDir();
-        if (com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId) && raw.isBlank()) {
-            String own = com.editora.install.MavenServerInstall.effectiveCommand(raw, configDir);
-            return own.isBlank() ? raw : com.editora.lsp.JvmServerCommand.withJdk(own, jdk);
+        if (LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId) && raw.isBlank()) {
+            String own = MavenServerInstall.effectiveCommand(raw, configDir);
+            return own.isBlank() ? raw : JvmServerCommand.withJdk(own, jdk);
         }
-        if (com.editora.install.PowerShellServerInstall.SERVER_ID.equals(serverId)) {
-            return com.editora.install.PowerShellServerInstall.effectiveCommand(raw, configDir); // PSES's start script
+        if (PowerShellServerInstall.SERVER_ID.equals(serverId)) {
+            return PowerShellServerInstall.effectiveCommand(raw, configDir); // PSES's start script
         }
-        if (com.editora.install.ElixirServerInstall.SERVER_ID.equals(serverId)) {
-            return com.editora.install.ElixirServerInstall.effectiveCommand(raw, configDir); // ElixirLS's own install
+        if (ElixirServerInstall.SERVER_ID.equals(serverId)) {
+            return ElixirServerInstall.effectiveCommand(raw, configDir); // ElixirLS's own install
         }
-        if (com.editora.install.TypeScriptServerInstall.SERVER_ID.equals(serverId)) {
-            return com.editora.install.TypeScriptServerInstall.effectiveCommand(raw, configDir); // JS review B104
+        if (TypeScriptServerInstall.SERVER_ID.equals(serverId)) {
+            return TypeScriptServerInstall.effectiveCommand(raw, configDir); // JS review B104
         }
         return "xml".equals(serverId)
-                ? com.editora.install.XmlServerInstall.effectiveCommand(raw, configDir, jdk)
-                : com.editora.install.WebServerInstall.effectiveCommand(serverId, raw, configDir); // HTML A2
+                ? XmlServerInstall.effectiveCommand(raw, configDir, jdk)
+                : WebServerInstall.effectiveCommand(serverId, raw, configDir); // HTML A2
     }
 
     /** {@link #commandsForAllServers} as they are launched: {@link #withOwnCopy} applied to each. */
-    static Map<String, String> launchCommandsForAllServers(com.editora.config.Settings s, @Nullable Path configDir) {
+    static Map<String, String> launchCommandsForAllServers(Settings s, @Nullable Path configDir) {
         Map<String, String> commands = commandsForAllServers(s);
         commands.replaceAll((id, command) -> withOwnCopy(id, command, configDir, s.getMavenJdkHome()));
         return commands;

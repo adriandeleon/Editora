@@ -3,27 +3,60 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.regex.Pattern;
 
+import javafx.beans.value.ObservableValue;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.SplitPane;
+import javafx.scene.control.TextField;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.GridPane;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
+import com.editora.config.ConfigManager;
+import com.editora.config.MemberBreakpoint;
 import com.editora.dap.DapClient;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapModels;
+import com.editora.dap.DapServerRegistry;
+import com.editora.dap.DapTestSettings;
+import com.editora.dap.DebugLanguage;
+import com.editora.dap.ExternalAdapter;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.UiZoom;
+import com.editora.editor.debug.BreakpointManager;
 import com.editora.editor.debug.PinManager;
+import org.eclipse.lsp4j.debug.CompletionItem;
+import org.eclipse.lsp4j.debug.ExceptionBreakMode;
+import org.eclipse.lsp4j.debug.ExceptionDetails;
+import org.eclipse.lsp4j.debug.ExceptionInfoResponse;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.GenericStyledArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -41,7 +74,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Java-debugging review's UI fixes (review C) in a real window against a scripted adapter: where focus goes,
+ * The Java-debugging review's UI fixes in a real window against a scripted adapter: where focus goes,
  * how the stopped line looks, the exception row, the editor and gutter menus, the breakpoints list and Mute.
  */
 @Tag("fx")
@@ -71,10 +104,10 @@ class DebugReviewCWindowFxTest {
         FxTestSupport.runOnFx(() -> {
             fx.shared.getSettings().setDebugSupport(true);
             fx.shared.getSettings().setPythonDebugEnabled(true);
-            com.editora.dap.DapTestSettings.set(manager, "enabled", true);
-            com.editora.dap.DapTestSettings.set(manager, "pythonEnabled", true);
-            com.editora.dap.DapTestSettings.set(manager, "pythonAvailable", true);
-            com.editora.dap.DapTestSettings.set(
+            DapTestSettings.set(manager, "enabled", true);
+            DapTestSettings.set(manager, "pythonEnabled", true);
+            DapTestSettings.set(manager, "pythonAvailable", true);
+            DapTestSettings.set(
                     manager,
                     "pythonCommand",
                     fx.configDir.resolve("no-such-python").toString());
@@ -283,10 +316,10 @@ class DebugReviewCWindowFxTest {
 
     private static Object lineFill(CodeArea area) {
         try {
-            var f = org.fxmisc.richtext.GenericStyledArea.class.getDeclaredField("lineHighlighterFill");
+            var f = GenericStyledArea.class.getDeclaredField("lineHighlighterFill");
             f.setAccessible(true);
             Object property = f.get(area);
-            return property == null ? null : ((javafx.beans.value.ObservableValue<?>) property).getValue();
+            return property == null ? null : ((ObservableValue<?>) property).getValue();
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
@@ -300,7 +333,7 @@ class DebugReviewCWindowFxTest {
     void theProjectMapIsToldEachStopAndPicksFramesBack() throws Exception {
         Path util = file("util.py", UTIL);
         open(util);
-        List<MapDebugStop> told = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<MapDebugStop> told = new CopyOnWriteArrayList<>();
         FxTestSupport.runOnFx(() -> debug.mapFollow.setOnMapStop(told::add));
         assertEquals(1, told.size(), "told what holds now at once");
         try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
@@ -320,7 +353,7 @@ class DebugReviewCWindowFxTest {
             FxTestSupport.runOnFx(() -> debug.mapFollow.selectFrameFromMap(stop.frame())); // listed: shown again
             await("picking a frame on the Map shows it", () -> told.size() > before);
             assertEquals(stop.frame(), told.getLast().frame());
-            FxTestSupport.runOnFx(() -> debug.mapFollow.selectFrameFromMap(new com.editora.dap.DapModels.StackFrameInfo(
+            FxTestSupport.runOnFx(() -> debug.mapFollow.selectFrameFromMap(new DapModels.StackFrameInfo(
                     987_654, "gone", null, 0, 0, null, "", null, null))); // not listed: said, nothing shown
 
             FxTestSupport.runOnFx(manager::resume);
@@ -342,7 +375,7 @@ class DebugReviewCWindowFxTest {
         Path util = file("util.py", UTIL);
         EditorBuffer b = open(util);
         try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
-            org.eclipse.lsp4j.debug.ExceptionInfoResponse info = new org.eclipse.lsp4j.debug.ExceptionInfoResponse();
+            ExceptionInfoResponse info = new ExceptionInfoResponse();
             info.setExceptionId("java.lang.IllegalStateException");
             info.setDescription("\"java.lang.IllegalStateException: boom\"");
             adapter.exceptionInfo = info;
@@ -377,10 +410,10 @@ class DebugReviewCWindowFxTest {
         Path util = file("util.py", UTIL);
         open(util);
         try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
-            org.eclipse.lsp4j.debug.ExceptionInfoResponse info = new org.eclipse.lsp4j.debug.ExceptionInfoResponse();
+            ExceptionInfoResponse info = new ExceptionInfoResponse();
             info.setExceptionId("ValueError");
-            info.setBreakMode(org.eclipse.lsp4j.debug.ExceptionBreakMode.USER_UNHANDLED);
-            org.eclipse.lsp4j.debug.ExceptionDetails details = new org.eclipse.lsp4j.debug.ExceptionDetails();
+            info.setBreakMode(ExceptionBreakMode.USER_UNHANDLED);
+            ExceptionDetails details = new ExceptionDetails();
             details.setFullTypeName("builtins.ValueError");
             details.setMessage("bad value");
             details.setStackTrace("File \"util.py\", line 3");
@@ -397,7 +430,7 @@ class DebugReviewCWindowFxTest {
                                             .exceptionCard()
                                             .shown()
                                             .type()));
-            com.editora.dap.DapModels.ExceptionInfo shown =
+            DapModels.ExceptionInfo shown =
                     FxTestSupport.callOnFx(() -> debug.execLine.exceptionCard().shown());
             assertEquals("builtins.ValueError", shown.type());
             assertTrue(shown.uncaught());
@@ -422,7 +455,7 @@ class DebugReviewCWindowFxTest {
 
     // --- pinned values ----------------------------------------------------------------------------------------
 
-    private static java.util.Map<Integer, String> pinned(EditorBuffer b) {
+    private static Map<Integer, String> pinned(EditorBuffer b) {
         Object overlay = FxTestSupport.field(b, "inlineValues");
         return overlay == null ? null : FxTestSupport.field(overlay, "pinned");
     }
@@ -550,8 +583,7 @@ class DebugReviewCWindowFxTest {
         int line = FxTestSupport.callOnFx(
                 () -> DebugValuePopup.lineAbove(b.getFocusedArea(), bounds.getMinX(), bounds.getMaxY() + 2));
         assertEquals(2, line, "just below the word: its own line");
-        assertEquals(-1, (int)
-                FxTestSupport.callOnFx(() -> DebugValuePopup.lineAbove(new org.fxmisc.richtext.CodeArea(), 0, 0)));
+        assertEquals(-1, (int) FxTestSupport.callOnFx(() -> DebugValuePopup.lineAbove(new CodeArea(), 0, 0)));
     }
 
     // --- C10 / C11: the editor's and the gutter's debugger menus --------------------------------------------
@@ -591,7 +623,7 @@ class DebugReviewCWindowFxTest {
         }
     }
 
-    /** A classic Java main class in a plain folder had no Debug entry in the editor's menu (review C10). */
+    /** A classic Java main class in a plain folder had no Debug entry in the editor's menu. */
     @Test
     void aPlainFolderJavaClassOffersDebugFileInTheEditorMenu() throws Exception {
         Path main = file("Main.java", "public class Main {\n    public static void main(String[] a) {\n    }\n}\n");
@@ -667,14 +699,14 @@ class DebugReviewCWindowFxTest {
         FxTestSupport.runOnFx(() -> b.toggleBreakpoint(2));
     }
 
-    private static javafx.scene.input.MouseEvent click(boolean shift) {
-        return new javafx.scene.input.MouseEvent(
-                javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+    private static MouseEvent click(boolean shift) {
+        return new MouseEvent(
+                MouseEvent.MOUSE_CLICKED,
                 1,
                 1,
                 100,
                 100,
-                javafx.scene.input.MouseButton.PRIMARY,
+                MouseButton.PRIMARY,
                 1,
                 shift,
                 false,
@@ -692,8 +724,7 @@ class DebugReviewCWindowFxTest {
     /** Whether the overlay card's OK button is disabled. FX thread. */
     private boolean okDisabled() {
         return OverlayDriver.card(fx.controller).lookupAll(".button").stream()
-                .filter(n -> n instanceof javafx.scene.control.Button btn
-                        && tr("dialog.ok").equals(btn.getText()))
+                .filter(n -> n instanceof Button btn && tr("dialog.ok").equals(btn.getText()))
                 .findFirst()
                 .orElseThrow()
                 .isDisabled();
@@ -717,7 +748,7 @@ class DebugReviewCWindowFxTest {
         List<String> labels = FxTestSupport.callOnFx(
                 () -> menu.getItems().stream().map(MenuItem::getText).toList());
         assertEquals(
-                java.util.Arrays.asList(
+                Arrays.asList(
                         DebugPanelText.bareTitle(tr("command.debug.editBreakpoint")), // bare, as its neighbours (C110)
                         tr("debug.gutter.disable"),
                         tr("debug.gutter.remove"),
@@ -789,8 +820,8 @@ class DebugReviewCWindowFxTest {
         assertEquals(tr("debug.gutter.stopOnLine"), labels.get(6), labels.toString());
         assertEquals(tr("debug.gutter.stopInLambda", 1, "() -> {}; Runnable s = () -> {};"), labels.get(7));
         assertEquals(tr("debug.gutter.stopInLambda", 2, "() -> {};"), labels.get(8));
-        var onLine = (javafx.scene.control.CheckMenuItem)
-                FxTestSupport.callOnFx(() -> menu.getItems().get(6));
+        var onLine =
+                (CheckMenuItem) FxTestSupport.callOnFx(() -> menu.getItems().get(6));
         assertFalse(FxTestSupport.callOnFx(onLine::isSelected));
         FxTestSupport.runOnFx(() -> {
             menu.hide();
@@ -799,8 +830,8 @@ class DebugReviewCWindowFxTest {
         });
         FxTestSupport.runOnFx(() -> slot.fireEvent(
                 new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 1, 1, 100, 100, false, null)));
-        var firstAgain = (javafx.scene.control.CheckMenuItem)
-                FxTestSupport.callOnFx(() -> menu.getItems().get(7));
+        var firstAgain =
+                (CheckMenuItem) FxTestSupport.callOnFx(() -> menu.getItems().get(7));
         FxTestSupport.runOnFx(() -> {
             menu.hide();
             firstAgain.setSelected(true); // as a click ticks it before its action runs
@@ -816,7 +847,7 @@ class DebugReviewCWindowFxTest {
 
         try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
             // Every line breakpoint bound; of line 6's lambdas, the second one not (yet).
-            adapter.sessionBreakpointAnswer = args -> java.util.Arrays.stream(args.getBreakpoints())
+            adapter.sessionBreakpointAnswer = args -> Arrays.stream(args.getBreakpoints())
                     .map(sb -> FakeDebugAdapter.Session.breakpoint(
                             null,
                             sb.getColumn() == null || sb.getLine() == 5 || sb.getColumn() < 40,
@@ -837,7 +868,7 @@ class DebugReviewCWindowFxTest {
                     .reduce((x, y) -> y)
                     .orElseThrow()
                     .getBreakpoints();
-            List<String> asked = java.util.Arrays.stream(sent)
+            List<String> asked = Arrays.stream(sent)
                     .map(sb -> sb.getLine() + ":" + sb.getColumn())
                     .toList();
             assertEquals(
@@ -848,12 +879,11 @@ class DebugReviewCWindowFxTest {
                             "6:" + (runnables.lastIndexOf("() ->") + 1)),
                     asked);
             // One glyph per line: bound when the line and all its lambdas are.
-            var bound = com.editora.editor.debug.BreakpointManager.LiveState.VERIFIED;
+            var bound = BreakpointManager.LiveState.VERIFIED;
             await("line 5 bound", () -> mgr.live(4) != null && mgr.live(4).state() == bound);
             await(
                     "line 6 waiting on its second lambda",
-                    () -> mgr.live(5) != null
-                            && mgr.live(5).state() == com.editora.editor.debug.BreakpointManager.LiveState.PENDING);
+                    () -> mgr.live(5) != null && mgr.live(5).state() == BreakpointManager.LiveState.PENDING);
             assertTrue(FxTestSupport.callOnFx(() -> mgr.tooltip(5)).contains("not loaded yet"));
         }
 
@@ -895,19 +925,16 @@ class DebugReviewCWindowFxTest {
                         + "    }\n}\n");
         EditorBuffer b = open(order);
         var mgr = FxTestSupport.callOnFx(b::getBreakpointManager);
-        com.editora.config.MemberBreakpoint total = com.editora.config.MemberBreakpoint.method("shop.Order", "total");
-        com.editora.config.MemberBreakpoint count = com.editora.config.MemberBreakpoint.field(
-                        "shop.Order", "count", com.editora.config.MemberBreakpoint.WRITE)
+        MemberBreakpoint total = MemberBreakpoint.method("shop.Order", "total");
+        MemberBreakpoint count = MemberBreakpoint.field("shop.Order", "count", MemberBreakpoint.WRITE)
                 .withCondition("count > 2");
         FxTestSupport.runOnFx(() -> {
             debug.memberBreakpoints().add(total);
             debug.memberBreakpoints().add(count);
             // No language server here to read the outline: the marks go where it would put them.
-            mgr.setMemberMarks(java.util.Map.of(
-                    4,
-                            new com.editora.editor.debug.BreakpointManager.MemberMark(
-                                    List.of(total), MemberBreakpointMarks.tooltip(List.of(total))),
-                    3, new com.editora.editor.debug.BreakpointManager.MemberMark(List.of(count), "")));
+            mgr.setMemberMarks(Map.of(
+                    4, new BreakpointManager.MemberMark(List.of(total), MemberBreakpointMarks.tooltip(List.of(total))),
+                    3, new BreakpointManager.MemberMark(List.of(count), "")));
         });
         FxTestSupport.drainFx();
         assertEquals("method", FxTestSupport.callOnFx(() -> mgr.glyphClasses(4)));
@@ -926,7 +953,7 @@ class DebugReviewCWindowFxTest {
                 new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 1, 1, 100, 100, false, null)));
         FxTestSupport.drainFx();
         assertEquals(
-                java.util.Arrays.asList(
+                Arrays.asList(
                         tr("debug.gutter.disable"),
                         tr("debug.gutter.removeFieldWatchpoint"),
                         null,
@@ -947,7 +974,7 @@ class DebugReviewCWindowFxTest {
         FxTestSupport.runOnFx(debug.breakpointMenus::toggleMuteBreakpoints);
 
         // A click on the method's mark removes the method breakpoint (a line breakpoint is not set).
-        java.util.function.BiConsumer<EditorBuffer, Integer> click = FxTestSupport.field(b, "gutterBreakpointClick");
+        BiConsumer<EditorBuffer, Integer> click = FxTestSupport.field(b, "gutterBreakpointClick");
         FxTestSupport.runOnFx(() -> click.accept(b, 4));
         assertEquals(
                 List.of(count.withEnabled(false)),
@@ -979,54 +1006,54 @@ class DebugReviewCWindowFxTest {
         FxTestSupport.runOnFx(() -> b.toggleBreakpoint(1));
         String jvm = ProcessHandle.current().info().command().orElse("java");
         String classPath = System.getProperty("java.class.path");
-        for (com.editora.dap.ExternalAdapter.Transport transport : com.editora.dap.ExternalAdapter.Transport.values()) {
+        for (ExternalAdapter.Transport transport : ExternalAdapter.Transport.values()) {
             try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
                 String target = String.valueOf(adapter.port());
                 List<String> mode = switch (transport) {
                     case STDIO -> List.of("stdio", target);
                     case ANNOUNCED_PORT -> List.of("announce", target);
-                    case PORT_ARGUMENT -> List.of("listen", com.editora.dap.ExternalAdapter.PORT, target);
+                    case PORT_ARGUMENT -> List.of("listen", ExternalAdapter.PORT, target);
                 };
-                List<String> command = new java.util.ArrayList<>(
+                List<String> command = new ArrayList<>(
                         List.of("java-from-the-profile", "-cp", classPath, "com.editora.dap.RelayAdapterMain"));
                 command.addAll(mode);
-                com.editora.dap.DebugLanguage go = new com.editora.dap.DebugLanguage(
+                DebugLanguage go = new DebugLanguage(
                         "go",
                         "Go",
-                        java.util.Set.of("go"),
-                        com.editora.dap.DapServerRegistry.Kind.EXTERNAL,
+                        Set.of("go"),
+                        DapServerRegistry.Kind.EXTERNAL,
                         "go",
                         "go",
                         "",
                         List.of(),
                         null,
-                        com.editora.dap.DebugLanguage.Availability.LOCATED,
+                        DebugLanguage.Availability.LOCATED,
                         List.of(),
                         null,
                         null,
                         false,
                         "status.debug.unavailable",
-                        new com.editora.dap.ExternalAdapter(
+                        new ExternalAdapter(
                                 command,
                                 transport,
-                                transport == com.editora.dap.ExternalAdapter.Transport.ANNOUNCED_PORT
-                                        ? java.util.regex.Pattern.compile("DAP server listening at: \\S*:(\\d+)")
+                                transport == ExternalAdapter.Transport.ANNOUNCED_PORT
+                                        ? Pattern.compile("DAP server listening at: \\S*:(\\d+)")
                                         : null));
                 // Detection finds the command (here the JVM running this test): it is what starts the adapter.
-                java.util.concurrent.CompletableFuture<Boolean> found = new java.util.concurrent.CompletableFuture<>();
+                CompletableFuture<Boolean> found = new CompletableFuture<>();
                 manager.configureExternal(go, true, jvm, found::complete);
                 assertTrue(found.get(10, TimeUnit.SECONDS), "the JVM is found as " + jvm);
                 FxTestSupport.runOnFx(() -> manager.startExternal(
                         util,
                         go,
-                        com.editora.dap.ExternalAdapter.launchRequest(
+                        ExternalAdapter.launchRequest(
                                 "go",
                                 util.toString(),
                                 List.of("-v"),
                                 util.getParent().toString(),
-                                java.util.Map.of(),
+                                Map.of(),
                                 false,
-                                java.util.Map.of("mode", "debug"))));
+                                Map.of("mode", "debug"))));
                 FakeDebugAdapter.Session session = adapter.awaitSession();
                 assertNotNull(session, transport + ": the relay reached the adapter");
                 session.awaitRequest("launch");
@@ -1108,7 +1135,7 @@ class DebugReviewCWindowFxTest {
                 ToolWindow.Side.BOTTOM));
         // A window the user has not sized yet: its first open leaves at most 58% to the editor (the side's
         // default left it 28% — one variable row in a 1000×650 window).
-        if (!FxTestSupport.<com.editora.config.ConfigManager>field(fx.controller, "config")
+        if (!FxTestSupport.<ConfigManager>field(fx.controller, "config")
                 .getWorkspaceState()
                 .getToolWindowSizes()
                 .containsKey("debug")) {
@@ -1123,17 +1150,14 @@ class DebugReviewCWindowFxTest {
     // --- follow-ups 5 and 6: completion in expression fields, the expandable value popup ---------------
 
     /** The text fields showing in the window's overlay card that complete expressions. FX thread. */
-    private List<javafx.scene.control.TextField> completingFields() {
-        List<javafx.scene.control.TextField> out = new java.util.ArrayList<>();
+    private List<TextField> completingFields() {
+        List<TextField> out = new ArrayList<>();
         for (Node n : FxTestSupport.<Stage>field(fx.controller, "stage")
                 .getScene()
                 .getRoot()
                 .lookupAll(".text-field")) {
             OverlayHost overlay = FxTestSupport.field(fx.controller, "overlayHost");
-            if (n instanceof javafx.scene.control.TextField f
-                    && overlay.contains(f)
-                    && f.isVisible()
-                    && DebugCompletion.of(f) != null) {
+            if (n instanceof TextField f && overlay.contains(f) && f.isVisible() && DebugCompletion.of(f) != null) {
                 out.add(f);
             }
         }
@@ -1169,7 +1193,7 @@ class DebugReviewCWindowFxTest {
             Node card = breakpointCard();
             double width = card.getLayoutBounds().getWidth();
             // In the window's zoom: a test before this one in the same JVM may have left it above 100%.
-            double zoom = com.editora.editor.UiZoom.factor();
+            double zoom = UiZoom.factor();
             assertTrue(width > 0 && width < 700 * zoom, "the card is " + width + " px wide at zoom " + zoom);
             double height = card.getLayoutBounds().getHeight();
             // A hint left on one line made the card ~600 px tall; six rows of fields and a wrapped hint are ~405
@@ -1179,16 +1203,15 @@ class DebugReviewCWindowFxTest {
                     "the card is " + height + " px tall at zoom " + zoom + ": the hint wraps where it is laid out");
             assertLabelsWhole(card);
             // The filters, folded away until their link opens them: then their labels are whole too.
-            javafx.scene.control.Hyperlink filters =
-                    (javafx.scene.control.Hyperlink) card.lookup(".debug-breakpoint-filters-toggle");
+            Hyperlink filters = (Hyperlink) card.lookup(".debug-breakpoint-filters-toggle");
             filters.fire();
-            javafx.scene.Parent root = card.getScene().getRoot();
+            Parent root = card.getScene().getRoot();
             root.applyCss();
             root.layout(); // the overlay sizes the card again, as the next pulse does
             assertLabelsWhole(card);
             assertTrue(
                     card.lookupAll(".label").stream()
-                            .anyMatch(n -> n instanceof javafx.scene.control.Label l
+                            .anyMatch(n -> n instanceof Label l
                                     && l.getText().equals(tr("dialog.debug.threadFilterLabel"))
                                     && l.getWidth() > 0),
                     "the thread filter is shown");
@@ -1222,12 +1245,12 @@ class DebugReviewCWindowFxTest {
                 "the editor shows values with the window's popup, made when first wanted");
 
         try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
-            org.eclipse.lsp4j.debug.CompletionItem names = new org.eclipse.lsp4j.debug.CompletionItem();
+            CompletionItem names = new CompletionItem();
             names.setLabel("names");
             adapter.completions = List.of(names);
             FakeDebugAdapter.Session session = connect(adapter, util);
             stopAt(session, util, 3, "breakpoint");
-            List<List<com.editora.dap.DapModels.CompletionTarget>> got = new java.util.ArrayList<>();
+            List<List<DapModels.CompletionTarget>> got = new ArrayList<>();
             FxTestSupport.runOnFx(() -> {
                 assertTrue(debug.valuePopups.completionSource(false).paused());
                 debug.valuePopups.completionSource(true).complete("n={na", 5, got::add);
@@ -1242,13 +1265,13 @@ class DebugReviewCWindowFxTest {
 
     /** The menu's labels, each submenu followed by its own rows (separators dropped). FX thread. */
     private static List<String> labels(List<MenuItem> items) {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         for (MenuItem item : items) {
-            if (item instanceof javafx.scene.control.SeparatorMenuItem) {
+            if (item instanceof SeparatorMenuItem) {
                 continue;
             }
             out.add(item.getText());
-            if (item instanceof javafx.scene.control.Menu sub) {
+            if (item instanceof Menu sub) {
                 out.addAll(labels(sub.getItems()));
             }
         }
@@ -1258,9 +1281,7 @@ class DebugReviewCWindowFxTest {
     /** Every label of the card's form that is shown is whole; the form's hint is not clipped. */
     private static void assertLabelsWhole(Node card) {
         for (Node n : card.lookupAll(".label")) {
-            if (n instanceof javafx.scene.control.Label l
-                    && l.getParent() instanceof javafx.scene.layout.GridPane grid
-                    && grid.isVisible()) {
+            if (n instanceof Label l && l.getParent() instanceof GridPane grid && grid.isVisible()) {
                 double w = l.getWidth();
                 if (l.getStyleClass().contains("settings-note")) {
                     assertTrue(l.getHeight() >= l.prefHeight(w) - 0.5, "the hint is not clipped");

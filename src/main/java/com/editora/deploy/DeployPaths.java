@@ -1,5 +1,6 @@
 package com.editora.deploy;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 
 import org.jspecify.annotations.Nullable;
@@ -47,7 +48,7 @@ public record DeployPaths(Path localRoot, Path remoteRoot) {
             }
             String relative = relative(localRoot, p);
             return relative == null ? text : relative;
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return text;
         }
     }

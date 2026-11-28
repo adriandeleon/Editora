@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.markdown.WikiLinkTargets;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -112,9 +113,7 @@ class MarkdownBacklinksFxTest {
             // The preview's and the exports' seam is answered by the same index: a note anywhere in the
             // project, its name compared without case — not only a file beside the document.
             assertEquals(
-                    root.resolve("docs/b.md"),
-                    com.editora.editor.markdown.WikiLinkTargets.resolve(root, "B"),
-                    "the window installed its resolver");
+                    root.resolve("docs/b.md"), WikiLinkTargets.resolve(root, "B"), "the window installed its resolver");
 
             // Activating a link row goes to its line in its file.
             FxTestSupport.runOnFx(() -> {

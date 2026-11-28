@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Tab titles that tell same-named files apart: when two open files share a name, each tab shows the nearest
  * folder that distinguishes it — {@code pom.xml · core}, {@code pom.xml · app} — as IntelliJ and VS Code do
- * (Maven review C8; a multi-module build is where same-named files are the norm). Pure.
+ * (a multi-module build is where same-named files are the norm). Pure.
  */
 final class TabTitles {
 

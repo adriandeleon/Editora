@@ -1,6 +1,7 @@
 package com.editora.markdown;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -183,7 +184,7 @@ public final class MarkdownLintFix {
         // For each line of the current text, the input line a scope is asked about.
         int lineCount = current.split("\n", -1).length;
         int[] origin = new int[lineCount];
-        java.util.Arrays.fill(origin, -1);
+        Arrays.fill(origin, -1);
         for (int i = 0; i < lineMap.length; i++) {
             if (lineMap[i] >= 0 && lineMap[i] < lineCount && origin[lineMap[i]] < 0) {
                 origin[lineMap[i]] = i;
@@ -246,7 +247,7 @@ public final class MarkdownLintFix {
                 lineMap[i] = moved[Math.max(0, Math.min(lineMap[i], moved.length - 1))];
             }
             int[] next = new int[current.split("\n", -1).length];
-            java.util.Arrays.fill(next, -1);
+            Arrays.fill(next, -1);
             for (int i = 0; i < moved.length; i++) {
                 if (moved[i] < next.length && next[moved[i]] < 0) {
                     next[moved[i]] = i < origin.length ? origin[i] : -1;
@@ -286,7 +287,7 @@ public final class MarkdownLintFix {
             int close = above.lastIndexOf("-->");
             String names = above.substring(above.indexOf("disable-next-line") + "disable-next-line".length(), close)
                     .strip();
-            if (names.isEmpty() || java.util.Arrays.asList(names.split("\\s+")).contains(code)) {
+            if (names.isEmpty() || Arrays.asList(names.split("\\s+")).contains(code)) {
                 return new Result(text, lineMap); // already covers it
             }
             String merged = above.substring(0, close).stripTrailing() + " " + code + " -->";
@@ -336,7 +337,7 @@ public final class MarkdownLintFix {
             }
             String names = line.substring(at + "markdownlint-disable-file".length(), close)
                     .strip();
-            if (names.isEmpty() || java.util.Arrays.asList(names.split("\\s+")).contains(code)) {
+            if (names.isEmpty() || Arrays.asList(names.split("\\s+")).contains(code)) {
                 return new Result(text, lineMap); // already covers it
             }
             String merged = line.substring(0, close).stripTrailing() + " " + code + " " + line.substring(close);

@@ -68,7 +68,7 @@ class ModelineTest {
         assertEquals("clj", ext("(ns a)\n;; vim: set filetype=clojure :\n"));
     }
 
-    /** A sourced library that says so: ShellCheck's dialect directive makes it shell (Bash review A15). */
+    /** A sourced library that says so: ShellCheck's dialect directive makes it shell. */
     @Test
     void aShellcheckShellDirectiveMakesTheFileShell() {
         assertEquals("sh", ext("# shellcheck shell=bash\nlog() { echo \"$*\"; }\n"));

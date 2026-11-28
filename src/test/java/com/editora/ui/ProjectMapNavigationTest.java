@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Pattern;
 
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +20,7 @@ class ProjectMapNavigationTest {
 
     @BeforeAll
     static void messages() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @Test
@@ -89,11 +91,11 @@ class ProjectMapNavigationTest {
     @Test
     void aResultsMarkIsTheAskedNameOrItsOwn() {
         MapCardLinks.Group circle = new MapCardLinks.Group(Path.of("Circle.java"), null, "Circle", 2, 1, "Circle");
-        java.util.regex.Pattern subtype = MapCardLinks.markOf(MapCardLinks.Kind.SUBTYPES, circle, "Shape");
+        Pattern subtype = MapCardLinks.markOf(MapCardLinks.Kind.SUBTYPES, circle, "Shape");
         assertNotNull(subtype);
         assertTrue(subtype.matcher("class Circle implements Shape").find());
         assertFalse(subtype.matcher("interface Shape").find(), "a subtype's own name, not the asked one");
-        java.util.regex.Pattern call = MapCardLinks.markOf(MapCardLinks.Kind.DEFINITION, circle, "area");
+        Pattern call = MapCardLinks.markOf(MapCardLinks.Kind.DEFINITION, circle, "area");
         assertNotNull(call);
         assertTrue(call.matcher("double area()").find(), "a definition has the asked name");
         assertNull(

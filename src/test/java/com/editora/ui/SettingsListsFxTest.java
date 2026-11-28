@@ -1,11 +1,15 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
 
 import javafx.event.Event;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -22,6 +26,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 
 import com.editora.command.KeybindingEdits;
+import com.editora.command.KeymapManager;
 import com.editora.config.Settings;
 import com.editora.toolbar.ToolbarCatalog;
 import org.junit.jupiter.api.AfterEach;
@@ -424,7 +429,7 @@ class SettingsListsFxTest {
         if (row == null || row.getScene() == null) {
             return false;
         }
-        javafx.geometry.Bounds inList = list.sceneToLocal(row.localToScene(row.getBoundsInLocal()));
+        Bounds inList = list.sceneToLocal(row.localToScene(row.getBoundsInLocal()));
         return inList.getMinY() >= -1 && inList.getMaxY() <= list.getHeight() + 1;
     }
 
@@ -537,7 +542,7 @@ class SettingsListsFxTest {
             // keys are on is the list's own selection.
             ListView<SettingsWindow.Shortcut> list = SettingsRig.shortcutList(rig.window);
             int last = list.getItems().size() - 1;
-            java.util.function.IntSupplier at = () -> list.getSelectionModel().getSelectedIndex();
+            IntSupplier at = () -> list.getSelectionModel().getSelectedIndex();
 
             list.requestFocus();
             list.getSelectionModel().select(0);
@@ -649,8 +654,8 @@ class SettingsListsFxTest {
         FxTestSupport.runOnFx(() -> {
             rig.show();
             Object pages = FxTestSupport.field(rig.window, "snippetPages");
-            String message = SnippetsEditor.commentsLostMessage(java.nio.file.Path.of("go.json"));
-            java.util.function.BooleanSupplier ask = () ->
+            String message = SnippetsEditor.commentsLostMessage(Path.of("go.json"));
+            BooleanSupplier ask = () ->
                     (boolean) FxTestSupport.call(pages, "confirmSnippetSave", new Class<?>[] {String.class}, message);
             try (DialogAnswers answers = DialogAnswers.pressing(ButtonBar.ButtonData.CANCEL_CLOSE)) {
                 assertFalse(ask.getAsBoolean(), "Cancel does not save");
@@ -816,9 +821,7 @@ class SettingsListsFxTest {
             keymap.setValue(other);
             assertEquals(other, settings.getKeymap());
             assertEquals(1, reloads[0]);
-            assertEquals(
-                    com.editora.command.KeymapManager.displayName(other),
-                    keymap.getConverter().toString(other));
+            assertEquals(KeymapManager.displayName(other), keymap.getConverter().toString(other));
             assertEquals("", keymap.getConverter().toString(null));
 
             keymap.setValue(null);

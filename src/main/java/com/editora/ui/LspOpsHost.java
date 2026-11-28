@@ -2,9 +2,12 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 
 import javafx.scene.control.Tab;
 
+import com.editora.config.ConfigManager;
+import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
@@ -28,7 +31,7 @@ final class LspOpsHost implements LspCoordinator.Ops {
 
     @Override
     public String homeCollapsed(String absolutePath) {
-        return com.editora.config.PathDisplay.collapseHome(absolutePath);
+        return PathDisplay.collapseHome(absolutePath);
     }
 
     @Override
@@ -90,7 +93,7 @@ final class LspOpsHost implements LspCoordinator.Ops {
     }
 
     @Override
-    public void openBackgroundBufferAsync(Path file, java.util.function.Consumer<@Nullable EditorBuffer> done) {
+    public void openBackgroundBufferAsync(Path file, Consumer<@Nullable EditorBuffer> done) {
         mc.openBackgroundBufferAsync(file, done);
     }
 
@@ -135,7 +138,7 @@ final class LspOpsHost implements LspCoordinator.Ops {
     }
 
     @Override
-    public void captureBeforeDestruction(Path file, java.util.function.Consumer<Boolean> completion) {
+    public void captureBeforeDestruction(Path file, Consumer<Boolean> completion) {
         mc.historyCoordinator.captureBeforeDeleteDurably(file, capture -> completion.accept(capture.durable()));
     }
 
@@ -192,7 +195,7 @@ final class LspOpsHost implements LspCoordinator.Ops {
     }
 
     @Override
-    public com.editora.config.ConfigManager config() {
+    public ConfigManager config() {
         return mc.config;
     }
 
@@ -226,7 +229,7 @@ final class LspOpsHost implements LspCoordinator.Ops {
     }
 
     @Override
-    public void saveThen(EditorBuffer buffer, java.util.function.Consumer<Boolean> then) {
+    public void saveThen(EditorBuffer buffer, Consumer<Boolean> then) {
         mc.fileWorkflows.saveThen(buffer, then); // the write off the FX thread, no nested wait (PERF-01)
     }
 }

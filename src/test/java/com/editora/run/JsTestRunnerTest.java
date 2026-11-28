@@ -2,6 +2,7 @@ package com.editora.run;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,7 +19,7 @@ class JsTestRunnerTest {
     private static final Path P = Path.of("/p").toAbsolutePath();
 
     private static Optional<JsTestRunner.Kind> kind(String packageJson, String... files) {
-        Set<Path> there = new java.util.HashSet<>();
+        Set<Path> there = new HashSet<>();
         for (String f : files) {
             there.add(P.resolve(f));
         }

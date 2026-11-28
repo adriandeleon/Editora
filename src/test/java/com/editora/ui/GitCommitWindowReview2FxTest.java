@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.application.Platform;
+import javafx.event.Event;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.CheckBox;
@@ -64,7 +66,7 @@ class GitCommitWindowReview2FxTest {
             w.open(base);
             CountDownLatch done = w.watchStatus(tr("status.git.discarded", "ita.txt")::equals);
 
-            javafx.application.Platform.runLater(() -> w.git.discardChanges(List.of("ita.txt"), List.of()));
+            Platform.runLater(() -> w.git.discardChanges(List.of("ita.txt"), List.of()));
             assertEquals(tr("dialog.discard.added", "ita.txt"), answerDialog(ButtonBar.ButtonData.OK_DONE));
             async.await(done, "the discard");
 
@@ -84,7 +86,7 @@ class GitCommitWindowReview2FxTest {
             w.open(file);
             CountDownLatch done = w.watchStatus(tr("status.git.discarded", "first.txt")::equals);
 
-            javafx.application.Platform.runLater(() -> w.git.gitRevertPath(file));
+            Platform.runLater(() -> w.git.gitRevertPath(file));
             assertEquals(tr("dialog.discard.added", "first.txt"), answerDialog(ButtonBar.ButtonData.OK_DONE));
             async.await(done, "the revert");
 
@@ -160,7 +162,7 @@ class GitCommitWindowReview2FxTest {
         try (AsyncTestScope async = new AsyncTestScope()) {
             GitFeatureFx w = GitFeatureFx.create(async);
             w.open(file);
-            javafx.application.Platform.runLater(() -> w.git.discardChanges(List.of("a.txt"), List.of()));
+            Platform.runLater(() -> w.git.discardChanges(List.of("a.txt"), List.of()));
             assertEquals(tr("dialog.discard.unstagedOnly", "a.txt"), answerDialog(ButtonBar.ButtonData.CANCEL_CLOSE));
         }
     }
@@ -181,7 +183,7 @@ class GitCommitWindowReview2FxTest {
             GitFeatureFx.await(
                     "the change in the status", () -> !w.git.status().files().isEmpty());
 
-            javafx.application.Platform.runLater(() -> w.git.discardChanges(List.of("a.txt"), List.of()));
+            Platform.runLater(() -> w.git.discardChanges(List.of("a.txt"), List.of()));
             assertEquals(
                     tr("dialog.discard.tracked", "a.txt") + "\n\n" + tr("dialog.discard.unsavedEditsNamed", "a.txt"),
                     answerDialog(ButtonBar.ButtonData.OK_DONE));
@@ -208,7 +210,7 @@ class GitCommitWindowReview2FxTest {
             GitFeatureFx w = GitFeatureFx.create(async);
             w.fx.shared.getSettings().setLocalHistory(true);
             w.open(base);
-            javafx.application.Platform.runLater(() -> w.git.discardChanges(List.of(), untracked));
+            Platform.runLater(() -> w.git.discardChanges(List.of(), untracked));
             String prompt = answerDialog(ButtonBar.ButtonData.CANCEL_CLOSE);
 
             assertTrue(
@@ -234,7 +236,7 @@ class GitCommitWindowReview2FxTest {
             String shortHash = repo.git("rev-parse", "--short", "HEAD").text().strip();
             CountDownLatch refused = w.watchStatus(tr("status.git.undoCommit.moved", shortHash)::equals);
 
-            javafx.application.Platform.runLater(() -> w.git.commits().undoLastCommit());
+            Platform.runLater(() -> w.git.commits().undoLastCommit());
             GitFeatureFx.await("the question", GitCommitWindowReview2FxTest::dialogShowing);
             repo.write("story.txt", "third, from a terminal\n");
             repo.commitAll("third");
@@ -413,7 +415,7 @@ class GitCommitWindowReview2FxTest {
             GitFeatureFx.await("the staged file", () -> !commitButton(panel).isDisable());
 
             CountDownLatch typeFirst = w.watchStatus(tr("status.git.commitNeedsMessage")::equals);
-            FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
+            FxTestSupport.runOnFx(() -> Event.fireEvent(
                     message(panel),
                     new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, true, false, false)));
             async.await(typeFirst, "the key's reason");

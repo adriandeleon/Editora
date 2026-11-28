@@ -9,6 +9,11 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.json.JsonReadFeature;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -62,13 +67,10 @@ public final class CustomAdapters {
             "scala");
 
     /** Whole numbers as {@code Long}, as F5's launch templates have always carried them. */
-    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER =
-            com.fasterxml.jackson.databind.json.JsonMapper.builder()
-                    .enable(
-                            com.fasterxml.jackson.core.json.JsonReadFeature.ALLOW_JAVA_COMMENTS,
-                            com.fasterxml.jackson.core.json.JsonReadFeature.ALLOW_TRAILING_COMMA)
-                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_LONG_FOR_INTS)
-                    .build();
+    private static final ObjectMapper MAPPER = JsonMapper.builder()
+            .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_TRAILING_COMMA)
+            .enable(DeserializationFeature.USE_LONG_FOR_INTS)
+            .build();
 
     /** {@code text}: {@code {"adapters": [...]}} or a bare array of adapters. */
     public static Parsed parse(String text) {
@@ -78,7 +80,7 @@ public final class CustomAdapters {
         try {
             // Read through Jackson as JSONC (PLAT-14, Pauta 6.2.0): comments and trailing commas, as VS Code allows.
             root = text == null || text.isBlank() ? null : MAPPER.readValue(text, Object.class);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (JsonProcessingException e) {
             return new Parsed(List.of(), List.of(String.valueOf(e.getOriginalMessage())));
         }
         Object list = root instanceof Map<?, ?> m ? m.get("adapters") : root;

@@ -1,15 +1,34 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import javax.imageio.ImageIO;
 
+import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Rectangle2D;
+import javafx.scene.Scene;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.image.Image;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.image.WritableImage;
+import javafx.scene.paint.Color;
+import javafx.scene.paint.Paint;
+import javafx.scene.transform.Transform;
+import javafx.stage.Window;
 
+import com.editora.editor.EditorBuffer;
 import com.editora.i18n.Messages;
+import com.editora.testkit.Await;
 import org.testfx.api.FxToolkit;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -45,7 +64,7 @@ final class FxTestSupport {
             Messages.init("en");
             // AtlantaFX user-agent stylesheet defines the -color-* vars app.css/syntax.css resolve against;
             // without it the scene logs harmless ClassCastException CSS warnings for every -color lookup.
-            javafx.application.Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT));
+            Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT));
             FXMLLoader.setDefaultClassLoader(FxTestSupport.class.getClassLoader());
             Thread.currentThread().setContextClassLoader(FxTestSupport.class.getClassLoader());
             ContextMenuDismissal.install();
@@ -113,20 +132,20 @@ final class FxTestSupport {
      * Waits until {@code condition}, read on the FX thread, holds: re-checked after each FX pulse by {@link
      * com.editora.testkit.Await} (QUAL-07, Pauta 6.2.0), failing with {@code what} after {@code timeout}.
      */
-    static void awaitFxCondition(Callable<Boolean> condition, String what, java.time.Duration timeout)
+    static void awaitFxCondition(Callable<Boolean> condition, String what, Duration timeout)
             throws InterruptedException {
-        com.editora.testkit.Await.until(fxCondition(condition), what, timeout);
+        Await.until(fxCondition(condition), what, timeout);
     }
 
     /** As {@link #awaitFxCondition(Callable, String, java.time.Duration)} with the default timeout. */
     static void awaitFxCondition(Callable<Boolean> condition, String what) throws InterruptedException {
-        com.editora.testkit.Await.until(fxCondition(condition), what);
+        Await.until(fxCondition(condition), what);
     }
 
     /** Waits until {@code value}, read on the FX thread, is not null, and returns it. */
-    static <T> T awaitFxValue(Callable<T> value, String what, java.time.Duration timeout) throws InterruptedException {
+    static <T> T awaitFxValue(Callable<T> value, String what, Duration timeout) throws InterruptedException {
         AtomicReference<T> found = new AtomicReference<>();
-        com.editora.testkit.Await.until(
+        Await.until(
                 fxCondition(() -> {
                     T t = value.call();
                     found.set(t);
@@ -141,9 +160,9 @@ final class FxTestSupport {
      * Waits until {@code value}, read on the calling thread (it may itself call {@link #callOnFx}), is not null, and
      * returns it, re-checked by {@link com.editora.testkit.Await}.
      */
-    static <T> T awaitValue(Callable<T> value, String what, java.time.Duration timeout) throws InterruptedException {
+    static <T> T awaitValue(Callable<T> value, String what, Duration timeout) throws InterruptedException {
         AtomicReference<T> found = new AtomicReference<>();
-        com.editora.testkit.Await.until(
+        Await.until(
                 unchecked(() -> {
                     T t = value.call();
                     found.set(t);
@@ -155,7 +174,7 @@ final class FxTestSupport {
     }
 
     /** {@code condition}, read on the calling thread, as a {@link java.util.function.BooleanSupplier}. */
-    static java.util.function.BooleanSupplier unchecked(Callable<Boolean> condition) {
+    static BooleanSupplier unchecked(Callable<Boolean> condition) {
         return () -> {
             try {
                 return Boolean.TRUE.equals(condition.call());
@@ -171,13 +190,13 @@ final class FxTestSupport {
      * Waits until every settled-edit milestone of {@code buffer}'s last edit has fired (its lint, highlighting,
      * preview reload, …), then drains the FX queue: what a test once slept past the slowest milestone for.
      */
-    static void awaitSettled(com.editora.editor.EditorBuffer buffer) throws Exception {
+    static void awaitSettled(EditorBuffer buffer) throws Exception {
         awaitFxCondition(() -> !buffer.settledEditsPendingForTest(), "the settled-edit pulse");
         drainFx();
     }
 
     /** {@code condition} as a {@link java.util.function.BooleanSupplier} read on the FX thread. */
-    static java.util.function.BooleanSupplier fxCondition(Callable<Boolean> condition) {
+    static BooleanSupplier fxCondition(Callable<Boolean> condition) {
         return () -> {
             try {
                 return Boolean.TRUE.equals(callOnFx(condition));
@@ -200,7 +219,7 @@ final class FxTestSupport {
      * rasterises at its window's render scale, so without this it would come out at 1x, stretched. Call on the FX
      * thread.
      */
-    static void renderAtShotScale(javafx.stage.Window window) {
+    static void renderAtShotScale(Window window) {
         if (window.getRenderScaleX() != SHOT_SCALE || window.getRenderScaleY() != SHOT_SCALE) {
             window.setRenderScaleX(SHOT_SCALE);
             window.setRenderScaleY(SHOT_SCALE);
@@ -211,25 +230,23 @@ final class FxTestSupport {
      * {@code scene}'s root drawn at {@link #SHOT_SCALE}: an image twice the scene's width and height, on the scene's
      * own fill. Call on the FX thread.
      */
-    static javafx.scene.image.WritableImage snapshotAtShotScale(javafx.scene.Scene scene) {
-        javafx.scene.SnapshotParameters params = new javafx.scene.SnapshotParameters();
-        params.setTransform(javafx.scene.transform.Transform.scale(SHOT_SCALE, SHOT_SCALE));
-        javafx.scene.paint.Paint fill = scene.getFill();
-        params.setFill(fill == null ? javafx.scene.paint.Color.TRANSPARENT : fill);
+    static WritableImage snapshotAtShotScale(Scene scene) {
+        SnapshotParameters params = new SnapshotParameters();
+        params.setTransform(Transform.scale(SHOT_SCALE, SHOT_SCALE));
+        Paint fill = scene.getFill();
+        params.setFill(fill == null ? Color.TRANSPARENT : fill);
         // The viewport keeps the image to the scene's own size even when a node lies outside it.
-        params.setViewport(
-                new javafx.geometry.Rectangle2D(0, 0, scene.getWidth() * SHOT_SCALE, scene.getHeight() * SHOT_SCALE));
+        params.setViewport(new Rectangle2D(0, 0, scene.getWidth() * SHOT_SCALE, scene.getHeight() * SHOT_SCALE));
         return scene.getRoot().snapshot(params, null);
     }
 
     /** {@code image} as an ARGB {@link java.awt.image.BufferedImage}, to write with ImageIO or composite. */
-    static java.awt.image.BufferedImage toBufferedImage(javafx.scene.image.Image image) {
+    static BufferedImage toBufferedImage(Image image) {
         int w = (int) image.getWidth();
         int h = (int) image.getHeight();
-        java.awt.image.BufferedImage out =
-                new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         int[] argb = new int[w * h];
-        image.getPixelReader().getPixels(0, 0, w, h, javafx.scene.image.PixelFormat.getIntArgbInstance(), argb, 0, w);
+        image.getPixelReader().getPixels(0, 0, w, h, PixelFormat.getIntArgbInstance(), argb, 0, w);
         out.setRGB(0, 0, w, h, argb, 0, w);
         return out;
     }
@@ -238,15 +255,15 @@ final class FxTestSupport {
      * Writes {@code scene} as a PNG at {@link #SHOT_SCALE} to {@code file}: the window is switched to that render
      * scale, two pulses lay out and render it, then the scene is drawn. Call off the FX thread.
      */
-    static java.awt.image.BufferedImage writeShot(javafx.scene.Scene scene, java.nio.file.Path file) throws Exception {
+    static BufferedImage writeShot(Scene scene, Path file) throws Exception {
         runOnFx(() -> renderAtShotScale(scene.getWindow()));
         PulseChecks.pulses(2);
-        java.awt.image.BufferedImage image = toBufferedImage(callOnFx(() -> snapshotAtShotScale(scene)));
-        java.nio.file.Path parent = file.toAbsolutePath().getParent();
+        BufferedImage image = toBufferedImage(callOnFx(() -> snapshotAtShotScale(scene)));
+        Path parent = file.toAbsolutePath().getParent();
         if (parent != null) {
-            java.nio.file.Files.createDirectories(parent);
+            Files.createDirectories(parent);
         }
-        javax.imageio.ImageIO.write(image, "png", file.toFile());
+        ImageIO.write(image, "png", file.toFile());
         return image;
     }
 
@@ -343,9 +360,9 @@ final class FxTestSupport {
             return null;
         }
         accessor.setAccessible(true);
-        java.util.concurrent.Callable<Object> build = () -> accessor.invoke(target);
+        Callable<Object> build = () -> accessor.invoke(target);
         try {
-            return javafx.application.Platform.isFxApplicationThread() ? build.call() : callOnFx(build);
+            return Platform.isFxApplicationThread() ? build.call() : callOnFx(build);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

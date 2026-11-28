@@ -1,28 +1,49 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.event.Event;
 import javafx.geometry.Pos;
+import javafx.geometry.Side;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.git.GitFormat;
+import com.editora.git.GitRemotes;
+import com.editora.git.GitService;
 import com.editora.search.FuzzyMatch;
 import org.jspecify.annotations.Nullable;
 
@@ -131,9 +152,9 @@ public final class BranchPopup {
     static final String SECTION_ACTIONS = "actions";
 
     /** The sections shown as their header only. Kept across shows; the owner may seed and persist it. */
-    private final java.util.Set<String> collapsed = new java.util.LinkedHashSet<>();
+    private final Set<String> collapsed = new LinkedHashSet<>();
 
-    private Consumer<java.util.Set<String>> onCollapsedChanged = keys -> {};
+    private Consumer<Set<String>> onCollapsedChanged = keys -> {};
 
     /** The search text the list is filtered by (lower-cased, trimmed); empty when nothing is typed. */
     private String query = "";
@@ -145,7 +166,7 @@ public final class BranchPopup {
     private boolean showing;
 
     /** Supplies a branch row's secondary actions; the rows carry no menu while this answers nothing. */
-    private java.util.function.Function<BranchRef, List<RowAction>> rowActions = branch -> List.of();
+    private Function<BranchRef, List<RowAction>> rowActions = branch -> List.of();
 
     /** The secondary menu that is up, so a second request (or hiding the dropdown) can take it down. */
     private javafx.scene.control.@Nullable ContextMenu rowMenu;
@@ -181,7 +202,7 @@ public final class BranchPopup {
         search.textProperty().addListener((o, a, b) -> filter(b));
         search.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
         // Emacs caret movement + basic editing (list navigation stays with onKey, registered first).
-        com.editora.command.TextInputKeymap.installShared(search);
+        TextInputKeymap.installShared(search);
 
         titleLabel.getStyleClass().add("palette-title");
         remoteUrlLabel.getStyleClass().add("branch-remote-url");
@@ -204,7 +225,7 @@ public final class BranchPopup {
     }
 
     /** Replaces the collapsed sections (keys as handed to {@link #setOnCollapsedSectionsChanged}). */
-    public void setCollapsedSections(java.util.Collection<String> keys) {
+    public void setCollapsedSections(Collection<String> keys) {
         collapsed.clear();
         if (keys != null) {
             collapsed.addAll(keys);
@@ -212,7 +233,7 @@ public final class BranchPopup {
     }
 
     /** Called with the whole collapsed set each time the user folds or unfolds a section. */
-    public void setOnCollapsedSectionsChanged(Consumer<java.util.Set<String>> listener) {
+    public void setOnCollapsedSectionsChanged(Consumer<Set<String>> listener) {
         onCollapsedChanged = listener == null ? keys -> {} : listener;
     }
 
@@ -235,7 +256,7 @@ public final class BranchPopup {
             Window owner,
             Node anchor,
             String current,
-            List<com.editora.git.GitService.BranchInfo> local,
+            List<GitService.BranchInfo> local,
             List<String> remote,
             String remoteUrl,
             List<MenuAction> actions,
@@ -264,14 +285,14 @@ public final class BranchPopup {
             Window owner,
             Node anchor,
             String current,
-            List<com.editora.git.GitService.BranchInfo> local,
+            List<GitService.BranchInfo> local,
             List<String> remote,
             List<String> remoteNames,
             String remoteUrl,
             List<MenuAction> actions,
             Consumer<String> onCheckoutLocal,
             Consumer<String> onCheckoutRemote,
-            java.util.function.Function<BranchRef, List<RowAction>> rowActions) {
+            Function<BranchRef, List<RowAction>> rowActions) {
         ensureBuilt();
         this.rowActions = rowActions == null ? branch -> List.of() : rowActions;
         List<Row> rows = new ArrayList<>();
@@ -279,14 +300,14 @@ public final class BranchPopup {
         if (!actions.isEmpty()) {
             // The chord beside an action comes from the live keymap, never from the caller: a hardcoded
             // "C-x g" was only true of the Emacs keymap.
-            var keymap = com.editora.command.TextInputKeymap.sharedKeymap();
+            var keymap = TextInputKeymap.sharedKeymap();
             for (MenuAction a : actions) {
                 String chord = keymap == null ? null : keymap.displayChord(a.commandId());
                 section.add(new ActionRow(a.label(), chord == null ? "" : chord, a.commandId(), a.run()));
             }
             addSection(rows, tr("branchpopup.actions"), SECTION_ACTIONS, section);
         }
-        List<com.editora.git.GitService.BranchInfo> locals = new ArrayList<>(local);
+        List<GitService.BranchInfo> locals = new ArrayList<>(local);
         locals.sort((x, y) -> {
             if (x.name().equals(current)) {
                 return -1;
@@ -322,7 +343,7 @@ public final class BranchPopup {
         }
         titleLabel.setText(tr("branchpopup.title"));
         // Never the raw URL: one stored as https://user:token@host would put the token on screen.
-        String shownUrl = com.editora.git.GitFormat.displayRemoteUrl(remoteUrl);
+        String shownUrl = GitFormat.displayRemoteUrl(remoteUrl);
         remoteUrlLabel.setText(shownUrl);
         remoteUrlLabel.setTooltip(shownUrl.isBlank() ? null : ControlNames.tooltip(shownUrl));
         all = rows;
@@ -341,14 +362,14 @@ public final class BranchPopup {
      * "Remote" header) while they all live on one remote, else one per remote in name order, each sorted.
      * Pure.
      */
-    static java.util.Map<String, List<String>> remoteGroups(List<String> remote, List<String> remoteNames) {
-        java.util.Map<String, List<String>> byRemote = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    static Map<String, List<String>> remoteGroups(List<String> remote, List<String> remoteNames) {
+        Map<String, List<String>> byRemote = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (String branch : remote) {
-            var split = com.editora.git.GitRemotes.split(branch, remoteNames);
+            var split = GitRemotes.split(branch, remoteNames);
             byRemote.computeIfAbsent(split == null ? "" : split.remote(), r -> new ArrayList<>())
                     .add(branch);
         }
-        java.util.Map<String, List<String>> groups = new java.util.LinkedHashMap<>();
+        Map<String, List<String>> groups = new LinkedHashMap<>();
         if (byRemote.size() <= 1) {
             List<String> all = new ArrayList<>(remote);
             all.sort(String.CASE_INSENSITIVE_ORDER);
@@ -483,7 +504,7 @@ public final class BranchPopup {
         } else {
             collapsed.remove(header.key());
         }
-        onCollapsedChanged.accept(new java.util.LinkedHashSet<>(collapsed));
+        onCollapsedChanged.accept(new LinkedHashSet<>(collapsed));
         rebuild();
         list.getSelectionModel().select(items.indexOf(header));
     }
@@ -525,16 +546,15 @@ public final class BranchPopup {
 
     private void onKey(KeyEvent e) {
         // The Menu key (and Shift+F10, its keyboard twin) opens the selected branch's secondary actions.
-        if (e.getCode() == javafx.scene.input.KeyCode.CONTEXT_MENU
-                || (e.getCode() == javafx.scene.input.KeyCode.F10 && e.isShiftDown())) {
+        if (e.getCode() == KeyCode.CONTEXT_MENU || (e.getCode() == KeyCode.F10 && e.isShiftDown())) {
             showRowMenuForSelection();
             e.consume();
             return;
         }
         // ←/→ fold and unfold the selected section, as in a tree. A header is only ever selected while the
         // search field is empty, so the caret has nowhere to go and loses nothing.
-        boolean left = e.getCode() == javafx.scene.input.KeyCode.LEFT;
-        if ((left || e.getCode() == javafx.scene.input.KeyCode.RIGHT)
+        boolean left = e.getCode() == KeyCode.LEFT;
+        if ((left || e.getCode() == KeyCode.RIGHT)
                 && !e.isShiftDown()
                 && !e.isShortcutDown()
                 && !e.isAltDown()
@@ -612,30 +632,30 @@ public final class BranchPopup {
                 break;
             }
         }
-        showRowMenu(row, anchor, javafx.geometry.Side.BOTTOM, UiZoom.px(24), 0);
+        showRowMenu(row, anchor, Side.BOTTOM, UiZoom.px(24), 0);
     }
 
     /** Builds and shows {@code row}'s secondary menu beside {@code anchor}; nothing when it has no actions. */
-    private void showRowMenu(BranchRow row, Node anchor, javafx.geometry.Side side, double dx, double dy) {
+    private void showRowMenu(BranchRow row, Node anchor, Side side, double dx, double dy) {
         hideRowMenu();
         List<RowAction> actions = rowActions.apply(refOf(row));
         if (actions.isEmpty()) {
             return;
         }
-        javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu();
+        ContextMenu menu = new ContextMenu();
         for (RowAction action : actions) {
             if (action == RowAction.SEPARATOR) {
-                menu.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+                menu.getItems().add(new SeparatorMenuItem());
                 continue;
             }
-            javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(action.label());
+            MenuItem item = new MenuItem(action.label());
             if (action.danger()) {
                 item.getStyleClass().add("danger");
             }
-            com.editora.editor.RowReasons.set(item, action.disabledReason()); // grayed, saying why
+            RowReasons.set(item, action.disabledReason()); // grayed, saying why
             item.setOnAction(e -> runRowAction(action));
             if (action.commandId() != null) {
-                com.editora.editor.MenuChords.tag(item, action.commandId());
+                MenuChords.tag(item, action.commandId());
             }
             menu.getItems().add(item);
         }
@@ -664,7 +684,7 @@ public final class BranchPopup {
             setOnContextMenuRequested(e -> {
                 if (!isEmpty() && getItem() instanceof BranchRow row) {
                     list.getSelectionModel().select(getIndex());
-                    showRowMenu(row, this, javafx.geometry.Side.BOTTOM, e.getX(), e.getY() - getHeight());
+                    showRowMenu(row, this, Side.BOTTOM, e.getX(), e.getY() - getHeight());
                     e.consume();
                 }
             });
@@ -712,7 +732,7 @@ public final class BranchPopup {
             boolean folded = isFolded(h);
             Node chevron = Icons.chevronRight();
             chevron.setRotate(folded ? 0 : 90);
-            javafx.scene.layout.StackPane box = new javafx.scene.layout.StackPane(chevron);
+            StackPane box = new StackPane(chevron);
             UiZoom.minSize(box, CHEVRON_BOX, CHEVRON_BOX);
             UiZoom.prefSize(box, CHEVRON_BOX, CHEVRON_BOX);
             UiZoom.maxSize(box, CHEVRON_BOX, CHEVRON_BOX);
@@ -745,8 +765,8 @@ public final class BranchPopup {
          * branches: JavaFX reserves no icon gutter of its own, so a column only some rows carry would start
          * each label at a different x and read as two ragged lists.
          */
-        private javafx.scene.layout.StackPane iconColumn(@Nullable Node glyph) {
-            javafx.scene.layout.StackPane holder = new javafx.scene.layout.StackPane();
+        private StackPane iconColumn(@Nullable Node glyph) {
+            StackPane holder = new StackPane();
             UiZoom.minWidth(holder, ICON_COLUMN);
             UiZoom.prefWidth(holder, ICON_COLUMN);
             UiZoom.maxWidth(holder, ICON_COLUMN);
@@ -757,7 +777,7 @@ public final class BranchPopup {
             return holder;
         }
 
-        private javafx.scene.layout.StackPane iconColumn(String commandId) {
+        private StackPane iconColumn(String commandId) {
             return iconColumn(MenuBarIcons.forCommand(commandId));
         }
 
@@ -789,16 +809,16 @@ public final class BranchPopup {
                 up.getStyleClass().add("branch-gone"); // the upstream was deleted: this branch is a leftover
             }
             // The visible way into the secondary actions; right-click and the Menu key reach the same menu.
-            javafx.scene.control.Button more = new javafx.scene.control.Button("\u22ef");
+            Button more = new Button("\u22ef");
             more.getStyleClass().addAll("flat", "branch-more");
             more.setFocusTraversable(false);
             Icons.name(more, tr("branchpopup.more", br.name()));
             more.setOnAction(e -> {
                 list.getSelectionModel().select(getIndex());
-                showRowMenu(br, more, javafx.geometry.Side.BOTTOM, 0, 0);
+                showRowMenu(br, more, Side.BOTTOM, 0, 0);
             });
             // A click on the button is not a click on the row: it must not check the branch out.
-            more.setOnMouseClicked(javafx.event.Event::consume);
+            more.setOnMouseClicked(Event::consume);
 
             // The check moves into the shared leading column: as a "✓ " text prefix it shifted the current
             // branch's name out of line with every other row's.

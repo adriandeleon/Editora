@@ -9,7 +9,7 @@ import java.util.Set;
  * Whether a tool is <em>needed</em> in a window, which decides red or neutral when it is missing: a language
  * server is needed when a file it serves is open, the project root has that language's marker file, or the user
  * set its command. Without this, turning LSP on painted every one of the two dozen servers red, though nothing
- * of Kotlin or Lua was ever open (review A1). Pure: the coordinator supplies the open languages and the root's
+ * of Kotlin or Lua was ever open. Pure: the coordinator supplies the open languages and the root's
  * file names.
  */
 public final class DoctorNeeds {

@@ -1,6 +1,7 @@
 package com.editora.config;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -111,7 +112,7 @@ public class PluginStore {
     /** Ids switched on (with or without a current consent). */
     @JsonIgnore
     public Set<String> enabledIds() {
-        Set<String> out = new java.util.LinkedHashSet<>();
+        Set<String> out = new LinkedHashSet<>();
         enabled.forEach((id, on) -> {
             if (Boolean.TRUE.equals(on)) {
                 out.add(id);

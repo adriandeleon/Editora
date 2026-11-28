@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.EnumSet;
+import java.util.Objects;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
@@ -180,10 +181,7 @@ final class SshExecTarget implements ExecTarget {
 
     @Override
     public String toTargetPath(@Nullable Path path) {
-        return java.util.Objects.requireNonNull(path, "path")
-                .toAbsolutePath()
-                .normalize()
-                .toString();
+        return Objects.requireNonNull(path, "path").toAbsolutePath().normalize().toString();
     }
 
     @Override

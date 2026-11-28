@@ -3,7 +3,10 @@ package com.editora.dap;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
+
+import com.editora.i18n.Messages;
 
 /**
  * Carries debug-adapter {@code output} events to the FX thread in bounded batches.
@@ -30,12 +33,12 @@ final class DapOutputPump {
 
     /** The console notice that the oldest waiting output was dropped (in the UI's language). */
     static String dropped() {
-        return com.editora.i18n.Messages.tr("debug.console.outputDropped") + "\n";
+        return Messages.tr("debug.console.outputDropped") + "\n";
     }
 
     /** What ends an output event cut at {@link #MAX_EVENT_CHARS}. */
     static String eventTruncated() {
-        return " " + com.editora.i18n.Messages.tr("debug.console.eventTruncated") + "\n";
+        return " " + Messages.tr("debug.console.eventTruncated") + "\n";
     }
 
     /** Receives a batch of output for one session and category. */
@@ -152,6 +155,6 @@ final class DapOutputPump {
     }
 
     private static boolean sameRun(Chunk a, Chunk b) {
-        return a.epoch() == b.epoch() && java.util.Objects.equals(a.category(), b.category());
+        return a.epoch() == b.epoch() && Objects.equals(a.category(), b.category());
     }
 }

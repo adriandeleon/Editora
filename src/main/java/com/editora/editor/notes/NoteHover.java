@@ -102,7 +102,7 @@ public final class NoteHover {
             if (n == null || n.body().isBlank()) {
                 hide();
             } else if (!n.id().equals(shownId)) {
-                java.util.UUID id = n.id();
+                UUID id = n.id();
                 shownId = id;
                 String body = n.body();
                 double x = e.getScreenX() + UiZoom.px(12);
@@ -234,7 +234,7 @@ public final class NoteHover {
     private static void addStylesheet(Parent parent, String resource) {
         URL url = NoteHover.class.getResource(resource);
         if (url != null) {
-            parent.getStylesheets().add(com.editora.editor.UiZoom.sheet(url.toExternalForm()));
+            parent.getStylesheets().add(UiZoom.sheet(url.toExternalForm()));
         }
     }
 }

@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.i18n.Messages;
 import com.editora.ui.MixedLineEndings.Decision;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -149,7 +150,7 @@ class MixedLineEndingsTest {
 
     @Test
     void anEncodingTheUserChoseIsReportedWithoutARule() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
         SaveNotes notes = SaveNotes.of(
                 Decision.NORMAL,
                 null,
@@ -164,7 +165,7 @@ class MixedLineEndingsTest {
         assertTrue(notes.charsetChanged());
         assertNull(notes.charsetRule(), "Save with Encoding, not the .editorconfig rule, changed it");
         assertEquals(
-                "Saved a.txt " + com.editora.i18n.Messages.tr("status.save.note.charsetChosen", "UTF-8", "Shift_JIS"),
+                "Saved a.txt " + Messages.tr("status.save.note.charsetChosen", "UTF-8", "Shift_JIS"),
                 notes.appendTo("Saved a.txt"));
     }
 

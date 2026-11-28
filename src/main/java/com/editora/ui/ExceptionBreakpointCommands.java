@@ -3,9 +3,12 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
+import com.editora.config.ExceptionBreakpoint;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.dap.ExceptionFilterCatalog;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -41,9 +44,8 @@ final class ExceptionBreakpointCommands {
         }
         DebugSession session = d.s();
         String language = session.dap.sessionLanguage();
-        List<com.editora.config.ExceptionBreakpoint> mine =
-                ExceptionBreakpoints.enabled(ops.exceptionBreakpoints(), language);
-        String caught = com.editora.dap.ExceptionFilterCatalog.caughtFilter(language);
+        List<ExceptionBreakpoint> mine = ExceptionBreakpoints.enabled(ops.exceptionBreakpoints(), language);
+        String caught = ExceptionFilterCatalog.caughtFilter(language);
         if (mine.isEmpty()
                 || (caught != null && session.dap.exceptionFiltersFor(language).contains(caught))) {
             return false; // none, or the user stops on every thrown exception anyway
@@ -65,7 +67,7 @@ final class ExceptionBreakpointCommands {
             DebugSession session,
             String language,
             DapModels.@Nullable ExceptionInfo info,
-            List<com.editora.config.ExceptionBreakpoint> mine,
+            List<ExceptionBreakpoint> mine,
             List<DapModels.StackFrameInfo> frames,
             int depth,
             Runnable again) {
@@ -84,7 +86,7 @@ final class ExceptionBreakpointCommands {
             show.run(); // the user's Uncaught choice stopped it, not an exception breakpoint
             return;
         }
-        List<com.editora.config.ExceptionBreakpoint> hits = ExceptionBreakpoints.matching(mine, language, type);
+        List<ExceptionBreakpoint> hits = ExceptionBreakpoints.matching(mine, language, type);
         boolean passingUp = type.equals(session.lastExceptionType)
                 && ExceptionBreakpoints.propagating(
                         session.lastExceptionFrames, session.lastExceptionDepth, frames, depth);
@@ -105,12 +107,7 @@ final class ExceptionBreakpointCommands {
 
     /** Evaluates the matching breakpoints' conditions in turn in the frame that threw: one that holds shows the stop. */
     private void checkConditions(
-            DebugSession session,
-            List<com.editora.config.ExceptionBreakpoint> hits,
-            int at,
-            int frameId,
-            int serial,
-            Runnable show) {
+            DebugSession session, List<ExceptionBreakpoint> hits, int at, int frameId, int serial, Runnable show) {
         if (at >= hits.size()) {
             session.dap.resume(); // none holds
             return;
@@ -190,7 +187,7 @@ final class ExceptionBreakpointCommands {
         record Filter(DapModels.ExceptionFilterOption option) implements ExceptionRow {}
 
         /** The project's exception breakpoint at {@code index}. */
-        record Typed(int index, com.editora.config.ExceptionBreakpoint breakpoint) implements ExceptionRow {}
+        record Typed(int index, ExceptionBreakpoint breakpoint) implements ExceptionRow {}
 
         record Add() implements ExceptionRow {}
     }
@@ -199,7 +196,7 @@ final class ExceptionBreakpointCommands {
     List<ExceptionRow> exceptionRows(String language, List<DapModels.ExceptionFilterOption> options) {
         List<ExceptionRow> rows = new ArrayList<>();
         options.forEach(o -> rows.add(new ExceptionRow.Filter(o)));
-        List<com.editora.config.ExceptionBreakpoint> all = ops.exceptionBreakpoints();
+        List<ExceptionBreakpoint> all = ops.exceptionBreakpoints();
         for (int i = 0; i < all.size(); i++) {
             if (all.get(i).language().equals(language)) {
                 rows.add(new ExceptionRow.Typed(i, all.get(i)));
@@ -231,12 +228,11 @@ final class ExceptionBreakpointCommands {
     /** The form for the project's exception breakpoint at {@code index} (-1: a new one of {@code language}). */
     void editExceptionBreakpoint(int index, String language) {
         d.restoreExceptionFilters();
-        List<com.editora.config.ExceptionBreakpoint> all = new ArrayList<>(ops.exceptionBreakpoints());
+        List<ExceptionBreakpoint> all = new ArrayList<>(ops.exceptionBreakpoints());
         boolean isNew = index < 0 || index >= all.size();
         DapModels.ExceptionInfo shown = d.dap().state() == DapManager.State.SUSPENDED ? d.s().stopException : null;
-        com.editora.config.ExceptionBreakpoint initial = isNew
-                ? new com.editora.config.ExceptionBreakpoint(language, shown == null ? "" : shown.type(), "", true)
-                : all.get(index);
+        ExceptionBreakpoint initial =
+                isNew ? new ExceptionBreakpoint(language, shown == null ? "" : shown.type(), "", true) : all.get(index);
         exceptionBreakpointEditor().edit(initial, isNew).ifPresent(result -> {
             if (result.remove()) {
                 removed(all.remove(index), index);
@@ -259,7 +255,7 @@ final class ExceptionBreakpointCommands {
      * The form's Remove took {@code was} out of the list at {@code index}: it has a typed type, and often a condition,
      * so it records how to come back there, and the status line says so.
      */
-    private void removed(com.editora.config.ExceptionBreakpoint was, int index) {
+    private void removed(ExceptionBreakpoint was, int index) {
         String label = ExceptionBreakpoints.label(was, tr("exceptionbp.anyType"));
         host.removalUndo()
                 .removed(
@@ -272,8 +268,8 @@ final class ExceptionBreakpointCommands {
      * Puts {@code was} back at {@code index} of the project's exception breakpoints (the end, when the list is shorter
      * now). False, changing nothing, when the same one was added again since.
      */
-    boolean restore(com.editora.config.ExceptionBreakpoint was, int index) {
-        List<com.editora.config.ExceptionBreakpoint> all = new ArrayList<>(ops.exceptionBreakpoints());
+    boolean restore(ExceptionBreakpoint was, int index) {
+        List<ExceptionBreakpoint> all = new ArrayList<>(ops.exceptionBreakpoints());
         if (all.contains(was)) {
             return false;
         }
@@ -285,8 +281,7 @@ final class ExceptionBreakpointCommands {
 
     /** How an exception breakpoint is edited: the form, or what a test answers. */
     interface ExceptionBreakpointEditor {
-        java.util.Optional<ExceptionBreakpointDialog.Result> edit(
-                com.editora.config.ExceptionBreakpoint initial, boolean isNew);
+        Optional<ExceptionBreakpointDialog.Result> edit(ExceptionBreakpoint initial, boolean isNew);
     }
 
     /** The form's stand-in, set by a test. */

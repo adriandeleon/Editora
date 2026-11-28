@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -10,7 +12,9 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
+import javafx.util.Duration;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.terminal.TerminalSearch;
 import com.editora.terminal.TerminalView;
 import org.jspecify.annotations.Nullable;
@@ -35,9 +39,9 @@ final class TerminalFindBar extends HBox {
     private Runnable onClose = () -> {};
 
     /** How long the query must hold still before it is searched. */
-    static final javafx.util.Duration TYPING_SETTLE = javafx.util.Duration.millis(150);
+    static final Duration TYPING_SETTLE = Duration.millis(150);
 
-    private final javafx.animation.PauseTransition typing = new javafx.animation.PauseTransition(TYPING_SETTLE);
+    private final PauseTransition typing = new PauseTransition(TYPING_SETTLE);
 
     TerminalFindBar() {
         getStyleClass().addAll("find-bar", "terminal-find-bar");
@@ -75,7 +79,7 @@ final class TerminalFindBar extends HBox {
         });
 
         // The keymap's caret and editing chords (C-a, C-e, C-k, C-y; Ctrl+V/X/C/Z) act on the field.
-        com.editora.command.TextInputKeymap.installShared(query);
+        TextInputKeymap.installShared(query);
 
         getChildren().addAll(query, OptionToggle.viewOf(matchCase, tr("search.caseTip")), count, older, newer, close);
         setVisible(false);
@@ -162,7 +166,7 @@ final class TerminalFindBar extends HBox {
         if (view == null) {
             return;
         }
-        if (typing.getStatus() == javafx.animation.Animation.Status.RUNNING) {
+        if (typing.getStatus() == Animation.Status.RUNNING) {
             run(); // Enter before the query settled: search what was typed, then step from there
             return;
         }

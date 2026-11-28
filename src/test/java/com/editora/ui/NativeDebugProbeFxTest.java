@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -11,14 +13,20 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import com.editora.command.CommandRegistry;
+import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.LocalProcesses;
 import com.editora.dap.NativeBuild;
+import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -137,7 +145,7 @@ class NativeDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** The CodeLLDB to use, as {@code RustDebugProbeFxTest} finds it; the test skipped without the tools. */
@@ -183,7 +191,7 @@ class NativeDebugProbeFxTest {
         }
     }
 
-    private static <T> T onFx(java.util.function.Consumer<java.util.function.Consumer<T>> ask) throws Exception {
+    private static <T> T onFx(Consumer<Consumer<T>> ask) throws Exception {
         CompletableFuture<T> f = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> ask.accept(f::complete));
         return f.get(60, TimeUnit.SECONDS);
@@ -351,13 +359,13 @@ class NativeDebugProbeFxTest {
             FxTestSupport.runOnFx(manager::stop);
             assertTrue(session.ended.await(60, TimeUnit.SECONDS), "Stop ends the session: " + session.states);
             // A tick the program says after the session ended: it was let go, not killed or left stopped.
-            java.io.InputStream ticks = program.getInputStream();
+            InputStream ticks = program.getInputStream();
             ticks.skip(ticks.available());
-            java.util.concurrent.CompletableFuture<Integer> tick = new java.util.concurrent.CompletableFuture<>();
+            CompletableFuture<Integer> tick = new CompletableFuture<>();
             Thread.ofVirtual().start(() -> {
                 try {
                     tick.complete(ticks.read());
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     tick.completeExceptionally(e);
                 }
             });
@@ -375,7 +383,7 @@ class NativeDebugProbeFxTest {
         Path root = cmakeProject(Files.createDirectory(dir.resolve("shelf")));
         Path greet = root.resolve("src/greet.cpp");
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         seed.getSettings().setRustDebugPath(configured);
@@ -389,11 +397,10 @@ class NativeDebugProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("C/C++ debugging available", () -> call(() -> debug.debugEffectiveFor("cpp")));
-            com.editora.editor.EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             assertTrue(call(b::isBreakpointsEnabled), "a C++ file has the breakpoint gutter");
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(6));
-            FxTestSupport.runOnFx(() ->
-                    ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             await(
                     "a stop in greet",
                     () -> call(() -> dap.state() == DapManager.State.SUSPENDED
@@ -418,7 +425,7 @@ class NativeDebugProbeFxTest {
         Path tally = Files.copy(Path.of("samples/debug/c/tally.c"), folder.resolve("tally.c"))
                 .toRealPath();
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         seed.getSettings().setRustDebugPath(configured);
@@ -431,7 +438,7 @@ class NativeDebugProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("C/C++ debugging available", () -> call(() -> debug.debugEffectiveFor("cpp")));
-            com.editora.editor.EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(22)); // line 23: total += subtotal(&items[i]);
             // adl's window had breakpoints in other languages' files too, open in other tabs.
             Path sh = Files.writeString(folder.resolve("shelf.sh"), "#!/bin/bash\necho a\necho b\n");
@@ -443,13 +450,12 @@ class NativeDebugProbeFxTest {
                         other + " open",
                         () -> call(() -> c.activeBuffer() != null
                                 && other.equals(c.activeBuffer().getPath())));
-                com.editora.editor.EditorBuffer o = FxTestSupport.callOnFx(c::activeBuffer);
+                EditorBuffer o = FxTestSupport.callOnFx(c::activeBuffer);
                 FxTestSupport.runOnFx(() -> o.toggleBreakpoint(1));
             }
             FxTestSupport.runOnFx(() -> c.fileWorkflows.openPath(tally));
             await("tally in front", () -> call(() -> c.activeBuffer() == b));
-            FxTestSupport.runOnFx(() ->
-                    ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             await(
                     "a stop in the loop",
                     () -> call(() -> dap.state() == DapManager.State.SUSPENDED
@@ -460,7 +466,7 @@ class NativeDebugProbeFxTest {
             await("the program's end", () -> !call(dap::isActive));
             String console = call(() -> {
                 Object area = FxTestSupport.field(debug.panel(), "console");
-                return ((org.fxmisc.richtext.CodeArea) area).getText();
+                return ((CodeArea) area).getText();
             });
             assertTrue(console.contains("tally: 5 items"), console);
             // The exit line itself: a bare "143" also turns up in the temporary folder's name (CI, 2026-11-23).

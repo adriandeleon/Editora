@@ -12,8 +12,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -165,8 +168,8 @@ public final class MavenPluginGoals {
     static @Nullable String localRepositoryFromSettings(
             String settingsXml,
             String userHome,
-            java.util.function.Function<String, @Nullable String> env,
-            java.util.function.Function<String, @Nullable String> properties) {
+            Function<String, @Nullable String> env,
+            Function<String, @Nullable String> properties) {
         if (settingsXml == null || settingsXml.isBlank()) {
             return null;
         }
@@ -183,15 +186,15 @@ public final class MavenPluginGoals {
         return expandProperties(value, userHome == null ? "" : userHome, env, properties);
     }
 
-    private static final java.util.regex.Pattern PROPERTY = java.util.regex.Pattern.compile("\\$\\{([^}]+)}");
+    private static final Pattern PROPERTY = Pattern.compile("\\$\\{([^}]+)}");
 
     /** {@code value} with each {@code ${…}} replaced, or null when one names nothing set. Pure. */
     private static @Nullable String expandProperties(
             String value,
             String userHome,
-            java.util.function.Function<String, @Nullable String> env,
-            java.util.function.Function<String, @Nullable String> properties) {
-        java.util.regex.Matcher m = PROPERTY.matcher(value);
+            Function<String, @Nullable String> env,
+            Function<String, @Nullable String> properties) {
+        Matcher m = PROPERTY.matcher(value);
         StringBuilder out = new StringBuilder();
         while (m.find()) {
             String name = m.group(1).strip();
@@ -206,7 +209,7 @@ public final class MavenPluginGoals {
             if (replacement == null) {
                 return null;
             }
-            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(replacement));
+            m.appendReplacement(out, Matcher.quoteReplacement(replacement));
         }
         m.appendTail(out);
         String expanded = out.toString();

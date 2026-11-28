@@ -12,22 +12,33 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
 
+import javafx.event.ActionEvent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 
+import com.editora.build.BuildTool;
 import com.editora.config.RunConfiguration;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRunner;
 import com.editora.run.JavaLaunchInfo;
+import com.editora.run.JavaLaunchPlan;
 import com.editora.run.JavaMainClass;
+import com.editora.run.RunService;
 import com.editora.run.StackTraceLinks;
+import com.editora.terminal.ProgramRun;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -127,7 +138,7 @@ class RunCoordinatorFlowsFxTest {
         final List<String> urls = new ArrayList<>();
         int toolWindowOpened;
         final List<String> terminalRuns = new ArrayList<>();
-        java.util.function.IntConsumer terminalExit;
+        IntConsumer terminalExit;
 
         @Override
         public void openToolWindow() {
@@ -135,19 +146,15 @@ class RunCoordinatorFlowsFxTest {
         }
 
         @Override
-        public com.editora.terminal.ProgramRun runInTerminal(
-                String title,
-                Path dir,
-                List<String> command,
-                Map<String, String> env,
-                java.util.function.IntConsumer onExit) {
+        public ProgramRun runInTerminal(
+                String title, Path dir, List<String> command, Map<String, String> env, IntConsumer onExit) {
             terminalRuns.add(title + " | " + dir.getFileName() + " | " + command.getLast() + " | " + env.keySet());
             terminalRunning = true;
             terminalExit = code -> {
                 terminalRunning = false;
                 onExit.accept(code);
             };
-            return new com.editora.terminal.ProgramRun() {
+            return new ProgramRun() {
                 @Override
                 public long pid() {
                     return 42;
@@ -274,7 +281,7 @@ class RunCoordinatorFlowsFxTest {
         boolean refuseTrust;
 
         @Override
-        public List<String> buildExecutable(com.editora.build.BuildTool tool, Path root) {
+        public List<String> buildExecutable(BuildTool tool, Path root) {
             buildExecutables.add(tool.id() + "@" + root.getFileName());
             return refuseTrust ? null : List.of(fakeMvn.toString());
         }
@@ -512,7 +519,7 @@ class RunCoordinatorFlowsFxTest {
         open("notes.txt", "just text\n", false);
         FxTestSupport.runOnFx(run::runActiveFile);
 
-        // It says what Run File does run (review C1), not only that this is not it.
+        // It says what Run File does run, not only that this is not it.
         assertEquals(List.of(tr("status.run.notRunnable"), tr("status.run.notRunnable")), statuses());
         assertFalse(FxTestSupport.callOnFx(run::consoleInUse));
         assertEquals(tr("run.idle"), panelStatus());
@@ -568,7 +575,7 @@ class RunCoordinatorFlowsFxTest {
         TextField input = FxTestSupport.field(run.panel(), "input");
         FxTestSupport.runOnFx(() -> {
             input.setText(line);
-            input.fireEvent(new javafx.event.ActionEvent());
+            input.fireEvent(new ActionEvent());
         });
     }
 
@@ -593,8 +600,7 @@ class RunCoordinatorFlowsFxTest {
                 .start();
         String shSays = new String(probe.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         probe.waitFor();
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                "not bash\n".equals(shSays), "/bin/sh is bash here: nothing to tell apart");
+        Assumptions.assumeTrue("not bash\n".equals(shSays), "/bin/sh is bash here: nothing to tell apart");
         open("posix.sh", "#!/bin/sh\necho \"${BASH_VERSION:-not bash}\"\n", true);
         FxTestSupport.runOnFx(run::runActiveFile);
         awaitStatus(tr("status.run.ok"));
@@ -615,7 +621,7 @@ class RunCoordinatorFlowsFxTest {
 
     @Test
     void readPromptsShowAndEndInputFinishesAReadLoop() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 new ProcessBuilder("bash", "-c", "exit 0").start().waitFor() == 0, "needs bash");
         open(
                 "ask.sh",
@@ -645,7 +651,7 @@ class RunCoordinatorFlowsFxTest {
                 .redirectErrorStream(true)
                 .start();
         String bashVersion = new String(ask.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
-        org.junit.jupiter.api.Assumptions.assumeTrue(ask.waitFor() == 0, "needs bash");
+        Assumptions.assumeTrue(ask.waitFor() == 0, "needs bash");
         open("which.sh", "#!/usr/bin/env bash\necho hi\n", true);
 
         FxTestSupport.runOnFx(run::runActiveFile);
@@ -692,15 +698,8 @@ class RunCoordinatorFlowsFxTest {
         type("one");
         awaitConsole("one\none\n"); // the echo of what was typed, then cat's copy
         TextField input = FxTestSupport.field(run.panel(), "input");
-        FxTestSupport.runOnFx(() -> input.fireEvent(new javafx.scene.input.KeyEvent(
-                javafx.scene.input.KeyEvent.KEY_PRESSED,
-                "",
-                "",
-                javafx.scene.input.KeyCode.D,
-                false,
-                true,
-                false,
-                false)));
+        FxTestSupport.runOnFx(() ->
+                input.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.D, false, true, false, false)));
         awaitStatus(tr("status.run.ok"));
         assertTrue(console().endsWith("cat done\n"), console());
     }
@@ -890,11 +889,8 @@ class RunCoordinatorFlowsFxTest {
      */
     @Test
     void runFileCompilesALoneCFileAndRunsIt() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                com.editora.process.ProcessRunner.resolveExecutable(List.of("cc"))
-                        .get(0)
-                        .contains("/"),
-                "needs a C compiler");
+        Assumptions.assumeTrue(
+                ProcessRunner.resolveExecutable(List.of("cc")).get(0).contains("/"), "needs a C compiler");
         host.configDir = outside.resolve("config");
         open(
                 "c/tally.c",
@@ -1103,7 +1099,7 @@ class RunCoordinatorFlowsFxTest {
 
     @Test
     void runWithTraceLinksEveryTracedLineToItsSource() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 new ProcessBuilder("bash", "-c", "exit 0").start().waitFor() == 0, "needs bash");
         EditorBuffer b = open("traced.sh", "#!/usr/bin/env bash\nx=1\necho \"x is $x\"\n", true);
         FxTestSupport.runOnFx(run::runActiveFileWithTrace);
@@ -1148,7 +1144,7 @@ class RunCoordinatorFlowsFxTest {
 
     @Test
     void aShellConfigurationWithXInItsOptionsTracesWithLinks() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 new ProcessBuilder("bash", "-c", "exit 0").start().waitFor() == 0, "needs bash");
         Files.writeString(project.resolve("cfg.sh"), "echo hi\n");
         RunConfiguration cfg =
@@ -1311,7 +1307,7 @@ class RunCoordinatorFlowsFxTest {
         FxTestSupport.runOnFx(() -> {
             assertFalse(input.isDisabled());
             input.setText("Ada");
-            input.fireEvent(new javafx.event.ActionEvent());
+            input.fireEvent(new ActionEvent());
         });
         awaitStatus(tr("status.run.ok"));
 
@@ -1402,8 +1398,8 @@ class RunCoordinatorFlowsFxTest {
             // answer for "java" stands in for a PATH without one: this machine's own PATH has a java).
             clearLog();
             RunCoordinator.jkitDefaultJdk = () -> null;
-            com.editora.run.RunService service = FxTestSupport.field(run, "service");
-            java.util.Map<String, Integer> majors = FxTestSupport.field(service, "javaMajors");
+            RunService service = FxTestSupport.field(run, "service");
+            Map<String, Integer> majors = FxTestSupport.field(service, "javaMajors");
             majors.put("java", -1);
             int before = console().length();
             FxTestSupport.runOnFx(run::runActiveFile);
@@ -1537,8 +1533,8 @@ class RunCoordinatorFlowsFxTest {
         awaitStatus(tr("status.run.ok"));
 
         assertEquals(List.of("App.java"), ops.saved, "the edited file is saved before Maven compiles it");
-        // The resolution runs in the Run console with the tasks tree's Maven (review D3), the selected JDK as
-        // its JAVA_HOME, the runtime scope only (review D6), and its own status while it runs (review D4).
+        // The resolution runs in the Run console with the tasks tree's Maven, the selected JDK as
+        // its JAVA_HOME, the runtime scope only, and its own status while it runs.
         assertEquals(List.of("maven@" + project.getFileName()), ops.buildExecutables);
         List<String> builds = buildRuns();
         assertEquals(1, builds.size(), builds.toString());
@@ -1632,7 +1628,7 @@ class RunCoordinatorFlowsFxTest {
         assertEquals(5, buildRuns().size(), "the reactor attempt, then the module alone");
     }
 
-    /** A saved configuration resolves its own module — by projectName — not the routing file's (review D12). */
+    /** A saved configuration resolves its own module — by projectName — not the routing file's. */
     @Test
     void withoutJdtlsAConfigurationResolvesTheModuleItNamesNotTheRoutingFiles() throws Exception {
         host.settings.setMavenJdkHome(jdk.toString());
@@ -1663,7 +1659,7 @@ class RunCoordinatorFlowsFxTest {
                 buildRuns().get(1));
     }
 
-    /** A second ▶ during the resolution is refused, and Stop ends it with nothing launched (review D8). */
+    /** A second ▶ during the resolution is refused, and Stop ends it with nothing launched. */
     @Test
     void withoutJdtlsTheResolutionIsBusyAndStoppable() throws Exception {
         host.settings.setMavenJdkHome(jdk.toString());
@@ -1837,7 +1833,7 @@ class RunCoordinatorFlowsFxTest {
         assertFalse(statuses().contains(tr("status.run.ok")), statuses().toString());
     }
 
-    // --- the build before a jdtls launch (review D2) ---------------------------------------------------
+    // --- the build before a jdtls launch ---------------------------------------------------
 
     @Test
     void throughJdtlsAMavenProjectIsCompiledBeforeTheLaunchUnlessTurnedOff() throws Exception {
@@ -1884,7 +1880,7 @@ class RunCoordinatorFlowsFxTest {
         assertTrue(console().contains("java -cp /c/classes demo.App\n"), console());
     }
 
-    /** Without the build, the JVM's "could not find main class" gets the hint to build (review D15). */
+    /** Without the build, the JVM's "could not find main class" gets the hint to build. */
     @Test
     void throughJdtlsAnUnbuiltProjectsFailureSaysToBuild() throws Exception {
         host.settings.setBuildBeforeRun(false);
@@ -1933,7 +1929,7 @@ class RunCoordinatorFlowsFxTest {
         assertEquals("gradle@" + project.getFileName(), ops.buildExecutables.get(ops.buildExecutables.size() - 1));
     }
 
-    /** A configuration's own step is the build: never doubled. A symbolic one runs the tree's Maven (review D3). */
+    /** A configuration's own step is the build: never doubled. A symbolic one runs the tree's Maven. */
     @Test
     void aConfigurationsOwnBeforeLaunchStepReplacesTheAutomaticBuild() throws Exception {
         open("src/main/java/demo/App.java", "package demo;\npublic class App {}\n", false);
@@ -2137,10 +2133,10 @@ class RunCoordinatorFlowsFxTest {
 
     /**
      * A Java configuration's before-launch step is a build: it runs in the project root whatever folder the
-     * program runs in — with a working directory of "sub", "mvn compile" found no pom (review A12).
+     * program runs in — with a working directory of "sub", "mvn compile" found no pom.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS)
     void aJavaConfigurationsBeforeLaunchStepRunsInTheProjectRoot() throws Exception {
         open("src/main/java/demo/App.java", "package demo;\npublic class App {}\n", false);
         Path sub = Files.createDirectories(project.resolve("sub"));
@@ -2150,8 +2146,7 @@ class RunCoordinatorFlowsFxTest {
         FxTestSupport.runOnFx(() -> run.runConfig(cfg));
         String real = project.toRealPath().toString();
         String plain = project.toString();
-        java.util.concurrent.atomic.AtomicReference<String> shown =
-                new java.util.concurrent.atomic.AtomicReference<>("");
+        AtomicReference<String> shown = new AtomicReference<>("");
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         while (!(shown.get().contains(real + "\n") || shown.get().contains(plain + "\n")) && System.nanoTime() < end) {
             shown.set(console());
@@ -2165,14 +2160,9 @@ class RunCoordinatorFlowsFxTest {
     void aPlanProblemNamesTheFieldAndOpensTheConfiguration() throws Exception {
         RunConfiguration cfg = javaConfig("App", "demo.App", "", "");
         FxTestSupport.runOnFx(() -> {
-            run.reportPlanProblem(
-                    cfg, new com.editora.run.JavaLaunchPlan.Problem(com.editora.run.JavaLaunchPlan.Field.ARGS, '"'));
-            run.reportPlanProblem(
-                    cfg, new com.editora.run.JavaLaunchPlan.Problem(com.editora.run.JavaLaunchPlan.Field.ENV, '\''));
-            run.reportPlanProblem(
-                    cfg,
-                    new com.editora.run.JavaLaunchPlan.Problem(
-                            com.editora.run.JavaLaunchPlan.Field.ENV, '\0', "/nowhere/.env"));
+            run.reportPlanProblem(cfg, new JavaLaunchPlan.Problem(JavaLaunchPlan.Field.ARGS, '"'));
+            run.reportPlanProblem(cfg, new JavaLaunchPlan.Problem(JavaLaunchPlan.Field.ENV, '\''));
+            run.reportPlanProblem(cfg, new JavaLaunchPlan.Problem(JavaLaunchPlan.Field.ENV, '\0', "/nowhere/.env"));
             run.reportPlanProblem(cfg, null);
         });
         assertEquals(

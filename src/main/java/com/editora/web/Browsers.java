@@ -3,8 +3,10 @@ package com.editora.web;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -524,7 +526,7 @@ public final class Browsers {
         if (value == null || value.isBlank()) {
             return List.of();
         }
-        return java.util.Arrays.stream(value.split(":"))
+        return Arrays.stream(value.split(":"))
                 .map(String::strip)
                 .filter(d -> !d.isEmpty())
                 .toList();
@@ -732,7 +734,7 @@ public final class Browsers {
             try {
                 Path p = Path.of(name);
                 return Files.isRegularFile(p) && Files.isExecutable(p);
-            } catch (java.nio.file.InvalidPathException notAPath) {
+            } catch (InvalidPathException notAPath) {
                 return false;
             }
         }

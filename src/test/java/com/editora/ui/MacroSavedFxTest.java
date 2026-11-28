@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -10,6 +11,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.macro.Macro;
 import com.editora.macro.MacroService;
+import com.editora.macro.MacroStep;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -135,7 +137,7 @@ class MacroSavedFxTest {
                 macros.delete(saved);
             }
             try {
-                java.lang.reflect.Field last = MacroService.class.getDeclaredField("lastMacro");
+                Field last = MacroService.class.getDeclaredField("lastMacro");
                 last.setAccessible(true);
                 last.set(service, null);
             } catch (ReflectiveOperationException e) {
@@ -197,7 +199,7 @@ class MacroSavedFxTest {
         FxPrompts.submit(fx.controller, "greet", tr("dialog.save"));
         assertEquals(tr("palette.macro.nameReplace", "greet"), FxPrompts.error(fx.controller));
         assertEquals(
-                List.of(com.editora.macro.MacroStep.text("ab")),
+                List.of(MacroStep.text("ab")),
                 FxTestSupport.callOnFx(() -> service.findByName("greet").steps()),
                 "not replaced yet");
 
@@ -205,7 +207,7 @@ class MacroSavedFxTest {
         assertEquals(tr("status.macro.replaced", "greet"), status());
         assertEquals(List.of("greet"), named(), "still one macro of that name");
         assertEquals(
-                List.of(com.editora.macro.MacroStep.text("xyz")),
+                List.of(MacroStep.text("xyz")),
                 FxTestSupport.callOnFx(() -> service.findByName("greet").steps()));
     }
 

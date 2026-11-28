@@ -1,17 +1,23 @@
 package com.editora.editor.structured;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 import javafx.geometry.HPos;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
+import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
@@ -41,10 +47,10 @@ import org.jspecify.annotations.Nullable;
  * <p>Every section shares <b>one</b> {@link GridPane}, with section titles as full-width rows, because a
  * {@code GridPane} sizes its columns to its own contents: a grid per section made each one align only with
  * itself, so the version column visibly jumped left and right down the page. The name column never shrinks
- * below its widest {@code groupId:artifactId} and tags wrap only between tags (Maven review C7): a narrow
+ * below its widest {@code groupId:artifactId} and tags wrap only between tags: a narrow
  * split scrolls sideways instead of breaking "junit-jupiter-api" in two.
  *
- * <p>Interactive (Maven review C9): a name or version cell takes the editor to the element's line, section
+ * <p>Interactive: a name or version cell takes the editor to the element's line, section
  * titles collapse their rows (Properties starts collapsed past {@link #PROPERTIES_COLLAPSED_PAST} entries),
  * and a filter field at the top narrows the rows. {@link #content} renders the same sections without those
  * controls for the PDF/print export.
@@ -69,7 +75,7 @@ public final class PomPreview {
     public static final int PROPERTIES_COLLAPSED_PAST = 12;
 
     /** Indent applied to a profile's rows, so they read as belonging to the profile heading above them. */
-    private static final javafx.geometry.Insets PROFILE_INDENT = new javafx.geometry.Insets(0, 0, 0, 14);
+    private static final Insets PROFILE_INDENT = new Insets(0, 0, 0, 14);
 
     private PomPreview() {}
 
@@ -555,12 +561,12 @@ public final class PomPreview {
             node.getStyleClass().add("pom-link");
             node.setCursor(Cursor.HAND);
             node.setOnMouseClicked(e -> {
-                if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+                if (e.getButton() == MouseButton.PRIMARY) {
                     onNavigate.accept(line);
                     e.consume();
                 }
             });
-            if (node instanceof javafx.scene.control.Control c) {
+            if (node instanceof Control c) {
                 ControlNames.tip(c, Messages.tr("pom.gotoLine", line));
             }
             return node;
@@ -589,7 +595,7 @@ public final class PomPreview {
         /** A row of name, version and tags, which holds one grid row. */
         private void addRow(
                 GridPane g,
-                java.util.function.Supplier<Node> name,
+                Supplier<Node> name,
                 java.util.function.@Nullable Supplier<@Nullable Node> version,
                 java.util.function.@Nullable Supplier<@Nullable Node> tags,
                 boolean indented,
@@ -600,7 +606,7 @@ public final class PomPreview {
         /** Builds a row's name, version and tag cells into the grid row it is given. */
         private static RowMaker cells(
                 GridPane g,
-                java.util.function.Supplier<Node> name,
+                Supplier<Node> name,
                 java.util.function.@Nullable Supplier<@Nullable Node> version,
                 java.util.function.@Nullable Supplier<@Nullable Node> tags,
                 boolean indented) {
@@ -666,7 +672,7 @@ public final class PomPreview {
         /** Applies the collapse state and the filter to every section (an active filter overrides collapsing). */
         private void applyVisibility() {
             boolean filtering = !filter.isEmpty();
-            java.util.Set<Section> withMatches = new java.util.HashSet<>();
+            Set<Section> withMatches = new HashSet<>();
             int shown = 0;
             int wanted = 0;
             for (Section s : sections) {

@@ -1,6 +1,9 @@
 package com.editora.ui;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,7 +45,7 @@ final class ObjectMarks {
             return "id:" + objectId.group(1);
         }
         Matcher address = ADDRESS.matcher(value);
-        return address.find() ? "0x" + address.group(1).toLowerCase(java.util.Locale.ROOT) : null;
+        return address.find() ? "0x" + address.group(1).toLowerCase(Locale.ROOT) : null;
     }
 
     /** {@code label} as kept: on one line, at most {@link #MAX_LABEL} characters; "" when blank. */
@@ -91,8 +94,8 @@ final class ObjectMarks {
     }
 
     /** The labels given, in the order they were (the instance filter's choices). */
-    java.util.List<String> labels() {
-        return java.util.List.copyOf(new java.util.LinkedHashSet<>(labels.values()));
+    List<String> labels() {
+        return List.copyOf(new LinkedHashSet<>(labels.values()));
     }
 
     void clear() {

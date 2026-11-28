@@ -1,16 +1,19 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.scene.Scene;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.config.ConfigManager;
 import com.editora.config.RunConfiguration;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -95,15 +98,14 @@ class ComboItemsMutationFxTest {
         try {
             fx.useProject(); // the selector is a project window's
             ComboBox<RunConfiguration> combo = FxTestSupport.field(fx.controller, "runConfigCombo");
-            java.util.List<Integer> sizes = new java.util.ArrayList<>();
-            FxTestSupport.runOnFx(
-                    () -> combo.getItems().addListener((javafx.collections.ListChangeListener<RunConfiguration>)
-                            c -> sizes.add(c.getList().size())));
+            List<Integer> sizes = new ArrayList<>();
+            FxTestSupport.runOnFx(() -> combo.getItems().addListener((ListChangeListener<RunConfiguration>)
+                    c -> sizes.add(c.getList().size())));
 
             FxTestSupport.runOnFx(() -> {
-                com.editora.config.ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
+                ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
                 cfg.getWorkspaceState()
-                        .setRunConfigurations(new java.util.ArrayList<>(List.of(
+                        .setRunConfigurations(new ArrayList<>(List.of(
                                 new RunConfiguration("A", "com.example.A", "", "", "", ""),
                                 new RunConfiguration("B", "com.example.B", "", "", "", ""))));
                 FxTestSupport.invoke(FxTestSupport.field(fx.controller, "runConfigurations"), "refreshRunConfigs");

@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.util.List;
 
 import com.editora.agent.AcpJson;
@@ -83,9 +84,7 @@ class AgentDisplayNameTest {
     void homeCollapsedAbbreviatesHomePrefix() {
         String home = System.getProperty("user.home");
         assertEquals("~", AgentCoordinator.homeCollapsed(home));
-        assertEquals(
-                "~" + java.io.File.separator + "proj",
-                AgentCoordinator.homeCollapsed(home + java.io.File.separator + "proj"));
+        assertEquals("~" + File.separator + "proj", AgentCoordinator.homeCollapsed(home + File.separator + "proj"));
         assertEquals("/etc/x", AgentCoordinator.homeCollapsed("/etc/x"));
         assertEquals("", AgentCoordinator.homeCollapsed(null));
     }

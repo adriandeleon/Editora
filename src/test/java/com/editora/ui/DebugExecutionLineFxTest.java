@@ -1,6 +1,8 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import javafx.scene.control.Tab;
 
@@ -78,7 +80,7 @@ class DebugExecutionLineFxTest {
     void aFrameWithSourceOnDiskHighlightsThatFile() throws Exception {
         Object debug = FxTestSupport.field(fx.controller, "debugCoordinator");
         Path real = fx.configDir.resolve("Real.java");
-        java.nio.file.Files.writeString(real, "package p;\nclass Real {\n  void go() {}\n}\n");
+        Files.writeString(real, "package p;\nclass Real {\n  void go() {}\n}\n");
 
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
                 FxTestSupport.field(fx.controller, "fileWorkflows"), "openPath", new Class[] {Path.class}, real));
@@ -94,7 +96,7 @@ class DebugExecutionLineFxTest {
         EditorBuffer opened = FxTestSupport.callOnFx(
                 () -> (EditorBuffer) FxTestSupport.call(fx.controller, "bufferOf", new Class[] {Tab.class}, tab));
         assertEquals(
-                java.util.List.of("exec-line"),
+                List.of("exec-line"),
                 FxTestSupport.callOnFx(() -> opened.getArea().getParagraph(2).getParagraphStyle()),
                 "the frame's own file gets the highlight");
     }

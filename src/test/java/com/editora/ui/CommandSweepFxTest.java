@@ -25,7 +25,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -338,7 +342,7 @@ class CommandSweepFxTest {
 
     /** Programs the sweep started that outlived its window (given a moment to finish). */
     private static List<String> stillRunning(Set<Long> before) throws InterruptedException {
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         List<ProcessHandle> left;
         while (true) {
             left = ProcessHandle.current()
@@ -351,11 +355,9 @@ class CommandSweepFxTest {
             }
             // each one's exit, not a fixed tick; a child one of them started is listed on the next round
             try {
-                java.util.concurrent.CompletableFuture.allOf(left.stream()
-                                .map(ProcessHandle::onExit)
-                                .toArray(java.util.concurrent.CompletableFuture[]::new))
-                        .get(wait, java.util.concurrent.TimeUnit.NANOSECONDS);
-            } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException e) {
+                CompletableFuture.allOf(left.stream().map(ProcessHandle::onExit).toArray(CompletableFuture[]::new))
+                        .get(wait, TimeUnit.NANOSECONDS);
+            } catch (TimeoutException | ExecutionException e) {
                 // listed below
             }
         }
@@ -924,7 +926,7 @@ class CommandSweepFxTest {
             String run = command.strip().replaceFirst("^\\S*/setsid\\s+", "");
             // The recorded command line is argv joined by spaces, so a Windows program in C:\Program Files\… is
             // cut at its .exe, not at the first space.
-            int exe = run.toLowerCase(java.util.Locale.ROOT).indexOf(".exe ");
+            int exe = run.toLowerCase(Locale.ROOT).indexOf(".exe ");
             String program = exe > 0 && run.substring(0, exe).contains("\\")
                     ? run.substring(0, exe + 4)
                     : run.split("\\s+", 2)[0];

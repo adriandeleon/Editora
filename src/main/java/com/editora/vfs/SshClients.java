@@ -1,6 +1,7 @@
 package com.editora.vfs;
 
 import java.time.Duration;
+import java.util.List;
 
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
@@ -62,9 +63,7 @@ final class SshClients {
             // needs (an IdentityFile's included) is asked for by the window whose login it is.
             c.setKeyIdentityProvider(session -> {
                 RemoteFileSystems engine = session instanceof Session s ? engineOf(s) : null;
-                return engine == null
-                        ? java.util.List.of()
-                        : engine.defaultKeys().loadKeys(session);
+                return engine == null ? List.of() : engine.defaultKeys().loadKeys(session);
             });
             c.setFilePasswordProvider(Passphrases.INSTANCE);
             // The user's SSH agent, for an Automatic login; never forwarded to a server.

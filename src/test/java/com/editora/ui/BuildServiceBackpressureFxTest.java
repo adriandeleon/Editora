@@ -1,10 +1,13 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
 import javafx.application.Platform;
@@ -245,8 +248,8 @@ class BuildServiceBackpressureFxTest {
     /** Counted down once the {@code build-start} thread has started the build and published its process. */
     private static CountDownLatch watchStarts(BuildService service) {
         CountDownLatch started = new CountDownLatch(1);
-        java.util.concurrent.Executor original = FxTestSupport.field(service, "starter");
-        java.util.concurrent.Executor watched = start -> original.execute(() -> {
+        Executor original = FxTestSupport.field(service, "starter");
+        Executor watched = start -> original.execute(() -> {
             try {
                 start.run();
             } finally {
@@ -254,7 +257,7 @@ class BuildServiceBackpressureFxTest {
             }
         });
         try {
-            java.lang.reflect.Field f = BuildService.class.getDeclaredField("starter");
+            Field f = BuildService.class.getDeclaredField("starter");
             f.setAccessible(true);
             f.set(service, watched);
         } catch (ReflectiveOperationException e) {
@@ -264,8 +267,6 @@ class BuildServiceBackpressureFxTest {
     }
 
     private static boolean isWindows() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 }

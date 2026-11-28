@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** {@link HeadingLinks#linePlace}: the {@code #L<line>[,<column>]} fragments of hover links (review 2, E7). */
+/** {@link HeadingLinks#linePlace}: the {@code #L<line>[,<column>]} fragments of hover links. */
 class HeadingLinksLinePlaceTest {
 
     @Test

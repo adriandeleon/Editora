@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.util.function.Function;
+
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
@@ -35,7 +37,7 @@ class StatusBarEchoLayoutFxTest {
     }
 
     /** Lays out a status bar of {@link #BAR_WIDTH} carrying {@code message}, then runs {@code probe}. */
-    private static <T> T withBar(String message, java.util.function.Function<StatusBar, T> probe) throws Exception {
+    private static <T> T withBar(String message, Function<StatusBar, T> probe) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             Settings settings = new Settings();
             EditorBuffer buffer = new EditorBuffer();

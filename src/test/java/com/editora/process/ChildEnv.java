@@ -1,6 +1,7 @@
 package com.editora.process;
 
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Test-only assertions about the environment a launcher hands its child. Shared by the per-launcher tests in
@@ -28,8 +29,8 @@ public final class ChildEnv {
      * on a machine (or CI lane) that exports {@code LC_ALL} itself.
      */
     public static boolean inheritsUserLocale(Map<String, String> env) {
-        return java.util.Objects.equals(System.getenv("LC_ALL"), env.get("LC_ALL"))
-                && java.util.Objects.equals(System.getenv("LANG"), env.get("LANG"))
+        return Objects.equals(System.getenv("LC_ALL"), env.get("LC_ALL"))
+                && Objects.equals(System.getenv("LANG"), env.get("LANG"))
                 && ProcessRunner.augmentedPath().equals(path(env));
     }
 }

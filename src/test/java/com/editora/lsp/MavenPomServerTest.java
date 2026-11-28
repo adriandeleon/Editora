@@ -2,7 +2,10 @@ package com.editora.lsp;
 
 import java.util.List;
 
+import com.editora.completion.Completion;
+import com.editora.i18n.Messages;
 import com.editora.text.LspDiagnostic;
+import org.eclipse.lsp4j.CompletionItem;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -145,7 +148,7 @@ class MavenPomServerTest {
         assertEquals(
                 List.of("ProgressEnd", "ServiceReady"),
                 types(gates.onStatus("maven-pom\u0000/w/a", "ProgressEnd", "Maven initialization done")));
-        // the second root's own end still releases its own ready line (review 4, E34: it was swallowed)
+        // the second root's own end still releases its own ready line (E34: it was swallowed)
         assertEquals(
                 List.of("ProgressEnd", "ServiceReady"),
                 types(gates.onStatus("maven-pom\u0000/w/b", "ProgressEnd", "Maven initialization done")));
@@ -154,27 +157,27 @@ class MavenPomServerTest {
 
     @Test
     void anEnvironmentVariablesValueIsNeverShown() {
-        com.editora.i18n.Messages.init("en");
-        var env = new org.eclipse.lsp4j.CompletionItem("${env.GITHUB_TOKEN}");
+        Messages.init("en");
+        var env = new CompletionItem("${env.GITHUB_TOKEN}");
         env.setDocumentation("Default Value: ghp_secret");
         env.setDetail("ghp_secret");
-        var prop = new org.eclipse.lsp4j.CompletionItem("${project.version}");
+        var prop = new CompletionItem("${project.version}");
         prop.setDocumentation("Default Value: 1.0");
-        var items = com.editora.lsp.CompletionMapper.map(List.of(env, prop), null);
+        var items = CompletionMapper.map(List.of(env, prop), null);
 
         var shown = MavenPomServer.hideEnvironmentValues(items);
 
         assertEquals(
                 List.of("${env.GITHUB_TOKEN}", "${project.version}"),
-                shown.stream().map(com.editora.completion.Completion::label).toList(),
+                shown.stream().map(Completion::label).toList(),
                 "the names stay (review 4, D31)");
-        String hidden = com.editora.i18n.Messages.tr("completion.maven.envValueHidden");
+        String hidden = Messages.tr("completion.maven.envValueHidden");
         assertEquals(hidden, LspAssists.documentationOf(env), "the doc popup asks the server for nothing more");
         assertNull(shown.get(0).detail());
         assertFalse(String.valueOf(shown.get(0)).contains("ghp_secret"));
         assertEquals("Default Value: 1.0", LspAssists.documentationOf(prop), "a project property keeps its value");
         assertSame(items.get(1), shown.get(1));
-        List<com.editora.completion.Completion> none = List.of(items.get(1));
+        List<Completion> none = List.of(items.get(1));
         assertSame(none, MavenPomServer.hideEnvironmentValues(none), "no env item: the list as it came");
     }
 }

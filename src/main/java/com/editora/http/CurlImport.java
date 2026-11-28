@@ -3,6 +3,7 @@ package com.editora.http;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -183,7 +184,7 @@ public final class CurlImport {
         String uploadFile; // -T / --upload-file
 
         final List<String> query = new ArrayList<>(); // --url-query pieces
-        final java.util.Set<String> removed = new java.util.HashSet<>(); // "-H 'Name:'": headers not to send
+        final Set<String> removed = new HashSet<>(); // "-H 'Name:'": headers not to send
     }
 
     /**

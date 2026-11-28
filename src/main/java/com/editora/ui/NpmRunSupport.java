@@ -1,15 +1,24 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.Os;
 import com.editora.build.BuildTool;
 import com.editora.build.NpmProject;
+import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRunner;
 import com.editora.run.MissingProgram;
+import com.editora.run.NodeRuntimes;
+import com.editora.run.NpmLaunch;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -28,8 +37,7 @@ final class NpmRunSupport {
      * TEST SEAM — how many npm runs have been planned: every npm launch is, before it starts (off the FX thread), so
      * a test that declined one checks no plan was made instead of waiting a fixed time for a launch to show.
      */
-    static final java.util.concurrent.atomic.AtomicInteger PREPARED_FOR_TEST =
-            new java.util.concurrent.atomic.AtomicInteger();
+    static final AtomicInteger PREPARED_FOR_TEST = new AtomicInteger();
 
     /**
      * Plans an npm / pnpm / yarn / bun run of {@code managerArgv} in {@code root} on the Node.js Run File would
@@ -41,34 +49,34 @@ final class NpmRunSupport {
             Path root,
             @Nullable Path projectRoot,
             String nodeSetting,
-            java.util.List<String> managerArgv,
-            Consumer<com.editora.run.NpmLaunch> onReady) {
+            List<String> managerArgv,
+            Consumer<NpmLaunch> onReady) {
         PREPARED_FOR_TEST.incrementAndGet();
-        if (!com.editora.process.ExecTargets.runsHere(root)) {
-            onReady.accept(com.editora.run.NpmLaunch.plan(managerArgv, null, null, false, false, p -> false));
+        if (!ExecTargets.runsHere(root)) {
+            onReady.accept(NpmLaunch.plan(managerArgv, null, null, false, false, p -> false));
             return;
         }
         String noColor = System.getenv("NO_COLOR");
         Thread.ofVirtual().name("npm-node").start(() -> {
-            com.editora.run.NpmLaunch launch = planLocal(root, projectRoot, nodeSetting, managerArgv, noColor);
+            NpmLaunch launch = planLocal(root, projectRoot, nodeSetting, managerArgv, noColor);
             Platform.runLater(() -> onReady.accept(launch));
         });
     }
 
     /** The blocking part of {@link #prepare}. Not on the FX thread. */
-    static com.editora.run.NpmLaunch planLocal(
+    static NpmLaunch planLocal(
             Path root,
             @Nullable Path projectRoot,
             String nodeSetting,
-            java.util.List<String> managerArgv,
+            List<String> managerArgv,
             @Nullable String noColor) {
-        com.editora.run.NodeRuntimes.NodeRuntime node =
-                com.editora.run.NodeRuntimes.resolveLocal(root.resolve("package.json"), projectRoot, "", nodeSetting);
-        return com.editora.run.NpmLaunch.plan(
+        NodeRuntimes.NodeRuntime node =
+                NodeRuntimes.resolveLocal(root.resolve("package.json"), projectRoot, "", nodeSetting);
+        return NpmLaunch.plan(
                 managerArgv,
                 node,
-                com.editora.process.ProcessRunner.augmentedPath(),
-                com.editora.Os.isWindows(),
+                ProcessRunner.augmentedPath(),
+                Os.isWindows(),
                 noColor != null && !noColor.isEmpty(),
                 Files::isRegularFile);
     }
@@ -91,7 +99,7 @@ final class NpmRunSupport {
      * Local folders only; the checks run off the FX thread.
      */
     static void whenDependenciesMissing(Path root, @Nullable Path projectRoot, Consumer<String> onMissing) {
-        if (root == null || root.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+        if (root == null || root.getFileSystem() != FileSystems.getDefault()) {
             return;
         }
         Thread.ofVirtual().name("npm-install-hint").start(() -> {
@@ -109,7 +117,7 @@ final class NpmRunSupport {
             if (!p.hasDependencies()) {
                 return false;
             }
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return false;
         }
         Path top = projectRoot == null ? null : projectRoot.toAbsolutePath().normalize();

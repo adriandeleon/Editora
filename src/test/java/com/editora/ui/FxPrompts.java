@@ -5,6 +5,7 @@ import java.util.List;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -69,18 +70,18 @@ final class FxPrompts {
     static String error(MainController controller) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             Node label = card(controller).lookup(".overlay-form-error");
-            return label instanceof javafx.scene.control.Label l && l.isVisible() ? l.getText() : null;
+            return label instanceof Label l && l.isVisible() ? l.getText() : null;
         });
     }
 
     /** The text of every label on the overlay, in order — what a confirmation asks. */
     static List<String> labels(MainController controller) throws Exception {
         return FxTestSupport.callOnFx(() -> card(controller).lookupAll(".label").stream()
-                .filter(n -> n instanceof javafx.scene.control.Label l
+                .filter(n -> n instanceof Label l
                         && l.getText() != null
                         && !l.getText().isEmpty()
                         && !(n.getParent() instanceof Button))
-                .map(n -> ((javafx.scene.control.Label) n).getText())
+                .map(n -> ((Label) n).getText())
                 .toList());
     }
 

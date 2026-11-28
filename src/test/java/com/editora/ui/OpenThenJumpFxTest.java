@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -88,10 +90,10 @@ class OpenThenJumpFxTest {
     @Test
     void mnemonicMarkIntoAClosedFileLandsOnTheLine() throws Exception {
         assertJumps(file -> {
-            Map<String, List<Bookmark>> seeded = new java.util.LinkedHashMap<>(config.getBookmarks());
+            Map<String, List<Bookmark>> seeded = new LinkedHashMap<>(config.getBookmarks());
             seeded.put(file.toString(), new ArrayList<>(List.of(new Bookmark(TARGET0, "", ""))));
             Map<String, List<Bookmark>> marked =
-                    new java.util.LinkedHashMap<>(BookmarkMnemonics.assign(seeded, file.toString(), TARGET0, "1"));
+                    new LinkedHashMap<>(BookmarkMnemonics.assign(seeded, file.toString(), TARGET0, "1"));
             config.getBookmarks().clear();
             config.getBookmarks().putAll(marked);
             registry.run("bookmarks.gotoMnemonic1");
@@ -327,7 +329,7 @@ class OpenThenJumpFxTest {
                     return b != null && workflows.loadingBuffers.isEmpty() && !b.isLoading();
                 },
                 "the load of " + file,
-                java.time.Duration.ofSeconds(15));
+                Duration.ofSeconds(15));
         assertNotNull(FxTestSupport.callOnFx(() -> bufferFor(file)));
         settle();
     }

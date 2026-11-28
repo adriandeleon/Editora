@@ -6,6 +6,8 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.application.Platform;
+
 import com.editora.github.GitHubService;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -39,7 +41,7 @@ class GitHubProbeAfterCloseFxTest {
         // The FX thread is held, so the probe's answer is queued behind the hold: the window closes with the
         // answer on its way, as it does when gh answers during the close.
         CountDownLatch release = new CountDownLatch(1);
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             try {
                 release.await(10, TimeUnit.SECONDS);
             } catch (InterruptedException e) {

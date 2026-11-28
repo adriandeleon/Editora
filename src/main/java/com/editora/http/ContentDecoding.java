@@ -1,5 +1,6 @@
 package com.editora.http;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PushbackInputStream;
@@ -9,6 +10,7 @@ import java.util.Locale;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
+import java.util.zip.ZipException;
 
 import org.jspecify.annotations.Nullable;
 
@@ -168,7 +170,7 @@ public final class ContentDecoding {
             public int read() throws IOException {
                 try {
                     return in.read();
-                } catch (java.util.zip.ZipException | java.io.EOFException e) {
+                } catch (ZipException | EOFException e) {
                     throw new DecodeException(coding, e);
                 }
             }
@@ -177,7 +179,7 @@ public final class ContentDecoding {
             public int read(byte[] b, int off, int len) throws IOException {
                 try {
                     return in.read(b, off, len);
-                } catch (java.util.zip.ZipException | java.io.EOFException e) {
+                } catch (ZipException | EOFException e) {
                     throw new DecodeException(coding, e);
                 }
             }

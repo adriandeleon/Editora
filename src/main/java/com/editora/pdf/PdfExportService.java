@@ -1,10 +1,22 @@
 package com.editora.pdf;
 
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 import javafx.scene.image.Image;
@@ -12,6 +24,9 @@ import javafx.scene.image.PixelFormat;
 
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
+import com.editora.editor.markdown.PreviewImageLoader;
+import com.editora.print.PrintService;
+import org.commonmark.node.Node;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.jspecify.annotations.Nullable;
@@ -23,8 +38,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class PdfExportService {
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(PdfExportService.class.getName());
+    private static final Logger LOG = Logger.getLogger(PdfExportService.class.getName());
 
     /**
      * Outcome of an export: {@code ok} plus an error {@code message} on failure. {@code unrendered} is the
@@ -73,10 +87,10 @@ public final class PdfExportService {
     private static final long PROGRESS_INTERVAL_MS = 500;
 
     /** Submitted exports that have not delivered a result yet, the running one first. */
-    private final java.util.Queue<Ticket> outstanding = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final Queue<Ticket> outstanding = new ConcurrentLinkedQueue<>();
 
     private volatile boolean shutdown;
-    private volatile java.util.function.IntConsumer progress = pages -> {};
+    private volatile IntConsumer progress = pages -> {};
 
     /** Whether {@code result} is that of an export stopped by {@link #cancelAll()} or {@link #shutdown()}. */
     public static boolean cancelled(Result result) {
@@ -93,9 +107,9 @@ public final class PdfExportService {
             return true;
         }
         for (Throwable t = failure; t != null; t = t.getCause()) {
-            if (t instanceof java.util.concurrent.CancellationException
-                    || t instanceof java.io.InterruptedIOException
-                    || t instanceof java.nio.channels.ClosedByInterruptException) {
+            if (t instanceof CancellationException
+                    || t instanceof InterruptedIOException
+                    || t instanceof ClosedByInterruptException) {
                 return true;
             }
         }
@@ -116,13 +130,13 @@ public final class PdfExportService {
 
     private void pageStarted(Ticket ticket) {
         if (ticket.cancelled || shutdown) {
-            throw new java.util.concurrent.CancellationException("export cancelled");
+            throw new CancellationException("export cancelled");
         }
         int pages = ++ticket.pages;
         long now = System.nanoTime() / 1_000_000;
         if (now - ticket.lastReported >= PROGRESS_INTERVAL_MS) {
             ticket.lastReported = now;
-            java.util.function.IntConsumer listener = progress;
+            IntConsumer listener = progress;
             Platform.runLater(() -> {
                 if (outstanding.peek() == ticket && !ticket.cancelled && !shutdown) { // still the running one
                     listener.accept(pages);
@@ -132,7 +146,7 @@ public final class PdfExportService {
     }
 
     /** Sets who hears, on the FX thread and at most twice a second, how many pages the running export has. */
-    public void onProgress(java.util.function.IntConsumer pagesStarted) {
+    public void onProgress(IntConsumer pagesStarted) {
         progress = pagesStarted == null ? pages -> {} : pagesStarted;
     }
 
@@ -252,7 +266,7 @@ public final class PdfExportService {
             } catch (Throwable e) {
                 // Throwable, not Exception: an Error (e.g. a jlink/resource NoClassDefFoundError) on this
                 // submit()'d task would otherwise be swallowed by the Future, hanging the "Exporting…" status.
-                LOG.log(java.util.logging.Level.SEVERE, "Code PDF export failed", e);
+                LOG.log(Level.SEVERE, "Code PDF export failed", e);
                 result = new Result(false, e.getMessage() == null ? e.toString() : e.getMessage());
             }
             Result r = result;
@@ -282,12 +296,12 @@ public final class PdfExportService {
             Result result;
             try {
                 StyleSpans<Collection<String>> spans =
-                        com.editora.print.PrintService.excerptSpans(text, start, end, highlight ? fileName : null);
+                        PrintService.excerptSpans(text, start, end, highlight ? fileName : null);
                 int unrendered = CodePdfWriter.write(
                         text.substring(start, end), spans, lineNumbers, firstLineNumber, tabSize, page, meta, out);
                 result = new Result(true, "", unrendered);
             } catch (Throwable e) {
-                LOG.log(java.util.logging.Level.SEVERE, "Code PDF export failed", e);
+                LOG.log(Level.SEVERE, "Code PDF export failed", e);
                 result = new Result(false, e.getMessage() == null ? e.toString() : e.getMessage());
             }
             Result r = result;
@@ -303,7 +317,7 @@ public final class PdfExportService {
             String markdown,
             Path baseDir,
             String pageSize,
-            java.util.List<String> mmdcCommand,
+            List<String> mmdcCommand,
             Path out,
             Consumer<Result> onResult) {
         exportMarkdown(markdown, baseDir, PdfPageSpec.of(pageSize), PdfDocMeta.NONE, mmdcCommand, out, onResult);
@@ -324,7 +338,7 @@ public final class PdfExportService {
                 MarkdownPdfWriter.Outcome o = MarkdownPdfWriter.write(markdown, baseDir, page, meta, mmdcCommand, out);
                 result = new Result(true, "", o.unrendered(), o.failedDiagrams());
             } catch (Throwable e) {
-                LOG.log(java.util.logging.Level.SEVERE, "Markdown PDF export failed", e);
+                LOG.log(Level.SEVERE, "Markdown PDF export failed", e);
                 result = new Result(false, e.getMessage() == null ? e.toString() : e.getMessage());
             }
             Result r = result;
@@ -336,21 +350,19 @@ public final class PdfExportService {
      * Exports an already-built CommonMark {@code document} through {@link MarkdownPdfWriter} — the CSV
      * export's table, whose cells are data and must not be parsed as Markdown. Runs off the FX thread.
      */
-    public void exportDocument(
-            org.commonmark.node.Node document, String pageSize, Path out, Consumer<Result> onResult) {
+    public void exportDocument(Node document, String pageSize, Path out, Consumer<Result> onResult) {
         exportDocument(document, PdfPageSpec.of(pageSize), PdfDocMeta.NONE, out, onResult);
     }
 
     /** As {@link #exportDocument(org.commonmark.node.Node, String, Path, Consumer)} with a page and metadata. */
-    public void exportDocument(
-            org.commonmark.node.Node document, PdfPageSpec page, PdfDocMeta meta, Path out, Consumer<Result> onResult) {
+    public void exportDocument(Node document, PdfPageSpec page, PdfDocMeta meta, Path out, Consumer<Result> onResult) {
         submit(onResult, () -> {
             Result result;
             try {
                 MarkdownPdfWriter.Outcome o = MarkdownPdfWriter.writeData(document, null, page, meta, null, out);
                 result = new Result(true, "", o.unrendered(), o.failedDiagrams());
             } catch (Throwable e) {
-                LOG.log(java.util.logging.Level.SEVERE, "Table PDF export failed", e);
+                LOG.log(Level.SEVERE, "Table PDF export failed", e);
                 result = new Result(false, e.getMessage() == null ? e.toString() : e.getMessage());
             }
             Result r = result;
@@ -364,15 +376,14 @@ public final class PdfExportService {
      * rows (see {@link ImagePdfWriter}). Used by the Markwhen / JSON-YAML-TOML / XML / summary preview PDF
      * export. Runs off the FX thread and decodes one image at a time.
      */
-    public void exportPageImages(
-            java.util.List<PageImage> images, String pageSize, Path out, Consumer<Result> onResult) {
+    public void exportPageImages(List<PageImage> images, String pageSize, Path out, Consumer<Result> onResult) {
         submit(onResult, () -> {
             Result result;
             try {
                 writePageImages(images, pageSize, out);
                 result = new Result(true, "");
             } catch (Throwable e) {
-                LOG.log(java.util.logging.Level.SEVERE, "Image PDF export failed", e);
+                LOG.log(Level.SEVERE, "Image PDF export failed", e);
                 result = new Result(false, e.getMessage() == null ? e.toString() : e.getMessage());
             }
             Result r = result;
@@ -380,10 +391,9 @@ public final class PdfExportService {
         });
     }
 
-    private static void writePageImages(java.util.List<PageImage> images, String pageSize, Path out)
-            throws java.io.IOException {
-        java.util.List<PageImage> usable = images == null
-                ? java.util.List.of()
+    private static void writePageImages(List<PageImage> images, String pageSize, Path out) throws IOException {
+        List<PageImage> usable = images == null
+                ? List.of()
                 : images.stream()
                         .filter(i -> i != null
                                 && i.source().pixelWidth() > 0
@@ -404,17 +414,15 @@ public final class PdfExportService {
         submit(onResult, () -> {
             Result result;
             try {
-                com.editora.editor.markdown.PreviewImageLoader.SvgPng r =
-                        com.editora.editor.markdown.PreviewImageLoader.svgToPng(
-                                svg, com.editora.editor.markdown.PreviewImageLoader.PRINT_RASTER_SCALE);
+                PreviewImageLoader.SvgPng r = PreviewImageLoader.svgToPng(svg, PreviewImageLoader.PRINT_RASTER_SCALE);
                 if (r == null) {
                     result = new Result(false, noImageMessage);
                 } else {
-                    writePageImages(java.util.List.of(PageImage.of(r.png(), r.pixelScale())), pageSize, out);
+                    writePageImages(List.of(PageImage.of(r.png(), r.pixelScale())), pageSize, out);
                     result = new Result(true, "");
                 }
             } catch (Throwable e) {
-                LOG.log(java.util.logging.Level.SEVERE, "SVG PDF export failed", e);
+                LOG.log(Level.SEVERE, "SVG PDF export failed", e);
                 result = new Result(false, e.getMessage() == null ? e.toString() : e.getMessage());
             }
             Result r = result;
@@ -427,13 +435,13 @@ public final class PdfExportService {
      * {@code pointsPerPixel}, off the FX thread. See {@link ImagePdfWriter#writePages}.
      */
     public void exportFxPages(
-            java.util.List<Image> pages,
+            List<Image> pages,
             double pointsPerPixel,
             String pageSize,
             boolean landscape,
             Path out,
             Consumer<Result> onResult) {
-        exportFxPages(pages, pointsPerPixel, pageSize, landscape, java.util.List.of(), out, onResult);
+        exportFxPages(pages, pointsPerPixel, pageSize, landscape, List.of(), out, onResult);
     }
 
     /**
@@ -442,19 +450,19 @@ public final class PdfExportService {
      * Path)}).
      */
     public void exportFxPages(
-            java.util.List<Image> pages,
+            List<Image> pages,
             double pointsPerPixel,
             String pageSize,
             boolean landscape,
-            java.util.List<java.util.List<ImagePdfWriter.TextBox>> texts,
+            List<List<ImagePdfWriter.TextBox>> texts,
             Path out,
             Consumer<Result> onResult) {
         submit(onResult, () -> {
             Result result;
             try {
-                java.util.List<java.awt.image.BufferedImage> converted = new java.util.ArrayList<>();
-                for (Image image : pages == null ? java.util.List.<Image>of() : pages) {
-                    java.awt.image.BufferedImage buffered = toBufferedImage(image);
+                List<BufferedImage> converted = new ArrayList<>();
+                for (Image image : pages == null ? List.<Image>of() : pages) {
+                    BufferedImage buffered = toBufferedImage(image);
                     if (buffered != null) {
                         converted.add(buffered);
                     }
@@ -465,7 +473,7 @@ public final class PdfExportService {
                 ImagePdfWriter.writePages(converted, pointsPerPixel, pageSize, landscape, texts, out);
                 result = new Result(true, "");
             } catch (Throwable e) {
-                LOG.log(java.util.logging.Level.SEVERE, "JavaFX image PDF export failed", e);
+                LOG.log(Level.SEVERE, "JavaFX image PDF export failed", e);
                 result = new Result(false, e.getMessage() == null ? e.toString() : e.getMessage());
             }
             Result delivered = result;
@@ -484,8 +492,7 @@ public final class PdfExportService {
         }
         int[] pixels = new int[Math.multiplyExact(width, height)];
         image.getPixelReader().getPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), pixels, 0, width);
-        java.awt.image.BufferedImage buffered =
-                new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        BufferedImage buffered = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         buffered.setRGB(0, 0, width, height, pixels, 0, width);
         return buffered;
     }

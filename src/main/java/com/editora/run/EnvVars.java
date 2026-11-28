@@ -1,8 +1,14 @@
 package com.editora.run;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
 
@@ -29,21 +35,20 @@ public final class EnvVars {
      *
      * @throws ProgramArgs.UnclosedQuoteException when a quote is never closed
      */
-    public static Map<String, String> resolve(
-            String text, java.util.function.Function<String, ? extends @Nullable String> inherited) {
+    public static Map<String, String> resolve(String text, Function<String, ? extends @Nullable String> inherited) {
         return resolve(text, inherited, null);
     }
 
     /** An {@code @file} entry names a file that cannot be read. */
     public static final class EnvFileException extends RuntimeException {
-        private final java.nio.file.Path file;
+        private final Path file;
 
-        public EnvFileException(java.nio.file.Path file, Throwable cause) {
+        public EnvFileException(Path file, Throwable cause) {
             super(file.toString(), cause);
             this.file = file;
         }
 
-        public java.nio.file.Path file() {
+        public Path file() {
             return file;
         }
     }
@@ -58,16 +63,14 @@ public final class EnvVars {
      * @throws EnvFileException when a named file cannot be read
      */
     public static Map<String, String> resolve(
-            String text,
-            java.util.function.Function<String, ? extends @Nullable String> inherited,
-            java.nio.file.@Nullable Path baseDir) {
+            String text, Function<String, ? extends @Nullable String> inherited, java.nio.file.@Nullable Path baseDir) {
         Map<String, String> out = new LinkedHashMap<>();
         if (text == null || text.isBlank()) {
             return out;
         }
         // Tokenize without expansion first (only to find the pairs), then expand each token on its own so a
         // later value sees an earlier one: FOO=a BAR=$FOO.
-        java.util.function.Function<String, @Nullable String> lookup =
+        Function<String, @Nullable String> lookup =
                 name -> out.containsKey(name) ? out.get(name) : inherited == null ? null : inherited.apply(name);
         for (String raw : splitPairs(text)) {
             List<String> one = ProgramArgs.parse(raw, lookup);
@@ -77,14 +80,14 @@ public final class EnvVars {
             String token = one.get(0);
             int eq = token.indexOf('=');
             if (eq < 0 && token.length() > 1 && token.charAt(0) == '@') {
-                java.nio.file.Path file = java.nio.file.Path.of(token.substring(1));
+                Path file = Path.of(token.substring(1));
                 if (!file.isAbsolute() && baseDir != null) {
                     file = baseDir.resolve(file);
                 }
                 String content;
                 try {
-                    content = java.nio.file.Files.readString(file);
-                } catch (java.io.IOException | java.io.UncheckedIOException e) {
+                    content = Files.readString(file);
+                } catch (IOException | UncheckedIOException e) {
                     throw new EnvFileException(file, e);
                 }
                 out.putAll(parseDotEnv(content, lookup));
@@ -106,9 +109,9 @@ public final class EnvVars {
      * variable set earlier in the file, else to {@code inherited}'s, else to nothing.
      */
     public static Map<String, String> parseDotEnv(
-            String content, java.util.function.Function<String, ? extends @Nullable String> inherited) {
+            String content, Function<String, ? extends @Nullable String> inherited) {
         Map<String, String> out = new LinkedHashMap<>();
-        java.util.function.Function<String, @Nullable String> lookup =
+        Function<String, @Nullable String> lookup =
                 name -> out.containsKey(name) ? out.get(name) : inherited == null ? null : inherited.apply(name);
         for (String raw : content.split("\\R")) {
             String line = raw.strip();
@@ -162,7 +165,7 @@ public final class EnvVars {
     }
 
     /** {@code $NAME} and {@code ${NAME}} in {@code text} replaced by {@code lookup}'s value ("" when unset). */
-    private static String expand(String text, java.util.function.Function<String, @Nullable String> lookup) {
+    private static String expand(String text, Function<String, @Nullable String> lookup) {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
@@ -204,7 +207,7 @@ public final class EnvVars {
 
     /** {@code text} cut at unquoted, unescaped whitespace, each piece keeping its quotes and escapes. */
     private static List<String> splitPairs(String text) {
-        List<String> pieces = new java.util.ArrayList<>();
+        List<String> pieces = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
         char quote = 0;
         for (int i = 0; i < text.length(); i++) {

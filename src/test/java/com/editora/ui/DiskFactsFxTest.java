@@ -7,8 +7,13 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+
+import javafx.application.Platform;
 
 import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -44,14 +49,14 @@ class DiskFactsFxTest {
 
     private void listen() {
         BlockingSites.listenForTest((site, thread) -> {
-            if (javafx.application.Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread()) {
                 onFx.add(site);
             }
         });
     }
 
-    private static void waitFor(java.util.function.BooleanSupplier condition) throws Exception {
-        com.editora.testkit.Await.holdsWithin(condition, Duration.ofSeconds(5));
+    private static void waitFor(BooleanSupplier condition) throws Exception {
+        Await.holdsWithin(condition, Duration.ofSeconds(5));
         FxTestSupport.drainFx();
         assertTrue(condition.getAsBoolean(), "timed out");
     }
@@ -127,7 +132,7 @@ class DiskFactsFxTest {
 
     @Test
     void aLookRunInPlaceAnswersAtOnceWithoutCallingBack() throws Exception {
-        com.editora.perf.OffFx.runnerForTest((name, task) -> task.run());
+        OffFx.runnerForTest((name, task) -> task.run());
         try {
             AtomicInteger learned = new AtomicInteger();
             DiskFacts<Path, Boolean> facts =
@@ -136,7 +141,7 @@ class DiskFactsFxTest {
             assertEquals(Boolean.TRUE, FxTestSupport.callOnFx(() -> facts.get(dir)));
             assertEquals(0, learned.get(), "the asker has the answer already");
         } finally {
-            com.editora.perf.OffFx.runnerForTest(null);
+            OffFx.runnerForTest(null);
         }
     }
 }

@@ -3,7 +3,10 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -117,14 +120,14 @@ class SessionRestoreDeferredViewFxTest {
                 dir.resolve("workspace-state.json"),
                 "{\"schemaVersion\":1,\"openFiles\":[{\"path\":\"" + FxTestSupport.json(first) + "\"},{\"path\":\""
                         + FxTestSupport.json(active) + "\"}],\"activeFile\":\"" + FxTestSupport.json(active) + "\"}");
-        List<List<Tab>> mruAtBuild = new java.util.ArrayList<>();
+        List<List<Tab>> mruAtBuild = new ArrayList<>();
         FxWindowFixture fx = FxWindowFixture.create(
                 dir,
                 false,
                 false,
                 false,
                 List.of(),
-                c -> mruAtBuild.add(List.copyOf(FxTestSupport.<java.util.List<Tab>>field(c.tabListeners, "mru"))));
+                c -> mruAtBuild.add(List.copyOf(FxTestSupport.<List<Tab>>field(c.tabListeners, "mru"))));
         try {
             Tab activeTab = FxTestSupport.callOnFx(() -> tabOf(fx.controller, active));
             // The most-recently-used list is written by the fan-out, once per tab it ran for.
@@ -191,12 +194,12 @@ class SessionRestoreDeferredViewFxTest {
     }
 
     /** Polls {@code condition} on the FX thread until it holds, or ~5 s elapse. */
-    private static boolean waitUntil(java.util.function.BooleanSupplier condition) throws Exception {
+    private static boolean waitUntil(BooleanSupplier condition) throws Exception {
         return Await.holdsWithin(() -> onFx(condition::getAsBoolean), Duration.ofSeconds(5));
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

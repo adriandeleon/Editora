@@ -2,10 +2,14 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assumptions;
@@ -78,7 +82,7 @@ class JdtlsLombokProbeTest {
                 JavaServerEnvironment::isJdtlsLauncher);
         System.out.println("PROBE lombok command = " + command);
         var diagnostics = new CopyOnWriteArrayList<PublishDiagnosticsParams>();
-        var imported = new java.util.concurrent.CountDownLatch(1);
+        var imported = new CountDownLatch(1);
         var s = new LanguageServerSession(
                 new LspServerRegistry.ServerSpec("java", command, List.of("pom.xml")),
                 project,
@@ -91,23 +95,22 @@ class JdtlsLombokProbeTest {
                 ServerInitOptions.javaInitOptions(List.of()));
         try {
             assertTrue(s.start());
-            com.editora.testkit.Await.holdsWithin(() -> s.isInitialized(), java.time.Duration.ofSeconds(90));
+            Await.holdsWithin(() -> s.isInitialized(), Duration.ofSeconds(90));
             assertTrue(s.isInitialized(), "real handshake");
             assertTrue(imported.await(120, TimeUnit.SECONDS), "the project imported");
             String use = src.resolve("Use.java").toUri().toString();
             s.didOpen(src.resolve("Point.java").toUri().toString(), "java", POINT);
             s.didOpen(use, "java", USE);
-            java.util.function.LongSupplier useReports = () -> diagnostics.stream()
+            LongSupplier useReports = () -> diagnostics.stream()
                     .filter(p -> p.getUri().endsWith("Use.java"))
                     .count();
-            com.editora.testkit.Await.holdsWithin(() -> useReports.getAsLong() > 0, java.time.Duration.ofSeconds(30));
+            Await.holdsWithin(() -> useReports.getAsLong() > 0, Duration.ofSeconds(30));
             // A reconcile may follow the first publish: the same text sent again is answered by a publish made
             // after it, which no earlier reconcile can overtake.
             long reports = useReports.getAsLong();
             if (reports > 0) {
                 s.didChange(use, USE);
-                com.editora.testkit.Await.holdsWithin(
-                        () -> useReports.getAsLong() > reports, java.time.Duration.ofSeconds(30));
+                Await.holdsWithin(() -> useReports.getAsLong() > reports, Duration.ofSeconds(30));
             }
             PublishDiagnosticsParams latest = null;
             for (var p : diagnostics) {

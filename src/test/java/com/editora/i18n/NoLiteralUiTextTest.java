@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -140,7 +141,7 @@ class NoLiteralUiTextTest {
      * {@link #NOT_SHOWN}, at any depth: the key in {@code tr(on ? "a.key" : "b.key")} is not shown.
      */
     private static List<Literal> shownLiterals(String code, int from) {
-        List<Literal> found = new java.util.ArrayList<>();
+        List<Literal> found = new ArrayList<>();
         Deque<String> calls = new ArrayDeque<>();
         int depth = 1;
         int i = from;

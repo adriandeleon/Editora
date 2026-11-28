@@ -1,6 +1,7 @@
 package com.editora.mcp;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -14,11 +15,21 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.Consumer;
 
+import com.editora.config.ConfigManager;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -68,7 +79,7 @@ public final class McpStdio {
 
         /** A whole JSON answer (or none, for an empty {@code body}). */
         static Reply json(int status, byte[] body) {
-            return new Reply(status, "application/json", new java.io.ByteArrayInputStream(body));
+            return new Reply(status, "application/json", new ByteArrayInputStream(body));
         }
 
         boolean eventStream() {
@@ -79,12 +90,11 @@ public final class McpStdio {
     /** Talks to the editor. A seam for tests; {@link #httpTransport} in use. */
     interface Transport {
         /** One JSON-RPC message, with the protocol headers it needs. */
-        Reply post(Endpoint endpoint, byte[] body, java.util.Map<String, String> headers)
+        Reply post(Endpoint endpoint, byte[] body, Map<String, String> headers)
                 throws IOException, InterruptedException;
 
         /** A legacy client's GET event stream. */
-        default Reply get(Endpoint endpoint, java.util.Map<String, String> headers)
-                throws IOException, InterruptedException {
+        default Reply get(Endpoint endpoint, Map<String, String> headers) throws IOException, InterruptedException {
             throw new IOException("no event stream");
         }
     }
@@ -113,7 +123,7 @@ public final class McpStdio {
         void cancel() {
             cancelled = true;
             closeQuietly(stream);
-            java.util.concurrent.locks.LockSupport.unpark(thread);
+            LockSupport.unpark(thread);
         }
     }
 
@@ -131,14 +141,14 @@ public final class McpStdio {
     /** The revision a legacy {@code initialize} agreed on, sent as {@code MCP-Protocol-Version} from then on. */
     private volatile @Nullable String legacyVersion;
     /** The open modern subscriptions, by request id (as JSON text). */
-    private final java.util.Map<String, Listen> listens = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Listen> listens = new ConcurrentHashMap<>();
     /** What a legacy client subscribed to, repeated to an editor that comes back. */
-    private final java.util.Set<String> legacySubscriptions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> legacySubscriptions = ConcurrentHashMap.newKeySet();
     /** The legacy GET stream's thread, once started, and the stream it reads. */
     private @Nullable Thread legacyThread;
 
     private volatile @Nullable InputStream legacyStream;
-    private final java.util.concurrent.atomic.AtomicLong relayIds = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong relayIds = new AtomicLong();
 
     McpStdio(Path configDir, Transport transport, PrintStream err) {
         this.configDir = configDir;
@@ -160,7 +170,7 @@ public final class McpStdio {
             System.err.println(usage());
             return OK;
         }
-        Path dir = com.editora.config.ConfigManager.configDirFor(o.configDir(), o.dev());
+        Path dir = ConfigManager.configDirFor(o.configDir(), o.dev());
         new McpStdio(dir, httpTransport(), System.err).run(System.in, System.out);
         return OK;
     }
@@ -218,7 +228,7 @@ public final class McpStdio {
 
     /** Reads messages from {@code in} until it ends, answering on {@code out}; in-flight calls are finished first. */
     void run(InputStream in, OutputStream out) {
-        java.util.function.Consumer<ObjectNode> emit = answer -> write(out, answer);
+        Consumer<ObjectNode> emit = answer -> write(out, answer);
         ExecutorService calls = Executors.newVirtualThreadPerTaskExecutor();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
@@ -252,20 +262,20 @@ public final class McpStdio {
         closeQuietly(legacyStream);
         Thread t = legacyThread;
         if (t != null) {
-            java.util.concurrent.locks.LockSupport.unpark(t);
+            LockSupport.unpark(t);
         }
     }
 
     /** The answer to one line, or {@code null} when it needs none (a notification). For tests. */
     @Nullable
     ObjectNode handle(String line) {
-        java.util.List<ObjectNode> answers = new java.util.ArrayList<>();
+        List<ObjectNode> answers = new ArrayList<>();
         handle(line, answers::add);
         return answers.isEmpty() ? null : answers.get(answers.size() - 1);
     }
 
     /** Handles one line, sending what it answers to {@code emit} (several messages for an event stream). */
-    void handle(String line, java.util.function.Consumer<ObjectNode> emit) {
+    void handle(String line, Consumer<ObjectNode> emit) {
         JsonNode msg;
         try {
             msg = mapper.readTree(line);
@@ -302,7 +312,7 @@ public final class McpStdio {
             legacySubscriptions.remove(params.path("uri").asText());
         }
         byte[] body = line.getBytes(StandardCharsets.UTF_8);
-        java.util.Map<String, String> headers = headers(method, params, modern);
+        Map<String, String> headers = headers(method, params, modern);
         Unavailable why = Unavailable.NOT_RUNNING;
         for (int attempt = 0; attempt < 2; attempt++) {
             Endpoint endpoint = readEndpoint(configDir, mapper);
@@ -352,8 +362,8 @@ public final class McpStdio {
     }
 
     /** The protocol headers a message needs: the modern revision's, or the legacy one agreed on. */
-    java.util.Map<String, String> headers(String method, @Nullable JsonNode params, @Nullable String modern) {
-        java.util.Map<String, String> h = new java.util.LinkedHashMap<>();
+    Map<String, String> headers(String method, @Nullable JsonNode params, @Nullable String modern) {
+        Map<String, String> h = new LinkedHashMap<>();
         if (modern != null) {
             h.put("MCP-Protocol-Version", modern);
             h.put("Mcp-Method", headerValue(method));
@@ -375,12 +385,11 @@ public final class McpStdio {
                 && value.charAt(value.length() - 1) != ' ';
         return plain
                 ? value
-                : "=?base64?" + java.util.Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8))
-                        + "?=";
+                : "=?base64?" + Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8)) + "?=";
     }
 
     /** Writes the editor's answer: one JSON message, or each message of an event stream as it comes. */
-    private void relayAnswer(Reply reply, @Nullable JsonNode id, java.util.function.Consumer<ObjectNode> emit) {
+    private void relayAnswer(Reply reply, @Nullable JsonNode id, Consumer<ObjectNode> emit) {
         if (reply.eventStream()) {
             pumpEvents(reply.body(), emit::accept);
             return;
@@ -410,7 +419,7 @@ public final class McpStdio {
     }
 
     /** Reads an event stream until it ends, handing each event's JSON message to {@code each}. */
-    private void pumpEvents(InputStream in, java.util.function.Consumer<ObjectNode> each) {
+    private void pumpEvents(InputStream in, Consumer<ObjectNode> each) {
         try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             StringBuilder data = new StringBuilder();
             String line;
@@ -444,12 +453,11 @@ public final class McpStdio {
      * this relay's own acknowledgement while it doesn't, and when the editor comes back (a new stream, perhaps a
      * new port), notice that what was watched may have changed. Blocks the calling (virtual) thread.
      */
-    private void listen(
-            JsonNode id, JsonNode msg, McpProtocol.Filters filters, java.util.function.Consumer<ObjectNode> emit) {
+    private void listen(JsonNode id, JsonNode msg, McpProtocol.Filters filters, Consumer<ObjectNode> emit) {
         Listen l = new Listen(id, filters);
         listens.put(id.toString(), l);
         byte[] body = msg.toString().getBytes(StandardCharsets.UTF_8);
-        java.util.Map<String, String> headers = headers("subscriptions/listen", msg.get("params"), McpProtocol.MODERN);
+        Map<String, String> headers = headers("subscriptions/listen", msg.get("params"), McpProtocol.MODERN);
         boolean[] acked = {false};
         try {
             while (!l.cancelled && !closed) {
@@ -501,7 +509,7 @@ public final class McpStdio {
                     }
                 }
                 if (!l.cancelled && !closed) {
-                    java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(reconnectMillis));
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(reconnectMillis));
                 }
             }
         } finally {
@@ -510,7 +518,7 @@ public final class McpStdio {
     }
 
     /** After the editor was away: the lists and every watched resource may have changed. */
-    private void changedSince(Listen l, java.util.function.Consumer<ObjectNode> emit) {
+    private void changedSince(Listen l, Consumer<ObjectNode> emit) {
         if (l.filters.toolsListChanged()) {
             emit.accept(McpProtocol.notification(mapper, "notifications/tools/list_changed", null, l.id));
         }
@@ -528,7 +536,7 @@ public final class McpStdio {
      * client goes, and opened again when the editor comes back — with the client's subscriptions repeated, since the
      * new server has none of them, and notice that the list and the subscribed resources may have changed.
      */
-    private synchronized void startLegacyStream(java.util.function.Consumer<ObjectNode> emit) {
+    private synchronized void startLegacyStream(Consumer<ObjectNode> emit) {
         if (legacyThread != null || closed) {
             return;
         }
@@ -538,7 +546,7 @@ public final class McpStdio {
                 Endpoint endpoint = readEndpoint(configDir, mapper);
                 Reply reply = null;
                 if (endpoint != null) {
-                    java.util.Map<String, String> h = new java.util.LinkedHashMap<>();
+                    Map<String, String> h = new LinkedHashMap<>();
                     String v = legacyVersion;
                     if (v != null) {
                         h.put("MCP-Protocol-Version", v);
@@ -572,7 +580,7 @@ public final class McpStdio {
                 }
                 away = true;
                 if (!closed) {
-                    java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(reconnectMillis));
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(reconnectMillis));
                 }
             }
         });
@@ -754,7 +762,7 @@ public final class McpStdio {
                 .build();
         return new Transport() {
             @Override
-            public Reply post(Endpoint endpoint, byte[] body, java.util.Map<String, String> headers)
+            public Reply post(Endpoint endpoint, byte[] body, Map<String, String> headers)
                     throws IOException, InterruptedException {
                 HttpRequest.Builder b = HttpRequest.newBuilder(endpoint.url())
                         .timeout(REQUEST_TIMEOUT)
@@ -767,8 +775,7 @@ public final class McpStdio {
             }
 
             @Override
-            public Reply get(Endpoint endpoint, java.util.Map<String, String> headers)
-                    throws IOException, InterruptedException {
+            public Reply get(Endpoint endpoint, Map<String, String> headers) throws IOException, InterruptedException {
                 HttpRequest.Builder b = HttpRequest.newBuilder(endpoint.url())
                         .header("Accept", "text/event-stream")
                         .header("Authorization", "Bearer " + endpoint.token())

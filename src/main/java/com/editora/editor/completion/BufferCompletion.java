@@ -1,23 +1,52 @@
 package com.editora.editor.completion;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.event.EventHandler;
+import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.AnchorPane;
 import javafx.scene.text.Font;
+import javafx.util.Duration;
 
 import com.editora.completion.Completion;
 import com.editora.completion.CompletionEngine;
+import com.editora.completion.CompletionIconKind;
 import com.editora.completion.CompletionProvider;
 import com.editora.completion.CompletionResult;
 import com.editora.completion.CompletionSession;
 import com.editora.completion.CompletionSource;
 import com.editora.completion.CompletionTrace;
+import com.editora.completion.DictionaryWords;
+import com.editora.completion.JavaCompletionInsertion;
+import com.editora.completion.ShellBufferNames;
+import com.editora.editops.Abbrev;
+import com.editora.editops.HtmlCaretRegion;
+import com.editora.editor.DocumentText;
 import com.editora.editor.EditorBuffer.AiCompletionProvider;
 import com.editora.editor.http.HttpCompletions;
 import com.editora.editor.lsp.CodeAction;
@@ -25,8 +54,18 @@ import com.editora.editor.lsp.CodeActionPopup;
 import com.editora.editor.lsp.LspEditShift;
 import com.editora.editor.markdown.MarkdownCompletions;
 import com.editora.editor.markdown.MarkdownRenderer;
+import com.editora.http.HttpVariableIndex;
+import com.editora.i18n.Messages;
+import com.editora.markdown.MarkdownCompletionContext;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.snippet.ParsedSnippet;
 import com.editora.snippet.Snippet;
+import com.editora.snippet.SnippetSession;
+import com.editora.snippet.TabExpansion;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.PlainTextChange;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /** Owns a buffer's completion, code-action and documentation popups and ghost-text state. */
@@ -49,9 +88,9 @@ public final class BufferCompletion {
 
         boolean lspActive();
 
-        java.util.Set<Character> lspTriggerChars();
+        Set<Character> lspTriggerChars();
 
-        java.util.Set<Character> lspSignatureTriggerChars();
+        Set<Character> lspSignatureTriggerChars();
 
         java.util.function.@Nullable Consumer<Character> signatureHelpRequester();
 
@@ -104,7 +143,7 @@ public final class BufferCompletion {
          * one of the list-only ones ({@code date}, {@code time}). Without it, any snippet a completion may
          * offer for the text as typed.
          */
-        default com.editora.snippet.TabExpansion.@Nullable Match snippetTrigger(CodeArea a, boolean tabOnly) {
+        default TabExpansion.@Nullable Match snippetTrigger(CodeArea a, boolean tabOnly) {
             return null;
         }
 
@@ -112,7 +151,7 @@ public final class BufferCompletion {
          * The abbreviation ending at the caret that abbrev-mode would expand on the next word terminator, in
          * document offsets, or null (abbrev-mode off, nothing matches, or the buffer may not expand here).
          */
-        default com.editora.editops.Abbrev.@Nullable Edit abbrevAtCaret(CodeArea a) {
+        default Abbrev.@Nullable Edit abbrevAtCaret(CodeArea a) {
             return null;
         }
 
@@ -124,7 +163,7 @@ public final class BufferCompletion {
     /** Resolves completions for the typed prefix; injected by the controller (default: none). */
     private CompletionProvider completionProvider = (s, d, p, sp, prose) -> List.of();
     /** What {@code {{} completion offers in a {@code .http} buffer; null: only the dynamic built-ins. */
-    private java.util.function.@Nullable Supplier<com.editora.http.HttpVariableIndex.Context> httpVariables;
+    private java.util.function.@Nullable Supplier<HttpVariableIndex.Context> httpVariables;
 
     private final Host host;
 
@@ -169,8 +208,8 @@ public final class BufferCompletion {
      * binding keeps running its command — the lists used to mark the whole area {@code editora.ownsKeys},
      * which took all caret and editing chords off the keymap and left them to the text area's built-ins.
      */
-    static final java.util.Map<String, String> LIST_CHORDS =
-            java.util.Map.of("C-n", "nav.lineDown", "C-p", "nav.lineUp", "C-g", "edit.cancel", "escape", "edit.cancel");
+    static final Map<String, String> LIST_CHORDS =
+            Map.of("C-n", "nav.lineDown", "C-p", "nav.lineUp", "C-g", "edit.cancel", "escape", "edit.cancel");
 
     private static final String OWNED_CHORDS =
             "editora.ownsChords"; // KeyDispatcher.OWNED_CHORDS (no editor -> command import)
@@ -204,7 +243,7 @@ public final class BufferCompletion {
     @Nullable
     CompletionDocPopup docPopup;
 
-    java.util.function.@Nullable BiConsumer<Object, java.util.function.Consumer<String>> completionDocResolver;
+    java.util.function.@Nullable BiConsumer<Object, Consumer<String>> completionDocResolver;
 
     boolean completionDocEnabled = true;
 
@@ -225,7 +264,7 @@ public final class BufferCompletion {
     /**
      * The version and caret of an accept whose item asked for the list again ({@code triggerSuggest}: a CSS property's
      * values, a folder's files). The accept's own automatic passes at that version (the queued one and the 90 ms
-     * settled-edit one) leave that second list, or its request in flight, alone; they hid it (HTML review B101).
+     * settled-edit one) leave that second list, or its request in flight, alone; they hid it.
      */
     long twoStepVersion = -1;
 
@@ -262,7 +301,7 @@ public final class BufferCompletion {
     Snippet ghostSnippet;
 
     /** The abbreviation the ghost previews (Tab expands it), or null for any other ghost. */
-    com.editora.editops.Abbrev.@Nullable Edit ghostAbbrev;
+    Abbrev.@Nullable Edit ghostAbbrev;
 
     /** The two document offsets currently carrying the {@code brace-match} style, or null. */
     int @Nullable [] braceMatch;
@@ -322,8 +361,7 @@ public final class BufferCompletion {
     }
 
     /** Injects the {@code .http} variable context for {@code {{} completion (see {@link HttpCompletions}). */
-    public void setHttpVariables(
-            java.util.function.@Nullable Supplier<com.editora.http.HttpVariableIndex.Context> context) {
+    public void setHttpVariables(java.util.function.@Nullable Supplier<HttpVariableIndex.Context> context) {
         this.httpVariables = context;
     }
 
@@ -383,8 +421,7 @@ public final class BufferCompletion {
     }
 
     /** Injects the lazy doc resolver (opaque token → markdown), set by the controller (LSP-backed). */
-    public void setCompletionDocResolver(
-            java.util.function.BiConsumer<Object, java.util.function.Consumer<String>> resolver) {
+    public void setCompletionDocResolver(BiConsumer<Object, Consumer<String>> resolver) {
         this.completionDocResolver = resolver;
     }
 
@@ -430,7 +467,7 @@ public final class BufferCompletion {
             return;
         }
         if (docDebounce == null) {
-            docDebounce = new javafx.animation.PauseTransition(javafx.util.Duration.millis(180));
+            docDebounce = new PauseTransition(Duration.millis(180));
         }
         docDebounce.stop();
         long gen = docGen;
@@ -458,7 +495,7 @@ public final class BufferCompletion {
         // The declaration (signature/type) header is shown for every item; the rendered documentation is
         // added only when the server provides any. Nothing to show ⇒ hide (e.g. a plain word/snippet).
         String signature = c.detail() == null ? "" : c.detail().strip();
-        javafx.scene.Node rendered = renderDoc(doc);
+        Node rendered = renderDoc(doc);
         if (signature.isBlank() && rendered == null) {
             hideDocPopup();
             return;
@@ -477,14 +514,14 @@ public final class BufferCompletion {
     /** Opens a link clicked in a completion's documentation: the window's own link opener. */
     private java.util.function.@Nullable Consumer<String> linkOpener;
 
-    public void setLinkOpener(java.util.function.Consumer<String> opener) {
+    public void setLinkOpener(Consumer<String> opener) {
         this.linkOpener = opener;
     }
 
     /**
      * A completion's documentation as nodes, or null when there is none (or it cannot be rendered). Its links
      * are live — a click on one hands the destination to the window's link opener, which treats it as it would
-     * a link in the document — but never focusable: Enter and Tab accept the item (HTML review B1). Its images
+     * a link in the document — but never focusable: Enter and Tab accept the item. Its images
      * are still limited to {@code data:} ones: the text comes from a language server, not from the user.
      */
     javafx.scene.@Nullable Node renderDoc(String doc) {
@@ -492,7 +529,7 @@ public final class BufferCompletion {
             return null;
         }
         // Plain text first, its rendering when the parse made off the FX thread lands (PERF-01, Pauta 6.2.0).
-        java.util.function.Consumer<String> open = linkOpener;
+        Consumer<String> open = linkOpener;
         return MarkdownRenderer.renderedLater(
                 doc.strip(), ast -> MarkdownRenderer.renderPopup(ast, open == null ? null : open::accept));
     }
@@ -538,7 +575,7 @@ public final class BufferCompletion {
      */
     static Bounds caretAnchorBounds(CodeArea a) {
         int caret = a.getCaretPosition();
-        var pos = a.offsetToPosition(caret, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
+        var pos = a.offsetToPosition(caret, TwoDimensional.Bias.Forward);
         int len = a.getParagraphLength(pos.getMajor());
         Bounds measured = null;
         if (pos.getMinor() < len) {
@@ -548,7 +585,7 @@ public final class BufferCompletion {
             // the same x the caret sits at.
             Bounds last = a.getCharacterBoundsOnScreen(caret - 1, caret).orElse(null);
             if (last != null) {
-                measured = new javafx.geometry.BoundingBox(last.getMaxX(), last.getMinY(), 0, last.getHeight());
+                measured = new BoundingBox(last.getMaxX(), last.getMinY(), 0, last.getHeight());
             }
         }
         if (measured != null) {
@@ -558,7 +595,7 @@ public final class BufferCompletion {
         return rendered != null ? rendered : a.localToScreen(a.getBoundsInLocal());
     }
 
-    public void showCodeActions(List<CodeAction> actions, java.util.function.Consumer<CodeAction> onAccept) {
+    public void showCodeActions(List<CodeAction> actions, Consumer<CodeAction> onAccept) {
         CodeArea a = host.getFocusedArea();
         if (a == null || actions == null || actions.isEmpty()) {
             return;
@@ -588,8 +625,8 @@ public final class BufferCompletion {
         // the editor (a tab switch, another window), scrolling its line away, or a press in the text. Left
         // up, it floated over another file and its Enter binding applied a fix for a line no longer in view.
         a.focusedProperty().addListener(codeActionDismissOnBlur);
-        a.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, codeActionDismissOnScroll);
-        a.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, codeActionDismissOnPress);
+        a.addEventFilter(ScrollEvent.SCROLL, codeActionDismissOnScroll);
+        a.addEventFilter(MouseEvent.MOUSE_PRESSED, codeActionDismissOnPress);
         codeActionPopup.show(a.getScene().getWindow(), caretScreen, actions);
     }
 
@@ -601,7 +638,7 @@ public final class BufferCompletion {
         releaseCodeActionKeys();
     }
 
-    private final javafx.beans.value.ChangeListener<Boolean> codeActionDismissOnBlur = (o, was, focused) -> {
+    private final ChangeListener<Boolean> codeActionDismissOnBlur = (o, was, focused) -> {
         // Only when focus moved to another node (a tab switch, a panel). When the whole window merely goes
         // inactive the editor is still the scene's focus owner and the list is still about its caret.
         CodeArea a = codeActionArea;
@@ -611,17 +648,15 @@ public final class BufferCompletion {
     };
     // The user's own scroll gesture. Not the scroll *estimate*: that also moves while the viewport lays out
     // after a navigation, which closed a list that had only just been opened.
-    private final javafx.event.EventHandler<javafx.scene.input.ScrollEvent> codeActionDismissOnScroll =
-            e -> hideCodeActions();
-    private final javafx.event.EventHandler<javafx.scene.input.MouseEvent> codeActionDismissOnPress =
-            e -> hideCodeActions();
+    private final EventHandler<ScrollEvent> codeActionDismissOnScroll = e -> hideCodeActions();
+    private final EventHandler<MouseEvent> codeActionDismissOnPress = e -> hideCodeActions();
 
     /** Hands the list's chords back and detaches its dismiss listeners. Idempotent: both hide paths run it. */
     void releaseCodeActionKeys() {
         if (codeActionArea != null) {
             codeActionArea.focusedProperty().removeListener(codeActionDismissOnBlur);
-            codeActionArea.removeEventFilter(javafx.scene.input.ScrollEvent.SCROLL, codeActionDismissOnScroll);
-            codeActionArea.removeEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, codeActionDismissOnPress);
+            codeActionArea.removeEventFilter(ScrollEvent.SCROLL, codeActionDismissOnScroll);
+            codeActionArea.removeEventFilter(MouseEvent.MOUSE_PRESSED, codeActionDismissOnPress);
             codeActionArea.getProperties().remove(OWNED_CHORDS);
             codeActionArea = null;
         }
@@ -764,7 +799,7 @@ public final class BufferCompletion {
                     }
                     default -> {
                         // A printable key filters the list (its KEY_TYPED is taken below), as IntelliJ's speed
-                        // search does; typing used to dismiss it and edit the code (Java review E6). Anything else
+                        // search does; typing used to dismiss it and edit the code. Anything else
                         // dismisses: the list is about the caret's current position, and a keystroke that moves
                         // or edits invalidates it. A modifier on its own does neither — and Control goes down
                         // before the N/P/G of the chords above, so it must not close.
@@ -896,11 +931,11 @@ public final class BufferCompletion {
             dismissCompletionIfPrefixEmpty(a); // close at once when Backspace deletes the whole typed word
         });
         a.estimatedScrollYProperty().addListener((o, ov, nv) -> hideGhost());
-        a.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, event -> hideCompletion());
+        a.addEventFilter(ScrollEvent.SCROLL, event -> hideCompletion());
     }
 
     /** See {@code installCompletionTrigger}: fires the signature-help requester on a typed trigger char. */
-    void maybeTriggerSignatureHelp(CodeArea a, java.util.List<org.fxmisc.richtext.model.PlainTextChange> changes) {
+    void maybeTriggerSignatureHelp(CodeArea a, List<PlainTextChange> changes) {
         if (host.signatureHelpRequester() == null
                 || !host.lspActive()
                 || host.lspSignatureTriggerChars().isEmpty()) {
@@ -909,7 +944,7 @@ public final class BufferCompletion {
         if (!a.isFocused() || changes.size() != 1) {
             return;
         }
-        org.fxmisc.richtext.model.PlainTextChange c = changes.get(0);
+        PlainTextChange c = changes.get(0);
         if (signatureTriggerTyped(c.getInserted(), c.getRemoved())) {
             char trigger = c.getInserted().charAt(0); // the char, so the server sees TriggerCharacter (#725)
             Platform.runLater(() -> {
@@ -992,7 +1027,7 @@ public final class BufferCompletion {
      * A manual trigger whose list shows only what {@code filter} keeps of the server's items, and none of the
      * local ones (Smart Type completion). The filter lasts until the list closes.
      */
-    public void triggerCompletion(java.util.function.UnaryOperator<List<Completion>> filter) {
+    public void triggerCompletion(UnaryOperator<List<Completion>> filter) {
         hidePopup();
         lspFilter = filter;
         triggerCompletion();
@@ -1004,8 +1039,8 @@ public final class BufferCompletion {
      * of a session takes a while, and a window closed meanwhile stayed in memory through the callback.
      */
     private static Runnable whenWordsLoaded(BufferCompletion completion, CodeArea area, boolean manual) {
-        java.lang.ref.WeakReference<BufferCompletion> completionRef = new java.lang.ref.WeakReference<>(completion);
-        java.lang.ref.WeakReference<CodeArea> areaRef = new java.lang.ref.WeakReference<>(area);
+        WeakReference<BufferCompletion> completionRef = new WeakReference<>(completion);
+        WeakReference<CodeArea> areaRef = new WeakReference<>(area);
         return () -> {
             BufferCompletion live = completionRef.get();
             CodeArea a = areaRef.get();
@@ -1088,8 +1123,7 @@ public final class BufferCompletion {
             items = withShellNames(items, a, windowStart + start, prefix, manual); // no server: the script's names (C9)
         }
         if (wideStart < start && !items.isEmpty()) {
-            var pos =
-                    a.offsetToPosition(windowStart + wideStart, org.fxmisc.richtext.model.TwoDimensional.Bias.Backward);
+            var pos = a.offsetToPosition(windowStart + wideStart, TwoDimensional.Bias.Backward);
             Completion.ReplaceRange rs = Completion.ReplaceRange.startingAt(pos.getMajor(), pos.getMinor());
             items = items.stream()
                     .map(c -> c.snippet() != null && c.replaceRange() == null ? c.withReplaceRange(rs) : c)
@@ -1126,9 +1160,8 @@ public final class BufferCompletion {
             // The word list loads off-thread; if it isn't ready yet, re-run once it lands so the first
             // suggestion appears without needing another keystroke.
             String dl = host.getSpellLanguage();
-            if (com.editora.completion.DictionaryWords.isAvailable(dl)
-                    && !com.editora.completion.DictionaryWords.isReady(dl)) {
-                com.editora.completion.DictionaryWords.ensureLoaded(dl, whenWordsLoaded(this, a, manual));
+            if (DictionaryWords.isAvailable(dl) && !DictionaryWords.isReady(dl)) {
+                DictionaryWords.ensureLoaded(dl, whenWordsLoaded(this, a, manual));
             }
             return;
         }
@@ -1174,8 +1207,7 @@ public final class BufferCompletion {
     private boolean inWholeEndTag(CodeArea a, int caret, String before) {
         String lang = host.language();
         return ("html".equals(lang) || "xml".equals(lang))
-                && com.editora.editops.HtmlCaretRegion.inWholeEndTag(
-                        before, a.getText(caret, Math.min(a.getLength(), caret + 128)));
+                && HtmlCaretRegion.inWholeEndTag(before, a.getText(caret, Math.min(a.getLength(), caret + 128)));
     }
 
     /**
@@ -1186,7 +1218,7 @@ public final class BufferCompletion {
      * itself keeps its Tab, as it does over a dictionary ghost.
      */
     private boolean showAbbrevGhost(CodeArea a) {
-        com.editora.editops.Abbrev.Edit abbrev = host.abbrevAtCaret(a);
+        Abbrev.Edit abbrev = host.abbrevAtCaret(a);
         if (abbrev == null
                 || !a.getParagraph(a.getCurrentParagraph())
                         .getText()
@@ -1227,7 +1259,7 @@ public final class BufferCompletion {
     }
 
     /** The abbreviation the ghost previews, or null. */
-    public com.editora.editops.Abbrev.@Nullable Edit ghostAbbrev() {
+    public Abbrev.@Nullable Edit ghostAbbrev() {
         return ghostAbbrev;
     }
 
@@ -1271,12 +1303,12 @@ public final class BufferCompletion {
         int line = a.getCurrentParagraph();
         int column = a.getCaretColumn();
         String lineText = a.getParagraph(line).getText();
-        boolean structural = com.editora.markdown.MarkdownCompletionContext.at(lineText, column) != null;
+        boolean structural = MarkdownCompletionContext.at(lineText, column) != null;
         if (!structural && !(autocompleteMermaid && !prefix.isEmpty() && mermaidFenceAbove(a, line))) {
             return false;
         }
-        // O(1) here; the text is built on the offer's thread (perf review 2026-11-23 E11).
-        com.editora.editor.DocumentText text = com.editora.editor.DocumentText.of(a);
+        // O(1) here; the text is built on the offer's thread.
+        DocumentText text = DocumentText.of(a);
         String dictLang = host.getSpellLanguage();
         return offerOffFx(
                 a,
@@ -1289,7 +1321,7 @@ public final class BufferCompletion {
     }
 
     /** Where a structural offer is worked out. TEST SEAM: a test may run it in place. */
-    static java.util.function.Consumer<Runnable> offerRunner =
+    static Consumer<Runnable> offerRunner =
             r -> Thread.ofVirtual().name("structural-completion").start(r);
 
     /** TEST SEAM — where a structural offer is worked out; {@code null} restores the virtual thread. */
@@ -1318,14 +1350,14 @@ public final class BufferCompletion {
             boolean manual,
             int line,
             int column,
-            java.util.function.Supplier<MarkdownCompletions.@Nullable Offer> work) {
+            Supplier<MarkdownCompletions.@Nullable Offer> work) {
         long version = host.docVersion();
         if (version == noOfferVersion && caret == noOfferCaret) {
             return false;
         }
         long ask = ++offerAsk;
         offerRunner.accept(() -> {
-            com.editora.perf.BlockingSites.enter("BufferCompletion.structuralOffer");
+            BlockingSites.enter("BufferCompletion.structuralOffer");
             MarkdownCompletions.Offer found;
             try {
                 found = work.get();
@@ -1333,7 +1365,7 @@ public final class BufferCompletion {
                 found = null;
             }
             MarkdownCompletions.Offer offer = found;
-            com.editora.perf.OffFx.onFx(() -> {
+            OffFx.onFx(() -> {
                 if (ask != offerAsk || host.docVersion() != version || a.getCaretPosition() != caret) {
                     return; // the text or the caret moved on: a newer ask answers
                 }
@@ -1364,7 +1396,7 @@ public final class BufferCompletion {
         if (open < 0 || before.indexOf("}}", open) >= 0) {
             return false;
         }
-        com.editora.editor.DocumentText text = com.editora.editor.DocumentText.of(a); // built off the FX thread
+        DocumentText text = DocumentText.of(a); // built off the FX thread
         String after = lineText.substring(before.length());
         var variables = httpVariables == null ? null : httpVariables.get();
         return offerOffFx(
@@ -1420,7 +1452,7 @@ public final class BufferCompletion {
     /** Whether {@code line} is inside a mermaid fence, as the buffer's line map knows it. */
     private boolean mermaidFenceAbove(CodeArea a, int line) {
         String info = host.markdownFenceInfo(line);
-        return info != null && info.toLowerCase(java.util.Locale.ROOT).contains("mermaid");
+        return info != null && info.toLowerCase(Locale.ROOT).contains("mermaid");
     }
 
     /**
@@ -1611,11 +1643,11 @@ public final class BufferCompletion {
         CodeArea a = ghostArea;
         String s = ghostSuffix;
         Snippet offered = ghostSnippet;
-        com.editora.editops.Abbrev.Edit abbrev = ghostAbbrev;
+        Abbrev.Edit abbrev = ghostAbbrev;
         hideGhost();
         if (abbrev != null) {
             // Looked up again, so only what the ghost previewed is expanded, over what stands there now.
-            com.editora.editops.Abbrev.Edit now = host.abbrevAtCaret(a);
+            Abbrev.Edit now = host.abbrevAtCaret(a);
             if (now != null && abbrev.equals(now)) {
                 Runnable endUndo = host.beginCompletionUndo();
                 try {
@@ -1684,8 +1716,7 @@ public final class BufferCompletion {
     }
 
     /** Injected async LSP completion source: {@code accept({line,char}, items->…)}; null = none. */
-    public void setLspCompletionProvider(
-            java.util.function.BiConsumer<int[], java.util.function.Consumer<java.util.List<Completion>>> provider) {
+    public void setLspCompletionProvider(BiConsumer<int[], Consumer<List<Completion>>> provider) {
         setLspCompletionSource(
                 provider == null
                         ? null
@@ -1702,14 +1733,14 @@ public final class BufferCompletion {
     }
 
     /** Called once per shared-document change, after the version advances, before the caret settles. */
-    public void documentChanged(org.fxmisc.richtext.model.PlainTextChange change) {
+    public void documentChanged(PlainTextChange change) {
         if (codeActionsShowing()) hideCodeActions(); // computed for the text as it was
         queueLocalSync();
         if (!autocompleteEnabled || !host.lspActive()) return;
         CodeArea undone = host.getFocusedArea();
         if (undone != null && undone.getUndoManager().isPerformingAction()) {
             // An undo or redo is not typing: undoing a rename put the old name back at the caret, and the list
-            // opened for it as for a word typed (fifth review BF2).
+            // opened for it as for a word typed.
             suppressCompletionAtVersion = host.docVersion();
             hideCompletion();
             return;
@@ -1777,15 +1808,15 @@ public final class BufferCompletion {
         waitingTimer.playFromStart();
     }
 
-    /** How long a server may take before the list says it is waiting for it (Python review 2 E103). */
-    static final javafx.util.Duration WAITING_AFTER = javafx.util.Duration.millis(300);
+    /** How long a server may take before the list says it is waiting for it. */
+    static final Duration WAITING_AFTER = Duration.millis(300);
 
-    private final javafx.animation.PauseTransition waitingTimer = new javafx.animation.PauseTransition(WAITING_AFTER);
+    private final PauseTransition waitingTimer = new PauseTransition(WAITING_AFTER);
 
     /**
      * The server has not answered {@code requested} within {@link #WAITING_AFTER}: shows the buffer's own rows with
      * "Waiting for Pyright…" under them. A 49,000-line Python file kept Pyright busy for 13 s, and the popup showed
-     * nothing at all meanwhile (Python review 2 E103). The answer, when it lands, replaces this list.
+     * nothing at all meanwhile. The answer, when it lands, replaces this list.
      */
     private void showWaiting(
             CodeArea a, CompletionSession requested, long gen, List<Completion> localItems, @Nullable String server) {
@@ -1809,8 +1840,8 @@ public final class BufferCompletion {
                         bounds,
                         localItems,
                         server == null
-                                ? com.editora.i18n.Messages.tr("completion.waitingServer")
-                                : com.editora.i18n.Messages.tr("completion.waiting", server));
+                                ? Messages.tr("completion.waitingServer")
+                                : Messages.tr("completion.waiting", server));
         localShown = true;
         localCaret = a.getCaretPosition();
         localVersion = host.docVersion();
@@ -1833,7 +1864,7 @@ public final class BufferCompletion {
                 Math.max(a.getAbsolutePosition(line, 0), a.getCaretPosition() - PREFIX_LOOKBACK), a.getCaretPosition());
         long filter = CompletionTrace.now();
         // Smart Type's filter over the server's list runs with the rest of the filtering, off the FX thread.
-        java.util.concurrent.CompletableFuture.supplyAsync(() -> mergeCompletions(
+        CompletableFuture.supplyAsync(() -> mergeCompletions(
                         CompletionEngine.filterLsp(
                                 smart == null ? all : smart.apply(all), prefix, line, column, beforeCaret),
                         local))
@@ -1877,8 +1908,7 @@ public final class BufferCompletion {
                     int select = preselectIndexOf(merged);
                     var exact = host.snippetTrigger(a, true);
                     if (exact != null) {
-                        var at = a.offsetToPosition(
-                                exact.start(), org.fxmisc.richtext.model.TwoDimensional.Bias.Backward);
+                        var at = a.offsetToPosition(exact.start(), TwoDimensional.Bias.Backward);
                         rows = withTypedTrigger(
                                 merged,
                                 exact.snippet(),
@@ -1900,7 +1930,7 @@ public final class BufferCompletion {
     private List<Completion> withShellNames(
             List<Completion> items, CodeArea a, int wordStart, String prefix, boolean manual) {
         int room = CompletionEngine.MAX - items.size();
-        if (room <= 0 || a.getLength() > com.editora.completion.ShellBufferNames.MAX_SCAN_CHARS) {
+        if (room <= 0 || a.getLength() > ShellBufferNames.MAX_SCAN_CHARS) {
             return items;
         }
         long version = host.docVersion();
@@ -1915,7 +1945,7 @@ public final class BufferCompletion {
         if (names.isEmpty()) {
             return items;
         }
-        var out = new java.util.ArrayList<Completion>(items);
+        var out = new ArrayList<Completion>(items);
         for (Completion name : names) {
             if (out.size() >= CompletionEngine.MAX) {
                 break;
@@ -1941,18 +1971,18 @@ public final class BufferCompletion {
     private void askShellNames(CodeArea a, int wordStart, String prefix, int room, boolean manual) {
         long version = host.docVersion();
         int caret = a.getCaretPosition();
-        com.editora.editor.DocumentText text = com.editora.editor.DocumentText.of(a); // built off the FX thread
+        DocumentText text = DocumentText.of(a); // built off the FX thread
         long ask = ++shellNamesAsk;
         offerRunner.accept(() -> {
-            com.editora.perf.BlockingSites.enter(SHELL_NAMES_SITE);
+            BlockingSites.enter(SHELL_NAMES_SITE);
             List<Completion> found;
             try {
-                found = com.editora.completion.ShellBufferNames.complete(text.text(), wordStart, prefix, room);
+                found = ShellBufferNames.complete(text.text(), wordStart, prefix, room);
             } catch (RuntimeException e) {
                 found = List.of();
             }
             List<Completion> names = found;
-            com.editora.perf.OffFx.onFx(() -> {
+            OffFx.onFx(() -> {
                 if (ask != shellNamesAsk || host.docVersion() != version || a.getCaretPosition() != caret) {
                     return; // the text or the caret moved on: a newer ask answers
                 }
@@ -1985,7 +2015,7 @@ public final class BufferCompletion {
     }
 
     /** Uses authoritative filterText with prefix tiers and fuzzy alternatives. */
-    static java.util.List<Completion> filterByPrefix(java.util.List<Completion> items, String prefix) {
+    static List<Completion> filterByPrefix(List<Completion> items, String prefix) {
         return CompletionEngine.filterLsp(items == null ? List.of() : items, prefix);
     }
 
@@ -2001,7 +2031,7 @@ public final class BufferCompletion {
     }
 
     /** Index of the first preselected item, or 0 (the popup pre-highlights the server's preselect). */
-    static int preselectIndexOf(java.util.List<Completion> items) {
+    static int preselectIndexOf(List<Completion> items) {
         for (int i = 0; i < items.size(); i++) {
             if (items.get(i).preselect()) {
                 return i;
@@ -2015,9 +2045,9 @@ public final class BufferCompletion {
      * first, replacing {@code range}. A row the list already had for it is moved rather than repeated.
      * Pure.
      */
-    public static java.util.List<Completion> withTypedTrigger(
-            java.util.List<Completion> items, Snippet typed, Completion.ReplaceRange range) {
-        var out = new java.util.ArrayList<Completion>(items.size() + 1);
+    public static List<Completion> withTypedTrigger(
+            List<Completion> items, Snippet typed, Completion.ReplaceRange range) {
+        var out = new ArrayList<Completion>(items.size() + 1);
         out.add(Completion.ofSnippet(typed).withReplaceRange(range));
         for (Completion c : items) {
             if (c.kind() == Completion.Kind.SNIPPET && typed.equals(c.snippet())) continue;
@@ -2031,18 +2061,17 @@ public final class BufferCompletion {
      * Preserves server overloads; removes duplicate local snippets and the server templates a local snippet
      * shadows, and lets buffer words fill the list only up to {@link #MERGED_ROWS}.
      */
-    public static java.util.List<Completion> mergeCompletions(
-            java.util.List<Completion> lsp, java.util.List<Completion> local) {
+    public static List<Completion> mergeCompletions(List<Completion> lsp, List<Completion> local) {
         // Same inserted text can mean different overloads or imports. Never deduplicate server identities —
         // except a server template (jdtls's sysout, fori, try_catch…) named like a local snippet: Tab expands
         // the local one, so the popup offers that one too instead of two rows under one trigger.
         // A local snippet is never dropped for a server word with its trigger's text: its insert IS its trigger, so
         // bash-language-server's `case` keyword and `echo` builtin took Editora's case and echo snippets away, and
-        // the server's own `case` snippet went too, as shadowed by the snippet just dropped (Bash review C6). It is
+        // the server's own `case` snippet went too, as shadowed by the snippet just dropped. It is
         // listed right after the server row of the same word.
-        var triggers = new java.util.HashSet<String>();
-        var snippetKeys = new java.util.HashSet<String>();
-        var snippetsByTrigger = new java.util.LinkedHashMap<String, java.util.List<Completion>>();
+        var triggers = new HashSet<String>();
+        var snippetKeys = new HashSet<String>();
+        var snippetsByTrigger = new LinkedHashMap<String, List<Completion>>();
         for (Completion c : local)
             if (c.kind() == Completion.Kind.SNIPPET
                     && snippetKeys.add(c.insert()
@@ -2050,12 +2079,12 @@ public final class BufferCompletion {
                             + (c.snippet() == null ? "" : c.snippet().name()))) {
                 triggers.add(c.label());
                 snippetsByTrigger
-                        .computeIfAbsent(c.insert(), k -> new java.util.ArrayList<>())
+                        .computeIfAbsent(c.insert(), k -> new ArrayList<>())
                         .add(c);
             }
-        var out = new java.util.ArrayList<Completion>();
-        var inserts = new java.util.HashSet<String>();
-        var placed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Completion, Boolean>());
+        var out = new ArrayList<Completion>();
+        var inserts = new HashSet<String>();
+        var placed = Collections.newSetFromMap(new IdentityHashMap<Completion, Boolean>());
         if (lsp != null)
             for (Completion c : lsp) {
                 if (isServerTemplate(c) && triggers.contains(c.label())) continue;
@@ -2067,7 +2096,7 @@ public final class BufferCompletion {
         for (var kept : snippetsByTrigger.values())
             for (Completion snippet : kept) if (placed.add(snippet)) out.add(snippet);
         // Buffer words only fill the list up to MERGED_ROWS. Every server row stays (up to a safety bound): the
-        // list is virtual, and capping it at 50 left `os.` without path, getcwd or sep (Python review 2 E106).
+        // list is virtual, and capping it at 50 left `os.` without path, getcwd or sep.
         if (out.size() > MAX_SERVER_ROWS)
             out.subList(MAX_SERVER_ROWS, out.size()).clear();
         for (Completion c : local)
@@ -2083,7 +2112,7 @@ public final class BufferCompletion {
 
     /** A language server's own snippet item (its {@code kind} is Snippet), as opposed to a local snippet. */
     private static boolean isServerTemplate(Completion c) {
-        return c.kind() != Completion.Kind.SNIPPET && c.iconKind() == com.editora.completion.CompletionIconKind.SNIPPET;
+        return c.kind() != Completion.Kind.SNIPPET && c.iconKind() == CompletionIconKind.SNIPPET;
     }
 
     /** Replaces the typed prefix with the accepted completion (a snippet starts a tab-stop session). */
@@ -2161,9 +2190,7 @@ public final class BufferCompletion {
         var preStart = host.lspPosition(a, start);
         var preEnd = host.lspPosition(a, end);
         int preLength = text.length();
-        var plan = "java".equals(host.language())
-                ? com.editora.completion.JavaCompletionInsertion.plan(c, text, start, end)
-                : null;
+        var plan = "java".equals(host.language()) ? JavaCompletionInsertion.plan(c, text, start, end) : null;
         boolean reindent = c.protocol() == null || c.protocol().insertTextMode() != 1;
         Runnable endUndo = host.beginCompletionUndo();
         try {
@@ -2207,7 +2234,7 @@ public final class BufferCompletion {
                                 && a.getText(acceptedCaret - 1, acceptedCaret).equals(")")));
         String command = c.protocol() == null ? null : c.protocol().command();
         if (Completion.Protocol.TRIGGER_SUGGEST.equals(command)) {
-            // The server's two-step items (HTML review B7): `color: ` then its values, `css/` then its files. Manual,
+            // The server's two-step items: `color: ` then its values, `css/` then its files. Manual,
             // so the suppression of the accept's own auto-trigger does not hold it back.
             long acceptedVersion = host.docVersion();
             twoStepVersion = acceptedVersion;
@@ -2220,8 +2247,8 @@ public final class BufferCompletion {
                 && host.lspActive()
                 && !finishedJavaCall
                 && (Completion.Protocol.TRIGGER_PARAMETER_HINTS.equals(command)
-                        || c.iconKind() == com.editora.completion.CompletionIconKind.METHOD
-                        || c.iconKind() == com.editora.completion.CompletionIconKind.CONSTRUCTOR)) {
+                        || c.iconKind() == CompletionIconKind.METHOD
+                        || c.iconKind() == CompletionIconKind.CONSTRUCTOR)) {
             long acceptedVersion = host.docVersion();
             Platform.runLater(() -> {
                 var requester = host.signatureHelpRequester();
@@ -2234,8 +2261,7 @@ public final class BufferCompletion {
     private String completionLiteral(CodeArea a, Completion item, String text) {
         if (item.protocol() == null || item.protocol().insertTextMode() == 1 || text.indexOf('\n') < 0) return text;
         String indent = leadingIndent(a.getParagraph(a.getCurrentParagraph()).getText());
-        return com.editora.snippet.SnippetSession.reindent(
-                        new com.editora.snippet.ParsedSnippet(text, List.of()), indent)
+        return SnippetSession.reindent(new ParsedSnippet(text, List.of()), indent)
                 .text();
     }
 

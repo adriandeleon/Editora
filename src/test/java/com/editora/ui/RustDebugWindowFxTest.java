@@ -1,13 +1,19 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+
 import com.editora.command.CommandRegistry;
+import com.editora.config.RunConfiguration;
 import com.editora.dap.DapManager;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
@@ -46,7 +52,7 @@ class RustDebugWindowFxTest {
     void setUp() throws Exception {
         // Debug's plans read in place: these tests read what a command said as soon as it returns.
         DebugPlanning.planner = (name, task) -> task.run();
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -163,7 +169,7 @@ class RustDebugWindowFxTest {
         await(
                 "Rust's panic stop sent",
                 () -> session.exceptionBreakpoints.stream()
-                        .anyMatch(a -> java.util.Arrays.asList(a.getFilters()).contains("rust_panic")));
+                        .anyMatch(a -> Arrays.asList(a.getFilters()).contains("rust_panic")));
     }
 
     /**
@@ -173,7 +179,7 @@ class RustDebugWindowFxTest {
      */
     @Test
     void aRustConfigurationDebugsItsPackagesProgram() throws Exception {
-        var cfg = new com.editora.config.RunConfiguration(
+        var cfg = new RunConfiguration(
                 "Shelf",
                 "rust",
                 root.resolve("src/main.rs").toString(),
@@ -196,7 +202,7 @@ class RustDebugWindowFxTest {
         await("stopped", () -> !call(manager::isActive));
 
         Path data = Files.createDirectories(root.resolve("data"));
-        var inData = new com.editora.config.RunConfiguration(
+        var inData = new RunConfiguration(
                 "Shelf", "rust", root.resolve("src/main.rs").toString(), "", "", "", "", data.toString(), "", "", "");
         FxTestSupport.runOnFx(() -> debug.debugConfig(inData));
         assertEquals(data.toString(), nextLaunch().launchArgs.get("cwd"));
@@ -239,8 +245,7 @@ class RustDebugWindowFxTest {
                 "the status",
                 () -> tr("status.debug.rustNoPackage", "loose.rs").equals(call(() -> {
                     StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-                    return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo")
-                            .getText();
+                    return FxTestSupport.<Label>field(bar, "echo").getText();
                 })));
         assertFalse(call(manager::isActive));
     }
@@ -280,7 +285,7 @@ class RustDebugWindowFxTest {
         EditorBuffer b = open(root.resolve("src/main.rs"));
         await("the Run scan", () -> call(b::isRunnable));
         List<String> items = FxTestSupport.callOnFx(() -> debug.breakpointMenus.editorMenuItems(b).stream()
-                .map(javafx.scene.control.MenuItem::getText)
+                .map(MenuItem::getText)
                 .toList());
         assertFalse(items.contains(tr("editmenu.debugFile")), "beside Run File, not twice: " + items);
         run("debug.debugFile");

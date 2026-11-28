@@ -13,6 +13,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
+import com.google.gson.Gson;
 import org.eclipse.lsp4j.CodeActionContext;
 import org.eclipse.lsp4j.CodeActionParams;
 import org.eclipse.lsp4j.Position;
@@ -185,7 +187,7 @@ class JdtlsUpgradeProbeTest {
         try {
             assertTrue(s.start());
             s.didOpen(uri, "java", SOURCE);
-            com.editora.testkit.Await.holdsWithin(s::isInitialized, java.time.Duration.ofSeconds(120));
+            Await.holdsWithin(s::isInitialized, Duration.ofSeconds(120));
             assertTrue(s.isInitialized(), "handshake");
             // Document requests queue behind the import; one answered request means the project is in.
             get(s.documentSymbol(uri));
@@ -213,7 +215,7 @@ class JdtlsUpgradeProbeTest {
         Range clamped = LspInlineHints.inclusiveLineRange(0, lastLine, lineCount, lines[lastLine].length());
         // Hints can lag the import; poll the range that is known to work before comparing.
         int[] hints = {0};
-        com.editora.testkit.Await.holdsWithin(
+        Await.holdsWithin(
                 () -> {
                     try {
                         hints[0] = get(s.inlayHint(uri, clamped)).size();
@@ -222,7 +224,7 @@ class JdtlsUpgradeProbeTest {
                     }
                     return hints[0] != 0;
                 },
-                java.time.Duration.ofSeconds(60));
+                Duration.ofSeconds(60));
         int inRange = hints[0];
         int pastTheEnd = get(s.inlayHint(uri, new Range(new Position(0, 0), new Position(lineCount, 0))))
                 .size();
@@ -239,7 +241,7 @@ class JdtlsUpgradeProbeTest {
     }
 
     private void blindRequests(LanguageServerSession s, String uri) {
-        var gson = new com.google.gson.Gson();
+        var gson = new Gson();
         Position at = pos("label;", 2);
         Object actionJson = gson.toJsonTree(
                 new CodeActionParams(new TextDocumentIdentifier(uri), new Range(at, at), new CodeActionContext()));

@@ -1,8 +1,11 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import javax.imageio.ImageIO;
 
 import javafx.application.Platform;
 import javafx.scene.Node;
@@ -147,9 +150,8 @@ class HandlersRenderOffFxThreadFxTest {
 
     @Test
     void printPagesDecodeTheirImagesOffTheFxThread() throws Exception {
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(
-                new java.awt.image.BufferedImage(200, 300, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", bytes);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(200, 300, BufferedImage.TYPE_INT_RGB), "png", bytes);
         List<PageImage> images = List.of(PageImage.of(bytes.toByteArray()), PageImage.of(bytes.toByteArray()));
         // The prepare thread's part: each image read once for its blank rows.
         PrintService.Decoder decoder = PrintService.Decoder.of(images);

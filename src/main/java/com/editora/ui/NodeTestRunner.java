@@ -1,9 +1,13 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
+import com.editora.config.Settings;
+import com.editora.run.NodeRunPlan;
 import com.editora.test.NodeSpecParser;
 import com.editora.test.NodeTestNames;
 import com.editora.test.ParsedSuite;
@@ -33,7 +37,7 @@ final class NodeTestRunner {
         @Nullable
         Path projectRoot();
 
-        com.editora.config.Settings settings();
+        Settings settings();
 
         void setStatus(String message);
 
@@ -90,9 +94,9 @@ final class NodeTestRunner {
         boolean[] shown = {false};
         boolean[] launchFailed = {false};
         TestResultParser[] parser = {null};
-        List<String> sniff = new java.util.ArrayList<>();
-        // TAP on stdout for the tree, node's spec report on stderr for the console (review C108).
-        boolean split = com.editora.run.NodeRunPlan.splitReporters(ready.plan().argv());
+        List<String> sniff = new ArrayList<>();
+        // TAP on stdout for the tree, node's spec report on stderr for the console.
+        boolean split = NodeRunPlan.splitReporters(ready.plan().argv());
         TestParseQueue parses = new TestParseQueue("node-test-output-parse", this::results);
         RunCoordinator.TestStream hooks = new RunCoordinator.TestStream() {
             @Override
@@ -122,7 +126,7 @@ final class NodeTestRunner {
                         }
                         return List.of();
                     }
-                    List<ParsedSuite> found = new java.util.ArrayList<>();
+                    List<ParsedSuite> found = new ArrayList<>();
                     for (String s : sniff) {
                         found.addAll(parser[0].onLine(s, false));
                     }
@@ -193,7 +197,7 @@ final class NodeTestRunner {
     private static List<String> names(List<TestNode> nodes) {
         List<String> names = nodes.stream()
                 .map(TestNode::methodName)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .toList();
         // A row for a whole file (it failed to load) has no test name to filter by: rerun the file.
         return names.stream().anyMatch(TapParser::isFileResult) ? List.of() : names;

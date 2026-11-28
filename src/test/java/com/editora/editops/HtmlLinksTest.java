@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** An HTML page's href/src links and where each one points (HTML review B6, C8, D4). */
+/** An HTML page's href/src links and where each one points. */
 class HtmlLinksTest {
 
     private static final Path PAGE = Path.of("/site/index.html").toAbsolutePath();

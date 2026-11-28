@@ -9,6 +9,9 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.ButtonBase;
+import javafx.scene.control.Control;
+import javafx.scene.control.Separator;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.ToolBar;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -76,7 +79,7 @@ class MainViewFxTest {
         if (HBox.getHgrow(node) != null) {
             line.append(" hgrow=").append(HBox.getHgrow(node));
         }
-        if (node instanceof javafx.scene.control.Separator sep) {
+        if (node instanceof Separator sep) {
             line.append(" ").append(sep.getOrientation());
         }
         if (node instanceof ButtonBase button) {
@@ -93,9 +96,9 @@ class MainViewFxTest {
             }
         } else if (node instanceof ToolBar bar) {
             children.addAll(bar.getItems());
-        } else if (node instanceof javafx.scene.control.TabPane) {
+        } else if (node instanceof TabPane) {
             // no children of its own in the frame
-        } else if (node instanceof Parent parent && !(node instanceof javafx.scene.control.Control)) {
+        } else if (node instanceof Parent parent && !(node instanceof Control)) {
             children.addAll(parent.getChildrenUnmodifiable());
         }
         for (Node child : children) {

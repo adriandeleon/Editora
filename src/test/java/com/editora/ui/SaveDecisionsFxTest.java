@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,14 +14,19 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.animation.Animation;
 import javafx.animation.AnimationTimer;
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
@@ -257,14 +263,14 @@ class SaveDecisionsFxTest {
             EditorBuffer buffer = open(async, fx, original);
 
             run(fx, "file.saveAs");
-            typeInPrompt(fx, dir + java.io.File.separator + "kep");
+            typeInPrompt(fx, dir + File.separator + "kep");
             SaveGuardsFxTest.awaitOnFx(
                     async, "the folder listed", () -> promptRows(fx).equals(List.of("kept-notes")));
-            pressInPrompt(fx, javafx.scene.input.KeyCode.TAB);
+            pressInPrompt(fx, KeyCode.TAB);
             assertEquals(kept.toString(), promptText(fx), "Tab completes the folder's name");
-            pressInPrompt(fx, javafx.scene.input.KeyCode.ENTER);
+            pressInPrompt(fx, KeyCode.ENTER);
             assertEquals(kept.resolve("original.txt").toString(), promptText(fx), "Enter goes into it, name kept");
-            pressInPrompt(fx, javafx.scene.input.KeyCode.ENTER);
+            pressInPrompt(fx, KeyCode.ENTER);
             settle(async, workflows);
 
             assertEquals("A\n", Files.readString(kept.resolve("original.txt")));
@@ -734,7 +740,7 @@ class SaveDecisionsFxTest {
     /** Types {@code text} into the Save As prompt and accepts it. */
     private static void answerPrompt(FxWindowFixture fx, String text) throws Exception {
         typeInPrompt(fx, text);
-        pressInPrompt(fx, javafx.scene.input.KeyCode.ENTER);
+        pressInPrompt(fx, KeyCode.ENTER);
     }
 
     private static void typeInPrompt(FxWindowFixture fx, String text) throws Exception {
@@ -742,18 +748,16 @@ class SaveDecisionsFxTest {
     }
 
     /** Presses {@code key} in the Save As prompt's field. */
-    private static void pressInPrompt(FxWindowFixture fx, javafx.scene.input.KeyCode key) throws Exception {
-        FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
+    private static void pressInPrompt(FxWindowFixture fx, KeyCode key) throws Exception {
+        FxTestSupport.runOnFx(() -> Event.fireEvent(
                 promptCard(fx).lookup(".text-field"),
-                new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", key, false, false, false, false)));
+                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", key, false, false, false, false)));
     }
 
     /** The names the Save As prompt lists. FX thread. */
     @SuppressWarnings("unchecked")
     private static List<String> promptRows(FxWindowFixture fx) {
-        javafx.scene.control.ListView<Path> list =
-                (javafx.scene.control.ListView<Path>) promptCard(fx).lookup(".list-view");
+        ListView<Path> list = (ListView<Path>) promptCard(fx).lookup(".list-view");
         return list.getItems().stream().map(p -> p.getFileName().toString()).toList();
     }
 
@@ -789,9 +793,7 @@ class SaveDecisionsFxTest {
                     stop();
                     answered.countDown();
                     if (answer == null) {
-                        javafx.event.Event.fireEvent(
-                                window,
-                                new javafx.stage.WindowEvent(window, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST));
+                        Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
                     } else {
                         ((Button) pane.lookupButton(pane.getButtonTypes().stream()
                                         .filter(type -> type.getButtonData() == answer)

@@ -15,8 +15,8 @@ import static com.editora.i18n.Messages.tr;
 /**
  * The Settings → LSP TypeScript card's "TypeScript" line: which TypeScript the TypeScript / JavaScript server
  * runs outside a trusted folder with its own, or that there is none it can run — the card used to show a green
- * "Installed" while the server could not start (Node review B1, E4). A TypeScript 6 or newer is shown in amber with
- * Install… offered: it leaves out an installed {@code @types/node} (JS review B101), and Install puts TypeScript 5.9
+ * "Installed" while the server could not start. A TypeScript 6 or newer is shown in amber with
+ * Install… offered: it leaves out an installed {@code @types/node}, and Install puts TypeScript 5.9
  * in Editora's own folder, which the server then prefers. The lookup (PATH, links, package.json) runs off the FX
  * thread; the row is updated on it.
  */

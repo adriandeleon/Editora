@@ -1,5 +1,6 @@
 package com.editora.run;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -128,10 +129,9 @@ class JvmScriptRunTest {
 
     @Test
     void aClojureFilesJvmOptionsGoWhereItsToolReadsThem(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        java.nio.file.Files.writeString(dir.resolve("deps.edn"), "{}");
-        Path core =
-                java.nio.file.Files.createDirectories(dir.resolve("src/app")).resolve("core.clj");
-        java.nio.file.Files.writeString(core, "(ns app.core)\n(defn -main [& args])\n");
+        Files.writeString(dir.resolve("deps.edn"), "{}");
+        Path core = Files.createDirectories(dir.resolve("src/app")).resolve("core.clj");
+        Files.writeString(core, "(ns app.core)\n(defn -main [& args])\n");
         assertTrue(JvmScriptRun.supports("clojure"));
         assertEquals("clojure", JvmScriptRun.tool("clojure", core));
 

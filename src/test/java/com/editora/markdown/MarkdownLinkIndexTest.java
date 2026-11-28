@@ -1,11 +1,15 @@
 package com.editora.markdown;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 import com.editora.markdown.MarkdownLinkRewrite.Kind;
 import com.editora.markdown.MarkdownLinkRewrite.Link;
+import org.commonmark.ext.gfm.tables.TablesExtension;
+import org.commonmark.node.Node;
+import org.commonmark.parser.Parser;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -142,10 +146,9 @@ class MarkdownLinkIndexTest {
                 .filter(Link::isWiki)
                 .map(Link::destination)
                 .toList();
-        List<String> parsed = new java.util.ArrayList<>();
-        org.commonmark.node.Node ast = org.commonmark.parser.Parser.builder()
-                .extensions(
-                        List.of(org.commonmark.ext.gfm.tables.TablesExtension.create(), MarkdownWikiLinks.extension()))
+        List<String> parsed = new ArrayList<>();
+        Node ast = Parser.builder()
+                .extensions(List.of(TablesExtension.create(), MarkdownWikiLinks.extension()))
                 .build()
                 .parse(doc);
         collect(ast, parsed);
@@ -153,8 +156,8 @@ class MarkdownLinkIndexTest {
         assertEquals(parsed, scanned, "what the preview draws as a wiki link is what the index holds");
     }
 
-    private static void collect(org.commonmark.node.Node node, List<String> out) {
-        for (org.commonmark.node.Node c = node.getFirstChild(); c != null; c = c.getNext()) {
+    private static void collect(Node node, List<String> out) {
+        for (Node c = node.getFirstChild(); c != null; c = c.getNext()) {
             if (c instanceof MarkdownWikiLinks.WikiLink wiki) {
                 out.add(wiki.getReference());
             } else {

@@ -2,7 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
@@ -10,6 +14,8 @@ import javafx.scene.control.TabPane;
 import javafx.scene.layout.HBox;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -47,7 +53,7 @@ class InitialFileLoadFxTest {
                 opened.set(shell);
                 assertEquals("", shell.getContent(), "the disk result must not land during the initiating FX task");
                 assertTrue(
-                        ((java.util.Set<?>) FxTestSupport.field(
+                        ((Set<?>) FxTestSupport.field(
                                         FxTestSupport.field(fx.controller, "fileWorkflows"), "loadingBuffers"))
                                 .contains(shell),
                         "even a small local text file should start as a loading shell");
@@ -75,16 +81,13 @@ class InitialFileLoadFxTest {
                         .findFirst()
                         .orElseThrow();
                 assertTrue(
-                        !title.getFont()
-                                .getStyle()
-                                .toLowerCase(java.util.Locale.ROOT)
-                                .contains("italic"),
+                        !title.getFont().getStyle().toLowerCase(Locale.ROOT).contains("italic"),
                         "the completed editable tab must render upright: " + title.getFont());
             });
             StatusBar statusBar = FxTestSupport.field(fx.controller, "statusBar");
             Label readOnly = FxTestSupport.field(statusBar, "readOnly");
             assertEquals(
-                    com.editora.i18n.Messages.tr("statusbar.editable"),
+                    Messages.tr("statusbar.editable"),
                     FxTestSupport.callOnFx(readOnly::getText),
                     "the status segment must leave the loading shell's temporary read-only state");
         } finally {
@@ -176,8 +179,7 @@ class InitialFileLoadFxTest {
         }
     }
 
-    private static boolean waitUntil(java.util.function.BooleanSupplier condition) throws Exception {
-        return com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.fxCondition(condition::getAsBoolean), java.time.Duration.ofSeconds(6));
+    private static boolean waitUntil(BooleanSupplier condition) throws Exception {
+        return Await.holdsWithin(FxTestSupport.fxCondition(condition::getAsBoolean), Duration.ofSeconds(6));
     }
 }

@@ -1,5 +1,7 @@
 package com.editora.run;
 
+import java.util.function.Predicate;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -45,7 +47,7 @@ class MissingProgramTest {
 
     @Test
     void aConfigurationsInterpreterPathThatIsNotThereIsNamed() {
-        java.util.function.Predicate<String> none = p -> false;
+        Predicate<String> none = p -> false;
         assertEquals("/no/such/node", MissingProgram.missingInterpreter("/no/such/node --no-warnings", none));
         assertEquals("C:\\node\\node.exe", MissingProgram.missingInterpreter("C:\\node\\node.exe", none));
         assertNull(MissingProgram.missingInterpreter("node", none), "a bare name is looked up at launch");

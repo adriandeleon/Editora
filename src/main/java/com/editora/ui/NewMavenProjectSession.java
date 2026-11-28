@@ -1,9 +1,15 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import javafx.application.Platform;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
@@ -13,9 +19,13 @@ import com.editora.build.BuildTool;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
+import com.editora.config.RunConfiguration;
 import com.editora.config.WorkspaceState;
 import com.editora.editor.UiZoom;
 import com.editora.maven.GeneratedProject;
+import com.editora.maven.MavenArchetype;
+import com.editora.process.BlockingTasks;
+import com.editora.run.BuildBeforeLaunch;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -36,25 +46,23 @@ final class NewMavenProjectSession {
             ProjectManager projects,
             ConfigManager config,
             @Nullable WindowManager windows,
-            java.nio.file.Path root,
+            Path root,
             String name,
             GeneratedProject.@Nullable MainClass main) {
         Project project = projects.createOrGet(name, root);
         projects.save();
         // The seeding looks at the new folder and writes the project's session: off the FX thread (PERF-01, Pauta
         // 6.2.0), on the thread a window's session is read on, and the window opens once it is done.
-        java.util.concurrent.Executor work =
-                windows != null ? windows.sessionReads : com.editora.process.BlockingTasks.named("maven-seed");
-        java.util.concurrent.CompletableFuture<Void> seeded = java.util.concurrent.CompletableFuture.runAsync(
-                () -> seed(projects, config, project, root, name, main), work);
+        Executor work = windows != null ? windows.sessionReads : BlockingTasks.named("maven-seed");
+        CompletableFuture<Void> seeded =
+                CompletableFuture.runAsync(() -> seed(projects, config, project, root, name, main), work);
         if (windows == null) {
             return;
         }
-        if (seeded.isDone() && javafx.application.Platform.isFxApplicationThread()) {
+        if (seeded.isDone() && Platform.isFxApplicationThread()) {
             windows.openOrFocus(project); // seeded before the executor returned (a test's seam)
         } else {
-            seeded.whenComplete(
-                    (done, failure) -> javafx.application.Platform.runLater(() -> windows.openOrFocus(project)));
+            seeded.whenComplete((done, failure) -> Platform.runLater(() -> windows.openOrFocus(project)));
         }
     }
 
@@ -91,20 +99,20 @@ final class NewMavenProjectSession {
             ProjectManager projects,
             ConfigManager config,
             Project project,
-            java.nio.file.Path root,
+            Path root,
             String name,
             GeneratedProject.@Nullable MainClass main) {
         GeneratedProject.MainClass launch =
                 main != null && main.fqn() != null && !main.fqn().isBlank() ? main : null;
         boolean runnable = launch != null;
-        java.nio.file.Path pom = root.resolve("pom.xml");
-        boolean hasPom = java.nio.file.Files.isRegularFile(pom);
+        Path pom = root.resolve("pom.xml");
+        boolean hasPom = Files.isRegularFile(pom);
         if (!runnable && !hasPom) {
             return;
         }
         try {
-            java.nio.file.Path stateFile = projects.stateFile(project);
-            if (java.nio.file.Files.exists(stateFile)) {
+            Path stateFile = projects.stateFile(project);
+            if (Files.exists(stateFile)) {
                 return; // an existing project reused by name keeps its own session
             }
             ConfigManager seeded = new ConfigManager(config.shared(), stateFile);
@@ -112,7 +120,7 @@ final class NewMavenProjectSession {
             if (launch != null && !GeneratedProject.needsMavenToRun(GeneratedProject.mavenRunGoal(root))) {
                 // workingDir = blank, which already means the project root (RunConfigWorkingDirectory), so the
                 // configuration survives the folder being moved or renamed; a relative path in the program
-                // behaves as it would from a terminal at the root (review D20).
+                // behaves as it would from a terminal at the root.
                 // projectName = the artifactId, which is what jdtls names an imported Maven project. Blank
                 // works too (Run falls back to jdtls's own enumeration), but naming it lets the very first
                 // launch resolve directly instead of round-tripping an enumeration first.
@@ -124,7 +132,7 @@ final class NewMavenProjectSession {
                 // command line: this is persisted, and Run resolves it through the Maven the tasks tree uses
                 // (the project's wrapper once trusted, the command override, else PATH mvn), so nothing rots
                 // when Maven moves.
-                state.setRunConfigurations(List.of(new com.editora.config.RunConfiguration(
+                state.setRunConfigurations(List.of(new RunConfiguration(
                         name,
                         "java",
                         "",
@@ -134,7 +142,7 @@ final class NewMavenProjectSession {
                         "",
                         "",
                         "",
-                        com.editora.run.BuildBeforeLaunch.seededStep(BuildTool.MAVEN))));
+                        BuildBeforeLaunch.seededStep(BuildTool.MAVEN))));
                 state.setSelectedRunConfig(name);
             }
             List<WorkspaceState.OpenFile> open = new ArrayList<>();
@@ -150,7 +158,7 @@ final class NewMavenProjectSession {
         } catch (RuntimeException e) {
             // The project is generated and open either way; a missing configuration is a papercut, not a
             // reason to fail the whole flow.
-            LOG.log(java.util.logging.Level.WARNING, "could not seed the new project's session", e);
+            LOG.log(Level.WARNING, "could not seed the new project's session", e);
         }
     }
 
@@ -163,7 +171,7 @@ final class NewMavenProjectSession {
      * gate cannot cover it: that only fires when a repo ships an {@code mvnw}, and a brand-new empty directory
      * has none. Dismissing never grants consent.
      */
-    static MavenProjectCoordinator.Consent confirmArchetype(Stage stage, com.editora.maven.MavenArchetype archetype) {
+    static MavenProjectCoordinator.Consent confirmArchetype(Stage stage, MavenArchetype archetype) {
         ButtonType proceed = new ButtonType(tr("dialog.mavenProject.trustAccept"), ButtonBar.ButtonData.OK_DONE);
         ButtonType always = new ButtonType(tr("dialog.mavenProject.trustAlways"), ButtonBar.ButtonData.OTHER);
         StringBuilder body = new StringBuilder(tr("dialog.mavenProject.trustBody", archetype.gav()));

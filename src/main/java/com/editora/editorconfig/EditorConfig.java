@@ -1,15 +1,23 @@
 package com.editora.editorconfig;
 
+import java.io.File;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
+import javafx.application.Platform;
+
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -115,9 +123,9 @@ public final class EditorConfig {
      * Adds a listener told, on the FX thread, of a file whose rules a look behind an FX answer found changed.
      * Held weakly: the caller keeps the listener alive as long as it wants to hear.
      */
-    public static void addListener(java.util.function.Consumer<Path> listener) {
+    public static void addListener(Consumer<Path> listener) {
         LISTENERS.removeIf(ref -> ref.get() == null);
-        LISTENERS.add(new java.lang.ref.WeakReference<>(listener));
+        LISTENERS.add(new WeakReference<>(listener));
     }
 
     /** What a look found for a file, and when (System.nanoTime). */
@@ -132,12 +140,11 @@ public final class EditorConfig {
     /** Folders looked at: whether each holds a {@code .editorconfig}. */
     private static final ConcurrentMap<Path, Boolean> FOLDERS = new ConcurrentHashMap<>();
 
-    private static final java.util.Set<Path> LOOKING = ConcurrentHashMap.newKeySet();
-    private static final List<java.lang.ref.WeakReference<java.util.function.Consumer<Path>>> LISTENERS =
-            new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final Set<Path> LOOKING = ConcurrentHashMap.newKeySet();
+    private static final List<WeakReference<Consumer<Path>>> LISTENERS = new CopyOnWriteArrayList<>();
 
     /** Where a look behind an FX answer runs. TEST SEAM: a test may run it in place. */
-    static volatile java.util.function.Consumer<Runnable> looker =
+    static volatile Consumer<Runnable> looker =
             r -> Thread.ofVirtual().name("editorconfig-look").start(r);
 
     private static void lookBehind(Path abs) {
@@ -156,9 +163,9 @@ public final class EditorConfig {
             }
             Map<String, String> was = before == null ? Map.of() : before.raw();
             if (!now.equals(was)) {
-                javafx.application.Platform.runLater(() -> {
+                Platform.runLater(() -> {
                     for (var ref : LISTENERS) {
-                        java.util.function.Consumer<Path> l = ref.get();
+                        Consumer<Path> l = ref.get();
                         if (l != null) {
                             l.accept(abs);
                         }
@@ -170,7 +177,7 @@ public final class EditorConfig {
 
     /** The look itself: stats, reads and parses every config up the tree, and keeps what it found. */
     private static Map<String, String> rawNow(Path abs) {
-        com.editora.perf.BlockingSites.enter("EditorConfig.rawFor");
+        BlockingSites.enter("EditorConfig.rawFor");
         List<List<Map<String, String>>> nearestFirst = new ArrayList<>();
         for (Path dir = abs.getParent(); dir != null; dir = dir.getParent()) {
             EditorConfigParser.Parsed parsed = readParsed(dir.resolve(FILENAME));
@@ -234,7 +241,7 @@ public final class EditorConfig {
 
     private static boolean onFx() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
@@ -246,7 +253,7 @@ public final class EditorConfig {
      * indicator to open the active config. Reads the disk: never on the FX thread.
      */
     public static @Nullable Path nearestFile(Path file) {
-        com.editora.perf.BlockingSites.enter("EditorConfig.nearestFile");
+        BlockingSites.enter("EditorConfig.nearestFile");
         if (file == null) {
             return null;
         }
@@ -304,7 +311,7 @@ public final class EditorConfig {
     /** The file path relative to the {@code .editorconfig} directory, {@code /}-separated. */
     static String relativePath(Path dir, Path file) {
         try {
-            return dir.relativize(file).toString().replace(java.io.File.separatorChar, '/');
+            return dir.relativize(file).toString().replace(File.separatorChar, '/');
         } catch (RuntimeException e) {
             return file.getFileName().toString();
         }
